@@ -209,3 +209,42 @@ test('credential action contract identifies missing fields before touching the v
   assert.equal(rejected.actionDispatched, false);
   assert.equal(vault.generated.length, 0);
 });
+
+test('credential target cause survives tool redaction without exposing secret or renderer data', async t => {
+  const vault=vaultFixture();
+  const {browser}=browserFixture(t,{prepare(){throw Object.assign(Error('PRIVATE_RENDERER '+password),{
+    code:'BROWSER_CREDENTIAL_TARGET_CHANGED',credentialStage:'target-inspection',credentialCause:'target-invalid',
+    credentialField:'password',password,selector:'PRIVATE_SELECTOR',keyboardFocus:{targetFocused:true},
+  });}});
+  const handler=createBrowserCredentialToolHandler({vault,browser,ownerId:'task:cause',beforeDispatch:async()=>{}});
+  const result=await handler({name:'relay_credentials',arguments:{action:'fill',...target}});
+  assert.equal(result.success,false);assert.equal(result.code,'BROWSER_CREDENTIAL_TARGET_CHANGED');
+  assert.equal(result.actionDispatched,undefined);assert.equal(result.inputDispatched,undefined);
+  for(const source of [result,receipt(result)]) {
+    assert.equal(source.credentialStage,'target-inspection');
+    assert.equal(source.credentialCause,'target-invalid');
+    assert.equal(source.credentialField,'password');
+    assert.equal(source.keyboardFocus,undefined);
+    assert.equal(source.selector,undefined);
+  }
+  assert.equal(vault.opened.length,0);
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE_|OwnedFixtureOnly/);
+});
+
+test('authentication refusal retains its typed cause while preserving existing submission flags', async () => {
+  const browser={status:()=>({available:true,contained:true}),fillCredential:async()=>assert.fail(),
+    authenticateCredential:async()=>{throw Object.assign(Error('PRIVATE_AUTH '+password),{
+      code:'BROWSER_CREDENTIAL_TARGET_CHANGED',submissionRequested:false,
+      credentialStage:'submit-validation',credentialCause:'form-changed',credentialField:'submit',
+      password,document:'PRIVATE_DOCUMENT',
+    });}};
+  const handler=createBrowserCredentialToolHandler({vault:vaultFixture(),browser,ownerId:'task:cause',beforeDispatch:async()=>{}});
+  const result=await handler({name:'relay_credentials',arguments:{action:'authenticate',...target,intent:'login',submitRef:'submit-ref',requestId:'auth_cause'}});
+  assert.equal(result.success,false);assert.equal(result.code,'BROWSER_CREDENTIAL_TARGET_CHANGED');
+  assert.equal(result.actionDispatched,false);assert.equal(result.inputDispatched,undefined);
+  assert.equal(receipt(result).submissionRequested,false);
+  assert.equal(result.credentialStage,'submit-validation');
+  assert.equal(receipt(result).credentialCause,'form-changed');
+  assert.equal(result.credentialField,'submit');
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE_|OwnedFixtureOnly/);
+});

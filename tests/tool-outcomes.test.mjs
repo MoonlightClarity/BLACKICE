@@ -214,3 +214,100 @@ test('capture evidence ignores unknown stages, unrelated codes and successful re
     assert.doesNotMatch(JSON.stringify(event), /PRIVATE_RENDERER_STAGE/);
   }
 });
+
+test('mechanical failure values survive history without form contents or arbitrary key text', () => {
+  const reference = '12345678-1234-1234-1234-123456789abc';
+  const fixtures = [
+    { name:'relay_browser', arguments:{action:'click',x:3200.25,y:901,text:'PRIVATE_FORM',key:'PRIVATE_KEY',password:'PRIVATE_SECRET'}, code:'BROWSER_ACTION_FAILED' },
+    { name:'relay_context_page', arguments:{action:'read',reference,maxBytes:127.5,offset:0,needle:'PRIVATE_QUERY'}, code:'CONTEXT_ARCHIVE_INVALID' },
+  ];
+  let history;
+  for (const [i, item] of fixtures.entries()) {
+    const event = toolResultEvent({...item,callId:'mechanical-'+i},{success:false,code:item.code,actionDispatched:false,contentItems:[{type:'inputText',text:'Rejected fixture input.'}]});
+    assert.equal(event.actionDispatched,false); assert.equal(event.inputDispatched,undefined);
+    history = retainToolFailureHistory(history,{at:new Date(Date.UTC(2026,10,27,22,0,i)).toISOString(),nodeId:'agent',data:event});
+  }
+  const saved = projectToolFailureHistory(JSON.parse(JSON.stringify(history)));
+  assert.equal(saved.receipts[0].evidence.requestedX,3200.25);
+  assert.equal(saved.receipts[0].evidence.requestedY,901);
+  assert.equal(saved.receipts[0].evidence.argumentTypes.key,'string');
+  assert.equal(saved.receipts[1].evidence.requestedMaxBytes,127.5);
+  assert.equal(saved.receipts[1].evidence.archiveReference,reference);
+  assert.doesNotMatch(JSON.stringify(saved),/PRIVATE_/);
+});
+
+test('mechanical diagnostics ignore unrelated actions, nonfinite values and invalid archive references', () => {
+  const cases = [
+    ['relay_workspace',{action:'read',x:3,y:4,maxBytes:200,reference:'12345678-1234-1234-1234-123456789abc'}],
+    ['relay_browser',{action:'fill',x:3,y:4,text:'PRIVATE_FORM'}],
+    ['relay_browser',{action:'click',ref:'observed-ref',x:3,y:4}],
+    ['relay_browser',{action:'click',x:Infinity,y:'PRIVATE_COORDINATE'}],
+    ['relay_browser',{action:'click',x:1000001,y:-1000001}],
+    ['relay_context_page',{action:'search',reference:'PRIVATE_ARCHIVE',maxBytes:20}],
+    ['relay_context_page',{action:'read',reference:'PRIVATE_ARCHIVE',maxBytes:Infinity}],
+  ];
+  for (const [name,args] of cases) {
+    const event=toolResultEvent({name,arguments:args},{success:false,code:'FIXTURE_FAILURE'});
+    for (const key of ['requestedX','requestedY','requestedMaxBytes','archiveReference']) assert.equal(event.evidence[key],undefined);
+    assert.doesNotMatch(JSON.stringify(event),/PRIVATE_/);
+  }
+  const success=toolResultEvent({name:'relay_browser',arguments:{action:'click',x:1,y:2}},{success:true});
+  assert.equal(success.evidence,undefined);
+});
+
+test('focus comparison facts stay distinct through history without inventing dispatch proof', () => {
+  let history;
+  for (const [i,targetFocused] of [true,false].entries()) {
+    const event=toolResultEvent({name:'relay_browser',callId:'focus-'+i,arguments:{action:'type',text:'PRIVATE_FORM'}},{
+      success:false,code:'BROWSER_INPUT_FOCUS_CHANGED',keyboardStage:'pre-key-input',
+      keyboardFocus:{targetFocused,documentFocused:false,mainFrame:true,offscreenMain:false,private:'PRIVATE_NODE'},
+      contentItems:[{type:'inputText',text:JSON.stringify({code:'BROWSER_INPUT_FOCUS_CHANGED',error:'Focus unavailable.',actionDispatched:false,inputDispatched:false})}],
+    });
+    assert.equal(event.actionDispatched,undefined);assert.equal(event.inputDispatched,undefined);
+    assert.deepEqual(event.evidence.keyboardFocus,{targetFocused,documentFocused:false,mainFrame:true,offscreenMain:false});
+    history=retainToolFailureHistory(history,{at:new Date(Date.UTC(2026,10,27,22,1,i)).toISOString(),nodeId:'agent',data:event});
+  }
+  const saved=projectToolFailureHistory(JSON.parse(JSON.stringify(history)));
+  assert.equal(saved.distinctKinds.length,2);
+  assert.deepEqual(saved.receipts.map(row=>row.evidence.keyboardFocus.targetFocused),[true,false]);
+  assert.doesNotMatch(JSON.stringify(saved),/PRIVATE_/);
+});
+
+test('host cause projection is code scoped and does not trust result-body cause objects', () => {
+  const raw={keyboardStage:'pre-key-input',keyboardFocus:{targetFocused:true,documentFocused:'PRIVATE'},
+    credentialStage:'field-fill',credentialCause:'fill-unconfirmed',credentialField:'password'};
+  for (const [tool,code] of [['relay_browser','BROWSER_ACTION_FAILED'],['relay_browser','BROWSER_INPUT_DOCUMENT_CHANGED'],['relay_workspace','BROWSER_INPUT_FOCUS_CHANGED'],['relay_credentials','BROWSER_CREDENTIAL_VALIDATION']]) {
+    const event=toolResultEvent({name:tool,arguments:{action:'read'}},{success:false,code,...raw,contentItems:[{type:'inputText',text:JSON.stringify({error:'Fixture rejection.',...raw})}]});
+    assert.equal(event.evidence.keyboardFocus,undefined);
+    assert.equal(event.evidence.credentialStage,undefined);
+    assert.equal(event.evidence.credentialCause,undefined);
+    assert.equal(event.evidence.credentialField,undefined);
+  }
+  const event=toolResultEvent({name:'relay_credentials',arguments:{action:'fill'}},{success:false,code:'BROWSER_CREDENTIAL_TARGET_CHANGED',
+    credentialStage:'PRIVATE_STAGE',credentialCause:{password:'PRIVATE_SECRET'},credentialField:'PRIVATE_FIELD',
+    contentItems:[{type:'inputText',text:JSON.stringify({error:'Fixture rejection.',credentialStage:'target-inspection',credentialCause:'target-invalid'})}]});
+  assert.equal(event.evidence.credentialStage,undefined);
+  assert.equal(event.evidence.credentialCause,undefined);
+  assert.doesNotMatch(JSON.stringify(event),/PRIVATE_/);
+});
+
+test('credential and control identity subcauses remain separate after history projection', () => {
+  let history;
+  const samples=[
+    {tool:'relay_credentials',code:'BROWSER_CREDENTIAL_TARGET_CHANGED',facts:{credentialStage:'target-inspection',credentialCause:'page-identity-changed'}},
+    {tool:'relay_credentials',code:'BROWSER_CREDENTIAL_TARGET_CHANGED',facts:{credentialStage:'target-inspection',credentialCause:'target-invalid',credentialField:'password'}},
+    {tool:'relay_browser',code:'BROWSER_REF_STALE',facts:{browserReferenceDiagnostic:{reason:'control-changed',controlBindingCause:'identity-changed',controlTagChanged:true,controlNameChanged:'PRIVATE_NAME'}}},
+    {tool:'relay_browser',code:'BROWSER_REF_STALE',facts:{browserReferenceDiagnostic:{reason:'control-changed',controlBindingCause:'identity-changed',controlTypeChanged:true}}},
+  ];
+  for (const [i,row] of samples.entries()) {
+    const event=toolResultEvent({name:row.tool,callId:'cause-'+i,arguments:{action:'fill'}},{success:false,code:row.code,...row.facts});
+    assert.equal(event.actionDispatched,undefined);assert.equal(event.inputDispatched,undefined);
+    history=retainToolFailureHistory(history,{at:new Date(Date.UTC(2026,10,27,22,2,i)).toISOString(),nodeId:'agent',data:event});
+  }
+  const saved=projectToolFailureHistory(JSON.parse(JSON.stringify(history)));
+  assert.equal(saved.distinctKinds.length,4);
+  assert.deepEqual(saved.receipts.slice(0,2).map(row=>row.evidence.credentialCause),['page-identity-changed','target-invalid']);
+  assert.equal(saved.receipts[2].evidence.controlTagChanged,true);
+  assert.equal(saved.receipts[2].evidence.controlNameChanged,undefined);
+  assert.doesNotMatch(JSON.stringify(saved),/PRIVATE_/);
+});

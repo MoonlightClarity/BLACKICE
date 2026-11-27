@@ -6,7 +6,7 @@ import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {HarnessEngine} from '../lib/engine.mjs';
 import {ConversationArchive} from '../lib/conversations.mjs';
-import {ConversationGoals, validateGoalInput} from '../lib/conversation-goals.mjs';
+import {ConversationGoals, validateGoalInput, GOAL_TOOL} from '../lib/conversation-goals.mjs';
 import {createSkillsCatalog} from '../lib/skills-catalog.mjs';
 import {boundGoalMethodObjective} from '../lib/chat-intent-inference.mjs';
 
@@ -40,6 +40,71 @@ async function report(options, action, fields = {}) {
   return {goal,result};
 }
 const output = n => ({output:'Fixture progress '+n,threadId:'goal-test-thread'});
+
+test('optional milestone schema and progress handler accept the same authored values', async t => {
+  const cases = [
+    { label: 'omitted', accepted: true },
+    { label: 'identifier', value: 'checkpoint-1', accepted: true },
+    { label: 'trimmed', value: ' \t verified\n ', accepted: true },
+    { label: 'multiline', value: 'first\nsecond', accepted: true },
+    { label: 'unicode', value: 'Éтап🙂', accepted: true },
+    { label: 'maximum length', value: 'x'.repeat(1000), accepted: true },
+    { label: 'empty', value: '', accepted: false },
+    { label: 'whitespace only', value: ' \t\r\n\u00a0\ufeff', accepted: false },
+    { label: 'NUL only', value: '\0', accepted: false },
+    { label: 'embedded NUL', value: 'checkpoint\0bad', accepted: false },
+    { label: 'overlong', value: 'x'.repeat(1001), accepted: false },
+    { label: 'null', value: null, accepted: false },
+    { label: 'number', value: 1, accepted: false },
+    { label: 'array', value: [], accepted: false },
+  ];
+  const schema = GOAL_TOOL.inputSchema.properties.milestone;
+  assert.equal(schema.type, 'string');
+  assert.equal(schema.minLength, 1);
+  assert.equal(schema.maxLength, 1000);
+  assert.equal(typeof schema.pattern, 'string');
+  assert.equal(GOAL_TOOL.inputSchema.required.includes('milestone'), false);
+  for (const item of cases) {
+    const value = item.value;
+    const advertised = !Object.hasOwn(item, 'value') || typeof value === 'string' &&
+      Array.from(value).length >= schema.minLength && Array.from(value).length <= schema.maxLength &&
+      new RegExp(schema.pattern, 'u').test(value);
+    assert.equal(advertised, item.accepted, 'Advertised milestone contract: ' + item.label);
+  }
+  const outcomes = [];
+  const { engine, goals } = await fixture(t, async options => {
+    const run = [...engine.runs.values()].at(-1);
+    for (const item of cases) {
+      const previous = JSON.stringify(run.goalProgress);
+      const answer = await options.onToolCall({ name: 'relay_goal', arguments: {
+        action: 'progress', summary: 'Verified the current fixture stage.',
+        evidence: 'The fixture produced and inspected the expected observation.',
+        ...(Object.hasOwn(item, 'value') ? { milestone: item.value } : {}),
+      } });
+      outcomes.push({
+        ...item, success: answer.success, code: answer.code,
+        milestone: run.goalProgress?.milestone,
+        unchanged: previous === JSON.stringify(run.goalProgress),
+      });
+    }
+    assert.equal((await report(options, 'complete')).result.success, true);
+    return output(1);
+  });
+  const first = engine.startRun({ workflow: graph(), input: {
+    task: 'Verify the milestone contract.', goal: { objective: 'Verify the milestone contract.' },
+  } });
+  await waitFor(async () => (await goals.get(first.id))?.status === 'completed', 'milestone contract completion');
+  assert.equal(outcomes.length, cases.length);
+  for (const item of outcomes) {
+    assert.equal(item.success, item.accepted, 'Runtime milestone contract: ' + item.label);
+    if (item.accepted) assert.equal(item.milestone, item.value?.trim() ?? null);
+    else {
+      assert.equal(item.code, 'GOAL_INVALID', item.label);
+      assert.equal(item.unchanged, true, 'Rejected milestone cannot replace goal progress: ' + item.label);
+    }
+  }
+});
+
 
 for(const isolatedHistory of [false,true])for(const remote of [false,true])test('an operational job-search Goal delivers effective skills to initial and exactly bound successor providers only (isolated history '+isolatedHistory+', remote '+remote+')',async t=>{
   const objective=remote?'Conduct my real overnight remote job search and submit genuine applications. Discover broad current postings date-first; reconcile existing application and outreach records. Do not stop at an arbitrary application count.':'Restart the real BLACKICE job-search/application workflow as a diagnostic endurance test in Chat Mode. '+(isolatedHistory?'Shortlist suitable roles only.':'You are authorized to search for and submit real applications that meet my constraints.');

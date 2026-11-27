@@ -5,6 +5,10 @@ const choices = {
   pointerStage: ['pre-pointer-capture', 'pre-pointer-identity'],
   keyboardStage: ['pre-key-input'],
   captureStage: ['render-boundary', 'bitmap-copy'],
+  credentialStage: ['vault-selection', 'target-inspection', 'field-fill', 'submit-validation', 'submit-dispatch'],
+  credentialCause: ['credential-missing', 'credential-revision-changed', 'credential-origin-mismatch', 'page-identity-changed',
+    'target-invalid', 'target-ambiguous', 'form-changed', 'fill-unconfirmed', 'unsupported-form', 'submission-unconfirmed'],
+  credentialField: ['password', 'confirmation', 'username', 'submit'],
   bindingReason: ['reference-missing', 'reference-unknown', 'reference-evicted', 'document-changed', 'frame-changed',
     'binding-mismatch', 'control-changed', 'input-identity-invalid', 'input-url-mismatch', 'input-document-mismatch', 'input-reference-mismatch'],
   bindingEvent: ['frame-navigation', 'in-page-navigation', 'renderer-gone', 'tab-suspended'],
@@ -22,10 +26,61 @@ const counts = ['argumentCount', 'observedRevision', 'currentRevision', 'retired
 const argumentNames = ['action', 'browser', 'tabId', 'url', 'expectedUrl', 'expectedDocumentId', 'observationReceipt',
   'ref', 'chooserId', 'interactionId', 'decision', 'paths', 'query', 'path', 'cwd', 'command', 'script', 'oldText',
   'expectedHash', 'expectedRevision', 'reference', 'needle', 'offset', 'startOffset', 'maxBytes', 'limit', 'origin',
-  'requestId', 'revision', 'credentialId', 'length', 'usernameRef', 'confirmationRef', 'passwordRef', 'submitRef', 'intent'];
+  'requestId', 'revision', 'credentialId', 'length', 'usernameRef', 'confirmationRef', 'passwordRef', 'submitRef', 'intent',
+  'text', 'value', 'key', 'modifiers', 'x', 'y', 'milestone'];
 const fieldTypes = ['string', 'array', 'object', 'number', 'boolean', 'null', 'undefined'];
 const invalidNames = new Set([...argumentNames, 'password', 'username', 'label', 'operation', 'loginOrigin']);
 const typeOf = value => value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
+
+const focusNames = ['targetFocused', 'documentFocused', 'mainFrame', 'offscreenMain'];
+const credentialFailureCodes = new Set([
+  'CREDENTIAL_MISSING', 'CREDENTIAL_REVISION_CONFLICT', 'CREDENTIAL_ORIGIN_MISMATCH', 'CREDENTIAL_USE_FAILED',
+  'CREDENTIAL_AUTH_NOT_DISPATCHED', 'CREDENTIAL_AUTH_UNCONFIRMED',
+  'BROWSER_CREDENTIAL_TARGET_CHANGED', 'BROWSER_CREDENTIAL_FILL_UNCONFIRMED', 'BROWSER_CREDENTIAL_USERNAME_UNAVAILABLE',
+  'BROWSER_CREDENTIAL_AUTH_UNSUPPORTED', 'BROWSER_CREDENTIAL_AUTH_NOT_DISPATCHED', 'BROWSER_CREDENTIAL_AUTH_UNCONFIRMED', 'BROWSER_CREDENTIAL_FAILED',
+]);
+const projectFocus = input => input && typeof input === 'object' && !Array.isArray(input)
+  ? Object.fromEntries(focusNames.filter(name => typeof input[name] === 'boolean').map(name => [name, input[name]])) : {};
+
+/** Fixed host cause markers only. These facts never establish dispatch or authentication. */
+export function projectBrowserFailureFacts(input) {
+  const safe = {};
+  if (input?.code === 'BROWSER_INPUT_FOCUS_CHANGED' && input.keyboardStage === 'pre-key-input') {
+    const focus = projectFocus(input.keyboardFocus);
+    if (Object.keys(focus).length) Object.assign(safe, { keyboardStage: 'pre-key-input', keyboardFocus: focus });
+  }
+  const credentialIdentityChange = input?.code === 'BROWSER_INPUT_DOCUMENT_CHANGED'
+    && input.credentialCause === 'page-identity-changed'
+    && ['target-inspection', 'submit-validation'].includes(input.credentialStage);
+  if (credentialFailureCodes.has(input?.code) || credentialIdentityChange) {
+    for (const name of ['credentialStage', 'credentialCause', 'credentialField'])
+      if (choices[name].includes(input[name])) safe[name] = input[name];
+  }
+  return safe;
+}
+
+const mechanicalRanges = { requestedX: [-1000000, 1000000], requestedY: [-1000000, 1000000],
+  requestedMaxBytes: [-1000000, 1000000000] };
+const archiveId = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+const projectMechanical = input => {
+  const safe = {};
+  for (const [name, [low, high]] of Object.entries(mechanicalRanges)) {
+    const value = input?.[name];
+    if (typeof value === 'number' && Number.isFinite(value) && value >= low && value <= high) safe[name] = value === 0 ? 0 : value;
+  }
+  if (archiveId(input?.archiveReference)) safe.archiveReference = input.archiveReference;
+  return safe;
+};
+
+/** Retain only mechanical values for the specific action that actually consumes them. */
+export function failureMechanicalArguments(tool, args) {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return {};
+  if (tool === 'relay_browser' && ['click', 'hover'].includes(args.action) && !args.ref)
+    return projectMechanical({ requestedX: args.x, requestedY: args.y });
+  if (tool === 'relay_context_page' && ['read', 'search'].includes(args.action))
+    return projectMechanical({ archiveReference: args.reference, ...(args.action === 'read' ? { requestedMaxBytes: args.maxBytes } : {}) });
+  return {};
+}
 
 export function failureRequestShape(original, parsed, invalidJson) {
   if (original === undefined) return { argumentForm: 'absent' };
@@ -62,12 +117,17 @@ export function projectPointerEvidence(input) {
   return safe;
 }
 
-/** Only bounded classifications and argument types may cross the saved-receipt boundary. */
+/** Only bounded classifications, mechanical values and argument types cross the saved-receipt boundary. */
 export function projectFailureEvidence(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const safe = {};
   for (const [key, allowed] of Object.entries(choices)) if (allowed.includes(input[key])) safe[key] = input[key];
   if (safe.pointerCheck) Object.assign(safe, projectPointerEvidence(input));
+  if (safe.keyboardStage === 'pre-key-input') {
+    const focus = projectFocus(input.keyboardFocus);
+    if (Object.keys(focus).length) safe.keyboardFocus = focus;
+  }
+  Object.assign(safe, projectMechanical(input));
   for (const key of flags) if (typeof input[key] === 'boolean') safe[key] = input[key];
   for (const key of counts) if (Number.isSafeInteger(input[key]) && input[key] >= 0) safe[key] = input[key];
   const types = argumentNames.filter(name => fieldTypes.includes(input.argumentTypes?.[name]));
@@ -92,6 +152,14 @@ export function failureCause(evidence) {
   if (pointer.some(value => value !== undefined)) cause.push(...pointer);
   // Preserve earlier fingerprints when no capture-stage evidence was recorded.
   if (choices.captureStage.includes(evidence.captureStage)) cause.push(evidence.captureStage);
+  const focus = projectFocus(evidence.keyboardFocus);
+  if (evidence.keyboardStage === 'pre-key-input' && Object.keys(focus).length) cause.push(['keyboard-focus', ...focusNames.map(name => focus[name])]);
+  const credential = ['credentialStage', 'credentialCause', 'credentialField'].map(name => choices[name].includes(evidence[name]) ? evidence[name] : undefined);
+  if (credential.some(value => value !== undefined)) cause.push(['credential', ...credential]);
+  if (evidence.controlBindingCause === 'identity-changed') {
+    const mismatch = ['controlTagChanged', 'controlTypeChanged', 'controlRoleChanged', 'controlNameChanged'].map(name => typeof evidence[name] === 'boolean' ? evidence[name] : undefined);
+    if (mismatch.some(value => value !== undefined)) cause.push(['control-identity', ...mismatch]);
+  }
   return cause.some(value => value !== undefined) ? cause : [];
 }
 

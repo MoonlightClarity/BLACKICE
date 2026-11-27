@@ -27,6 +27,35 @@ function fixture(t, perform){
 }
 const receipt=result=>JSON.parse(result.contentItems[0].text);
 
+test('pure keyboard validation preserves the current observation for a corrected request', async t => {
+  const f = fixture(t, async args => {
+    if (args.action === 'press' && args.key === 'UnsupportedKey') {
+      throw Object.assign(new Error('Unsupported key'), {
+        code: 'BROWSER_VALIDATION', actionDispatched: false, inputDispatched: false,
+      });
+    }
+    return {tabId: args.tabId, url: 'https://example.test/form', documentId: 'one:1',
+      frames: [{observation: 'content-observed', elements: []}]};
+  });
+  const first = await f.handler(invoke('one', 'click', {ref: 'field'}));
+  const token = receipt(first).observationReceipt;
+  const rejected = await f.handler(invoke('one', 'press', {
+    ref: 'field', key: 'UnsupportedKey', observationReceipt: token,
+  }));
+  assert.equal(rejected.code, 'BROWSER_VALIDATION');
+  assert.equal(rejected.actionDispatched, false);
+  assert.equal(rejected.inputDispatched, false);
+  const corrected = await f.handler(invoke('one', 'press', {
+    ref: 'field', key: 'Enter', observationReceipt: token,
+  }));
+  assert.equal(corrected.success, true, 'Pure validation must not consume the current observation');
+  assert.equal(f.calls.some(call => call.key === 'UnsupportedKey'), false,
+    'Unsupported key must be rejected before physical driver entry');
+  assert.equal((await f.handler(invoke('one', 'press', {
+    ref: 'field', key: 'Enter', observationReceipt: token,
+  }))).code, 'BROWSER_REOBSERVE_REQUIRED', 'A dispatched corrected action still consumes its token');
+});
+
 test('dependent same-tab mutations require an explicit subsequent page observation; unrelated tabs are independent',async t=>{
  const f=fixture(t);
  const first=await f.handler(invoke('one','fill',{ref:'email',text:'private value'}));

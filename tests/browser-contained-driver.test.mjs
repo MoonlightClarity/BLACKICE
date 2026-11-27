@@ -970,6 +970,157 @@ test('a page change during pre-pointer capture reports prevented input and permi
   assert.equal(tab.window.protocol.filter(call => call.method === 'Input.dispatchMouseEvent' && call.params.type === 'mousePressed').length, 1);
 });
 
+test('screenshot revision races use the bounded observation recovery without replaying input', async t => {
+  for (const mode of ['unguarded', 'guarded', 'still-changing']) await t.test(mode, async t => {
+    const { driver } = await fixture(t), tab = driver.newTab('https://example.test/changing');
+    await tab.loading;
+    const wc = tab.window.webContents, capture = wc.capturePage;
+    let captures = 0;
+    wc.capturePage = async (...args) => {
+      const image = await capture(...args);
+      if (++captures === 1 || mode === 'still-changing') tab.revision++;
+      return image;
+    };
+    const browser = new BrowserWorkspace({ driver }); t.after(() => browser.close());
+    const handler = createBrowserToolHandler({ browser });
+    const args = { action: 'screenshot', tabId: tab.id,
+      ...(mode === 'guarded' ? { expectedUrl: wc.getURL(), expectedDocumentId: tab.id + ':' + tab.revision } : {}) };
+    const result = await handler({ name: 'relay_browser', arguments: args });
+    assert.equal(result.success, mode === 'unguarded');
+    assert.equal(captures, mode === 'guarded' ? 1 : 2);
+    if (mode !== 'unguarded') {
+      assert.equal(result.code, 'BROWSER_INPUT_DOCUMENT_CHANGED');
+      const body = JSON.parse(result.contentItems.find(item => item.type === 'inputText').text);
+      assert.equal(body.actionDispatched, undefined);
+      assert.equal(body.inputDispatched, undefined);
+    }
+    assert.equal(tab.window.protocol.some(call => call.method.startsWith('Input.')), false);
+  });
+});
+
+test('out-of-viewport coordinates report unsent pointer input after activation', async t => {
+  const { driver } = await fixture(t), tab = driver.newTab('https://example.test/coordinates');
+  await tab.loading;
+  let activations = 0, captures = 0;
+  const activate = driver.activate.bind(driver);
+  driver.activate = async (...args) => { activations++; return activate(...args); };
+  driver.capture = async () => { captures++; assert.fail('Invalid coordinates must be rejected before capture.'); };
+  for (const [x, y] of [[1280, 0], [-1, 0], [0, 900], [1600, 1125]]) {
+    await assert.rejects(driver.perform({ action: 'click', tabId: tab.id, x, y,
+      expectedUrl: tab.window.webContents.getURL(), expectedDocumentId: tab.id + ':' + tab.revision }, { source: 'user' }), cause => {
+      assert.match(cause.message, /Screenshot coordinates must be within/);
+      assert.equal(cause.inputDispatched, false);
+      assert.equal(cause.actionDispatched, undefined, 'Activation may already have affected the page.');
+      return true;
+    });
+  }
+  assert.equal(activations, 4);
+  assert.equal(captures, 0);
+  assert.equal(tab.window.protocol.some(call => call.method.startsWith('Input.')), false);
+});
+
+test('pointer identity refusals preserve the specific descriptor mismatch', async t => {
+  const { driver } = await fixture(t, { command: async (method, params) => {
+    if (method === 'Runtime.callFunctionOn') return { result: { value: { __blackiceElementError: {
+      code: 'BROWSER_REF_STALE', inputDispatched: false, controlBindingCause: 'identity-changed', controlNameChanged: true,
+    } } } };
+    return pointerProof(method, params, 'target');
+  } });
+  const tab = driver.newTab('https://example.test/target'); await tab.loading;
+  rememberFixtureRef(driver, tab, 'target');
+  await assert.rejects(driver.assertPointerReference(tab, { action: 'click', ref: 'target' }, { x: 20, y: 20, type: 'mousePressed' }), cause => {
+    assert.equal(cause.code, 'BROWSER_REF_STALE');
+    assert.equal(cause.browserReferenceDiagnostic.pointerVerification, 'identity-changed');
+    assert.equal(cause.browserReferenceDiagnostic.controlBindingCause, 'identity-changed');
+    assert.equal(cause.browserReferenceDiagnostic.controlNameChanged, true);
+    assert.equal(cause.browserReferenceDiagnostic.controlTypeChanged, undefined);
+    return true;
+  });
+  assert.equal(tab.window.protocol.some(call => call.method.startsWith('Input.')), false);
+});
+
+test('keyboard focus refusals distinguish field focus from document focus without changing admission', async t => {
+  const { driver } = await fixture(t), tab = driver.newTab('https://example.test/focus'); await tab.loading;
+  const main = tab.window.webContents.mainFrame;
+  const child = { processId: 2, routingId: 2, url: 'https://example.test/child', parent: main, framesInSubtree: [] };
+  main.framesInSubtree = [child];
+  for (const [frame, focused, documentFocused, expected] of [
+    [main, false, true, { targetFocused: false, documentFocused: true, mainFrame: true, offscreenMain: true }],
+    [child, true, false, { targetFocused: true, documentFocused: false, mainFrame: false, offscreenMain: false }],
+  ]) {
+    rememberFixtureRef(driver, tab, 'field', frame);
+    driver.element = async () => ({ frame, result: { focused, documentFocused } });
+    const guard = { action: 'fill', ref: 'field', expectedUrl: tab.window.webContents.getURL(), expectedDocumentId: tab.id + ':' + tab.revision };
+    await assert.rejects(driver.cdp(tab, 'Input.insertText', { text: 'fixture' }, undefined, guard), cause => {
+      assert.equal(cause.code, 'BROWSER_INPUT_FOCUS_CHANGED'); assert.equal(cause.inputDispatched, false);
+      assert.equal(cause.keyboardStage, 'pre-key-input'); assert.deepEqual(cause.keyboardFocus, expected);
+      return true;
+    });
+  }
+  assert.equal(tab.window.protocol.some(call => call.method === 'Input.insertText'), false);
+  rememberFixtureRef(driver, tab, 'field', main);
+  driver.element = async () => ({ frame: main, result: { focused: true, documentFocused: false } });
+  await driver.cdp(tab, 'Input.insertText', { text: 'fixture' }, undefined,
+    { action: 'fill', ref: 'field', expectedUrl: tab.window.webContents.getURL(), expectedDocumentId: tab.id + ':' + tab.revision });
+  assert.equal(tab.window.protocol.filter(call => call.method === 'Input.insertText').length, 1,
+    'An exact focused offscreen main-frame field retains its existing exception.');
+});
+
+test('protected credential preparation preserves document and field failure stages', async t => {
+  const { driver } = await fixture(t), tab = driver.newTab('https://login.example.test/signup'); await tab.loading;
+  const main = tab.window.webContents.mainFrame; main.url = tab.window.webContents.getURL();
+  const args = { browser: 'relay', tabId: tab.id, credentialId: 'credential_fixture', revision: 1,
+    origin: 'https://login.example.test', expectedUrl: main.url, expectedDocumentId: tab.id + ':' + tab.revision, passwordRef: 'password-ref' };
+  await assert.rejects(driver.prepareCredentialFill({ ...args, expectedUrl: args.origin + '/old' }), cause => {
+    assert.equal(cause.code, 'BROWSER_INPUT_DOCUMENT_CHANGED');
+    assert.equal(cause.credentialStage, 'target-inspection'); assert.equal(cause.credentialCause, 'page-identity-changed'); return true;
+  });
+  await assert.rejects(driver.prepareCredentialFill(args), cause => {
+    assert.equal(cause.code, 'BROWSER_CREDENTIAL_TARGET_CHANGED');
+    assert.equal(cause.credentialStage, 'target-inspection'); assert.equal(cause.credentialCause, 'target-invalid'); return true;
+  });
+  rememberFixtureRef(driver, tab, args.passwordRef);
+  let reads = 0;
+  main.executeJavaScript = async () => ++reads === 1 ? { valid: true } : { filled: false };
+  const fill = await driver.prepareCredentialFill(args);
+  await assert.rejects(fill({ username: 'fixture', password: 'fixture' }), cause => {
+    assert.equal(cause.code, 'BROWSER_CREDENTIAL_FILL_UNCONFIRMED');
+    assert.equal(cause.credentialStage, 'field-fill'); assert.equal(cause.credentialCause, 'fill-unconfirmed'); return true;
+  });
+});
+
+test('authentication refusals retain form-validation and submission stages', async t => {
+  for (const mode of ['unsupported', 'changed-after-fill', 'submission-unconfirmed']) await t.test(mode, async t => {
+    const { driver } = await fixture(t), tab = driver.newTab('https://login.example.test/signup'); await tab.loading;
+    const main = tab.window.webContents.mainFrame; main.url = tab.window.webContents.getURL();
+    rememberFixtureRef(driver, tab, 'password-ref'); rememberFixtureRef(driver, tab, 'submit-ref');
+    let reads = 0, fills = 0, admitted = 0;
+    driver.prepareCredentialFill = async () => async () => { fills++; };
+    main.executeJavaScript = async () => {
+      reads++;
+      if (mode === 'unsupported' || mode === 'changed-after-fill' && reads === 2) return { valid: false };
+      return reads < 3 ? { valid: true } : { submissionRequested: false };
+    };
+    const args = { browser: 'relay', tabId: tab.id, credentialId: 'credential_fixture', revision: 1,
+      origin: 'https://login.example.test', expectedUrl: main.url, expectedDocumentId: tab.id + ':' + tab.revision,
+      passwordRef: 'password-ref', submitRef: 'submit-ref', intent: 'login', requestId: 'auth_cause' };
+    const attempt = async () => {
+      const authenticate = await driver.prepareCredentialAuthentication(args);
+      return authenticate({}, async () => { admitted++; });
+    };
+    await assert.rejects(attempt(), cause => {
+      assert.equal(cause.code, mode === 'unsupported' ? 'BROWSER_CREDENTIAL_AUTH_UNSUPPORTED' :
+        mode === 'changed-after-fill' ? 'BROWSER_CREDENTIAL_TARGET_CHANGED' : 'BROWSER_CREDENTIAL_AUTH_UNCONFIRMED');
+      assert.equal(cause.credentialStage, mode === 'submission-unconfirmed' ? 'submit-dispatch' : 'submit-validation');
+      assert.equal(cause.credentialCause, mode === 'unsupported' ? 'unsupported-form' :
+        mode === 'changed-after-fill' ? 'form-changed' : 'submission-unconfirmed');
+      return true;
+    });
+    assert.equal(fills, mode === 'unsupported' ? 0 : 1);
+    assert.equal(admitted, mode === 'submission-unconfirmed' ? 1 : 0);
+  });
+});
+
 test('capture failures outside input preparation make no dispatch claim', async t => {
   const { driver } = await fixture(t); await driver.init();
   const tab = driver.newTab('https://example.test/'); await tab.loading;

@@ -297,3 +297,59 @@ test('human reveal retrieves only an exact current login without changing stored
  await assert.rejects(c.vault.reveal({...ref(entry),revision:999},context()),{code:'CREDENTIAL_REVISION_CONFLICT'});
  await assert.rejects(c.vault.reveal({...ref(entry),origin:'https://other.test'},context()),{code:'CREDENTIAL_ORIGIN_MISMATCH'});
 });
+
+test('protected callback errors retain only typed causes across secret redaction', async t => {
+  const c=await fixture(t), entry=await c.vault.generate(request());
+  for(const facts of [
+    {credentialStage:'target-inspection',credentialCause:'target-invalid',credentialField:'password'},
+    {credentialStage:'PRIVATE_STAGE',credentialCause:{private:'PRIVATE_CAUSE'},credentialField:'PRIVATE_FIELD'},
+  ]) {
+    await assert.rejects(c.vault.withSecret(ref(entry),secret=>{throw Object.assign(Error(secret.password+' PRIVATE_RENDERER'),{
+      code:'BROWSER_CREDENTIAL_TARGET_CHANGED',...facts,password:secret.password,selector:'PRIVATE_SELECTOR',
+      actionDispatched:false,inputDispatched:false,
+    });}),cause=>{
+      assert.equal(cause.code,'BROWSER_CREDENTIAL_TARGET_CHANGED');
+      assert.equal(cause.actionDispatched,undefined);assert.equal(cause.inputDispatched,undefined);
+      if(facts.credentialStage==='target-inspection') {
+        assert.equal(cause.credentialStage,'target-inspection');
+        assert.equal(cause.credentialCause,'target-invalid');
+        assert.equal(cause.credentialField,'password');
+      } else {
+        assert.equal(cause.credentialStage,undefined);assert.equal(cause.credentialCause,undefined);assert.equal(cause.credentialField,undefined);
+      }
+      assert.doesNotMatch(cause.message+JSON.stringify(cause),/PRIVATE_/);
+      assert.equal(cause.password,undefined);assert.equal(cause.selector,undefined);return true;
+    });
+  }
+});
+
+test('authentication selection distinguishes missing, changed and wrong-origin handles without changing rejection', async t => {
+  const c=await fixture(t), entry=await c.vault.generate(request());
+  const cases=[
+    [{...ref(entry),credentialId:'credential_00000000-0000-0000-0000-000000000000'},'credential-missing'],
+    [{...ref(entry),revision:999},'credential-revision-changed'],
+    [{...ref(entry),origin:'https://other.example.test'},'credential-origin-mismatch'],
+  ];
+  for(const [i,[selection,expected]] of cases.entries()) {
+    await assert.rejects(c.vault.authenticateOnce({...selection,intent:'login',requestId:'cause:'+i},()=>assert.fail('must not open rejected secret'),{
+      ownerId:'task_cause',beforeDispatch:async()=>{},
+    }),cause=>{
+      assert.equal(cause.code,'CREDENTIAL_REVISION_CONFLICT');assert.equal(cause.status,400);
+      assert.equal(cause.credentialStage,'vault-selection');assert.equal(cause.credentialCause,expected);
+      assert.equal(cause.actionDispatched,undefined);assert.equal(cause.submissionRequested,undefined);return true;
+    });
+  }
+});
+
+test('pre-submit credential identity cause survives the vault without promoting a dispatch claim', async t => {
+  const c=await fixture(t), entry=await c.vault.generate(request());
+  await assert.rejects(c.vault.authenticateOnce({...ref(entry),intent:'login',requestId:'identity:cause'},()=>{
+    throw Object.assign(Error('PRIVATE_DOCUMENT'),{code:'BROWSER_INPUT_DOCUMENT_CHANGED',
+      credentialStage:'submit-validation',credentialCause:'page-identity-changed',document:'PRIVATE_DOCUMENT'});
+  },{ownerId:'task_cause',beforeDispatch:async()=>{}}),cause=>{
+    assert.equal(cause.code,'CREDENTIAL_AUTH_NOT_DISPATCHED');assert.equal(cause.submissionRequested,false);
+    assert.equal(cause.credentialStage,'submit-validation');assert.equal(cause.credentialCause,'page-identity-changed');
+    assert.equal(cause.actionDispatched,undefined);assert.equal(cause.inputDispatched,undefined);
+    assert.doesNotMatch(cause.message+JSON.stringify(cause),/PRIVATE_/);return true;
+  });
+});

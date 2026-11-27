@@ -355,11 +355,12 @@ test('goal field projection keeps exact edit receipt, live ref, and full archive
   const store=new TaskExternalContextStore({dataDir,taskId:'field-task',compactFieldEdits:true});
   const args={action:'fill',tabId:'t',expectedDocumentId:'t:2',expectedUrl:'https://example.test/form',ref:'observed',text:'Answer'};
   const call={name:'relay_browser',arguments:args};
-  const page={tabId:'t',documentId:'t:2',url:args.expectedUrl,receipt:{filled:true,characters:6,input:'browser'},frames:[{frame:'main',elements:[{ref:'observed',name:'Question',tag:'input',type:'text',value:'Answer'},{ref:'other',name:'Other'}],text:'other content '.repeat(1000)}]};
+  const page={tabId:'t',documentId:'t:2',url:args.expectedUrl,observationReceipt:'obs-00000000-0000-4000-8000-000000000001',receipt:{filled:true,characters:6,input:'browser'},frames:[{frame:'main',elements:[{ref:'observed',name:'Question',tag:'input',type:'text',value:'Answer'},{ref:'other',name:'Other'}],text:'other content '.repeat(1000)}]};
   const original=result(JSON.stringify(page));
   const projected=parsed(await store.archiveResult(call,original));
   assert.deepEqual(projected.receipt,page.receipt);
   assert.equal(projected.documentId,page.documentId);
+  assert.equal(projected.observationReceipt,page.observationReceipt);
   assert.deepEqual(projected.frames[0].elements,[page.frames[0].elements[0]]);
   assert.equal(projected.partial,true);
   assert.ok(projected.externalContext);
@@ -375,6 +376,11 @@ test('goal field projection keeps exact edit receipt, live ref, and full archive
   const selectPage={...page,receipt:{selected:'yes'},frames:[{...page.frames[0],elements:[{ref:'observed',name:'Question',tag:'select',value:'yes'}]}]};
   const selectProjection=parsed(await store.archiveResult({name:'relay_browser',arguments:selectArgs},result(JSON.stringify(selectPage))));
   assert.deepEqual(selectProjection.receipt,{selected:'yes'});
+  assert.equal(selectProjection.observationReceipt,page.observationReceipt);
+  for(const observationReceipt of [undefined,'not-an-observation',page.observationReceipt+'extra']){
+    const withoutToken=parsed(await store.archiveResult(call,result(JSON.stringify({...page,observationReceipt}))));
+    assert.equal(Object.hasOwn(withoutToken,'observationReceipt'),false,'Projection never invents or repairs a causal receipt.');
+  }
 });
 
 test('invalid archive search term points to fixing the term instead of implying no archive match',async t=>{

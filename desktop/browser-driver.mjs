@@ -1,6 +1,7 @@
 import {tabMarkChange,restoredTabMark,assertTabNotInUse} from '../lib/browser-in-use.mjs';
 import {restoreBrowserCollections,organizeBrowserCollection} from '../lib/browser-collections.mjs';
 import { credentialAuthenticationForm } from './browser-credential-authentication.mjs';
+import { preparePressRequest } from '../lib/browser-key-contract.mjs';
 import { BrowserWindow, session } from 'electron';
 import { ownershipAction, ownershipChange } from '../lib/browser-ownership.mjs';
 import { sameBrowserOwner, conversationBrowserNode } from '../lib/browser-conversations.mjs';
@@ -113,55 +114,7 @@ const authenticationFields = (details, authInfo, fallback) => {
     // A challenge needs its site identity, not query strings or URL credentials.
     url: origin ? origin + '/' : '' };
 };
-const INPUT_MODIFIERS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
-function keyboardModifiers(value) {
-  if (value === undefined) return 0;
-  if (!Array.isArray(value) || value.length > 4 || new Set(value).size !== value.length || value.some(item => !Object.hasOwn(INPUT_MODIFIERS, item))) throw error('Use the supported keyboard modifiers: Alt, Control, Meta or Shift.');
-  return value.reduce((mask, item) => mask | INPUT_MODIFIERS[item], 0);
-}
-function printableKeyEvent(value, modifiers) {
-  let entry;
-  if (/^[a-z]$/i.test(value)) entry = [value.toLowerCase(), value.toUpperCase(), 'Key' + value.toUpperCase(), value.toUpperCase().charCodeAt(0)];
-  else {
-    const pairs = [
-      ...Array.from('0123456789', (key, index) => [key, ')!@#$%^&*('[index], 'Digit' + key, 48 + index]),
-      [' ', ' ', 'Space', 32], ['`', '~', 'Backquote', 192], ['-', '_', 'Minus', 189], ['=', '+', 'Equal', 187],
-      ['[', '{', 'BracketLeft', 219], [']', '}', 'BracketRight', 221], ['\\', '|', 'Backslash', 220],
-      [';', ':', 'Semicolon', 186], ["'", '"', 'Quote', 222], [',', '<', 'Comma', 188],
-      ['.', '>', 'Period', 190], ['/', '?', 'Slash', 191],
-    ];
-    entry = pairs.find(([plain, shifted]) => value === plain || value === shifted);
-  }
-  if (!entry) return null;
-  const [plain, shifted, code, windowsVirtualKeyCode] = entry;
-  const text = modifiers & 8 ? shifted : value;
-  return { key: text, code, windowsVirtualKeyCode, modifiers: modifiers | (text !== plain ? 8 : 0), text, unmodifiedText: text };
-}
-function preparePressRequest(args) {
-  try {
-  // Common single-chord spellings are equivalent to the existing structured
-  // key/modifiers contract. Only supported shortcuts are normalized here;
-  // arbitrary chords remain rejected before any page input.
-  const supplied=String(args.key||'');
-  const selectAll=/^(?:Ctrl|Control|Cmd|Command|Meta)\s*\+\s*A$/i.exec(supplied);
-  const shiftTab=/^Shift\s*\+\s*Tab$/i.exec(supplied);
-  if((selectAll||shiftTab)&&Array.isArray(args.modifiers)&&args.modifiers.length)throw capacityError('Use either a supported shortcut spelling or key and modifiers, not both.','BROWSER_VALIDATION');
-  const rawKey=selectAll?'a':shiftTab?'Tab':supplied;
-  const key=rawKey.toLowerCase()==='a'?'A':rawKey;
-  const effectiveModifiers=selectAll?[/^(?:Ctrl|Control)/i.test(supplied)?'Control':'Meta']:shiftTab?['Shift']:args.modifiers;
-  const modifiers=keyboardModifiers(effectiveModifiers);
-  const keys = { Enter: { code: 'Enter', windowsVirtualKeyCode: 13 }, Tab: { code: 'Tab', windowsVirtualKeyCode: 9 }, Escape: { code: 'Escape', windowsVirtualKeyCode: 27 }, Backspace: { code: 'Backspace', windowsVirtualKeyCode: 8 }, Delete: { code: 'Delete', windowsVirtualKeyCode: 46 }, Home: { code: 'Home', windowsVirtualKeyCode: 36 }, End: { code: 'End', windowsVirtualKeyCode: 35 }, PageUp: { code: 'PageUp', windowsVirtualKeyCode: 33 }, PageDown: { code: 'PageDown', windowsVirtualKeyCode: 34 }, ArrowDown: { code: 'ArrowDown', windowsVirtualKeyCode: 40 }, ArrowUp: { code: 'ArrowUp', windowsVirtualKeyCode: 38 }, ArrowLeft: { code: 'ArrowLeft', windowsVirtualKeyCode: 37 }, ArrowRight: { code: 'ArrowRight', windowsVirtualKeyCode: 39 }, Space: { code: 'Space', windowsVirtualKeyCode: 32 }, A: { code: 'KeyA', windowsVirtualKeyCode: 65 } };
-  // Printable press delivers the full trusted keyboard sequence. Bulk fill
-  // and type retain their efficient insertion path. Modified shortcuts must
-  // never also insert their letter; preserve the existing Control/Meta+A
-  // contract and reject other modified printable shortcuts.
-  const printable = modifiers & 7 ? null : printableKeyEvent(rawKey === 'Space' ? ' ' : rawKey, modifiers);
-  if (!printable && (!Object.hasOwn(keys, key) || key === 'A' && (!(modifiers & 6) || modifiers & 1))) throw capacityError('Use one printable character, a supported editing/navigation key, or key: a with modifiers: [Control] or [Meta] to select all. Use type or fill for longer text.', 'BROWSER_VALIDATION');
-  return {rawKey,key,modifiers,keys,printable};
-  } catch(cause) {
-    throw Object.assign(cause,{code:'BROWSER_VALIDATION',actionDispatched:false,inputDispatched:false});
-  }
-}
+
 const containedWindowOptions = browserSession => ({
   width: 1280, height: 900, useContentSize: true, show: false, focusable: false, skipTaskbar: true,
   frame: false, fullscreenable: false, minimizable: false, maximizable: false, backgroundColor: '#000000', autoHideMenuBar: true, title: 'BLACKICE contained browser',
@@ -1879,16 +1832,23 @@ export class ElectronBrowserDriver extends EventEmitter {
   async prepareCredentialFill(value, { signal, source = 'agent', owner: context } = {}) {
     const args = browserCredentialTarget({ browser: 'relay', ...value }), tab = this.tab(args.tabId);
     const owner = browserOwner(context);
-    const unavailable = () => Object.assign(error('The protected password target changed or could not be verified.'), { code: 'BROWSER_CREDENTIAL_TARGET_CHANGED' });
+    const unavailable = () => Object.assign(error('The protected password target changed or could not be verified.'), { code: 'BROWSER_CREDENTIAL_TARGET_CHANGED', credentialStage: 'target-inspection', credentialCause: 'target-invalid' });
+    const assertDocument = () => {
+      try { this.assertInputDocument(tab, args); }
+      catch (cause) {
+        if (cause?.code === 'BROWSER_INPUT_DOCUMENT_CHANGED') Object.assign(cause, { credentialStage: 'target-inspection', credentialCause: 'page-identity-changed' });
+        throw cause;
+      }
+    };
     if (source !== 'agent' || tab.purpose === 'chat-mode' || owner && !sameOwner(tab.owner, owner) && !(owner.allowUserTabs && !tab.owner)) throw unavailable();
     if (owner && tab.owner) tab.owner.runId = owner.runId;
     tab.capacityReadOnlyOpen = null;
-    await this.activate(tab, signal); this.assertInputDocument(tab, args); cancel(signal);
+    await this.activate(tab, signal); assertDocument(); cancel(signal);
     const refs = [args.passwordRef, args.confirmationRef, args.usernameRef].filter(Boolean), frame = tab.refs.get(args.passwordRef);
     if (!frame || refs.some(ref => tab.refs.get(ref) !== frame) || new URL(frame.url).origin !== args.origin) throw unavailable();
     const frameUrl = frame.url, input = { ...args, frameUrl };
     const assertCurrent = () => {
-      cancel(signal); this.assertInputDocument(tab, args);
+      cancel(signal); assertDocument();
       if (this.closed || tab.window.isDestroyed() || tab.purpose === 'chat-mode' || owner && !sameOwner(tab.owner, owner) && !(owner.allowUserTabs && !tab.owner) || tab.pendingInteraction || tab.suspendedWork.size || frame.url !== frameUrl || refs.some(ref => tab.refs.get(ref) !== frame)) throw unavailable();
     };
     const evaluate = secret => frame.executeJavaScript(`(${credentialFields.toString()})(${JSON.stringify(this.key)},${JSON.stringify(input)}${secret === undefined ? '' : ',' + JSON.stringify(secret)})`);
@@ -1904,35 +1864,40 @@ export class ElectronBrowserDriver extends EventEmitter {
         if (result?.filled !== true) throw unavailable();
         cancel(signal);
         return { filled: true, submissionRequested: false };
-      } catch { throw Object.assign(error('Credential filling could not be confirmed. Inspect the page before trying again.'), { code: 'BROWSER_CREDENTIAL_FILL_UNCONFIRMED' }); }
+      } catch { throw Object.assign(error('Credential filling could not be confirmed. Inspect the page before trying again.'), { code: 'BROWSER_CREDENTIAL_FILL_UNCONFIRMED', credentialStage: 'field-fill', credentialCause: 'fill-unconfirmed' }); }
     };
   }
   async prepareCredentialAuthentication(value, options = {}) {
     const { intent, submitRef, requestId, ...fill } = value;
     if (!['login','signup'].includes(intent) || typeof submitRef !== 'string' || !submitRef || !/^[A-Za-z0-9_-]{1,100}$/.test(requestId))
-      throw capacityError('Use an exact credential authentication target.', 'BROWSER_CREDENTIAL_TARGET_CHANGED');
+      throw Object.assign(capacityError('Use an exact credential authentication target.', 'BROWSER_CREDENTIAL_TARGET_CHANGED'), { credentialStage: 'submit-validation', credentialCause: 'target-invalid' });
     const commitFill = await this.prepareCredentialFill(fill, options);
     const tab = this.tab(fill.tabId), frame = tab.refs.get(fill.passwordRef), args = { ...fill, intent, submitRef, requestId };
     const check = () => {
-      cancel(options.signal); this.assertInputDocument(tab, fill);
+      cancel(options.signal);
+      try { this.assertInputDocument(tab, fill); }
+      catch (cause) {
+        if (cause?.code === 'BROWSER_INPUT_DOCUMENT_CHANGED') Object.assign(cause, { credentialStage: 'submit-validation', credentialCause: 'page-identity-changed' });
+        throw cause;
+      }
       if (this.closed || tab.window.isDestroyed() || tab.refs.get(submitRef) !== frame || tab.refs.get(fill.passwordRef) !== frame)
-        throw capacityError('The authentication target changed.', 'BROWSER_CREDENTIAL_TARGET_CHANGED');
+        throw Object.assign(capacityError('The authentication target changed.', 'BROWSER_CREDENTIAL_TARGET_CHANGED'), { credentialStage: 'submit-validation', credentialCause: 'target-invalid' });
     };
     const inspect = dispatch => frame.executeJavaScript(`(${credentialAuthenticationForm.toString()})(${JSON.stringify(this.key)},${JSON.stringify(args)},${dispatch})`);
     check();
     if ((await this.pageWork(tab, inspect(false), options.signal))?.valid !== true)
-      throw capacityError('This helper cannot submit this form. Use credential fill, then the ordinary browser controls; no submission was attempted.', 'BROWSER_CREDENTIAL_AUTH_UNSUPPORTED');
+      throw Object.assign(capacityError('This helper cannot submit this form. Use credential fill, then the ordinary browser controls; no submission was attempted.', 'BROWSER_CREDENTIAL_AUTH_UNSUPPORTED'), { credentialStage: 'submit-validation', credentialCause: 'unsupported-form' });
     check(); let used = false;
     return async (secret, beforeDispatch) => {
       if (used || typeof beforeDispatch !== 'function') throw capacityError('Authentication requires an unused authorized host operation.', 'BROWSER_CREDENTIAL_AUTH_AUTHORITY');
       used = true;
       await commitFill(secret);
       check();
-      if ((await this.pageWork(tab, inspect(false), options.signal))?.valid !== true) throw capacityError('The authentication form changed.', 'BROWSER_CREDENTIAL_TARGET_CHANGED');
+      if ((await this.pageWork(tab, inspect(false), options.signal))?.valid !== true) throw Object.assign(capacityError('The authentication form changed.', 'BROWSER_CREDENTIAL_TARGET_CHANGED'), { credentialStage: 'submit-validation', credentialCause: 'form-changed' });
       await beforeDispatch(); check();
       // After this point a lost renderer reply is an uncertain dispatch. Never replay.
       const result = await this.pageWork(tab, inspect(true), options.signal);
-      if (result?.submissionRequested !== true) throw capacityError('Authentication dispatch could not be confirmed.', 'BROWSER_CREDENTIAL_AUTH_UNCONFIRMED');
+      if (result?.submissionRequested !== true) throw Object.assign(capacityError('Authentication dispatch could not be confirmed.', 'BROWSER_CREDENTIAL_AUTH_UNCONFIRMED'), { credentialStage: 'submit-dispatch', credentialCause: 'submission-unconfirmed' });
       return { submissionRequested: true, authenticated: false };
     };
   }
@@ -2094,7 +2059,8 @@ export class ElectronBrowserDriver extends EventEmitter {
         // Chromium reports no OS document focus. Never grant that exception
         // to a child frame (whose focus might belong to a different frame).
         const offscreenMain=!tab.window.liveSurface&&proof.frame===wc.mainFrame;
-        if(proof.result?.focused!==true||proof.result.documentFocused===false&&!offscreenMain)throw Object.assign(error('The observed keyboard target no longer has focus. Inspect that field before retrying.'),{code:'BROWSER_INPUT_FOCUS_CHANGED',inputDispatched:false,keyboardStage:'pre-key-input'});
+        if(proof.result?.focused!==true||proof.result.documentFocused===false&&!offscreenMain)throw Object.assign(error('The observed keyboard target no longer has focus. Inspect that field before retrying.'),{code:'BROWSER_INPUT_FOCUS_CHANGED',inputDispatched:false,keyboardStage:'pre-key-input',
+          keyboardFocus:{targetFocused:proof.result?.focused===true,...(typeof proof.result?.documentFocused==='boolean'?{documentFocused:proof.result.documentFocused}:{}),mainFrame:proof.frame===wc.mainFrame,offscreenMain}});
         this.assertInputDocument(tab,expected);
       } else this.assertInputDocument(tab, keyboard && expected ? { ...expected, action: undefined } : expected);
       if (method === 'Input.dispatchMouseEvent' && ['mouseMoved', 'mousePressed', 'mouseWheel'].includes(params.type) && expected?.ref) {
@@ -2114,7 +2080,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     }
   }
   async assertPointerReference(tab, expected, point, signal, sessionId) {
-    let objectId,check='layout-metrics',geometryChanged=false,pointerVerification;
+    let objectId,check='layout-metrics',geometryChanged=false,pointerVerification,pointerControlBinding;
     const observedLineage = tab.refContexts?.get(expected.ref)?.stamp?.lineage;
     const diagnostic = { pointerSession: sessionId ? 'child-target' : 'top-level',
       ...(observedLineage?.length ? { pointerObservedFrame: observedLineage.length === 1 ? 'main' : 'embedded' } : {}),
@@ -2145,6 +2111,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       if (checked.exceptionDetails || checked.result?.value?.verified !== true) {
         const proof=checked.result?.value;
         const rejected=proof?.__blackiceElementError;
+        pointerControlBinding=projectBrowserControlBinding(rejected);
         geometryChanged=!checked.exceptionDetails&&proof?.verified===false&&proof.reason==='pointer-hit-mismatch';
         if (geometryChanged && proof.diagnostic) {
           const { pointerHitRelationship, pointerRendererHit, pointerNativeHitKind, pointerWithinTargetBox } = proof.diagnostic;
@@ -2161,7 +2128,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     } catch (cause) {
       if (cause?.name === 'AbortError' || ['BROWSER_CONTAINMENT_LOST', 'BROWSER_RENDERER_GONE', 'BROWSER_INTERACTION_PENDING'].includes(cause?.code)) throw cause;
       if(check==='hit-location'&&/No node found at given location/i.test(String(cause?.message||cause)))geometryChanged=true;
-      throw Object.assign(error('The pointer target changed or could not be verified ('+check+'). Take a fresh snapshot before acting.'), { code: 'BROWSER_REF_STALE', browserReferenceDiagnostic: {...this.referenceDiagnostic(tab, expected.ref),pointerCheck:check,...projectPointerEvidence(diagnostic),...(pointerVerification?{pointerVerification}:{})}, [pointerIdentityGuard]:true, [pointerGeometryRecovery]:geometryChanged });
+      throw Object.assign(error('The pointer target changed or could not be verified ('+check+'). Take a fresh snapshot before acting.'), { code: 'BROWSER_REF_STALE', browserReferenceDiagnostic: {...this.referenceDiagnostic(tab, expected.ref),...pointerControlBinding,pointerCheck:check,...projectPointerEvidence(diagnostic),...(pointerVerification?{pointerVerification}:{})}, [pointerIdentityGuard]:true, [pointerGeometryRecovery]:geometryChanged });
     } finally {
       if (objectId) void this.cdp(tab, 'Runtime.releaseObject', { objectId }, undefined, undefined, sessionId).catch(() => {});
     }
@@ -2328,7 +2295,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         // This host-observed failure precedes pointer dispatch. Preparation may
         // have scrolled the page, so do not claim that the whole action had no effects.
         if (beforeInput) throw Object.assign(error('The page changed before the requested pointer input was dispatched. Take a fresh snapshot before acting.'), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED', inputDispatched: false, [pointerIdentityGuard]:true });
-        throw error('The page changed while preparing browser input. Take a fresh snapshot before acting.');
+        throw Object.assign(error('The page changed while the screenshot was being captured. Take a fresh screenshot before acting.'), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED' });
       }
     } }).catch(reason => {
       // In click/hover preparation, the pointer routine has not been invoked.
@@ -2846,7 +2813,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         receipt = { [args.action === 'click' ? 'clicked' : 'hovered']: args.ref, input: 'browser protocol' };
       } else {
         const viewport = await bounded(tab.window.webContents.executeJavaScript('({width:innerWidth,height:innerHeight})'), signal);
-        if (![args.x, args.y].every(n => Number.isFinite(n) && n >= 0) || args.x >= viewport.width || args.y >= viewport.height) throw error(`Screenshot coordinates must be within the current ${viewport.width} × ${viewport.height} browser viewport.`);
+        if (![args.x, args.y].every(n => Number.isFinite(n) && n >= 0) || args.x >= viewport.width || args.y >= viewport.height) throw Object.assign(error(`Screenshot coordinates must be within the current ${viewport.width} × ${viewport.height} browser viewport.`), { inputDispatched: false });
         const { retries } = await this.capture(tab, signal, tab.revision, { beforeInput: true });
         if (retries) {
           const current = await bounded(tab.window.webContents.executeJavaScript('({width:innerWidth,height:innerHeight})'), signal);

@@ -6,6 +6,8 @@ import { BROWSER_CLEANUP_PROTOCOL } from '../lib/browser-cleanup-policy.mjs';
 import { legacyBrowserCleanupProtocol, legacyToolCatalogVersion, legacyToolCatalogSha256 } from './fixtures/chatgpt-tool-catalog-legacy-policy.mjs';
 import { createChatGPTToolCatalog } from '../lib/chatgpt-tool-catalog.mjs';
 import { DirectExecutionAPI } from '../lib/direct-execution-api.mjs';
+import { browserPressKeySchema, browserKeyboardModifiersSchema, browserPressArgumentsSchema } from '../lib/browser-key-contract.mjs';
+import { withTaskContext } from '../lib/direct-task-context-schema.mjs';
 import { ChatGPTPlanningAPI } from '../lib/chatgpt-planning.mjs';
 import { chatGPTFileImportTool } from '../lib/chatgpt-file-import.mjs';
 import { desktopRestartTool } from '../lib/desktop-restart-tool.mjs';
@@ -25,12 +27,37 @@ const provider = tools => ({ tools: () => tools, call: unavailable });
 const frozenCatalog = JSON.parse(readFileSync(new URL('./fixtures/chatgpt-tool-catalog-28f8e0f5.json', import.meta.url), 'utf8'));
 const withoutDescriptions = value => Array.isArray(value) ? value.map(withoutDescriptions) : value && typeof value === 'object'
   ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'description').map(([key, item]) => [key, withoutDescriptions(item)])) : value;
-// The frozen 28f8 contract remains immutable. Only the two additive, explicitly
-// tested browser causality fields are exempt from its historical comparison.
-const withoutAddedBrowserReceipts=tools=>withoutDescriptions(tools).map(tool=>{
-  if(!['blackice_browser_action','blackice_browser_upload'].includes(tool.name))return tool;
-  const {observationReceipt,...properties}=tool.inputSchema.properties;
-  return {...tool,inputSchema:{...tool.inputSchema,properties}};
+// The frozen 28f8 contract remains immutable. Assert each reviewed input-contract
+// change before projecting only those fields and the added causality receipts.
+const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).map(tool => {
+  if (!['blackice_browser_action', 'blackice_browser_upload'].includes(tool.name)) return tool;
+  const { observationReceipt, ...properties } = tool.inputSchema.properties;
+  if (tool.name === 'blackice_browser_upload') return { ...tool, inputSchema: { ...tool.inputSchema, properties } };
+  const previous = withoutDescriptions(frozenCatalog.tools.find(item => item.name === tool.name).inputSchema);
+  const action = name => ({ type: 'string', const: name });
+  const expected = withoutDescriptions(withTaskContext({
+    properties: {
+      key: { ...previous.properties.key, ...browserPressKeySchema },
+      modifiers: { ...previous.properties.modifiers, ...browserKeyboardModifiersSchema },
+    },
+    oneOf: [
+      { type: 'object', properties: { action: action('fill'), text: { type: 'string', maxLength: 50000 }, value: { type: 'string', maxLength: 50000 } },
+        required: ['action'], oneOf: [{ required: ['text'] }, { required: ['value'] }] },
+      { type: 'object', properties: { action: action('type'), text: { type: 'string', minLength: 1, maxLength: 16384 },
+        expectedDocumentId: { type: 'string', minLength: 1, maxLength: 200 }, expectedUrl: { type: 'string', minLength: 1, maxLength: 20000 } },
+        required: ['action', 'text', 'expectedDocumentId', 'expectedUrl'] },
+      { ...browserPressArgumentsSchema, properties: { action: action('press') }, required: ['action', 'key'] },
+      { type: 'object', properties: { action: { type: 'string', enum: previous.properties.action.enum.filter(name => !['fill', 'type', 'press'].includes(name)) } },
+        required: ['action'] },
+    ],
+  }));
+  assert.deepEqual(tool.inputSchema.oneOf, expected.oneOf, 'Published action branches must retain their reviewed constraints and task context');
+  assert.deepEqual(properties.key, expected.properties.key, 'Published keys must use the shared press contract and retain the direct bounds');
+  assert.deepEqual(properties.modifiers, expected.properties.modifiers, 'Published modifiers must use the shared keyboard contract');
+  const { oneOf, ...historicalSchema } = tool.inputSchema;
+  return { ...tool, inputSchema: { ...historicalSchema, properties: {
+    ...properties, key: previous.properties.key, modifiers: previous.properties.modifiers,
+  } } };
 });
 
 test('current catalog matches its live provider schemas and preserves runtime contracts', () => {
@@ -59,7 +86,7 @@ test('current catalog matches its live provider schemas and preserves runtime co
   });
   // Wording can change independently. Field types, actions, scopes and annotations
   // remain the same as the captured source contract unless deliberately reviewed.
-  assert.deepEqual(withoutAddedBrowserReceipts(current), withoutDescriptions(frozenCatalog.tools));
+  assert.deepEqual(projectHistoricalBrowserContracts(current), withoutDescriptions(frozenCatalog.tools));
   for(const name of ['blackice_browser_action','blackice_browser_upload']){
     const observationReceipt=current.find(tool=>tool.name===name)?.inputSchema.properties.observationReceipt;
     assert.deepEqual({type:observationReceipt?.type,minLength:observationReceipt?.minLength,maxLength:observationReceipt?.maxLength},
