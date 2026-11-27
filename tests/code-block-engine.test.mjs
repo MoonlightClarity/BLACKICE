@@ -8,6 +8,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {HarnessEngine} from '../lib/engine.mjs';
 import {ProviderRuntime} from '../lib/providers.mjs';
 import {createSkillsCatalog} from '../lib/skills-catalog.mjs';
+import {SkillEditStore} from '../lib/skill-edits.mjs';
 import {BENCHMARK_AGENT_TOOLS_PROFILE,benchmarkHash} from '../lib/benchmark-profile.mjs';
 import {benchmarkFixture,fixtureWorkflow,validSource,toolJSON,readHashes} from './helpers/minicpm-benchmark-fixture.mjs';
 
@@ -20,6 +21,12 @@ const receipt=result=>{
  assert.ok(found,'The observation must cite a real delivered Directory host receipt.');
  return found[1];
 };
+// Fresh readers compare all durable owner rows and the mutation generation, independent of catalog caches.
+async function readOwnerSkillState(dataDir){
+ const store=new SkillEditStore({dataDir});
+ try{return{entries:await store.read(),generation:await store.getVersion()};}
+ finally{await store.close();}
+}
 class NoExternalModel extends EventEmitter {
  status(){return{connected:false,authenticated:false,models:[]};}
  async close(){}
@@ -34,7 +41,7 @@ async function setup(t,{profile=BENCHMARK_AGENT_TOOLS_PROFILE,steps,ownerMethod=
  const names=profile===BENCHMARK_AGENT_TOOLS_PROFILE
   ?['relay_directory_action','relay_workspace','relay_code','relay_skills']
   :['relay_directory_action','relay_workspace'];
- let engine,runtime,catalog,stage=0,protocolError=null,runId,method,skillFileBefore;
+ let engine,runtime,catalog,stage=0,protocolError=null,runId,method,skillStateBefore;
  // The next HTTP request carries the result; its accepted-delivery callback follows the response.
  const get=id=>{assert.ok(executed.has(id),'Missing actual executed result: '+id);return executed.get(id);};
  const value=id=>toolJSON(get(id));
@@ -123,7 +130,7 @@ async function setup(t,{profile=BENCHMARK_AGENT_TOOLS_PROFILE,steps,ownerMethod=
   const initial=await catalog.detail({id:'library-modular-development'});
   method=await catalog.save({id:initial.id,value:{expectedRevision:initial.revision,
    content:'# Modular Development\nOWNER_MODULAR_DEVELOPMENT_FIXTURE\nKeep the public contract fixed. Save, read back, check, and repair the current source.\n'}});
-  skillFileBefore=fs.readFileSync(path.join(engine.dataDir,'skill-edits','skills.json'));
+  skillStateBefore=await readOwnerSkillState(engine.dataDir);
  }
  const workflow=structuredClone(fixtureWorkflow);
  workflow.id='code-block-composed-'+randomUUID();
@@ -169,7 +176,7 @@ async function setup(t,{profile=BENCHMARK_AGENT_TOOLS_PROFILE,steps,ownerMethod=
  assert.deepEqual(run.benchmarkDeadline,admittedDeadline);
  if(!ordinary)assert.equal(Date.parse(admittedDeadline.deadlineAt)-Date.parse(run.createdAt),30000);
  for(const row of deadlineSnapshots)assert.deepEqual(row.value,admittedDeadline,'Planning or execution must not restart the admitted wall clock');
- if(skillFileBefore)assert.deepEqual(fs.readFileSync(path.join(engine.dataDir,'skill-edits','skills.json')),skillFileBefore);
+ if(skillStateBefore)assert.deepEqual(await readOwnerSkillState(engine.dataDir),skillStateBefore,'Reasoning must preserve every persisted owner skill record and its mutation generation');
  const ledger=(await engine.actionDirectories.get(runId,'Fixture')).read();
  return{f,run,runtime,engine,requests,executed,delivered,openings,denied,deadlineSnapshots,reviews,ledger,method,get,value,names};
 }
