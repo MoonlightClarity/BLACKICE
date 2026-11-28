@@ -395,9 +395,25 @@ test('model effects view supplies exact reconcile identity without suggesting an
   assert.equal(originals[0].reconcileIdentity,undefined);
 });
 
-test('the Goal effect projection preserves the .75 Goal tool catalog fingerprint', () => {
-  const {catalogHash}=createProviderExecutionContract({dynamicTools:[GOAL_TOOL],planningContractVersion:1});
+test('the reviewed milestone schema preserves the .75 Goal catalog outside its explicit delta', () => {
+  const original = structuredClone(GOAL_TOOL);
+  assert.deepEqual(GOAL_TOOL.inputSchema.properties.milestone, {
+    type: 'string', minLength: 1, maxLength: 1000,
+    pattern: "^(?=[\\s\\S]*\\S)[^\\u0000]+$",
+    description: "Optional nonblank identifier for a reported goal-advancing change, accompanied by evidence. Omit when there is no milestone; a supplied value must contain 1 to 1,000 characters and no NUL. The result states whether the host independently observed it.",
+  });
+  assert.equal(GOAL_TOOL.inputSchema.required.includes('milestone'), false);
+
+  // M5 exposes the existing runtime milestone predicate to the provider. Undo
+  // only that reviewed schema and guidance delta; keep the .75 hash frozen.
+  const historical = structuredClone(GOAL_TOOL);
+  delete historical.inputSchema.properties.milestone.minLength;
+  delete historical.inputSchema.properties.milestone.pattern;
+  historical.inputSchema.properties.milestone.description =
+    "Identifier for a reported goal-advancing change, accompanied by evidence. The result states whether the host independently observed it.";
+  const {catalogHash}=createProviderExecutionContract({dynamicTools:[historical],planningContractVersion:1});
   assert.equal(catalogHash,'22d3ee1da8210555bf0c2f946626d2a02badac6a87a40b4d270703cbeb57418f');
+  assert.deepEqual(GOAL_TOOL, original, 'Historical projection must not mutate the live tool definition.');
 });
 
 test('native select pre-input refusal does not create an unknown external effect', () => {
