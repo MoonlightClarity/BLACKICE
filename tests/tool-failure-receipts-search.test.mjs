@@ -48,7 +48,17 @@ test('the primary Receipts activity view exposes and searches retained failures 
  assert.equal(page.coverage.omittedFailures,2);
  assert.equal(page.items[0].id,'failure:5');
  assert.match(page.items[0].text,/BROWSER_TASK_TAB_LIMIT/);
- assert.match(page.items[1].text,/recovered/);
+ const retriedFailure=JSON.parse(page.items[1].text);
+ assert.equal(page.items[1].id,'failure:4');
+ assert.equal(retriedFailure.code,'BROWSER_REF_STALE');
+ assert.equal(retriedFailure.state,'failed');
+ assert.equal(retriedFailure.outcome,'failure');
+ assert.equal(retriedFailure.actionDispatched,false);
+ assert.deepEqual(retriedFailure.recovery,{matchBasis:'same-node-tool-and-exact-arguments',matchingSuccessRecorded:true});
+ const unmatchedFailure=JSON.parse(page.items[0].text);
+ assert.equal(unmatchedFailure.state,'failed');
+ assert.equal(unmatchedFailure.outcome,'failure');
+ assert.deepEqual(unmatchedFailure.recovery,{matchBasis:'same-node-tool-and-exact-arguments',matchingSuccessRecorded:false});
  assert.equal(searchRunActivity(run,{view:'failures',q:'BROWSER_REF_STALE'}).totalMatches,1);
  assert.equal(searchRunActivity(run,{view:'failures',q:'run_js'}).items[0].title,'relay_workspace / run_js');
  assert.equal(searchRunActivity(run,{view:'failures',q:'DO-NOT-LEAK'}).totalMatches,0);
