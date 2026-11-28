@@ -19,9 +19,9 @@ const waitFor = async (fn, message = 'condition') => {
 const graph = () => ({id:'goal-test',name:'Goal test',nodes:[{id:'input',type:'input',name:'Input'},{id:'agent',type:'agent',name:'Agent',model:'test-model',prompt:'Do the task.'},{id:'output',type:'output',name:'Output'}],edges:[{id:'in',source:'input',target:'agent'},{id:'out',source:'agent',target:'output'}],settings:{planningMode:'off',maxParallel:1}});
 class Runtime extends EventEmitter {
   constructor(execute) { super(); this.execute = execute; this.calls = []; this.defaultModel = 'test-model'; }
-  status() { return {connected:true,authenticated:true,defaultModel:this.defaultModel}; }
+  status() { return {connected:true,authenticated:true,defaultModel:this.defaultModel,models:[{id:this.defaultModel,supportsTools:true}]}; }
   async runAgent(options) {
-    if(options.hostOnlyTools===true){
+    if(options.hostOnlyTools===true&&options.prompt.includes('\nREVIEW DATA (JSON):\n')){
       const {snapshot}=JSON.parse(options.prompt.split('\nREVIEW DATA (JSON):\n').at(-1));
       const refs=snapshot.evidence.records.map(row=>row.citationRef);
       return {output:JSON.stringify({decision:'respond',summary:'The scripted fixture result was assessed.',remaining:[],nextAction:'',
@@ -1441,4 +1441,98 @@ test('on-demand discovery surfaces a readable Job Search candidate for exact ini
   await waitFor(()=>engine.getRun(next.id).settled,'unrelated question settled');
   assert.equal(calls.length,3);
   assert.doesNotMatch(calls[2],/library-job-search/);
+});
+
+async function unfinishedDirectoryWorkPeriod(options, turn) {
+  const call=async(action,fields={})=>{
+    const result=await options.onToolCall({name:'relay_directory_action',callId:'unfinished-'+turn+'-'+action,arguments:{action,...fields}});
+    assert.equal(result.success,true,JSON.stringify(result));
+    return JSON.parse(result.contentItems[0].text);
+  };
+  if(turn===1){
+    await call('plan',{actions:[{id:'compare_sources',objective:'Compare the three authoritative reference sources',dependsOn:[]}]});
+    await call('focus',{id:'compare_sources'});
+  }
+  const candidate={output:'The source comparison remains unfinished.',signal:options.signal,remainingSteps:10};
+  assert.equal((await options.onBeforeFinal(candidate)).continue,true);
+  return options.onBeforeFinal(candidate);
+}
+
+for(const directoryDiagnostics of ['off','maximal'])test('Directory host-incomplete Goal periods preserve failed receipts and continue beyond three within the turn limit: '+directoryDiagnostics,async t=>{
+  const objective='Compare the three authoritative reference sources.';
+  const {engine,goals,runtime}=await fixture(t,unfinishedDirectoryWorkPeriod);
+  const first=engine.startRun({workflow:graph(),input:{task:objective,directoryActions:'on',directoryDiagnostics,goal:{objective,maxTurns:4}}});
+  await waitFor(async()=>['blocked','budget_exhausted'].includes((await goals.get(first.id))?.status),'bounded Directory Goal settlement');
+  const goal=await goals.get(first.id);
+  const failures=[...engine.runs.values()].filter(run=>(run.taskId||run.id)===first.id);
+  assert.ok(failures.every(run=>run.errorCode==='DIRECTORY_ACTION_UNFINISHED'),JSON.stringify(failures.map(run=>({code:run.errorCode,error:run.error}))));
+  assert.equal(goal.status,'budget_exhausted','A host incomplete boundary must not become the three-execution-failure block.');
+  assert.equal(runtime.calls.length,4,'Three failed incomplete periods must still admit the fourth authorized period.');
+  assert.equal(goal.repeatedFailures,0);
+  assert.equal(goal.failureKey,null);
+  assert.equal(goal.completionEvidence,null);
+  assert.deepEqual(goal.lastSettlementAssessment.continuationBoundary,{code:'DIRECTORY_ACTION_UNFINISHED',status:'incomplete',runStatus:'failed'});
+  const runs=[...engine.runs.values()].filter(run=>(run.taskId||run.id)===first.id);
+  assert.equal(runs.length,4);
+  for(const run of runs){
+    assert.equal(run.status,'failed');
+    assert.equal(run.settled,true);
+    assert.equal(run.errorCode,'DIRECTORY_ACTION_UNFINISHED');
+    assert.match(run.error,/No completion was recorded/);
+    assert.equal(run.nodes.agent.status,'failed');
+    assert.equal(run.nodes.agent.errorCode,run.errorCode);
+    assert.deepEqual(run.nodes.agent.directoryFinalReview,{reviewDecision:'rejected',code:run.errorCode,runId:run.id,nodeId:'agent'});
+    if(directoryDiagnostics==='off')assert.equal(run.events.some(event=>event.data?.type==='host.final-review'),false,'Continuation authority must not depend on optional diagnostics.');
+  }
+  const directory=(await engine.actionDirectories.get(first.id,objective)).read();
+  assert.equal(directory.actions.find(action=>action.id==='compare_sources').state,'active','Pending Directory work must not be reported complete.');
+});
+
+for(const stop of ['pause','deadline'])test('Directory host-incomplete Goal continuation still obeys '+stop+' after three periods',async t=>{
+  const release=deferred();t.after(()=>release.resolve());
+  let timeOffset=0;
+  const deadlineAt=new Date(Date.now()+60_000).toISOString();
+  const objective='Compare the three authoritative reference sources.';
+  const {engine,goals,runtime}=await fixture(t,async(options,turn)=>{
+    if(turn===4){await release.promise;options.signal.throwIfAborted();}
+    return unfinishedDirectoryWorkPeriod(options,turn);
+  },{goals:{now:()=>Date.now()+timeOffset}});
+  const first=engine.startRun({workflow:graph(),input:{task:objective,directoryActions:'on',directoryDiagnostics:'off',
+    goal:{objective,maxTurns:null,...(stop==='deadline'?{deadlineAt}:{})}}});
+  await waitFor(async()=>runtime.calls.length===4||(await goals.get(first.id))?.status==='blocked','fourth Directory work period');
+  assert.equal(runtime.calls.length,4,'The third host incomplete period must remain eligible for continuation.');
+  assert.equal((await goals.get(first.id)).repeatedFailures,0);
+  if(stop==='pause'){
+    assert.equal((await goals.control(first.id,{action:'pause_after_turn'})).goal.status,'paused');
+  }else{
+    timeOffset=60_001;
+    const expiry=goals.enqueue(first.id,()=>goals.expireIfDue(first.id));
+    release.resolve();
+    assert.equal(await expiry,true);
+  }
+  release.resolve();
+  await waitFor(()=>[...engine.runs.values()].filter(run=>(run.taskId||run.id)===first.id).every(run=>run.settled),'stopped Directory work settlement');
+  await new Promise(resolve=>setTimeout(resolve,30));
+  const goal=await goals.get(first.id);
+  assert.equal(goal.status,'paused');
+  assert.equal(runtime.calls.length,4,'Pause and deadline must forbid a fifth work period.');
+  assert.equal(goal.completionEvidence,null);
+  if(stop==='deadline')assert.ok(goal.deadlineExpiredAt);
+  const earlier=[...engine.runs.values()].filter(run=>(run.taskId||run.id)===first.id).slice(0,3);
+  assert.ok(earlier.every(run=>run.status==='failed'&&run.errorCode==='DIRECTORY_ACTION_UNFINISHED'));
+});
+
+for(const code of ['FIXTURE_EXECUTION_OUTAGE','DIRECTORY_ACTION_UNFINISHED'])test('Goal execution failure keeps the three-failure block without a host Directory rejection: '+code,async t=>{
+  const objective='Compare the three authoritative reference sources.';
+  const {engine,goals,runtime}=await fixture(t,async()=>{throw Object.assign(Error('The execution service failed before any host final review.'),{code});});
+  const first=engine.startRun({workflow:graph(),input:{task:objective,directoryActions:'on',directoryDiagnostics:'off',goal:{objective,maxTurns:null}}});
+  await waitFor(async()=>(await goals.get(first.id))?.status==='blocked','repeated execution failure block');
+  const goal=await goals.get(first.id);
+  assert.equal(runtime.calls.length,3);
+  assert.equal(goal.repeatedFailures,3);
+  assert.equal(goal.lastSettlementAssessment.continuationBoundary,undefined);
+  assert.equal(goal.completionEvidence,null);
+  const runs=[...engine.runs.values()].filter(run=>(run.taskId||run.id)===first.id);
+  assert.equal(runs.length,3);
+  assert.ok(runs.every(run=>run.status==='failed'&&run.errorCode===code&&!run.nodes.agent.directoryFinalReview));
 });
