@@ -7,6 +7,10 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { BrowserCredentialVault, BROWSER_CREDENTIAL_PROFILE } from '../lib/browser-credentials.mjs';
+import {BrowserWorkspace} from '../lib/browser.mjs';
+import {createBrowserCredentialToolHandler} from '../lib/browser-credential-tools.mjs';
+import {toolResultEvent} from '../lib/tool-outcomes.mjs';
+import {retainToolFailureHistory,projectToolFailureHistory,failureFingerprint} from '../public/next/chat/tool-failure.mjs';
 
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 const cryptography = key => ({
@@ -23,6 +27,93 @@ async function fixture(t, extra = {}) {
 const request = (requestId = 'signup:one') => ({ origin: 'https://example.test', username: 'person@example.test', requestId });
 const ref = entry => ({ credentialId: entry.credentialId, revision: entry.revision, origin: entry.origin });
 const context = expectedRevision => ({ source: 'user', expectedRevision });
+
+test('credential secret redaction preserves explicit host dispatch evidence without inventing missing evidence',async t=>{
+ const c=await fixture(t),entry=await c.vault.generate(request());
+ for(const flags of [{actionDispatched:false,inputDispatched:false},{actionDispatched:true,inputDispatched:true},{}]){
+  await assert.rejects(c.vault.withSecret(ref(entry),secret=>{throw Object.assign(Error(secret.password+' PRIVATE_ERROR'),{
+   code:'BROWSER_CREDENTIAL_FILL_UNCONFIRMED',credentialStage:'field-fill',credentialCause:'fill-unconfirmed',...flags,
+  });}),error=>{
+   assert.equal(error.code,'BROWSER_CREDENTIAL_FILL_UNCONFIRMED');
+   for(const key of ['actionDispatched','inputDispatched'])assert.equal(error[key],flags[key]);
+   assert.doesNotMatch(error.message+JSON.stringify(error),/PRIVATE_/);return true;
+  });
+ }
+});
+test('marked unknown authentication retains its typed original failure through restart and never resubmits',async t=>{
+ const c=await fixture(t),entry=await c.vault.generate(request()),input={...ref(entry),intent:'login',requestId:'diagnostic_unknown'};
+ let opened=0,password;
+ const result=await c.vault.authenticateOnce(input,async(secret,mark)=>{
+  opened++;password=secret.password;await mark();
+  throw Object.assign(Error(password+' PRIVATE_SUBMIT'),{code:'BROWSER_CREDENTIAL_AUTH_UNCONFIRMED',
+   credentialStage:'submit-dispatch',credentialCause:'submission-unconfirmed',inputDispatched:true});
+ },{ownerId:'diagnostic_owner',beforeDispatch:async()=>{}});
+ assert.equal(result.outcome,'unknown');assert.equal(result.submissionRequested,null);assert.equal(result.authenticated,false);
+ assert.equal(result.actionDispatched,undefined);assert.equal(result.failureDiagnostic.code,'BROWSER_CREDENTIAL_AUTH_UNCONFIRMED');
+ assert.equal(result.failureDiagnostic.credentialCause,'submission-unconfirmed');assert.equal(result.failureDiagnostic.inputDispatched,true);
+ assert.ok(!JSON.stringify(result).includes(password));assert.ok(!JSON.stringify(result).includes('PRIVATE_'));
+ const reopened=await c.open();
+ const retry=await reopened.authenticateOnce(input,()=>assert.fail('An unknown submission must never run again'),{ownerId:'diagnostic_owner',beforeDispatch:async()=>{}});
+ assert.equal(retry.existing,true);assert.equal(retry.outcome,'unknown');assert.equal(retry.submissionRequested,null);
+ assert.deepEqual(retry.failureDiagnostic,result.failureDiagnostic);assert.equal(opened,1);
+ const raw=await fs.readFile(c.vault.store.file,'utf8');assert.ok(!raw.includes(password));
+});
+test('failed diagnostic persistence remains visible while the earlier unknown marker still prevents replay',async t=>{
+ let failDiagnostic=false;
+ const io={...fs,rename:async(from,to)=>{if(failDiagnostic&&to.endsWith('vault.json'))throw Object.assign(Error('PRIVATE_STORAGE_PATH'),{code:'EACCES'});return fs.rename(from,to)}};
+ const c=await fixture(t,{io}),entry=await c.vault.generate(request()),input={...ref(entry),intent:'login',requestId:'diagnostic_save_failure'};
+ let opened=0;
+ const result=await c.vault.authenticateOnce(input,async(secret,mark)=>{
+  opened++;await mark();failDiagnostic=true;
+  throw Object.assign(Error(secret.password),{code:'BROWSER_INPUT_DOCUMENT_CHANGED',credentialStage:'submit-dispatch',credentialCause:'page-identity-changed'});
+ },{ownerId:'diagnostic_owner',beforeDispatch:async()=>{}});
+ assert.equal(result.outcome,'unknown');assert.equal(result.submissionRequested,null);assert.equal(result.authenticated,false);
+ assert.equal(result.diagnosticPersistence,'failed');assert.equal(result.failureDiagnostic.credentialCause,'page-identity-changed');
+ assert.equal(result.actionDispatched,undefined);assert.ok(!JSON.stringify(result).includes('PRIVATE_'));
+ failDiagnostic=false;
+ const reopened=await c.open();
+ const retry=await reopened.authenticateOnce(input,()=>assert.fail('The durable unknown marker still prevents replay'),{ownerId:'diagnostic_owner',beforeDispatch:async()=>{}});
+ assert.equal(retry.existing,true);assert.equal(retry.outcome,'unknown');assert.equal(retry.submissionRequested,null);assert.equal(opened,1);
+ assert.equal(retry.failureDiagnostic,undefined,'A failed save cannot claim durable diagnostic retention');
+});
+test('real credential wrapper, vault and tool retain original host cause through saved failure history',async t=>{
+ const c=await fixture(t),saved=await c.vault.save({...request('nested-cause'),password:'PRIVATE_PASSWORD_FIXTURE'},context(0));
+ const url='https://example.test/login',target={browser:'relay',tabId:'owned',credentialId:saved.credentialId,revision:saved.revision,
+  origin:saved.origin,expectedUrl:url,expectedDocumentId:'owned:1',passwordRef:'password'};
+ const driver={status:()=>({available:true,contained:true,activeTab:'owned',tabs:[{tabId:'owned',browser:'relay',url}]}),
+  async prepareCredentialFill(){return async()=>{throw Object.assign(Error('PRIVATE_RENDERER'),{
+   code:'BROWSER_CREDENTIAL_FILL_UNCONFIRMED',credentialStage:'field-fill',credentialCause:'fill-unconfirmed',
+   failureDiagnostic:{code:'BROWSER_INPUT_DOCUMENT_CHANGED',credentialStage:'target-inspection',credentialCause:'page-identity-changed',
+    inputDispatched:false,password:'PRIVATE_PASSWORD_FIXTURE',url:'PRIVATE_PAGE_URL'},
+  })}}};
+ const browser=new BrowserWorkspace({driver});t.after(()=>browser.close());
+ const handler=createBrowserCredentialToolHandler({vault:c.vault,browser,ownerId:'task:diagnostic',beforeDispatch:async()=>{}});
+ const call={name:'relay_credentials',arguments:{action:'fill',...target},callId:'credential-diagnostic-call'};
+ const result=await handler(call);
+ assert.equal(result.success,false);assert.equal(result.code,'BROWSER_CREDENTIAL_FILL_UNCONFIRMED');
+ assert.equal(result.failureDiagnostic.code,'BROWSER_INPUT_DOCUMENT_CHANGED');
+ assert.equal(result.failureDiagnostic.credentialCause,'page-identity-changed');assert.equal(result.failureDiagnostic.inputDispatched,false);
+ assert.equal(result.actionDispatched,undefined,'A child input rejection cannot prove the whole protected operation was absent');
+ const body=JSON.parse(result.contentItems[0].text);assert.deepEqual(body.failureDiagnostic,result.failureDiagnostic);
+ const event=toolResultEvent(call,result),history=projectToolFailureHistory(retainToolFailureHistory(undefined,{at:'2026-11-28T01:00:00.000Z',runId:'r',nodeId:'agent',data:event}));
+ assert.deepEqual(history.receipts[0].evidence.failureDiagnostic,result.failureDiagnostic);
+ const cause=history.receipts[0],other={...cause,evidence:{...cause.evidence,failureDiagnostic:{code:'BROWSER_CONTAINMENT_LOST'}}};
+ assert.notEqual(failureFingerprint(cause),failureFingerprint(other),'Original mechanical causes remain distinct under the same credential wrapper');
+ assert.ok(!JSON.stringify([result,history]).includes('PRIVATE_'));
+});
+test('a real username-unavailable refusal retains its existing no-dispatch proof across the vault',async t=>{
+ const c=await fixture(t),saved=await c.vault.save({...request('empty-username'),username:'',password:'PRIVATE_PASSWORD_FIXTURE'},context(0));
+ const url='https://example.test/login';
+ const browser=new BrowserWorkspace({driver:{status:()=>({available:true,contained:true,activeTab:'owned',tabs:[{tabId:'owned',browser:'relay',url}]}),
+  async prepareCredentialFill(){return ()=>assert.fail('Missing username must be rejected before fields are filled')}}});
+ t.after(()=>browser.close());
+ const handler=createBrowserCredentialToolHandler({vault:c.vault,browser,ownerId:'task:diagnostic',beforeDispatch:async()=>{}});
+ const result=await handler({name:'relay_credentials',arguments:{action:'fill',browser:'relay',tabId:'owned',credentialId:saved.credentialId,revision:saved.revision,
+  origin:saved.origin,expectedUrl:url,expectedDocumentId:'owned:1',passwordRef:'password',usernameRef:'username'}});
+ assert.equal(result.code,'BROWSER_CREDENTIAL_USERNAME_UNAVAILABLE');assert.equal(result.actionDispatched,false);
+ assert.equal(result.inputDispatched,undefined);assert.equal(JSON.parse(result.contentItems[0].text).actionDispatched,false);
+ assert.ok(!JSON.stringify(result).includes('PRIVATE_'));
+});
 
 test('generated secrets are committed encrypted before use, survive restart and never appear in metadata or backups', async t => {
   const c = await fixture(t), entry = await c.vault.generate(request()); let password;
@@ -309,7 +400,7 @@ test('protected callback errors retain only typed causes across secret redaction
       actionDispatched:false,inputDispatched:false,
     });}),cause=>{
       assert.equal(cause.code,'BROWSER_CREDENTIAL_TARGET_CHANGED');
-      assert.equal(cause.actionDispatched,undefined);assert.equal(cause.inputDispatched,undefined);
+      assert.equal(cause.actionDispatched,false);assert.equal(cause.inputDispatched,false);
       if(facts.credentialStage==='target-inspection') {
         assert.equal(cause.credentialStage,'target-inspection');
         assert.equal(cause.credentialCause,'target-invalid');

@@ -14,6 +14,31 @@ function fixtureWorkspace({ driver, ...options }) {
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 
+test('successful browser responses preserve only explicit host dispatch booleans including pending handoffs', async t => {
+  let returned;
+  const browser = fixtureWorkspace({ driver: { status: () => ({ available: true, contained: true }), perform: async () => returned } });
+  t.after(() => browser.close());
+  const handler = createBrowserToolHandler({ browser });
+  const call = { name: 'relay_browser', arguments: { action: 'click', browser: 'relay', tabId: 'owned-tab', ref: 'owned-button' } };
+  const page = { tabId: 'owned-tab', documentId: 'owned-tab:1', url: 'https://example.test/' };
+  for (const flags of [{ actionDispatched: true, inputDispatched: true }, { actionDispatched: false, inputDispatched: false }, {}, { actionDispatched: 'false', inputDispatched: 0 }]) {
+    returned = { ...page, ...flags, receipt: { actionDispatched: false, inputDispatched: false } };
+    const result = await handler(call);
+    assert.equal(result.success, true);
+    for (const key of ['actionDispatched', 'inputDispatched']) {
+      if (typeof flags[key] === 'boolean') assert.equal(result[key], flags[key]);
+      else assert.equal(Object.hasOwn(result, key), false, 'Nested content and non-Booleans cannot establish dispatch');
+    }
+  }
+  returned = { ...page, actionDispatched: false, inputDispatched: false,
+    pendingInteraction: { status: 'pending', kind: 'file_chooser', id: 'browser_input_11111111-1111-4111-8111-111111111111',
+      tabId: page.tabId, documentId: page.documentId, url: page.url } };
+  const pending = await handler(call);
+  assert.equal(pending.success, true); assert.equal(pending.actionDispatched, false); assert.equal(pending.inputDispatched, false);
+  const body = JSON.parse(pending.contentItems[0].text);
+  assert.equal(body.pendingInteraction.kind, 'file_chooser'); assert.equal(body.chooserUpload.nextCall.action, 'upload');
+});
+
 test('fill rejects malformed input, normalizes an unambiguous value alias and preserves empty clears', async t => {
   const calls = []; let field = 'Existing Operator';
   const browser = fixtureWorkspace({ driver: { status: () => ({ available: true, contained: true }), perform: async args => { calls.push(args); field = String(args.text ?? ''); return { tabId: args.tabId, receipt: { filled: true, characters: field.length } }; } } });

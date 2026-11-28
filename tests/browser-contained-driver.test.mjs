@@ -24,7 +24,7 @@ function rememberFixtureRef(driver, tab, ref, frame = tab.window.webContents.mai
 function pointerProof(method, params, ref, viewport = { width: 1280, height: 900 }) {
   if (method === 'Page.getLayoutMetrics') return { cssLayoutViewport: { pageX: 0, pageY: 0, clientWidth: viewport.width, clientHeight: viewport.height } };
   if (method === 'DOM.getNodeForLocation') { assert.ok(Number.isFinite(params.x) && Number.isFinite(params.y)); return { backendNodeId: 99 }; }
-  if (method === 'DOM.resolveNode') { assert.equal(params.backendNodeId, 99); return { object: { objectId: 'observed-pointer-control' } }; }
+  if (method === 'DOM.resolveNode') { assert.equal(params.backendNodeId, 99); return { object: { objectId: 'observed-pointer-control', type: 'object', subtype: 'node' } }; }
   if (method === 'Runtime.callFunctionOn') {
     assert.equal(params.objectId, 'observed-pointer-control'); assert.match(params.functionDeclaration, /pointer-verify/);
     assert.equal(params.arguments[1].value, ref);
@@ -503,6 +503,8 @@ test('a detached renderer ref preserves its message across a boundary that loses
     actionDispatched: false,
     inputDispatched: false,
     pointerStage: 'pre-pointer-identity',
+    browserReferenceDiagnostic: { reason: 'control-changed', controlBindingCause: 'control-disconnected',
+      observedRevision: 0, currentRevision: 0, topUrlChanged: false, frameUrlChanged: false, frameLineageChanged: false },
     recovery: { nextCall: { action: 'snapshot', browser: 'relay', tabId: tab.id }, refSource: 'frames[].elements[].ref' },
   });
   assert.equal(tab.window.protocol.some(item => item.method.startsWith('Input.')), false, 'A detached target must fail before browser input.');
@@ -1049,7 +1051,7 @@ test('keyboard focus refusals distinguish field focus from document focus withou
     [child, true, false, { targetFocused: true, documentFocused: false, mainFrame: false, offscreenMain: false }],
   ]) {
     rememberFixtureRef(driver, tab, 'field', frame);
-    driver.element = async () => ({ frame, result: { focused, documentFocused } });
+    driver.element = async () => ({ frame, result: { focused, documentFocused, keyboardFocus: { targetFocused: focused, documentFocused } } });
     const guard = { action: 'fill', ref: 'field', expectedUrl: tab.window.webContents.getURL(), expectedDocumentId: tab.id + ':' + tab.revision };
     await assert.rejects(driver.cdp(tab, 'Input.insertText', { text: 'fixture' }, undefined, guard), cause => {
       assert.equal(cause.code, 'BROWSER_INPUT_FOCUS_CHANGED'); assert.equal(cause.inputDispatched, false);
@@ -3799,7 +3801,7 @@ test('covered page modal returns actionable blocker evidence without dispatch',a
  assert.equal(first.success,false);assert.equal(first.code,'BROWSER_TARGET_COVERED');
  assert.equal(body.inputDispatched,false);assert.equal(body.actionDispatched,undefined);
  assert.deepEqual(JSON.parse(JSON.stringify(body.blocker)),{modalPresent:true,viewportOverlay:true,outOfViewport:false});
- assert.match(body.recovery.hint,/through its own visible controls/);
+ assert.match(body.recovery.hint,/Check whether it covers this target.*relevant visible controls/);
  assert.equal(f.tab.window.protocol.filter(call=>call.method==='Input.dispatchMouseEvent'&&call.params.type==='mousePressed').length,0);
  const safe=await goalPointerFixture(t);const blocked=await safe.wrapped(safe.original),other=JSON.parse(blocked.contentItems[0].text);
  assert.equal(other.blocker.modalPresent,false);
@@ -3863,4 +3865,352 @@ test('guarded directional scroll dispatches only on the current page through the
       code: 'BROWSER_INPUT_DOCUMENT_CHANGED', actionDispatched: false,
     });
   assert.equal(dispatched, 1);
+});
+
+
+test('diagnostic producer preserves covered reveal cause when optional modal inspection fails', async t => {
+  const f = await goalPointerFixture(t), doc = f.control.ownerDocument;
+  doc.defaultView = { innerWidth:1280,innerHeight:900,scrollX:0,scrollY:0,
+    getComputedStyle: () => ({overflowX:'hidden',overflowY:'auto',display:'block',visibility:'visible'}) };
+  const pane = {parentElement:null,getRootNode:()=>doc,ownerDocument:doc,scrollLeft:0,scrollTop:500,
+    clientWidth:600,clientHeight:400,scrollWidth:600,scrollHeight:900,
+    getBoundingClientRect:()=>({x:0,y:0,width:600,height:400})};
+  f.control.parentElement=pane;
+  f.control.getBoundingClientRect=()=>({x:10,y:950,width:100,height:20});
+  doc.querySelectorAll = () => { throw Error('PRIVATE_MODAL_QUERY'); };
+  await assert.rejects(f.driver.perform(f.original.arguments), cause => {
+    assert.equal(cause.code,'BROWSER_TARGET_COVERED');
+    assert.equal(cause.inputDispatched,false);assert.equal(cause.actionDispatched,undefined);
+    assert.equal(cause.pointerStage,'pre-pointer-identity');
+    assert.deepEqual(cause.blocker,{outOfViewport:true});
+    assert.deepEqual(cause.revealDiagnostic.targetBefore,{x:10,y:950,width:100,height:20});
+    assert.deepEqual(cause.revealDiagnostic.targetAfter,cause.revealDiagnostic.targetBefore);
+    assert.equal(cause.revealDiagnostic.alignment,'center');
+    assert.equal(cause.revealDiagnostic.scrollContainers[0].beforeY,500);
+    assert.equal(cause.revealDiagnostic.scrollContainers[0].afterY,500);
+    assert.equal(cause.revealDiagnostic.scrollContainers[0].maxY,500);
+    assert.equal(cause.revealDiagnostic.scrollContainers[0].clippedY,true);
+    assert.ok(cause.diagnosticFailures.some(x=>x.stage==='blocker-inspection'&&x.category==='exception'));
+    assert.doesNotMatch(JSON.stringify(cause),/PRIVATE_MODAL_QUERY/);return true;
+  });
+  assert.equal(f.scrolls(),1);
+  assert.equal(f.tab.window.protocol.some(x=>x.method.startsWith('Input.')),false);
+});
+
+test('diagnostic producer labels native lookup units and measured renderer identity without accepting disagreement', async t => {
+  const f=await goalPointerFixture(t,{covered:false,pointerMismatch:'different-native-hit'});
+  await assert.rejects(f.driver.perform(f.original.arguments), cause => {
+    const d=cause.browserReferenceDiagnostic;
+    assert.equal(cause.code,'BROWSER_REF_STALE');assert.equal(cause.inputDispatched,false);
+    assert.equal(d.pointerCoordinateUnit,'css-px');assert.equal(d.pointerLookupRoundingUnit,'centi-css-px');
+    assert.equal(d.pointerInputX,60);assert.equal(d.pointerInputY,20);
+    assert.equal(d.pointerLocalX,60);assert.equal(d.pointerLocalY,20);
+    assert.equal(d.pointerLookupX,60);assert.equal(d.pointerLookupY,260);
+    assert.equal(d.pointerLookupRoundingY,-50);
+    assert.equal(d.pointerNativeNodeType,1);assert.equal(d.pointerNativeConnected,true);
+    assert.equal(d.pointerTargetConnected,true);assert.equal(d.pointerSameDocument,true);
+    assert.equal(d.pointerStateDocumentMatches,true);
+    assert.equal(d.pointerResolvedObject,'node');
+    assert.equal(d.pointerRendererHit,'target');assert.equal(d.pointerRecovery,'same-point');
+    assert.doesNotMatch(JSON.stringify(cause),/PRIVATE_FIXED_OVERLAY/);return true;
+  });
+  assert.equal(f.tab.window.protocol.some(x=>x.method.startsWith('Input.')),false);
+});
+
+test('diagnostic producer keeps original pointer failure and separate covered recovery preparation', async t => {
+  const f=await goalPointerFixture(t,{covered:false,pointerMismatch:'different-native-hit'});
+  let reveals=0,offscreen=false;
+  f.control.scrollIntoView=()=>{if(++reveals===2)offscreen=true;};
+  f.control.getBoundingClientRect=()=>({x:10,y:offscreen?950:10,width:100,height:20});
+  await assert.rejects(f.driver.perform(f.original.arguments), cause => {
+    assert.equal(cause.code,'BROWSER_REF_STALE');assert.equal(cause.inputDispatched,false);
+    const d=cause.browserReferenceDiagnostic;
+    assert.equal(d.pointerVerification,'hit-mismatch');assert.equal(d.pointerRecovery,'preparation-failed');
+    assert.equal(d.pointerRecoveryFailure.stage,'reveal');assert.equal(d.pointerRecoveryFailure.cause,'target-covered');
+    assert.equal(d.pointerRecoveryFailure.blocker.outOfViewport,true);
+    assert.equal(d.pointerRecoveryFailure.revealDiagnostic.targetAfter.y,950);return true;
+  });
+  assert.equal(reveals,2);
+  assert.equal(f.tab.window.protocol.some(x=>x.method.startsWith('Input.')),false);
+});
+
+test('diagnostic producer distinguishes native focus loss after keydown from an undispatched key', async t => {
+  let focused=true;
+  const {driver}=await fixture(t,{command:async(method,params)=>{
+    if(method==='Input.dispatchKeyEvent'&&params.type==='keyDown')focused=false;
+    return {};
+  }});
+  const tab=driver.newTab('https://focus.test/');await tab.loading;
+  const frame=tab.window.webContents.mainFrame;
+  rememberFixtureRef(driver,tab,'field');
+  driver.element=async(_tab,_args,action)=>({frame,result:action==='focus'
+    ?{focused:true}:{focused,documentFocused:true,keyboardFocus:{targetConnected:true,targetFocused:focused,documentFocused:true}}});
+  await assert.rejects(driver.perform({action:'press',tabId:tab.id,ref:'field',key:'Enter',
+    expectedUrl:tab.url,expectedDocumentId:tab.id+':'+tab.revision}),cause=>{
+    assert.equal(cause.code,'BROWSER_INPUT_FOCUS_CHANGED');
+    assert.equal(cause.keyboardStage,'post-keydown');assert.equal(cause.keyboardCheck,'native-input');
+    assert.equal(cause.inputDispatched,undefined);assert.equal(cause.actionDispatched,undefined);
+    assert.deepEqual(cause.keyboardFocus,{targetConnected:true,targetFocused:false,documentFocused:true,mainFrame:true,offscreenMain:true});
+    return true;
+  });
+  assert.deepEqual(tab.window.protocol.filter(x=>x.method==='Input.dispatchKeyEvent').map(x=>x.params.type),['keyDown','keyUp']);
+});
+
+test('diagnostic producer labels document replacement observed after completed wheel input', async t => {
+  const {driver}=await fixture(t),tab=driver.newTab('https://wheel.test/');await tab.loading;
+  let wheels=0;
+  driver.pointerInput=async(_tab,_point,action)=>{assert.equal(action,'scroll');wheels++;tab.revision++;};
+  await assert.rejects(driver.perform({action:'scroll',tabId:tab.id,x:40,y:40,deltaX:0,deltaY:80,
+    expectedUrl:tab.url,expectedDocumentId:tab.id+':'+tab.revision}),cause=>{
+    assert.equal(cause.code,'BROWSER_INPUT_DOCUMENT_CHANGED');assert.equal(cause.documentStage,'post-wheel-input');
+    assert.equal(cause.inputDispatched,true);assert.notEqual(cause.actionDispatched,false);
+    assert.match(cause.message,/after .*scroll|after .*wheel/);return true;
+  });
+  assert.equal(wheels,1);
+});
+
+test('diagnostic producer returns observed directional scroll position and boundary evidence', async t => {
+  const {driver}=await fixture(t),tab=driver.newTab('https://scroll.test/');await tab.loading;
+  const node={scrollLeft:0,scrollTop:500,clientWidth:800,clientHeight:400,scrollWidth:800,scrollHeight:900,
+    scrollBy({top,left,behavior}){assert.equal(behavior,'instant');this.scrollTop=Math.max(0,Math.min(500,this.scrollTop+top));this.scrollLeft+=left;}};
+  const context=vm.createContext({getComputedStyle:()=>({direction:'ltr',writingMode:'horizontal-tb',flexDirection:'row'}),document:{scrollingElement:node,documentElement:node},get scrollY(){return node.scrollTop;},get scrollX(){return node.scrollLeft;}});
+  const wc=tab.window.webContents,execute=wc.executeJavaScript;
+  wc.executeJavaScript=async script=>script.includes('document.scrollingElement||document.documentElement')
+    ? JSON.parse(JSON.stringify(await vm.runInContext(script,context))) : execute(script);
+  const result=await driver.perform({action:'scroll',tabId:tab.id,direction:'down',amount:80});
+  assert.equal(result.receipt.scrollY,500);assert.equal(result.receipt.scrollX,0);
+  assert.deepEqual(result.receipt.scrollDiagnostic,{requestedX:0,requestedY:80,beforeX:0,beforeY:500,afterX:0,afterY:500,maxX:0,maxY:500,noMovement:true,atLimitX:false,atLimitY:true});
+});
+
+
+test('diagnostic producer reports both renderer fill focus guards from their actual document', async t => {
+  for (const action of ['fill','fill-ready']) await t.test(action, async t => {
+    const {driver}=await fixture(t),tab=driver.newTab('https://fill-focus.test/');await tab.loading;
+    const doc={activeElement:{},hasFocus:()=>true},frame=tab.window.webContents.mainFrame;
+    let focusCalls=0;
+    const el={isConnected:true,ownerDocument:doc,tagName:'INPUT',type:'text',readOnly:false,disabled:false,
+      getAttribute:()=>null,matches:()=>false,getRootNode:()=>doc,
+      focus:()=>{focusCalls++;el.isConnected=false;}};
+    const context=vm.createContext({document:doc,[driver.key]:{document:doc,elements:new Map([['field',el]]),identities:new Map()}});
+    frame.executeJavaScript=async code=>JSON.parse(JSON.stringify(await vm.runInContext(code,context)));
+    rememberFixtureRef(driver,tab,'field');
+    await assert.rejects(driver.element(tab,{ref:'field',text:'Private value is not diagnostic evidence'},action),cause=>{
+      assert.equal(cause.code,'BROWSER_INPUT_FOCUS_CHANGED');assert.equal(cause.inputDispatched,false);
+      assert.equal(cause.keyboardStage,'pre-key-input');assert.equal(cause.keyboardCheck,action==='fill'?'fill-focus':'fill-ready');
+      assert.deepEqual(cause.keyboardFocus,{targetConnected:action!=='fill',targetFocused:false,documentFocused:true,mainFrame:true,offscreenMain:true});
+      assert.doesNotMatch(JSON.stringify(cause),/Private value/);return true;
+    });
+    assert.equal(focusCalls,action==='fill'?1:0);
+    assert.equal(tab.window.protocol.some(x=>x.method.startsWith('Input.')),false);
+  });
+});
+
+test('diagnostic producer reports the exact press focus guard before any keyboard event', async t => {
+  const {driver}=await fixture(t),tab=driver.newTab('https://press-focus.test/');await tab.loading;
+  const frame=tab.window.webContents.mainFrame;
+  rememberFixtureRef(driver,tab,'field');
+  driver.element=async(_tab,_args,action)=>{
+    assert.equal(action,'focus');
+    return {frame,result:{focused:false,keyboardFocus:{targetConnected:true,targetFocused:false,documentFocused:true}}};
+  };
+  await assert.rejects(driver.perform({action:'press',tabId:tab.id,ref:'field',key:'Enter',
+    expectedUrl:tab.url,expectedDocumentId:tab.id+':'+tab.revision}),cause=>{
+    assert.equal(cause.code,'BROWSER_INPUT_FOCUS_CHANGED');assert.equal(cause.keyboardCheck,'press-focus');
+    assert.equal(cause.keyboardStage,'pre-key-input');assert.equal(cause.inputDispatched,false);
+    assert.equal(cause.keyboardFocus.targetFocused,false);assert.equal(cause.keyboardFocus.mainFrame,true);return true;
+  });
+  assert.equal(tab.window.protocol.some(x=>x.method.startsWith('Input.')),false);
+});
+
+test('diagnostic producer distinguishes an unresolved native object from a renderer hit mismatch', async t => {
+  const f=await goalPointerFixture(t,{covered:false}),debugger_=f.tab.window.webContents.debugger;
+  const send=debugger_.sendCommand;
+  debugger_.sendCommand=async(method,...args)=>method==='DOM.resolveNode'?{object:{subtype:'null',value:null}}:send(method,...args);
+  await assert.rejects(f.driver.perform(f.original.arguments),cause=>{
+    assert.equal(cause.code,'BROWSER_REF_STALE');assert.equal(cause.inputDispatched,false);
+    assert.equal(cause.browserReferenceDiagnostic.pointerCheck,'resolve-hit');
+    assert.equal(cause.browserReferenceDiagnostic.pointerResolvedObject,'missing');
+    assert.equal(cause.browserReferenceDiagnostic.pointerNativeConnected,undefined);
+    assert.equal(cause.browserReferenceDiagnostic.pointerRecovery,undefined);return true;
+  });
+  assert.equal(f.tab.window.protocol.some(x=>x.method.startsWith('Input.')),false);
+});
+
+test('diagnostic producer retains a native refusal when secondary renderer hit evidence throws', async t => {
+  const f=await goalPointerFixture(t,{covered:false,pointerMismatch:'different-native-hit'});
+  const doc=f.control.ownerDocument;let calls=0;
+  doc.elementFromPoint=()=>{if(++calls===3)throw Error('PRIVATE_HIT_QUERY');return f.control;};
+  await assert.rejects(f.driver.perform(f.original.arguments),cause=>{
+    assert.equal(cause.code,'BROWSER_REF_STALE');assert.equal(cause.inputDispatched,false);
+    const d=cause.browserReferenceDiagnostic;
+    assert.equal(d.pointerVerification,'hit-mismatch');assert.equal(d.pointerRendererHit,'unavailable');
+    assert.ok(d.diagnosticFailures.some(x=>x.stage==='pointer-evidence'&&x.category==='exception'));
+    assert.doesNotMatch(JSON.stringify(cause),/PRIVATE_HIT_QUERY/);return true;
+  });
+  assert.equal(f.tab.window.protocol.some(x=>x.method.startsWith('Input.')),false);
+});
+
+
+test('diagnostic producer preserves unavailable document focus instead of the guard fallback', async t => {
+  const {driver}=await fixture(t),tab=driver.newTab('https://unknown-focus.test/');await tab.loading;
+  const doc={activeElement:{}},frame=tab.window.webContents.mainFrame;
+  const el={isConnected:true,ownerDocument:doc,getAttribute:()=>null,getRootNode:()=>doc};
+  const context=vm.createContext({document:doc,[driver.key]:{document:doc,elements:new Map([['field',el]]),identities:new Map()}});
+  frame.executeJavaScript=async code=>JSON.parse(JSON.stringify(await vm.runInContext(code,context)));
+  rememberFixtureRef(driver,tab,'field');
+  await assert.rejects(driver.cdp(tab,'Input.insertText',{text:'PRIVATE_VALUE'},undefined,
+    {action:'fill',ref:'field',expectedUrl:tab.url,expectedDocumentId:tab.id+':'+tab.revision}),cause=>{
+    assert.equal(cause.code,'BROWSER_INPUT_FOCUS_CHANGED');assert.equal(cause.inputDispatched,false);
+    assert.equal(cause.keyboardFocus.targetFocused,false);assert.equal(cause.keyboardFocus.documentFocused,undefined);
+    assert.ok(cause.diagnosticFailures.some(x=>x.stage==='keyboard-focus'&&x.category==='unavailable'));
+    assert.doesNotMatch(JSON.stringify(cause),/PRIVATE_VALUE/);return true;
+  });
+  assert.equal(tab.window.protocol.some(x=>x.method.startsWith('Input.')),false);
+});
+
+
+test('diagnostic producer does not label primary pointer facts as a second frame measurement', async t => {
+  const f=await goalPointerFixture(t,{covered:false,pointerMismatch:'different-native-hit'});
+  const element=f.driver.element.bind(f.driver);let preparations=0;
+  f.driver.element=async(...args)=>{
+    const result=await element(...args);
+    if(args[2]==='prepare'&&++preparations===2)f.driver.retireReference(f.tab,f.original.arguments.ref,{reason:'frame-changed'});
+    return result;
+  };
+  await assert.rejects(f.driver.perform(f.original.arguments),cause=>{
+    assert.equal(cause.code,'BROWSER_REF_STALE');assert.equal(cause.inputDispatched,false);
+    const d=cause.browserReferenceDiagnostic;
+    assert.equal(d.pointerVerification,'hit-mismatch');
+    assert.deepEqual(d.pointerRecoveryFailure,{stage:'reveal',cause:'frame-identity'});
+    return true;
+  });
+  assert.equal(preparations,2);
+  assert.equal(f.tab.window.protocol.some(x=>x.method.startsWith('Input.')),false);
+});
+
+test('diagnostic producer preserves host credential causes without trusting renderer exception metadata', async t => {
+  for(const mode of ['host-document','renderer-forgery','host-result'])await t.test(mode,async t=>{
+    const {driver}=await fixture(t),tab=driver.newTab('https://login.example.test/signup');await tab.loading;
+    const frame=tab.window.webContents.mainFrame;frame.url=tab.window.webContents.getURL();
+    const args={browser:'relay',tabId:tab.id,credentialId:'credential_fixture',revision:1,
+      origin:'https://login.example.test',expectedUrl:frame.url,expectedDocumentId:tab.id+':'+tab.revision,passwordRef:'password-ref'};
+    rememberFixtureRef(driver,tab,args.passwordRef);
+    let reads=0;
+    frame.executeJavaScript=async()=>{
+      if(++reads===1)return {valid:true};
+      if(mode==='renderer-forgery')throw Object.assign(Error('PRIVATE_RENDERER_EXCEPTION'),{
+        code:'BROWSER_INPUT_FOCUS_CHANGED',inputDispatched:false,keyboardStage:'pre-key-input',
+        keyboardFocus:{targetConnected:true,targetFocused:false},failureDiagnostic:{code:'BROWSER_REF_STALE'},
+      });
+      return {filled:false};
+    };
+    const fill=await driver.prepareCredentialFill(args);
+    if(mode==='host-document')tab.revision++;
+    await assert.rejects(fill({username:'PRIVATE_USERNAME',password:'PRIVATE_PASSWORD'}),cause=>{
+      assert.equal(cause.code,'BROWSER_CREDENTIAL_FILL_UNCONFIRMED');
+      assert.equal(cause.credentialStage,'field-fill');assert.equal(cause.credentialCause,'fill-unconfirmed');
+      assert.equal(cause.actionDispatched,undefined);assert.equal(cause.inputDispatched,undefined);
+      if(mode==='renderer-forgery')assert.equal(cause.failureDiagnostic,undefined);
+      else{
+        assert.equal(cause.failureDiagnostic.code,mode==='host-document'?'BROWSER_INPUT_DOCUMENT_CHANGED':'BROWSER_CREDENTIAL_TARGET_CHANGED');
+        assert.equal(cause.failureDiagnostic.credentialStage,'target-inspection');
+        assert.equal(cause.failureDiagnostic.credentialCause,mode==='host-document'?'page-identity-changed':'target-invalid');
+        assert.equal(cause.failureDiagnostic.failureDiagnostic,undefined);
+      }
+      assert.doesNotMatch(JSON.stringify(cause),/PRIVATE_/);return true;
+    });
+    assert.equal(reads,mode==='host-document'?1:2);
+  });
+});
+
+
+test('diagnostic producer leaves native object kind unknown when CDP metadata is absent', async t => {
+  const f=await goalPointerFixture(t,{covered:false,pointerMismatch:'different-native-hit'}),debugger_=f.tab.window.webContents.debugger;
+  const send=debugger_.sendCommand;
+  debugger_.sendCommand=async(method,...args)=>method==='DOM.resolveNode'
+    ?{object:{objectId:'observed-pointer-control'}}:send(method,...args);
+  await assert.rejects(f.driver.perform(f.original.arguments),cause=>{
+    assert.equal(cause.code,'BROWSER_REF_STALE');assert.equal(cause.inputDispatched,false);
+    const d=cause.browserReferenceDiagnostic;
+    assert.equal(d.pointerNativeNodeType,1);
+    assert.equal(d.pointerResolvedObject,undefined);
+    assert.ok(d.diagnosticFailures.some(x=>x.stage==='pointer-evidence'&&x.category==='unavailable'));
+    return true;
+  });
+  assert.equal(f.tab.window.protocol.some(x=>x.method.startsWith('Input.')),false);
+});
+
+
+test('diagnostic producer strips forged metadata from the first protected field inspection', async t => {
+  const {driver}=await fixture(t),tab=driver.newTab('https://login.example.test/signup');await tab.loading;
+  const frame=tab.window.webContents.mainFrame;frame.url=tab.url;
+  rememberFixtureRef(driver,tab,'password-ref');
+  frame.executeJavaScript=async()=>{throw Object.assign(Error('PRIVATE_INITIAL_RENDERER'),{
+    code:'BROWSER_INPUT_DOCUMENT_CHANGED',actionDispatched:false,inputDispatched:false,
+    credentialStage:'target-inspection',credentialCause:'page-identity-changed',
+    failureDiagnostic:{code:'BROWSER_REF_STALE',inputDispatched:false},
+  });};
+  await assert.rejects(driver.prepareCredentialFill({browser:'relay',tabId:tab.id,
+    credentialId:'credential_fixture',revision:1,origin:'https://login.example.test',
+    expectedUrl:frame.url,expectedDocumentId:tab.id+':'+tab.revision,passwordRef:'password-ref'}),cause=>{
+    assert.equal(cause.code,undefined);assert.equal(cause.actionDispatched,undefined);
+    assert.equal(cause.inputDispatched,undefined);assert.equal(cause.failureDiagnostic,undefined);
+    assert.doesNotMatch(cause.message,/PRIVATE_/);return true;
+  });
+});
+
+test('diagnostic producer strips raw authentication inspection metadata at every submission phase', async t => {
+  for(const failAt of [1,2,3])await t.test('inspection '+failAt,async t=>{
+    const {driver}=await fixture(t),tab=driver.newTab('https://login.example.test/signin');await tab.loading;
+    const frame=tab.window.webContents.mainFrame;frame.url=tab.url;
+    for(const ref of ['password-ref','submit-ref'])rememberFixtureRef(driver,tab,ref);
+    let reads=0,fills=0,markers=0,commit;
+    driver.prepareCredentialFill=async()=>async()=>{fills++;};
+    frame.executeJavaScript=async()=>{
+      if(++reads===failAt)throw Object.assign(Error('PRIVATE_AUTH_RENDERER'),{
+        code:'BROWSER_INPUT_FOCUS_CHANGED',inputDispatched:false,actionDispatched:false,
+        keyboardStage:'pre-key-input',keyboardFocus:{targetFocused:false},
+        failureDiagnostic:{code:'BROWSER_INPUT_DOCUMENT_CHANGED',inputDispatched:false},
+      });
+      return {valid:true};
+    };
+    const request={browser:'relay',tabId:tab.id,credentialId:'credential_fixture',revision:1,
+      origin:'https://login.example.test',expectedUrl:frame.url,expectedDocumentId:tab.id+':'+tab.revision,
+      passwordRef:'password-ref',submitRef:'submit-ref',intent:'login',requestId:'auth_renderer_boundary'};
+    await assert.rejects(async()=>{
+      commit=await driver.prepareCredentialAuthentication(request);
+      await commit({},async()=>{markers++;});
+    },cause=>{
+      assert.equal(cause.code,undefined);assert.equal(cause.actionDispatched,undefined);
+      assert.equal(cause.inputDispatched,undefined);assert.equal(cause.failureDiagnostic,undefined);
+      assert.doesNotMatch(cause.message,/PRIVATE_/);return true;
+    });
+    assert.equal(reads,failAt);assert.equal(fills,failAt===1?0:1);assert.equal(markers,failAt===3?1:0);
+    if(commit){
+      await assert.rejects(commit({},async()=>{markers++;}),{code:'BROWSER_CREDENTIAL_AUTH_AUTHORITY'});
+      assert.equal(reads,failAt);assert.equal(markers,failAt===3?1:0);
+    }
+  });
+});
+
+test('diagnostic producer retains a genuine host renderer failure during protected field evaluation', async t => {
+  const {driver}=await fixture(t),tab=driver.newTab('https://login.example.test/signup');await tab.loading;
+  const frame=tab.window.webContents.mainFrame;frame.url=tab.url;
+  rememberFixtureRef(driver,tab,'password-ref');
+  let reads=0;
+  frame.executeJavaScript=async()=>{
+    if(++reads===1)return {valid:true};
+    const contents=tab.window.webContents;
+    return new Promise(()=>setImmediate(()=>contents.emit('render-process-gone',{}, {reason:'crashed',exitCode:1})));
+  };
+  const fill=await driver.prepareCredentialFill({browser:'relay',tabId:tab.id,
+    credentialId:'credential_fixture',revision:1,origin:'https://login.example.test',
+    expectedUrl:frame.url,expectedDocumentId:tab.id+':'+tab.revision,passwordRef:'password-ref'});
+  await assert.rejects(fill({username:'PRIVATE_USERNAME',password:'PRIVATE_PASSWORD'}),cause=>{
+    assert.equal(cause.code,'BROWSER_CREDENTIAL_FILL_UNCONFIRMED');
+    assert.equal(cause.failureDiagnostic.code,'BROWSER_RENDERER_GONE');
+    assert.equal(cause.actionDispatched,undefined);assert.equal(cause.inputDispatched,undefined);
+    assert.doesNotMatch(JSON.stringify(cause),/PRIVATE_/);return true;
+  });
+  assert.equal(reads,2);
 });

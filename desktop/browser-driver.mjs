@@ -12,9 +12,10 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { browserURL, browserCredentialTarget, browserOwner, browserOwnerKey, browserWheelScroll, validateBrowserWheelScroll, validateBrowserPreview, validateBrowserUploadRequest, validateBrowserFillRequest, normalizeBrowserFillRequest } from '../lib/browser.mjs';
 import { captureHiddenPage } from './browser-capture.mjs';
+import { browserActionDiagnostics } from './browser-action-diagnostics.mjs';
 import { NativePasswordManager, passwordManagerURL, passwordManagerPreload } from './native-password-manager.mjs';
 import { prepareBrowserCompatibility } from './browser-compatibility.mjs';
-import { projectBrowserControlBinding, projectPointerEvidence } from '../lib/browser-reference-diagnostic.mjs';
+import { projectBrowserControlBinding, projectPointerEvidence, projectBrowserFailureDiagnostic } from '../lib/browser-reference-diagnostic.mjs';
 import { BrowserDiagnostics } from '../lib/browser-diagnostics.mjs';
 import { BrowserTabDiagnostics, diagnosticText } from '../lib/browser-tab-diagnostics.mjs';
 import { BrowserProtection, protectionOrigin } from '../lib/browser-protection.mjs';
@@ -256,16 +257,21 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   return { title: document.title, url: location.href, elements: items, text: text.join('\n').slice(0, 22000), truncated, ...(visibleControlsUnderHiddenAncestor ? { observationDiagnostics: { visibleControlsUnderHiddenAncestor } } : {}), ...(semanticRecords.length ? { semanticRecords, semanticTruncated } : {}), ...(forms.length ? { forms } : {}), ...(validation.length ? { validation } : {}), readyState: document.readyState, ...(contextual ? { textContext: { matches, before: 1, after: 8 } } : {}) };
 }
 
-async function smoothPageScroll(target, top, left) {
+async function smoothPageScroll(target, top, left, inspectDiagnostics) {
   // Agent directional scroll is a state change, not a visible animation.
   // Hidden/parked Chromium surfaces can acknowledge smooth scrolling before
   // their compositor ever advances. Use one deterministic movement and report
   // the actual resulting position. Native wheel input retains its own path.
+  const inspect = (kind, options) => {
+    try { return inspectDiagnostics(kind, target, options); }
+    catch { return { diagnosticFailures: [{ stage: 'scroll-position', category: 'exception' }] }; }
+  };
+  const before = inspect('scroll-before');
   target.scrollBy({top,left,behavior:'instant'});
-  return {scrollTop:target.scrollTop,scrollLeft:target.scrollLeft};
+  return {scrollTop:target.scrollTop,scrollLeft:target.scrollLeft,...inspect('scroll-after',{before,top,left})};
 }
 
-function elementAction(key, ref, action, args, scrollPage, inspectOperation, describeControl, pointerHitMatches, associatedFileInput) {
+function elementAction(key, ref, action, args, scrollPage, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics) {
   // This function runs in the renderer, so reject malformed fill preparation
   // here as well as at the host boundary, before focus or selection can change.
   if (['fill', 'fill-ready'].includes(action) && (typeof args?.text !== 'string' || args.value !== undefined)) return { __blackiceElementError: { message: 'Fill requires an explicit text string and does not accept value. Use text:"" to intentionally clear a field; value is only for select.', code: 'BROWSER_VALIDATION', inputDispatched: false } };
@@ -273,6 +279,14 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
   if (!el?.isConnected) return { __blackiceElementError: { message: 'This element ref is stale. Take a new snapshot and choose its current ref.', code: 'BROWSER_REF_STALE', inputDispatched: false, controlBindingCause: 'control-disconnected' } };
   // Retaining a ref does not authorize a node that was hidden or repurposed
   // after observation. Reinspect rather than acting on changed semantics.
+  const inspect = (kind, options) => {
+    const stage = kind === 'focus' ? 'keyboard-focus' : kind === 'blocker' ? 'blocker-inspection' : kind;
+    if (typeof inspectDiagnostics !== 'function') return { diagnosticFailures: [{ stage, category: 'unavailable' }] };
+    try { return inspectDiagnostics(kind, el, options); }
+    catch { return { diagnosticFailures: [{ stage, category: 'exception' }] }; }
+  };
+  const failures = (...sources) => [...new Map(sources.flatMap(source => source?.diagnosticFailures || [])
+    .map(value => [value.stage + ':' + value.category, value])).values()].slice(0, 4);
   const expected = state.identities?.get(ref);
   if (expected) {
     const style = getComputedStyle(el), box = el.getBoundingClientRect();
@@ -308,10 +322,13 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
     // frame-scoped keyboard guard. Raw keyboard input never takes this path.
     const focused=document.activeElement===el||el.getRootNode()?.activeElement===el;
     const documentFocused=typeof document.hasFocus!=='function'||document.hasFocus();
-    return {focused,documentFocused};
+    return {focused,documentFocused,...inspect('focus')};
   }
   if (action === 'pointer-verify') {
     const diagnostic = {};
+    try {
+      if (state.document && el.ownerDocument) diagnostic.pointerStateDocumentMatches = state.document === el.ownerDocument;
+    } catch { diagnostic.diagnosticFailures = [{ stage: 'pointer-evidence', category: 'exception' }]; }
     if (pointerHitMatches(el, args.hit, args.point, diagnostic)) return { verified: true };
     // Compare the renderer's current topmost hit with the CDP hit. Evidence
     // here describes the refusal only and never permits pointer dispatch.
@@ -330,7 +347,9 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
         const hit = document.elementFromPoint(x, y);
         diagnostic.pointerRendererHit = hit ? (pointerHitMatches(el, hit, args.point) ? 'target' : 'other') : 'none';
       }
-    } catch { /* A secondary diagnostic cannot change the dispatch refusal. */ }
+    } catch {
+      diagnostic.diagnosticFailures = failures(diagnostic, { diagnosticFailures: [{ stage: 'pointer-evidence', category: 'exception' }] });
+    }
     return { verified: false, reason: 'pointer-hit-mismatch', diagnostic };
   }
   if (action === 'prepare') {
@@ -339,7 +358,7 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
     // center already hits the observed node, use nearest scrolling (also
     // retains native ancestor/iframe visibility handling). Offscreen or
     // covered targets retain the original centering and final hit checks.
-    let alignment = 'center';
+    let alignment = 'center', alignmentFailure;
     try {
       const before = el.getBoundingClientRect();
       const x = before.x + before.width / 2, y = before.y + before.height / 2;
@@ -349,7 +368,9 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
         while (host?.getRootNode()?.host) { host = host.getRootNode().host; if (host === hit) shadowMatch = true; }
         if (hit && (hit === el || el.contains(hit) || shadowMatch)) alignment = 'nearest';
       }
-    } catch { /* Preserve the established preparation path and its error handling. */ }
+    } catch { alignmentFailure = { diagnosticFailures: [{ stage: 'reveal-before', category: 'exception' }] }; }
+    const revealBefore = inspect('reveal-before');
+    revealBefore.diagnosticFailures = failures(revealBefore, alignmentFailure);
     el.scrollIntoView({ block: alignment, inline: alignment, behavior: 'instant' });
     const r = el.getBoundingClientRect();
     // A centered point can be covered while an exposed part of the SAME
@@ -370,29 +391,34 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
     if(!targetPoint){
       // Scrolling may already have changed the page. No pointer input was
       // dispatched; leave genuinely covered controls blocked.
-      // Report bounded blocker geometry and modal presence, not arbitrary
-       // page text, selectors, class names or hidden DOM. Never redirect input.
-       const outOfViewport=!(right>left&&bottom>topEdge);
-       const probeX=Math.max(0,Math.min(innerWidth-1,(left+right)/2));
-       const probeY=Math.max(0,Math.min(innerHeight-1,(topEdge+bottom)/2));
-       const blocker=outOfViewport?null:document.elementFromPoint(probeX,probeY);
-       const coverBox=blocker?.getBoundingClientRect?.();
-       const viewportOverlay=Boolean(coverBox&&coverBox.width>=innerWidth*.85&&coverBox.height>=innerHeight*.85);
-       const dialogs=[...document.querySelectorAll('dialog,[role="dialog"],[aria-modal="true"]')].slice(0,16);
-       const modalPresent=dialogs.some(dialog=>{const bounds=dialog.getBoundingClientRect(),style=getComputedStyle(dialog);
-         return bounds.width>0&&bounds.height>0&&style.display!=='none'&&style.visibility==='visible';});
-       return {__blackiceElementError:{message:modalPresent
-         ?'A visible modal dialog or backdrop is blocking this control. Inspect and resolve the modal before clicking behind it.'
-         :'Another element covers this target or no part is in view. Inspect the covering control or scroll.',
-         code:'BROWSER_TARGET_COVERED',inputDispatched:false,blocker:{modalPresent,viewportOverlay,outOfViewport}}};
+      // Optional inspection cannot replace this established dispatch refusal.
+      const outOfViewport=!(right>left&&bottom>topEdge);
+      const reveal=inspect('reveal-after',{alignment,before:revealBefore});
+      let blockerFacts;
+      try {
+        const probeX=Math.max(0,Math.min(innerWidth-1,(left+right)/2));
+        const probeY=Math.max(0,Math.min(innerHeight-1,(topEdge+bottom)/2));
+        blockerFacts=inspect('blocker',{outOfViewport,blocker:outOfViewport?null:document.elementFromPoint(probeX,probeY)});
+      } catch {
+        blockerFacts={blocker:{outOfViewport},diagnosticFailures:[{stage:'blocker-inspection',category:'exception'}]};
+      }
+      const diagnosticFailures=failures(reveal,blockerFacts);
+      return {__blackiceElementError:{message:outOfViewport
+        ?'No part of this control is in the viewport after reveal. Inspect the current page and scroll position.'
+        :blockerFacts.blocker?.modalPresent
+          ?'No sampled point reaches this control. A visible modal dialog is also present; inspect the page before continuing.'
+          :'Another element covers this target or no part is in view. Inspect the covering control or scroll.',
+        code:'BROWSER_TARGET_COVERED',inputDispatched:false,blocker:blockerFacts.blocker,
+        ...(reveal.revealDiagnostic?{revealDiagnostic:reveal.revealDiagnostic}:{}),
+        ...(diagnosticFailures.length?{diagnosticFailures}:{})}};
     }
     return {...targetPoint,viewportWidth:innerWidth,viewportHeight:innerHeight};
   }
   if (action === 'click') { el.click(); return { clicked: true }; }
-  if (action === 'focus') { el.focus({ preventScroll: true }); return { focused: document.activeElement === el || el.getRootNode()?.activeElement === el }; }
+  if (action === 'focus') { el.focus({ preventScroll: true }); return { focused: document.activeElement === el || el.getRootNode()?.activeElement === el, ...inspect('focus') }; }
   if (action === 'fill-ready') {
     if (el.readOnly) return { __blackiceElementError: { message: 'This field is read only. Inspect the form instead of forcing a value.', code: 'BROWSER_FIELD_READ_ONLY', inputDispatched: false } };
-    if (document.activeElement !== el && el.getRootNode()?.activeElement !== el) return { __blackiceElementError: { message: 'The fill target lost focus before text input. Take a fresh snapshot before trying again.', code: 'BROWSER_INPUT_FOCUS_CHANGED', inputDispatched: false } };
+    if (document.activeElement !== el && el.getRootNode()?.activeElement !== el) return { __blackiceElementError: { message: 'The fill target lost focus before text input. Take a fresh snapshot before trying again.', code: 'BROWSER_INPUT_FOCUS_CHANGED', inputDispatched: false, keyboardCheck: 'fill-ready', ...inspect('focus') } };
     // Selection is preparation only; Chromium delivers the single trusted edit.
     // A keyboard select-all acknowledgement does not prove selection completed.
     let selected;
@@ -435,7 +461,7 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
       return { __blackiceElementError: { message: 'Choose an editable text field to fill. Use the page controls for dates, colors, files or other non-text inputs.', code: 'BROWSER_FIELD_NOT_EDITABLE', inputDispatched: false } };
     el.focus({ preventScroll: true });
     if (!el.isConnected || document.activeElement !== el && el.getRootNode()?.activeElement !== el)
-      return { __blackiceElementError: { message: 'This field could not be focused for text input. Take a fresh snapshot before trying again.', code: 'BROWSER_INPUT_FOCUS_CHANGED', inputDispatched: false } };
+      return { __blackiceElementError: { message: 'This field could not be focused for text input. Take a fresh snapshot before trying again.', code: 'BROWSER_INPUT_FOCUS_CHANGED', inputDispatched: false, keyboardCheck: 'fill-focus', ...inspect('focus') } };
     return { needsTrustedTextInput: true };
   }
   if (action === 'select') {
@@ -456,12 +482,12 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
     el.dispatchEvent(new Event('input', { bubbles: true, composed: true })); el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
     return { delivered, uploaded: [...el.files].map(file => ({ name: file.name, size: file.size, type: file.type })), eventsDispatched: true };
   }
-  if (action === 'scroll') return scrollPage(el, args.top, args.left);
+  if (action === 'scroll') return scrollPage(el, args.top, args.left, inspectDiagnostics);
   throw new Error('Unsupported element action.');
 }
 
-async function elementActionResult(run, scrollPage, key, ref, action, args, inspectOperation, describeControl, pointerHitMatches, associatedFileInput) {
-  try { return await run(key, ref, action, args, scrollPage, inspectOperation, describeControl, pointerHitMatches, associatedFileInput); }
+async function elementActionResult(run, scrollPage, key, ref, action, args, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics) {
+  try { return await run(key, ref, action, args, scrollPage, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics); }
   catch (reason) {
     // Preserve non-enumerable Error.message before the renderer result crosses
     // Electron's process boundary. Unknown failures cannot prove no side effect.
@@ -473,6 +499,14 @@ async function elementActionResult(run, scrollPage, key, ref, action, args, insp
 
 // Host-only credential path. Validation runs once without a secret and again
 // in the same renderer task as all writes. No page text or exception escapes.
+async function evaluateProtectedCredential(frame, source) {
+  try { return await frame.executeJavaScript(source); }
+  catch {
+    // Renderer rejection fields have no host provenance. Sanitize only this
+    // promise, leaving pageWork, identity checks and submission markers intact.
+    throw new Error('The protected browser evaluation could not be confirmed.');
+  }
+}
 function credentialFields(key, args, secret) {
   try {
     const current = globalThis[key];
@@ -1694,7 +1728,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     try {
       const main = tab.window.webContents.mainFrame;
       if (frame !== main && !main.framesInSubtree.includes(frame)) throw Object.assign(error('The observed frame was replaced. Take a fresh snapshot and choose an element ref.'), { code: 'BROWSER_REF_STALE', actionDispatched: false, browserReferenceDiagnostic: this.referenceDiagnostic(tab, args.ref, 'frame-changed') });
-      result = await this.pageWork(tab, frame.executeJavaScript(`(${elementActionResult.toString()})(${elementAction.toString()},${smoothPageScroll.toString()},${JSON.stringify(this.key)},${JSON.stringify(args.ref)},${JSON.stringify(action)},${JSON.stringify({ ...args, ...extra })},${inspectObservedFormControl.toString()},${browserControlDescriptor.toString()},${browserPointerHitMatches.toString()},${browserAssociatedFileInput.toString()})`), signal);
+      result = await this.pageWork(tab, frame.executeJavaScript(`(${elementActionResult.toString()})(${elementAction.toString()},${smoothPageScroll.toString()},${JSON.stringify(this.key)},${JSON.stringify(args.ref)},${JSON.stringify(action)},${JSON.stringify({ ...args, ...extra })},${inspectObservedFormControl.toString()},${browserControlDescriptor.toString()},${browserPointerHitMatches.toString()},${browserAssociatedFileInput.toString()},${browserActionDiagnostics.toString()})`), signal);
     } catch (reason) {
       if (disposedFrame(reason)) {
         const diagnostic = this.referenceDiagnostic(tab, args.ref, 'frame-changed');
@@ -1713,10 +1747,19 @@ export class ElectronBrowserDriver extends EventEmitter {
         && (action === 'select' || ['fill','fill-ready'].includes(action)&&textPreflight || action === 'prepare' && code === 'BROWSER_TARGET_COVERED');
       const uploadRefused = action === 'upload' && inputDispatched === false &&
         ['BROWSER_UPLOAD_TARGET_NOT_FILE_INPUT', 'BROWSER_UPLOAD_SELECTION_UNSUPPORTED'].includes(code);
-      const blocker=code==='BROWSER_TARGET_COVERED'&&action==='prepare'&&inputDispatched===false&&result.__blackiceElementError.blocker;
+      const known = result.__blackiceElementError;
+      const failureFacts = inputPrevented ? projectBrowserFailureDiagnostic({
+        code, inputDispatched: false,
+        ...(action === 'prepare' ? { pointerStage: 'pre-pointer-identity' } : {}),
+        ...(['fill','fill-ready'].includes(action) ? { keyboardStage: 'pre-key-input',
+          keyboardCheck: known.keyboardCheck,
+          keyboardFocus: { ...known.keyboardFocus, mainFrame: frame === tab.window.webContents.mainFrame,
+            offscreenMain: !tab.window.liveSurface && frame === tab.window.webContents.mainFrame } } : {}),
+        blocker: known.blocker, revealDiagnostic: known.revealDiagnostic, diagnosticFailures: known.diagnosticFailures,
+      }) : {};
       throw Object.assign(error(message), {
+        ...failureFacts,
         code,
-        ...(blocker?{blocker:{modalPresent:blocker.modalPresent===true,viewportOverlay:blocker.viewportOverlay===true,outOfViewport:blocker.outOfViewport===true}}:{}),
         ...(code === 'BROWSER_REF_STALE' ? { browserReferenceDiagnostic: { ...this.referenceDiagnostic(tab, args.ref, 'control-changed'), ...projectBrowserControlBinding(result.__blackiceElementError, action) } } : {}),
         ...(code === 'BROWSER_REF_STALE' && inputDispatched === false ? { actionDispatched: false, refreshObservedControls: true, ...(action==='prepare'?{inputDispatched:false,pointerStage:'pre-pointer-identity'}:{}) }
           : uploadRefused ? { actionDispatched: false, inputDispatched: false }
@@ -1851,7 +1894,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       cancel(signal); assertDocument();
       if (this.closed || tab.window.isDestroyed() || tab.purpose === 'chat-mode' || owner && !sameOwner(tab.owner, owner) && !(owner.allowUserTabs && !tab.owner) || tab.pendingInteraction || tab.suspendedWork.size || frame.url !== frameUrl || refs.some(ref => tab.refs.get(ref) !== frame)) throw unavailable();
     };
-    const evaluate = secret => frame.executeJavaScript(`(${credentialFields.toString()})(${JSON.stringify(this.key)},${JSON.stringify(input)}${secret === undefined ? '' : ',' + JSON.stringify(secret)})`);
+    const evaluate = secret => evaluateProtectedCredential(frame,`(${credentialFields.toString()})(${JSON.stringify(this.key)},${JSON.stringify(input)}${secret === undefined ? '' : ',' + JSON.stringify(secret)})`);
     assertCurrent();
     const verified = await this.pageWork(tab, evaluate(), signal);
     assertCurrent(); if (verified?.valid !== true) throw unavailable();
@@ -1864,7 +1907,16 @@ export class ElectronBrowserDriver extends EventEmitter {
         if (result?.filled !== true) throw unavailable();
         cancel(signal);
         return { filled: true, submissionRequested: false };
-      } catch { throw Object.assign(error('Credential filling could not be confirmed. Inspect the page before trying again.'), { code: 'BROWSER_CREDENTIAL_FILL_UNCONFIRMED', credentialStage: 'field-fill', credentialCause: 'fill-unconfirmed' }); }
+      } catch (cause) {
+        // Raw renderer errors were sanitized at evaluateProtectedCredential.
+        // Retain typed host guards without promoting them to a new outcome.
+        const projected = projectBrowserFailureDiagnostic(cause);
+        const failureDiagnostic = projected.failureDiagnostic || projected;
+        throw Object.assign(error('Credential filling could not be confirmed. Inspect the page before trying again.'), {
+          code: 'BROWSER_CREDENTIAL_FILL_UNCONFIRMED', credentialStage: 'field-fill', credentialCause: 'fill-unconfirmed',
+          ...(failureDiagnostic.code ? { failureDiagnostic } : {}),
+        });
+      }
     };
   }
   async prepareCredentialAuthentication(value, options = {}) {
@@ -1883,7 +1935,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       if (this.closed || tab.window.isDestroyed() || tab.refs.get(submitRef) !== frame || tab.refs.get(fill.passwordRef) !== frame)
         throw Object.assign(capacityError('The authentication target changed.', 'BROWSER_CREDENTIAL_TARGET_CHANGED'), { credentialStage: 'submit-validation', credentialCause: 'target-invalid' });
     };
-    const inspect = dispatch => frame.executeJavaScript(`(${credentialAuthenticationForm.toString()})(${JSON.stringify(this.key)},${JSON.stringify(args)},${dispatch})`);
+    const inspect = dispatch => evaluateProtectedCredential(frame,`(${credentialAuthenticationForm.toString()})(${JSON.stringify(this.key)},${JSON.stringify(args)},${dispatch})`);
     check();
     if ((await this.pageWork(tab, inspect(false), options.signal))?.valid !== true)
       throw Object.assign(capacityError('This helper cannot submit this form. Use credential fill, then the ordinary browser controls; no submission was attempted.', 'BROWSER_CREDENTIAL_AUTH_UNSUPPORTED'), { credentialStage: 'submit-validation', credentialCause: 'unsupported-form' });
@@ -2059,8 +2111,12 @@ export class ElectronBrowserDriver extends EventEmitter {
         // Chromium reports no OS document focus. Never grant that exception
         // to a child frame (whose focus might belong to a different frame).
         const offscreenMain=!tab.window.liveSurface&&proof.frame===wc.mainFrame;
-        if(proof.result?.focused!==true||proof.result.documentFocused===false&&!offscreenMain)throw Object.assign(error('The observed keyboard target no longer has focus. Inspect that field before retrying.'),{code:'BROWSER_INPUT_FOCUS_CHANGED',inputDispatched:false,keyboardStage:'pre-key-input',
-          keyboardFocus:{targetFocused:proof.result?.focused===true,...(typeof proof.result?.documentFocused==='boolean'?{documentFocused:proof.result.documentFocused}:{}),mainFrame:proof.frame===wc.mainFrame,offscreenMain}});
+        if(proof.result?.focused!==true||proof.result.documentFocused===false&&!offscreenMain)throw Object.assign(error('The observed keyboard target no longer has focus. Inspect that field before retrying.'),{code:'BROWSER_INPUT_FOCUS_CHANGED',inputDispatched:false,keyboardStage:'pre-key-input',keyboardCheck:'native-input',
+          ...projectBrowserFailureDiagnostic({code:'BROWSER_INPUT_FOCUS_CHANGED',keyboardStage:'pre-key-input',keyboardCheck:'native-input',
+            keyboardFocus:{...proof.result?.keyboardFocus,
+              ...(typeof proof.result?.focused==='boolean'?{targetFocused:proof.result.focused}:{}),
+              mainFrame:proof.frame===wc.mainFrame,offscreenMain},
+            diagnosticFailures:proof.result?.diagnosticFailures})});
         this.assertInputDocument(tab,expected);
       } else this.assertInputDocument(tab, keyboard && expected ? { ...expected, action: undefined } : expected);
       if (method === 'Input.dispatchMouseEvent' && ['mouseMoved', 'mousePressed', 'mouseWheel'].includes(params.type) && expected?.ref) {
@@ -2082,7 +2138,10 @@ export class ElectronBrowserDriver extends EventEmitter {
   async assertPointerReference(tab, expected, point, signal, sessionId) {
     let objectId,check='layout-metrics',geometryChanged=false,pointerVerification,pointerControlBinding;
     const observedLineage = tab.refContexts?.get(expected.ref)?.stamp?.lineage;
-    const diagnostic = { pointerSession: sessionId ? 'child-target' : 'top-level',
+    const localPoint = expected.pointerLocalPoint || point;
+    const diagnostic = { pointerCoordinateUnit: 'css-px', pointerLookupRoundingUnit: 'centi-css-px',
+      pointerInputX: point.x, pointerInputY: point.y, pointerLocalX: localPoint.x, pointerLocalY: localPoint.y,
+      pointerSession: sessionId ? 'child-target' : 'top-level',
       ...(observedLineage?.length ? { pointerObservedFrame: observedLineage.length === 1 ? 'main' : 'embedded' } : {}),
       pointerInputPhase: { mouseMoved: 'move', mousePressed: 'press', mouseWheel: 'wheel' }[point.type] };
     try {
@@ -2093,6 +2152,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       if (!viewport || !['pageX', 'pageY', 'clientWidth', 'clientHeight'].every(key => Number.isFinite(viewport[key]))) throw error('The pointer viewport could not be verified.');
       const lookupX = point.x + viewport.pageX, lookupY = point.y + viewport.pageY;
       const x = Math.floor(lookupX), y = Math.floor(lookupY);
+      diagnostic.pointerLookupX = x; diagnostic.pointerLookupY = y;
       diagnostic.pointerScrollX = Math.round(viewport.pageX);
       diagnostic.pointerScrollY = Math.round(viewport.pageY);
       diagnostic.pointerLookupRoundingX = Math.round((x - lookupX) * 100);
@@ -2103,10 +2163,17 @@ export class ElectronBrowserDriver extends EventEmitter {
       check='resolve-hit';
       const resolved = await this.cdp(tab, 'DOM.resolveNode', { backendNodeId: hit.backendNodeId }, signal, undefined, sessionId);
       objectId = resolved.object?.objectId;
+      if (!objectId) diagnostic.pointerResolvedObject = 'missing';
+      else if (resolved.object?.subtype === 'node') diagnostic.pointerResolvedObject = 'node';
+      else if (['function','undefined','string','number','boolean','symbol','bigint'].includes(resolved.object?.type)
+        || ['array','null','regexp','date','map','set','weakmap','weakset','iterator','generator','error','proxy',
+          'promise','typedarray','arraybuffer','dataview','webassemblymemory','wasmvalue'].includes(resolved.object?.subtype))
+        diagnostic.pointerResolvedObject = 'other';
+      else diagnostic.diagnosticFailures = [{ stage: 'pointer-evidence', category: 'unavailable' }];
       if (!objectId) throw error('The pointer hit document is unavailable.');
       check='verify-hit';
       const checked = await this.cdp(tab, 'Runtime.callFunctionOn', { objectId,
-        functionDeclaration: `function(key,ref,point){return (${elementAction.toString()})(key,ref,'pointer-verify',{hit:this,point},undefined,undefined,${browserControlDescriptor.toString()},${browserPointerHitMatches.toString()});}`,
+        functionDeclaration: `function(key,ref,point){return (${elementAction.toString()})(key,ref,'pointer-verify',{hit:this,point},undefined,undefined,${browserControlDescriptor.toString()},${browserPointerHitMatches.toString()},undefined,${browserActionDiagnostics.toString()});}`,
         arguments: [{ value: this.key }, { value: expected.ref }, { value: expected.pointerLocalPoint || { x: point.x, y: point.y } }], returnByValue: true }, signal, undefined, sessionId);
       if (checked.exceptionDetails || checked.result?.value?.verified !== true) {
         const proof=checked.result?.value;
@@ -2114,8 +2181,11 @@ export class ElectronBrowserDriver extends EventEmitter {
         pointerControlBinding=projectBrowserControlBinding(rejected);
         geometryChanged=!checked.exceptionDetails&&proof?.verified===false&&proof.reason==='pointer-hit-mismatch';
         if (geometryChanged && proof.diagnostic) {
-          const { pointerHitRelationship, pointerRendererHit, pointerNativeHitKind, pointerWithinTargetBox } = proof.diagnostic;
-          Object.assign(diagnostic, { pointerHitRelationship, pointerRendererHit, pointerNativeHitKind, pointerWithinTargetBox });
+          Object.assign(diagnostic, projectPointerEvidence(proof.diagnostic));
+          const failures = projectBrowserFailureDiagnostic({
+            code: 'BROWSER_REF_STALE', diagnosticFailures: proof.diagnostic.diagnosticFailures,
+          }).diagnosticFailures || [];
+          diagnostic.diagnosticFailures = [...(diagnostic.diagnosticFailures || []), ...failures];
         }
         pointerVerification=checked.exceptionDetails?'renderer-exception':geometryChanged?'hit-mismatch':
           ['control-disconnected','hidden','no-box','identity-changed'].includes(rejected?.controlBindingCause)
@@ -2128,7 +2198,12 @@ export class ElectronBrowserDriver extends EventEmitter {
     } catch (cause) {
       if (cause?.name === 'AbortError' || ['BROWSER_CONTAINMENT_LOST', 'BROWSER_RENDERER_GONE', 'BROWSER_INTERACTION_PENDING'].includes(cause?.code)) throw cause;
       if(check==='hit-location'&&/No node found at given location/i.test(String(cause?.message||cause)))geometryChanged=true;
-      throw Object.assign(error('The pointer target changed or could not be verified ('+check+'). Take a fresh snapshot before acting.'), { code: 'BROWSER_REF_STALE', browserReferenceDiagnostic: {...this.referenceDiagnostic(tab, expected.ref),...pointerControlBinding,pointerCheck:check,...projectPointerEvidence(diagnostic),...(pointerVerification?{pointerVerification}:{})}, [pointerIdentityGuard]:true, [pointerGeometryRecovery]:geometryChanged });
+      const facts = projectBrowserFailureDiagnostic({ code: 'BROWSER_REF_STALE',
+        browserReferenceDiagnostic: { ...this.referenceDiagnostic(tab, expected.ref), ...pointerControlBinding,
+          pointerCheck: check, ...projectPointerEvidence(diagnostic), ...(pointerVerification ? { pointerVerification } : {}),
+          diagnosticFailures: diagnostic.diagnosticFailures } });
+      throw Object.assign(error('The pointer target changed or could not be verified ('+check+'). Take a fresh snapshot before acting.'),
+        { ...facts, [pointerIdentityGuard]:true, [pointerGeometryRecovery]:geometryChanged });
     } finally {
       if (objectId) void this.cdp(tab, 'Runtime.releaseObject', { objectId }, undefined, undefined, sessionId).catch(() => {});
     }
@@ -2778,13 +2853,16 @@ export class ElectronBrowserDriver extends EventEmitter {
             throw cause;
           }
           cancel(signal);
-          let next;
+          let next, recoveryStage = 'document', recoveryCause;
           try {
             this.assertInputDocument(tab,args);
+            recoveryStage='reveal';
             const prepared=await this.element(tab,args,'prepare',signal);
-            if(tab.popupViewport)await this.capture(tab,signal,tab.revision,{beforeInput:true,expected:args});
+            if(tab.popupViewport){recoveryStage='capture';await this.capture(tab,signal,tab.revision,{beforeInput:true,expected:args});}
+            recoveryStage='reveal';
             const current=tab.popupViewport?await this.element(tab,args,'prepare',signal):prepared;
-            if(current.frame!==prepared.frame||!this.referenceCurrent(tab,args.ref,args.expectedDocumentId))throw cause;
+            if(current.frame!==prepared.frame||!this.referenceCurrent(tab,args.ref,args.expectedDocumentId)){recoveryCause='frame-identity';throw cause;}
+            recoveryStage='frame-point';
             next=await this.browserPoint(tab,current.frame,current.result,signal);
             const distance = Math.hypot(next.x - point.x, next.y - point.y);
             if (Number.isFinite(distance)) diagnostic.pointerRecoveryDistance = Math.round(distance);
@@ -2792,10 +2870,29 @@ export class ElectronBrowserDriver extends EventEmitter {
               if (Number.isFinite(distance)) diagnostic.pointerRecovery = 'same-point';
               throw cause;
             }
+            recoveryStage='operation-commit';
             await this.assertOperationCommit(args,operationDescriptor,{signal,owner});
           }catch(nextError){
             if(signal?.aborted)throw nextError;
-            diagnostic.pointerRecovery ||= 'preparation-failed';
+            if (!diagnostic.pointerRecovery) {
+              diagnostic.pointerRecovery = 'preparation-failed';
+              // A frame guard can rethrow the primary error; it has no new secondary measurements.
+              const secondary = nextError === cause ? {} : projectBrowserFailureDiagnostic(nextError);
+              const failure = {
+                stage: recoveryStage,
+                cause: recoveryCause || ({
+                  BROWSER_TARGET_COVERED: 'target-covered', BROWSER_INPUT_DOCUMENT_CHANGED: 'document-changed',
+                  BROWSER_REF_STALE: 'reference-stale', BROWSER_CONTAINMENT_LOST: 'containment-lost',
+                  BROWSER_RENDERER_GONE: 'renderer-gone', BROWSER_INTERACTION_PENDING: 'interaction-pending',
+                }[secondary.code] || 'other'),
+                blocker: secondary.blocker, revealDiagnostic: secondary.revealDiagnostic,
+                browserReferenceDiagnostic: secondary.browserReferenceDiagnostic,
+                diagnosticFailures: secondary.diagnosticFailures,
+              };
+              diagnostic.pointerRecoveryFailure = projectBrowserFailureDiagnostic({
+                code: cause.code, browserReferenceDiagnostic: { ...diagnostic, pointerRecoveryFailure: failure },
+              }).browserReferenceDiagnostic?.pointerRecoveryFailure;
+            }
             throw cause;
           }
           // No automatic repetition follows this second dispatch attempt.
@@ -2835,8 +2932,15 @@ export class ElectronBrowserDriver extends EventEmitter {
       await this.armSubmissionObservation(tab, operationDescriptor, operationId, signal);
       const {rawKey,key,modifiers,keys,printable}=pressPlan;
       if (args.ref) {
-        const {result:focus}=await this.element(tab,args,'focus',signal);
-        if(focus?.focused!==true)throw Object.assign(error('The exact observed field did not retain focus. Reobserve it before pressing a key.'),{code:'BROWSER_INPUT_FOCUS_CHANGED',inputDispatched:false,keyboardStage:'pre-key-input'});
+        const {frame,result:focus}=await this.element(tab,args,'focus',signal);
+        if(focus?.focused!==true)throw Object.assign(error('The exact observed field did not retain focus. Reobserve it before pressing a key.'),
+          projectBrowserFailureDiagnostic({code:'BROWSER_INPUT_FOCUS_CHANGED',inputDispatched:false,
+            keyboardStage:'pre-key-input',keyboardCheck:'press-focus',
+            keyboardFocus:{...focus?.keyboardFocus,
+              ...(typeof focus?.focused==='boolean'?{targetFocused:focus.focused}:{}),
+              mainFrame:frame===tab.window.webContents.mainFrame,
+              offscreenMain:!tab.window.liveSurface&&frame===tab.window.webContents.mainFrame},
+            diagnosticFailures:focus?.diagnosticFailures}));
       }
       if (recoveryInput) await recoveryInput({ signal, prepared: true });
       const eventKey = key === 'Space' ? ' ' : key === 'A' && !(modifiers & 8) ? 'a' : key;
@@ -2849,7 +2953,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         if (key === 'Enter') await this.cdp(tab, 'Input.dispatchKeyEvent', { type: 'char', text: '\r', key: 'Enter', ...keys[key], modifiers }, signal, keyboardGuard);
       } catch (reason) {
         release = pressed || reason?.[commandDispatched] !== false;
-        if(pressed&&reason?.keyboardStage==='pre-key-input'){delete reason.keyboardStage;delete reason.inputDispatched;}
+        if(pressed&&reason?.keyboardStage==='pre-key-input'){reason.keyboardStage='post-keydown';delete reason.inputDispatched;}
         if (!release && unpreparedKeyboard && !releaseInputFocus && !tab.popupViewport) reason.actionDispatched = false;
         throw reason;
       } finally {
@@ -2873,13 +2977,21 @@ export class ElectronBrowserDriver extends EventEmitter {
         // Native hit testing preserves nested panes, both axes and page handlers.
         // Keep the input queue available without a DOM scan or settling wait.
         await this.pointerInput(tab, { x: args.x, y: args.y }, 'scroll', signal, args);
-        cancel(signal); this.assertInputDocument(tab, args);
+        cancel(signal);
+        try { this.assertInputDocument(tab, args); }
+        catch (cause) {
+          if (cause?.code === 'BROWSER_INPUT_DOCUMENT_CHANGED') {
+            cause.message = 'The observed page changed after wheel input. Inspect its current state before scrolling again.';
+            cause.documentStage = 'post-wheel-input'; cause.inputDispatched = true;
+          }
+          throw cause;
+        }
         return { ...this.interactionReceipt(tab), receipt: { scrolled: true, deltaX: args.deltaX, deltaY: args.deltaY, input: 'browser protocol' } };
       }
       const amount = Math.min(2000, Math.max(1, Number(args.amount) || 450)), direction = args.direction || 'down';
       const movement = { top: ['up','down'].includes(direction) ? amount * (direction === 'up' ? -1 : 1) : 0, left: ['left','right'].includes(direction) ? amount * (direction === 'left' ? -1 : 1) : 0 };
       if (args.ref) receipt = (await this.element(tab, args, 'scroll', signal, movement)).result;
-      else receipt = await bounded(tab.window.webContents.executeJavaScript(`(async()=>{await (${smoothPageScroll.toString()})(document.scrollingElement||document.documentElement,${movement.top},${movement.left});return {scrollY,scrollX};})()`), signal);
+      else receipt = await bounded(tab.window.webContents.executeJavaScript(`(async()=>{const evidence=await (${smoothPageScroll.toString()})(document.scrollingElement||document.documentElement,${movement.top},${movement.left},${browserActionDiagnostics.toString()});return {scrollY,scrollX,...(evidence.scrollDiagnostic?{scrollDiagnostic:evidence.scrollDiagnostic}:{}),...(evidence.diagnosticFailures?{diagnosticFailures:evidence.diagnosticFailures}:{})};})()`), signal);
     }
     if (args.action === 'upload') {
       const invalid = message => capacityError(message, 'BROWSER_VALIDATION');

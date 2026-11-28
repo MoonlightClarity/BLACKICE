@@ -90,18 +90,26 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
  mount.innerHTML=`<div class="next-panel next-skills-root next-runtime-root"><div class="next-panel-inner">
   <header class="next-panel-head"><div><h1>Runtime</h1>
    <p class="next-help">Edit active system instructions, planning and routing, internal tools, and skills. No global Developer/System override.</p></div>
-   <div class="next-skills-actions"><button id="runtime-add" type="button">Add</button><button id="runtime-refresh" type="button">Refresh</button></div>
+   <div class="next-skills-actions"><button id="runtime-add" type="button">Add</button><button id="runtime-new-category" type="button">New category</button><button id="runtime-refresh" type="button">Refresh</button></div>
   </header>
+  <details id="runtime-categories" class="next-card"><summary>Manage categories</summary>
+   <div class="next-stack">
+    <label class="next-label" for="runtime-category-select">Custom category<select id="runtime-category-select" class="next-field" aria-describedby="runtime-category-delete-help"></select></label>
+    <div class="next-skills-actions"><button id="runtime-category-delete" type="button">Delete category</button></div>
+    <p id="runtime-category-delete-help" class="next-help">Deleting a category moves its items and child categories to its parent. Skills and instructions are kept.</p>
+    <form id="runtime-category-form" class="runtime-category-form" hidden>
+     <label class="next-label" for="runtime-category-name">New category in <span id="runtime-category-parent"></span>
+      <input id="runtime-category-name" class="next-field" maxlength="60" required></label>
+     <label class="next-label" for="runtime-category-parent-select">Parent category<select id="runtime-category-parent-select" class="next-field"></select></label>
+     <div class="next-skills-actions"><button id="runtime-category-create" type="submit">Create</button>
+      <button id="runtime-category-cancel" type="button">Cancel</button></div>
+    </form>
+   </div>
+  </details>
+  <p id="runtime-organization-status" class="next-help" role="status" aria-live="polite"></p>
   <label class="next-label">Find an instruction, tool, or skill<input id="runtime-search" class="next-field" type="search" maxlength="256"></label>
   <p id="runtime-status" role="status" aria-live="polite"></p>
   <div class="next-skills-layout"><aside class="next-skills-aside" aria-label="Runtime sources">
-   <p id="runtime-organization-status" class="next-help" role="status"></p>
-   <form id="runtime-category-form" class="runtime-category-form" hidden>
-    <label class="next-label" for="runtime-category-name">New subcategory in <span id="runtime-category-parent"></span>
-     <input id="runtime-category-name" class="next-field" maxlength="60" required></label>
-    <div class="next-skills-actions"><button id="runtime-category-create" type="submit">Create</button>
-     <button id="runtime-category-cancel" type="button">Cancel</button></div>
-   </form>
    <ul id="runtime-tree" class="next-skills-list"></ul>
    <details id="runtime-removed-categories" hidden><summary>Restore deleted categories</summary><ul id="runtime-removed-list" class="next-skills-list"></ul></details>
   </aside><section class="next-card next-skills-inspector" aria-label="Runtime item">
@@ -190,9 +198,13 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
      (core?.content===coreDefault?.content&&current.item.mode==='default'):
      !current.item.overridden:!current.item.overridden);
   $('delete-yes').disabled=$('delete-cancel').disabled=saving;
-  const locked=saving||loading||organizing||!organizationReady;
+  const locked=saving||loading||organizing||!organizationReady,{nodes}=treeModel();
   for(const button of mount.querySelectorAll('[data-add-category],[data-delete-category],[data-restore-category]'))button.disabled=locked;
-  $('category-create').disabled=locked||!categoryParent||!treeModel().nodes.has(categoryParent);
+  $('new-category').disabled=locked;
+  $('category-select').disabled=locked||!organization?.folders?.length;
+  $('category-delete').disabled=locked||nodes.get($('category-select').value)?.type!=='custom';
+  $('category-parent-select').disabled=locked;
+  $('category-create').disabled=locked||!categoryParent||!nodes.has(categoryParent);
   $('category-name').disabled=organizing;
   $('category-cancel').disabled=organizing;
   $('move-target').disabled=locked;
@@ -294,7 +306,26 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
    restore.addEventListener('click',()=>void organize({action:'restore_category',category:id},'Category restored.'));
   }
   $('removed-categories').hidden=!removed.children.length;
-  controls();
+  refreshCategories();controls();
+ }
+ function refreshCategories(){
+  const {roots,nodes}=treeModel(),parent=$('category-parent-select'),select=$('category-select'),selectedCategory=select.value;
+  parent.replaceChildren();select.replaceChildren();
+  const placeholder=nice(select,'option',organization?.folders?.length?'Choose a category':'No custom categories');placeholder.value='';
+  function option(node,parents=[]){
+   if(node.id===ROOT('deleted'))return;
+   const names=[...parents,node.title],label=names.join(' / ');
+   nice(parent,'option',label).value=node.id;
+   if(node.type==='custom')nice(select,'option',label).value=node.id;
+   for(const child of node.children)option(child,names);
+  }
+  for(const root of roots)option(root);
+  if(categoryParent&&!nodes.has(categoryParent)){
+   const missing=nice(parent,'option','Unavailable category — choose another parent');missing.value=categoryParent;missing.disabled=true;
+  }
+  parent.value=categoryParent??ROOT('skill');
+  if(nodes.has(categoryParent))$('category-parent').textContent=nodes.get(categoryParent).title;
+  select.value=nodes.get(selectedCategory)?.type==='custom'?selectedCategory:'';
  }
  function refreshPlacement(){
   const item=current?.item,placement=$('placement'),select=$('move-target');
@@ -314,7 +345,8 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
  function beginCategory(node){
   if(!organizationReady||organizing||saving||loading)return;
   categoryParent=node.id;$('category-parent').textContent=node.title;
-  $('category-form').hidden=false;$('category-name').value='';controls();$('category-name').focus?.();
+  $('categories').open=true;$('category-form').hidden=false;$('category-name').value='';
+  refreshCategories();controls();$('category-name').focus?.();
  }
  async function organize(operation,message){
   if(!organizationReady||organizing||saving||loading)return false;
@@ -506,16 +538,31 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
    status('Runtime item changed. No historical execution was rewritten.');
   }catch(error){status(err(error)+' Reload before retrying.');saving=false;controls();}
  }
+ $('new-category').addEventListener('click',()=>{
+  if(!organizationReady||organizing||saving||loading)return;
+  if($('category-form').hidden)beginCategory(treeModel().nodes.get(ROOT('skill')));
+  else{$('categories').open=true;$('category-name').focus?.();}
+ });
+ $('category-parent-select').addEventListener('change',()=>{
+  const node=treeModel().nodes.get($('category-parent-select').value);
+  categoryParent=node&&node.id!==ROOT('deleted')?node.id:null;
+  $('category-parent').textContent=categoryParent?node.title:'Unavailable category';controls();
+ });
+ $('category-select').addEventListener('change',controls);
+ $('category-delete').addEventListener('click',async()=>{
+  const node=treeModel().nodes.get($('category-select').value);
+  if(node?.type==='custom')await removeCategory(node);
+ });
  $('category-form').addEventListener('submit',async event=>{
   event.preventDefault();
   const name=$('category-name').value.trim(),parent=categoryParent;
   if(!name||!parent||!treeModel().nodes.has(parent))return;
   const id='folder-'+globalThis.crypto.randomUUID();
-  if(await organize({action:'create',id,name,parentId:parent===ROOT('skill')?null:parent},'Subcategory created.')){
-   expanded.add(parent);expanded.add(id);categoryParent=null;$('category-form').hidden=true;paint();
+  if(await organize({action:'create',id,name,parentId:parent===ROOT('skill')?null:parent},'Category created.')){
+   expanded.add(parent);expanded.add(id);categoryParent=null;$('category-form').hidden=true;$('category-select').value=id;paint();
   }
  });
- $('category-cancel').addEventListener('click',()=>{categoryParent=null;$('category-form').hidden=true;});
+ $('category-cancel').addEventListener('click',()=>{categoryParent=null;$('category-form').hidden=true;controls();});
  $('move').addEventListener('click',async()=>{
   const item=current?.item;if(!item||item.deleted)return;
   const folderId=$('move-target').value||null;

@@ -337,6 +337,101 @@ test('fill and select receipts omit echoed page values, URLs, images and dialog 
   assert.deepEqual(observed, [secret, secret, secret]);
 });
 
+test('private browser failures preserve safe diagnostic facts across saved receipts and exact replay', async t => {
+  const secret = 'private-diagnostic-content-marker';
+  const cases = [
+    { action: 'fill', facts: { code: 'BROWSER_INPUT_FOCUS_CHANGED', actionDispatched: false, inputDispatched: false,
+      keyboardStage: 'pre-key-input', keyboardFocus: { targetFocused: false, documentFocused: true, mainFrame: true, offscreenMain: false } }, possible: false },
+    { action: 'type', facts: { code: 'BROWSER_INPUT_FOCUS_CHANGED', inputDispatched: false,
+      keyboardStage: 'pre-key-input', keyboardFocus: { targetFocused: true, documentFocused: false, mainFrame: true, offscreenMain: false } }, possible: true },
+    { action: 'select', facts: { code: 'BROWSER_INPUT_DOCUMENT_CHANGED', actionDispatched: true, inputDispatched: true }, possible: true },
+    { action: 'fill', facts: { code: 'BROWSER_ACTION_FAILED' }, possible: true },
+  ];
+  for (const [index, entry] of cases.entries()) await t.test(entry.action + '-' + index, async t => {
+    let inputs = 0;
+    const browser = new BrowserWorkspace({ driver: {
+      status: () => ({ contained: true, available: true, activeTab: 'one', tabs: [{ tabId: 'one', documentId: 'one:1', url: 'https://example.test/form' }] }),
+      perform: async args => {
+        if (args.action === 'snapshot') return { tabId: 'one', documentId: 'one:1', url: 'https://example.test/form',
+          frames: [{ elements: [{ ref: 'field', role: 'textbox' }] }] };
+        inputs++;
+        throw Object.assign(new Error(secret), entry.facts, { pageContent: secret, arbitrary: { secret },
+          ...(entry.facts.keyboardFocus ? { keyboardFocus: { ...entry.facts.keyboardFocus, value: secret } } : {}) });
+      }, close: async () => {},
+    } }); t.after(() => browser.close());
+    const { api, cwd, dataDir } = await harness(t, { browser });
+    const args = { requestId: 'diagnostic-' + index, action: entry.action, tabId: 'one',
+      ...(entry.action === 'type' ? { expectedUrl: 'https://example.test/form', expectedDocumentId: 'one:1', text: secret }
+        : { ref: 'field', [entry.action === 'select' ? 'value' : 'text']: secret }) };
+    const pending = await api.call('blackice_browser_action', args, client), done = await waitJob(api, pending.jobId);
+    assert.equal(done.status, 'failed'); assert.deepEqual(done.effects, { possible: entry.possible, confirmed: false });
+    const receipt = JSON.parse(done.result.text.text);
+    for (const key of ['code', 'actionDispatched', 'inputDispatched', 'keyboardStage', 'keyboardFocus'])
+      assert.deepEqual(receipt[key], entry.facts[key], key);
+    assert.equal(receipt.pageContentOmitted, true); assert.equal(receipt.arbitrary, undefined);
+    assert.doesNotMatch(stored(dataDir, pending.jobId), new RegExp(secret)); assert.doesNotMatch(JSON.stringify(done), new RegExp(secret));
+    const text = done.result.text.text;
+    await api.close();
+    const reopened = new DirectExecutionAPI({ dataDir, allowedRoot: cwd, browser }); await reopened.init();
+    try {
+      const saved = await reopened.getJob(pending.jobId, client);
+      assert.equal(saved.result.text.text, text);
+      const replay = await reopened.call('blackice_browser_action', args, client);
+      assert.equal(replay.existing, true); assert.equal(replay.jobId, pending.jobId); assert.equal(inputs, 1);
+    } finally { await reopened.close(); }
+  });
+});
+
+test('direct private thrown errors preserve explicit dispatch certainty and bounded cause without error content', async t => {
+  for (const dispatch of [undefined, false, true]) await t.test(String(dispatch), async t => {
+    const secret = 'private-thrown-diagnostic-marker';
+    const browser = new BrowserWorkspace({ driver: { status: () => ({ contained: true, available: true, activeTab: 'one', tabs: [{ tabId: 'one' }] }),
+      perform: async () => { throw Error('The replaced prepare boundary must not dispatch browser input.'); }, close: async () => {} } }); t.after(() => browser.close());
+    const { api, dataDir } = await harness(t, { browser });
+    api.prepare = async () => async () => { throw Object.assign(new Error(secret), {
+      code: 'BROWSER_INPUT_FOCUS_CHANGED', keyboardStage: 'pre-key-input',
+      keyboardFocus: { targetFocused: false, documentFocused: true, mainFrame: true, offscreenMain: false, value: secret },
+      ...(dispatch === undefined ? {} : { actionDispatched: dispatch, inputDispatched: dispatch }),
+      content: secret, nested: { secret },
+    }); };
+    const pending = await api.call('blackice_browser_action', { requestId: 'thrown-' + String(dispatch),
+      action: 'fill', tabId: 'one', ref: 'field', text: secret }, client);
+    const done = await waitJob(api, pending.jobId);
+    assert.equal(done.status, 'failed'); assert.equal(done.error.code, 'BROWSER_INPUT_FOCUS_CHANGED');
+    assert.equal(done.error.actionDispatched, dispatch); assert.equal(done.error.inputDispatched, dispatch);
+    assert.equal(done.error.keyboardStage, 'pre-key-input');
+    assert.deepEqual(done.error.keyboardFocus, { targetFocused: false, documentFocused: true, mainFrame: true, offscreenMain: false });
+    assert.deepEqual(done.effects, { possible: dispatch !== false, confirmed: false });
+    assert.doesNotMatch(JSON.stringify(done), new RegExp(secret)); assert.doesNotMatch(stored(dataDir, pending.jobId), new RegExp(secret));
+  });
+});
+
+test('browser direct jobs use host dispatch facts even when returned content disagrees', async t => {
+  for (const action of ['fill', 'click']) for (const flag of [undefined, false, true]) await t.test(action + '-' + String(flag), async t => {
+    const browser = new BrowserWorkspace({ driver: {
+      status: () => ({ contained: true, available: true, activeTab: 'one', tabs: [{ tabId: 'one' }] }),
+      perform: async () => { throw Error('The prepared result fixture must not dispatch native input.'); }, close: async () => {},
+    } }); t.after(() => browser.close());
+    const { api } = await harness(t, { browser });
+    api.prepare = async () => async () => ({
+      success: false, code: 'BROWSER_ACTION_FAILED',
+      ...(flag === undefined ? {} : { actionDispatched: flag, inputDispatched: flag }),
+      contentItems: [{ type: 'inputText', text: JSON.stringify({
+        error: 'Fixture failed.', code: 'BROWSER_ACTION_FAILED', actionDispatched: false, inputDispatched: false,
+      }) }],
+    });
+    const pending = await api.call('blackice_browser_action', { requestId: 'body-proof-' + action + '-' + String(flag),
+      action, tabId: 'one', ref: 'field', ...(action === 'fill' ? { text: 'fixture' } : {}) }, client);
+    const done = await waitJob(api, pending.jobId);
+    assert.equal(done.status, 'failed');
+    assert.deepEqual(done.effects, { possible: flag !== false, confirmed: false }, 'Content is not host dispatch proof.');
+    if (action === 'fill') {
+      const receipt = JSON.parse(done.result.text.text);
+      assert.equal(receipt.actionDispatched, flag); assert.equal(receipt.inputDispatched, flag);
+    }
+  });
+});
+
 test('shutdown waits for physical completion, retains its lease on timeout and supports explicit cleanup retry', async t => {
   const started = held(), release = held();
   const { api, dataDir, cwd } = await harness(t, { additionalTools: [customTool(async () => { started.resolve(); await release.promise; return toolReceipt({ completed: true }); })] });

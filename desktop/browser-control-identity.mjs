@@ -24,6 +24,23 @@ export function browserControlDescriptor(el, role) {
 }
 
 export function browserPointerHitMatches(el, hit, point, diagnostic) {
+  if (diagnostic) {
+    const read = inspect => {
+      try { return inspect(); }
+      catch {
+        diagnostic.diagnosticFailures ||= [];
+        if (!diagnostic.diagnosticFailures.some(value => value.stage === 'pointer-evidence' && value.category === 'exception'))
+          diagnostic.diagnosticFailures.push({ stage: 'pointer-evidence', category: 'exception' });
+      }
+    };
+    const targetConnected = read(() => el?.isConnected), nativeConnected = read(() => hit?.isConnected);
+    const nativeNodeType = read(() => hit?.nodeType);
+    if (typeof targetConnected === 'boolean') diagnostic.pointerTargetConnected = targetConnected;
+    if (typeof nativeConnected === 'boolean') diagnostic.pointerNativeConnected = nativeConnected;
+    if (Number.isInteger(nativeNodeType) && nativeNodeType >= 1 && nativeNodeType <= 12) diagnostic.pointerNativeNodeType = nativeNodeType;
+    const targetDocument = read(() => el?.ownerDocument), nativeDocument = read(() => hit?.ownerDocument);
+    if (targetDocument && nativeDocument) diagnostic.pointerSameDocument = targetDocument === nativeDocument;
+  }
   const reject = relationship => {
     if (diagnostic) diagnostic.pointerHitRelationship = relationship;
     return false;
