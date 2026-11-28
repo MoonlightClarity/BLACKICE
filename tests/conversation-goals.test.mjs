@@ -1259,28 +1259,32 @@ test('explicit owner methods follow the bound Goal across continuations and resp
 
 test('unnamed remote job Goals do not automatically inject owner skill revisions across continuations',async t=>{
  const objective='Find and apply to fully remote positions posted today. Continue until the requested search cutoff.';
- let method,catalog;
+ // The discovery description is public metadata; the sentinel marks the body only.
+ const methodContent=revision=>'---\ndescription: Current method for a remote job search.\n---\n# Remote Job Search\nUNNAMED_DATE_FIRST_V'+revision;
+ let method,catalog,callbackError;
  const {engine,goals,conversations,dataDir}=await fixture(t,async(options,n)=>{
+   try {
    const run=[...engine.runs.values()].at(-1);
    assert.doesNotMatch(options.prompt,/AUTOMATICALLY DISCOVERED METHOD|UNNAMED_DATE_FIRST_V[23]|JOB SEARCH \(advisory execution method/);
    assert.deepEqual(run.skillLoadReceipts||[],[],'the catalog is available on demand, not delivered automatically');
    options.onPromptAccepted(options.prompt);
    assert.deepEqual(run.skillLoadReceipts||[],[]);
    if(n<=3){
-     if(n===1)await catalog.save({id:method.id,value:{expectedRevision:2,content:'# Remote Job Search\nUNNAMED_DATE_FIRST_V3'}});
+     if(n===1)await catalog.save({id:method.id,value:{expectedRevision:2,content:methodContent(3)}});
      if(n===2)await catalog.delete({id:method.id,value:{expectedRevision:3}});
      assert.equal((await report(options,n===3?'complete':'progress')).result.success,true);
    }else assert.equal(goals.skillObjectiveForDispatch(run),null);
    return output(n);
+   } catch(error){callbackError=error;throw error;}
  });
  catalog=createSkillsCatalog({dataDir});t.after(()=>catalog.close());
- method=await catalog.create({value:{content:'# Remote Job Search\nUNNAMED_DATE_FIRST_V2'}});
+ method=await catalog.create({value:{content:methodContent(2)}});
  const workflow={...graph(),id:'mission_chat_auto_owner_method',description:'A focused task started from Mission.'};
  const first=engine.startRun({workflow,input:{task:objective,goal:{objective}}});
- await waitFor(async()=>(await goals.get(first.id))?.status==='completed');
+ await waitFor(async()=>{if(callbackError)throw callbackError;return (await goals.get(first.id))?.status==='completed';},'unnamed remote job Goal completion');
  const family=await conversations.family(first.id);
  const unrelated=engine.continueRun(family.runs.at(-1).id,{nodeId:'agent',message:'Explain the history of consumer refunds.'},{historyRuns:family.runs});
- await waitFor(()=>engine.getRun(unrelated.id).settled);
+ await waitFor(()=>{if(callbackError)throw callbackError;return engine.getRun(unrelated.id).settled;},'unrelated continuation settlement');
  assert.equal(engine.getRun(unrelated.id).status,'completed');
 });
 
