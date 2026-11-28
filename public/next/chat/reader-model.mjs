@@ -32,6 +32,7 @@ export function projectFamily(family) {
        ...(run.autonomy?.automatic||run.autonomyDispatch?{autonomy:{automatic:true}}:{}),
       error:diagnosticText(run.error),errorCode:diagnosticCode(run.errorCode),
       ...(chatErrorText(run.error)?{error:chatErrorText(run.error)}:{}),
+      debugTrace:run.debugTrace===true,
       planningMode:run.planningMode,planningEnforcement:run.planningEnforcement,pastChats:run.pastChats,...(ordinaryChatRun(run)?{ordinaryChat:true}:{}),directoryDiagnostics:['on','maximal'].includes(run.directoryDiagnostics)?run.directoryDiagnostics:'off',directoryActions:run.directoryActions==='on'?'on':'off',chatPlanning:run.chatPlanning==='on'?'on':'off',
       ...(run.planningOntology?{planningOntology:run.planningOntology}:{}),
       planningExecutionMode:run.planningExecutionMode,

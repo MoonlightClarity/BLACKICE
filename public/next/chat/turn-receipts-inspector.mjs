@@ -10,24 +10,26 @@ export function createTurnReceiptsInspector({frame,api,getRuns,showLauncher=true
  if(typeof onBack==='function'){const back=make('button','Back to Receipts');back.type='button';back.addEventListener('click',()=>{dialog.close();void onBack();});dialog.append(back);}
  const machine=make('div'),copyTrace=make('button','Copy trace JSON'),downloadTrace=make('button','Download trace JSON');
  machine.hidden=true;copyTrace.type=downloadTrace.type='button';machine.append(copyTrace,downloadTrace);
+  const debugDownload=make('button','Download debug trace');debugDownload.type='button';debugDownload.hidden=true;debugDownload.setAttribute('data-debug-trace-download','');
  const backGroup=make('button','Back to distinct failures');
  backGroup.type='button';backGroup.hidden=true;
- dialog.append(turn,category,search,refresh,backGroup,machine,status,tree,more);frame.append(dialog);
+ dialog.append(turn,category,search,refresh,backGroup,machine,debugDownload,status,tree,more);frame.append(dialog);
  let taskId=null,generation=0,controller=null,exportController=null,offset=null,revision=null,destroyed=false,selectedGroup=null;
  const failureView=()=>category.value==='failures'||category.value==='distinct-failures';
  const updateMode=()=>{backGroup.hidden=!failureView()||selectedGroup===null;};
- const reset=()=>{generation++;controller?.abort();exportController?.abort();controller=null;offset=null;revision=null;selectedGroup=null;tree.replaceChildren();more.hidden=true;machine.hidden=true;updateMode();};
+ const reset=()=>{generation++;controller?.abort();exportController?.abort();controller=null;offset=null;revision=null;selectedGroup=null;tree.replaceChildren();more.hidden=true;machine.hidden=true;debugDownload.hidden=true;updateMode();};
  function options(){const all=getRuns()||[],latest=all.at(-1);taskId=latest&&(latest.taskId||latest.id);return all.filter(r=>(r.taskId||r.id)===taskId);}
  function branch(parent,label,body){const detail=make('details'),summary=make('summary',label);detail.append(summary);if(body!==undefined)detail.append(make('pre',body));parent.append(detail);return detail;}
  async function load(append=false){
   if(destroyed||!dialog.open||!turn.value||!taskId)return;generation++;controller?.abort();controller=new AbortController();const token=generation,id=turn.value,root=taskId;
-  if(!append){offset=null;revision=null;tree.replaceChildren();}more.hidden=true;status.textContent='Reading selected task records…';
+  if(!append){offset=null;revision=null;tree.replaceChildren();}more.hidden=true;debugDownload.hidden=true;status.textContent='Reading selected task records…';
   const query=new URLSearchParams({taskId:root,offset:String(append?offset||0:0),limit:'30',view:failureView()?'failures':category.value,q:search.value});
    if(failureView()){if(selectedGroup)query.set('group',selectedGroup);else if(category.value==='distinct-failures')query.set('distinct','1');}
    if(append&&revision)query.set('revision',revision);
   try{const result=await api('/api/conversations/'+encodeURIComponent(id)+'/receipts?'+query,'GET',undefined,{signal:controller.signal});if(destroyed||!dialog.open||token!==generation||taskId!==root||turn.value!==id)return;
    if(result.taskId!==root||result.runId!==id)throw Error('Turn receipts scope mismatch.');
    revision=result.revision;offset=result.nextOffset;machine.hidden=result.depth!=='maximal';
+    debugDownload.hidden=!(getRuns()||[]).some(row=>row.id===id&&(row.taskId||row.id)===root&&row.debugTrace===true);
     status.textContent=result.coverage.reason+' Context: '+result.coverage.receiptAvailability+'.'+
       (failureView()&&Number.isInteger(result.coverage.failureTotal)?' Recorded failures: '+result.coverage.failureTotal+'.'+
         (result.coverage.omittedFailures?' '+result.coverage.omittedFailures+' older individual receipts omitted.':'')+
@@ -72,7 +74,30 @@ export function createTurnReceiptsInspector({frame,api,getRuns,showLauncher=true
    if(valid())status.textContent=format==='copy'?'Maximal trace copied.':'Maximal trace download started.';
   }catch(error){if(valid())status.textContent=error.message||'Could not export the trace.';}
  }
- copyTrace.addEventListener('click',()=>void exportMachine('copy'));downloadTrace.addEventListener('click',()=>void exportMachine('download'));
- launch.addEventListener('click',()=>void open());close.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{if(!dialog.open)reset();});dialog.addEventListener('cancel',reset);turn.addEventListener('change',()=>{machine.hidden=true;exportController?.abort();selectedGroup=null;updateMode();void load();});refresh.addEventListener('click',()=>void load());more.addEventListener('click',()=>void load(true));
+ async function exportDebug(){
+   if(destroyed||!dialog.open||debugDownload.hidden||!turn.value||!taskId)return;
+   const id=turn.value,root=taskId;
+   if(!(getRuns()||[]).some(row=>row.id===id&&(row.taskId||row.id)===root&&row.debugTrace===true))return;
+   exportController?.abort();const pending=new AbortController();exportController=pending;
+   const valid=()=>!pending.signal.aborted&&!destroyed&&dialog.open&&turn.value===id&&taskId===root;
+   status.textContent='Preparing the debug trace download.';
+   try{
+    const response=await doc.defaultView.fetch('/api/runs/'+encodeURIComponent(id)+'/debug-trace',{signal:pending.signal,credentials:'same-origin'});
+    if(!valid())return;
+    if(!response.ok){
+     const detail=await response.json().catch(()=>null);
+     throw Error(typeof detail?.error==='string'?detail.error:'Could not export debug trace (HTTP '+response.status+').');
+    }
+    if(response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/x-ndjson')throw Error('Unexpected debug trace response: expected NDJSON.');
+    const blob=await response.blob();if(!valid())return;
+    const url=URL.createObjectURL(blob),link=make('a');
+    link.href=url;link.download='blackice-debug-trace-'+id+'.jsonl';dialog.append(link);
+    try{link.click();}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+    if(valid())status.textContent='Debug trace download started.';
+   }catch(error){if(valid())status.textContent=error.message||'Could not export the debug trace.';}
+  }
+  debugDownload.addEventListener('click',()=>void exportDebug());
+  copyTrace.addEventListener('click',()=>void exportMachine('copy'));downloadTrace.addEventListener('click',()=>void exportMachine('download'));
+ launch.addEventListener('click',()=>void open());close.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{if(!dialog.open)reset();});dialog.addEventListener('cancel',reset);turn.addEventListener('change',()=>{machine.hidden=true;debugDownload.hidden=true;exportController?.abort();selectedGroup=null;updateMode();void load();});refresh.addEventListener('click',()=>void load());more.addEventListener('click',()=>void load(true));
  return{open,refresh(id){launch.hidden=!id;if(!id&&dialog.open){dialog.close();reset();return;}if(dialog.open){const current=options();if(!current.some(r=>r.id===turn.value)){dialog.close();reset();}}},destroy(){destroyed=true;reset();launch.remove();dialog.remove();}};
 }

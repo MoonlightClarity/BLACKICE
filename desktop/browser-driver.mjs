@@ -7,6 +7,7 @@ import { ownershipAction, ownershipChange } from '../lib/browser-ownership.mjs';
 import { sameBrowserOwner, conversationBrowserNode } from '../lib/browser-conversations.mjs';
 import { returnTerminalBrowserTab } from '../lib/browser-owner-recovery.mjs';
 import { EventEmitter } from 'node:events';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -100,6 +101,21 @@ function validateUploadReceipt(receipt, files) {
     ...(unchanged ? { uploaded: retained } : { warning: 'The page changed or cleared the file input after delivery. Inspect the page for an attachment or rejection before continuing. Do not repeat the upload based on this receipt.' }) };
 }
 const inputDocumentId = tab => `${tab.id}:${tab.revision}`;
+const browserTraceScope = new AsyncLocalStorage();
+function nativeTrace(context, phase, detail = {}) {
+  if (typeof context?.onTrace !== 'function') return;
+  try {
+    let captured;
+    try { captured=structuredClone({type:'browser.trace',layer:'driver',phase,action:context.action,
+      privateInput:context.privateInput,nativeTraceScopeId:context.nativeTraceScopeId,
+      parentNativeTraceScopeId:context.parentNativeTraceScopeId||null,...detail}); }
+    catch { captured={type:'browser.trace',layer:'driver',phase:'trace-capture-unavailable',action:context.action,
+      privateInput:context.privateInput,nativeTraceScopeId:context.nativeTraceScopeId,
+      captureUnavailable:true,reason:'payload-not-cloneable'}; }
+    const pending=context.onTrace(captured);
+    if(typeof pending?.catch==='function')pending.catch(()=>{});
+  } catch { /* Tracing never changes native dispatch or its returned result. */ }
+}
 const interactionError = () => Object.assign(error('This page is waiting for an explicit local dialog decision.'), { code: 'BROWSER_INTERACTION_PENDING' });
 const interactionChanged = () => Object.assign(error('This exact browser interaction is no longer current. Inspect the page before continuing.'), { code: 'BROWSER_INTERACTION_CHANGED' });
 const interactionText = value => typeof value === 'string' ? value.slice(0, 4096) : '';
@@ -1870,7 +1886,26 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (!this.referenceCurrent(tab, args.ref) && !completedSelection) throw Object.assign(error('The target frame changed while the element action was running. Inspect its actual effects before another attempt.'), { code: 'BROWSER_REF_STALE', browserReferenceDiagnostic: this.referenceDiagnostic(tab, args.ref), ...(action==='prepare'?{inputDispatched:false,pointerStage:'pre-pointer-identity'}:{}) });
     return { frame, result };
   }
-  async observeOperation(args, { signal, owner: context, receiptBindings = [], expectedDocumentId, expectedUrl, recoveryInspection = false } = {}) {
+  async observeOperation(args,options={}) {
+    const parentTrace=browserTraceScope.getStore();
+    const onTrace=options.onTrace===undefined?parentTrace?.onTrace:options.onTrace;
+    const traceContext=typeof onTrace==='function'?{onTrace,action:args?.action,
+      privateInput:parentTrace?.privateInput===true||['fill','type','select','press','interaction'].includes(args?.action),commandSequence:0,nativeTraceScopeId:randomUUID(),
+      parentNativeTraceScopeId:browserTraceScope.getStore()?.nativeTraceScopeId||null}:null;
+    return browserTraceScope.run(traceContext,async()=>{
+      nativeTrace(traceContext,'driver-observation-received',{arguments:args,recoveryInspection:options.recoveryInspection===true});
+      try {
+        const result=await this.observeOperationTraced(args,options);
+        nativeTrace(traceContext,'driver-observation-result',{result});
+        return result;
+      } catch(reason) {
+        nativeTrace(traceContext,'driver-observation-error',{error:{name:reason?.name,message:reason?.message,
+          code:reason?.code,stack:reason?.stack,...projectBrowserFailureDiagnostic(reason)}});
+        throw reason;
+      }
+    });
+  }
+  async observeOperationTraced(args, { signal, owner: context, receiptBindings = [], expectedDocumentId, expectedUrl, recoveryInspection = false } = {}) {
     cancel(signal);
     if (['collection_create','collection_rename','collection_move','collection_remove','open', 'tabs', 'downloads', 'folder_create', 'folder_rename', 'folder_close'].includes(args.action)) return this.status();
     const owner = browserOwner(context), tab = this.tab(args.tabId);
@@ -2184,6 +2219,11 @@ export class ElectronBrowserDriver extends EventEmitter {
   }
   async cdp(tab, method, params = {}, signal, expected, sessionId) {
     let dispatched = false;
+    const traceContext=browserTraceScope.getStore();
+    const commandId=typeof traceContext?.onTrace==='function'?'native-'+traceContext.nativeTraceScopeId+'-'+(++traceContext.commandSequence):null;
+    const trace=(phase,detail={})=>{if(commandId)nativeTrace(traceContext,phase,{commandId,method,tabId:tab.id,
+      documentId:inputDocumentId(tab),...(sessionId?{sessionId}:{}),...detail});};
+    trace('native-command-received',{params,expected:expected||null});
     try {
     if (tab.rendererFailure) throw rendererFailure(tab);
     const window = tab.window, wc = window.webContents;
@@ -2220,12 +2260,21 @@ export class ElectronBrowserDriver extends EventEmitter {
     } else if (!wc.debugger.isAttached()) { wc.debugger.attach('1.3'); tab.containmentReady = null; }
     cancel(signal);
     if (tab.window !== window || window.isDestroyed() || !wc.debugger.isAttached() || method.startsWith('Input.') && (!inputReady || tab.containmentReady !== inputReady || tab.debuggerGeneration !== inputGeneration)) throw Object.assign(error('The native browser connection changed before dispatch.'), { code: 'BROWSER_CONTAINMENT_LOST' });
+    trace(method.startsWith('Input.')?'native-input-request':'native-command-request',
+      {params,expected:expected||null,nativeCommandInvocationStarted:true});
     dispatched = true;
     const native = sessionId ? wc.debugger.sendCommand(method, params, sessionId) : wc.debugger.sendCommand(method, params);
-    if (method === 'Page.handleJavaScriptDialog' || method === 'DOM.setFileInputFiles' || params.type === 'mouseReleased' || params.type === 'keyUp') return await bounded(native, signal);
-    return await this.pageWork(tab, native, signal);
+    trace('native-command-invoked',{nativeCommandInvoked:true});
+    const result=(method === 'Page.handleJavaScriptDialog' || method === 'DOM.setFileInputFiles' || params.type === 'mouseReleased' || params.type === 'keyUp')
+      ? await bounded(native, signal) : await this.pageWork(tab, native, signal);
+    trace(method.startsWith('Input.')?'native-input-result':'native-command-result',{result,nativeCommandAcknowledged:true});
+    return result;
     } catch (reason) {
       if (reason && typeof reason === 'object') reason[commandDispatched] = dispatched;
+      trace(method.startsWith('Input.')?'native-input-error':'native-command-error',{
+        nativeCommandInvocationStarted:dispatched,error:{name:reason?.name,message:reason?.message,code:reason?.code,
+          stack:reason?.stack,...projectBrowserFailureDiagnostic(reason)},
+        ...(typeof reason?.inputDispatched==='boolean'?{inputDispatched:reason.inputDispatched}:{})});
       throw reason;
     }
   }
@@ -2695,7 +2744,26 @@ export class ElectronBrowserDriver extends EventEmitter {
       dispose: () => { clearTimeout(timer); wc.removeListener('did-start-navigation', listener); wake?.(); },
     };
   }
-  async perform(args, { signal, source = 'agent', owner: context, destinationOwner, validateUploadPath, suppressResultSnapshot = false, operationDescriptor, operationId, recoveryInput, cleanupGuard, cleanupReviewed = false, protectInUse = false, settleRecoveryRead = false, onClickPopup } = {}) {
+  async perform(args, options = {}) {
+    const traceContext=typeof options.onTrace==='function'?{onTrace:options.onTrace,action:args?.action,
+      privateInput:['fill','type','select','press','interaction'].includes(args?.action),commandSequence:0,nativeTraceScopeId:randomUUID(),
+      parentNativeTraceScopeId:browserTraceScope.getStore()?.nativeTraceScopeId||null}:null;
+    return browserTraceScope.run(traceContext,async()=>{
+      nativeTrace(traceContext,'driver-action-received',{arguments:args,operationId:options.operationId||null});
+      try {
+        const result=await this.performTraced(args,options);
+        nativeTrace(traceContext,'driver-action-result',{result});
+        return result;
+      } catch(reason) {
+        nativeTrace(traceContext,'driver-action-error',{error:{name:reason?.name,message:reason?.message,
+          code:reason?.code,stack:reason?.stack,...projectBrowserFailureDiagnostic(reason)},
+          ...(typeof reason?.actionDispatched==='boolean'?{actionDispatched:reason.actionDispatched}:{}),
+          ...(typeof reason?.inputDispatched==='boolean'?{inputDispatched:reason.inputDispatched}:{})});
+        throw reason;
+      }
+    });
+  }
+  async performTraced(args, { signal, source = 'agent', owner: context, destinationOwner, validateUploadPath, suppressResultSnapshot = false, operationDescriptor, operationId, recoveryInput, cleanupGuard, cleanupReviewed = false, protectInUse = false, settleRecoveryRead = false, onClickPopup } = {}) {
     cancel(signal);
     args = normalizeBrowserFillRequest(args);
     const fillText = args.action === 'fill' ? validateBrowserFillRequest(args) : undefined;

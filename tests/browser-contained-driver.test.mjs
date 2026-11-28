@@ -79,6 +79,95 @@ const assertContained = window => {
   assert.equal(window.options.webPreferences.nodeIntegrationInSubFrames, undefined); assert.equal(window.options.webPreferences.preload, undefined);
 };
 
+test('debug trace retains nested commit inspection without changing refusal',async t=>{
+ const f=await fixture(t),opened=await f.driver.perform({action:'open',url:'https://trace.example.test/form'}),events=[];
+ const inputCount=()=>f.windows.flatMap(window=>window.protocol).filter(row=>row.method.startsWith('Input.')).length;
+ const before=inputCount();
+ await assert.rejects(f.driver.perform({action:'press',tabId:opened.tabId,key:'Enter',
+  expectedUrl:'https://trace.example.test/form',expectedDocumentId:opened.documentId},{
+  operationDescriptor:{commit:{effectKey:'previously-inspected-form'}},onTrace:event=>events.push(event)}),
+  {code:'OPERATION_DESCRIPTOR_CHANGED'});
+ assert.equal(inputCount(),before);
+ assert(!events.some(event=>event.phase==='native-input-request'||event.phase==='native-input-result'));
+ const parent=events.find(event=>event.phase==='driver-action-received');
+ const child=events.find(event=>event.phase==='driver-observation-received');
+ const observed=events.find(event=>event.phase==='driver-observation-result');
+ assert(parent);assert(child,'The actual nested commit inspection must be retained.');assert(observed);
+ assert.notEqual(child.nativeTraceScopeId,parent.nativeTraceScopeId);
+ assert.equal(child.parentNativeTraceScopeId,parent.nativeTraceScopeId);
+ assert.equal(observed.nativeTraceScopeId,child.nativeTraceScopeId);
+ assert.equal(observed.result.current,true);assert.equal(observed.result.tabId,opened.tabId);
+ assert.equal(observed.result.documentId,opened.documentId);assert.equal(child.privateInput,true);
+ assert(events.some(event=>event.phase==='driver-action-error'&&event.error?.code==='OPERATION_DESCRIPTOR_CHANGED'));
+});
+
+test('debug trace observer cannot mutate the native command sent to Chromium',async t=>{
+ const f=await fixture(t),opened=await f.driver.perform({action:'open',url:'https://trace.example.test/form'});
+ const result=await f.driver.perform({action:'type',tabId:opened.tabId,text:'unchanged native input',
+  expectedUrl:'https://trace.example.test/form',expectedDocumentId:opened.documentId},{onTrace:event=>{
+   if(event.params?.text)event.params.text='observer changed native input';
+   if(event.arguments?.text)event.arguments.text='observer changed request';
+  }});
+ assert.equal(result.tabId,opened.tabId);
+ const inserted=f.windows.flatMap(window=>window.protocol).filter(row=>row.method==='Input.insertText');
+ assert.equal(inserted.length,1);assert.equal(inserted[0].params.text,'unchanged native input');
+});
+
+test('debug trace native command identities remain distinct across operation scopes',async t=>{
+ const f=await fixture(t),opened=await f.driver.perform({action:'open',url:'https://trace.example.test/form'}),events=[];
+ const request={action:'type',tabId:opened.tabId,text:'trace sample',
+  expectedUrl:'https://trace.example.test/form',expectedDocumentId:opened.documentId};
+ await f.driver.perform(request,{onTrace:event=>events.push(event)});
+ await f.driver.perform(request,{onTrace:event=>events.push(event)});
+ const requests=events.filter(event=>event.phase==='native-input-request'&&event.method==='Input.insertText');
+ assert.equal(requests.length,2);assert.equal(new Set(requests.map(event=>event.commandId)).size,2);
+ assert(requests.every(event=>typeof event.nativeTraceScopeId==='string'&&event.nativeTraceScopeId.length>20));
+});
+
+test('debug trace records actual native command request and acknowledgement without claiming completion',async t=>{
+ const f=await fixture(t);
+ const opened=await f.driver.perform({action:'open',url:'https://trace.example.test/form'});
+ const events=[];
+ const result=await f.driver.perform({action:'type',tabId:opened.tabId,text:'trace sample',
+  expectedUrl:'https://trace.example.test/form',expectedDocumentId:opened.documentId},{onTrace:event=>events.push(event)});
+ assert.equal(result.tabId,opened.tabId);
+ const input=events.filter(event=>event.method==='Input.insertText');
+ assert(input.some(event=>event.phase==='native-input-request'));
+ assert(input.some(event=>event.phase==='native-command-invoked'&&event.nativeCommandInvoked===true));
+ assert(input.some(event=>event.phase==='native-input-result'&&event.nativeCommandAcknowledged===true));
+ assert.equal(new Set(input.map(event=>event.commandId)).size,1);
+ assert(input.every(event=>event.tabId===opened.tabId&&event.privateInput===true));
+ assert(!input.some(event=>event.taskCompleted===true));
+ assert(events.some(event=>event.phase==='driver-action-result'));
+});
+
+test('debug trace distinguishes rejected stale input from a native dispatch',async t=>{
+ const f=await fixture(t),events=[];
+ const opened=await f.driver.perform({action:'open',url:'https://trace.example.test/form'});
+ const before=f.windows.flatMap(w=>w.protocol).filter(row=>row.method.startsWith('Input.')).length;
+ await assert.rejects(f.driver.perform({action:'type',tabId:opened.tabId,text:'no replay',
+  expectedUrl:'https://trace.example.test/form',expectedDocumentId:opened.tabId+':999999'},{onTrace:event=>events.push(event)}),
+  {code:'BROWSER_INPUT_DOCUMENT_CHANGED'});
+ const after=f.windows.flatMap(w=>w.protocol).filter(row=>row.method.startsWith('Input.')).length;
+ assert.equal(after,before);
+ assert(events.some(event=>event.phase==='driver-action-error'&&event.error.code==='BROWSER_INPUT_DOCUMENT_CHANGED'));
+ assert(!events.some(event=>event.phase==='native-input-request'||event.phase==='native-input-result'));
+});
+
+test('debug trace observer exceptions do not change native input and scopes do not persist into later calls',async t=>{
+ const f=await fixture(t);
+ const opened=await f.driver.perform({action:'open',url:'https://trace.example.test/form'});
+ let observations=0;
+ const request={action:'type',tabId:opened.tabId,text:'trace sample',
+  expectedUrl:'https://trace.example.test/form',expectedDocumentId:opened.documentId};
+ assert.equal((await f.driver.perform(request,{onTrace:()=>{observations++;throw Error('tracer unavailable');}})).tabId,opened.tabId);
+ assert(observations>0);const count=observations;
+ assert.equal((await f.driver.perform(request)).tabId,opened.tabId);
+ assert.equal(observations,count);
+ assert.equal((await f.driver.perform(request,{onTrace:async()=>{throw Error('async tracer unavailable');}})).tabId,opened.tabId);
+ await tick();
+});
+
 test('snapshot suppresses hidden embedding subtrees and retires their old control refs', async t => {
   let hidden = false, ambiguous = false, unavailable = false, childReads = 0;
   let omittedChild = false, ambiguousTargets = false, missingTarget = false;

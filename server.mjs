@@ -210,6 +210,7 @@ export async function createHarnessServer(options = {}) {
   browser.setConversationArchive?.(conversations);
   engine.conversationAdmission=run=>conversations.assertRunAdmission(run);
   engine.persistConversation = run => conversations.capture(run);
+  engine.debugTraceRunResolver = runId => conversations.get(runId);
   const goals = await new ConversationGoals({ engine, conversations, autoStart: false }).init();
   // Recent-run retention must not turn a repeated send into a new task.
   const recoverClientRequest = async value => {
@@ -467,6 +468,12 @@ export async function createHarnessServer(options = {}) {
     dataDir: path.resolve(dataDir), managedStores:{identity,instructionSettings}, allowedRoot: defaultCwd, browser, patchStore: engine.filePatches, taskStore:tasks,
     isClosing: connectorClosing, onChange: connectorChanged,
     resolveBrowserConversationOwner: id => resolveBrowserConversationOwner(id, conversations),
+    resolveDebugTraceRun: async owner => {
+      const run = await conversations.get(owner.runId);
+      return run?.id === owner.runId && (run.taskId || run.id) === owner.taskId && run.debugTrace === true
+        ? { id: run.id, taskId: run.taskId || run.id, debugTrace: true } : null;
+    },
+    onDebugTrace: (runId, event) => engine.debugTraceEvent(runId, event),
     getBrowserConversations: () => browserConversationStatus(browser.status(), conversations).conversations,
     ...(options.desktopRestart ? { desktopRestart: options.desktopRestart, restartStatus: context => options.desktopRestart.status({ ownerId: context.canRestart ? context.ownerId : undefined }) } : {}),
     // Vault health can change between startups or recover during this process.
@@ -1452,6 +1459,23 @@ export async function createHarnessServer(options = {}) {
         });
         return json(res,200,{version:BLACKICE_CLIENT_INFO.version,
           core:await instructionSettings.read(),runs});
+      }
+      const debugTraceMatch = pathname.match(/^\/api\/runs\/([a-zA-Z0-9_-]+)\/debug-trace$/);
+      if (debugTraceMatch && req.method === 'GET') {
+        const runId = debugTraceMatch[1], run = await conversations.get(runId);
+        if (run.debugTrace !== true) return json(res, 409, { error: 'Debug trace was not enabled for this run.' });
+        const trace = await engine.debugTraceExport(runId);
+        if (trace?.schema !== 'blackice.debug-trace.v1' || trace.runId !== runId || !Array.isArray(trace.records) || !Array.isArray(trace.artifacts) || !trace.coverage)
+          return json(res, 409, { error: 'A matching debug trace is not available for this run.' });
+        const lines = [
+          { type: 'manifest', schema: trace.schema, runId, coverage: trace.coverage, recordCount: trace.records.length, artifactCount: trace.artifacts.length },
+          ...trace.records.map(record => ({ type: 'event', runId, record })),
+          ...trace.artifacts.map(artifact => ({ type: 'artifact', runId, artifact })),
+        ];
+        const content = lines.map(line => JSON.stringify(line)).join('\n') + '\n';
+        res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="blackice-debug-trace-' + runId + '.jsonl"', 'Cache-Control': 'no-store' });
+        return res.end(content);
       }
       const instructionAuditMatch=pathname.match(/^\/api\/runs\/([a-zA-Z0-9_-]+)\/instructions$/);
       if(instructionAuditMatch&&req.method==='GET'){
