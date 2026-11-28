@@ -310,6 +310,34 @@ test('an invalid first mutation does not invent a preceding browser mutation', a
   assert.deepEqual(f.calls.map(call => call.action), ['suspend']);
 });
 
+test('re-observation rejections expose the bounded host receipt state without dispatch', async t => {
+  const cases = [
+    { state: 'missing-after-observation', observed: true },
+    { state: 'superseded-or-invalid', observed: true, token: 'obs-00000000-0000-0000-0000-000000000000' },
+    { state: 'new-observation-needed', observed: false },
+  ];
+  for (const entry of cases) await t.test(entry.state, async t => {
+    const f = fixture(t, async args => ({
+      tabId: args.tabId, url: 'https://example.test/form', documentId: 'one:1',
+      ...(entry.observed ? { frames: [{ frame: 'main', observation: 'content-observed', elements: [] }] } : {}),
+    }));
+    const prior = receipt(await f.handler(invoke('one', 'click', { ref: 'first' })));
+    const rejected = await f.handler(invoke('one', 'fill', {
+      ref: 'field', text: 'private-reobserve-input-marker',
+      ...(entry.token ? { observationReceipt: entry.token } : {}),
+    }));
+    assert.equal(rejected.code, 'BROWSER_REOBSERVE_REQUIRED');
+    assert.equal(rejected.receiptState, entry.state, 'Host metadata must survive projections that omit page text');
+    assert.equal(receipt(rejected).receiptState, entry.state);
+    assert.equal(rejected.actionDispatched, false);
+    assert.equal(rejected.inputDispatched, false);
+    assert.deepEqual(f.calls.map(call => call.action), ['click'], 'The rejection must not dispatch input or a new observation');
+    assert.doesNotMatch(JSON.stringify(rejected), /private-reobserve-input-marker/);
+    if (prior.observationReceipt) assert.equal(JSON.stringify(rejected).includes(prior.observationReceipt), false);
+    if (entry.token) assert.equal(JSON.stringify(rejected).includes(entry.token), false);
+  });
+});
+
 test('missing observation receipt recovery uses already returned evidence and explains suspend fields', async t => {
   const f = fixture(t);
   const observed = receipt(await f.handler(invoke('one', 'click', { ref: 'first' })));

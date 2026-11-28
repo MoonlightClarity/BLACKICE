@@ -840,6 +840,11 @@ export class ElectronBrowserDriver extends EventEmitter {
       moved.owner = change.owner ? { ...change.owner } : null; moved.folderId = folder.id;
       moved.humanCreated = family || !change.owner; moved.userPinned = family || !change.owner;
       if (change.adoption) {
+        // Explicit adoption carries the stopped owner's own protection with the page.
+        // User marks and marks from another worker retain their attribution.
+        if (moved.inUse === true && moved.inUseBy?.kind === 'task' &&
+            moved.inUseBy.taskId === previousOwner?.taskId && moved.inUseBy.nodeId === previousOwner?.nodeId)
+          moved.inUseBy = { kind: 'task', taskId: change.owner.taskId, nodeId: change.owner.nodeId };
         const prior = moved.inheritedEffects?.sources || [];
         moved.inheritedEffects = { uncertain: Boolean(moved.inheritedEffects?.uncertain || inheritedEffects.uncertain), sources: [...prior, inheritedEffects].slice(-64), omittedSources: (moved.inheritedEffects?.omittedSources || 0) + Math.max(0, prior.length + 1 - 64), instruction: 'Ownership transfer did not resolve or replay historical effects. Check only an outcome that could conflict with the next write before repeating it; reading and unrelated work can continue.' };
       }

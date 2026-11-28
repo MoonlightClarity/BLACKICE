@@ -114,7 +114,7 @@ test('failed navigation recovery is limited to an existing confirmed failure and
 });
 
 for(const recoveryMode of ['failed-navigation-recovery',undefined]) {
-  test('explicit observed receipt cannot use '+(recoveryMode?'explicit':'legacy')+' failed-navigation recovery exception',async t=>{
+  test('supplied observation receipt cannot use '+(recoveryMode?'explicit':'legacy')+' failed-navigation recovery exception',async t=>{
     const f=fixture(t,async args=>{
       if(args.url==='https://example.test/fail')throw Object.assign(Error('navigation failed'),
         {code:'BROWSER_NAVIGATION_FAILED',actionDispatched:true,inputDispatched:true});
@@ -124,10 +124,13 @@ for(const recoveryMode of ['failed-navigation-recovery',undefined]) {
     const failed=await f.handler(call('navigate',{url:'https://example.test/fail',observationReceipt:prior.observationReceipt}));
     assert.equal(failed.code,'BROWSER_NAVIGATION_FAILED');
     const count=f.calls.length;
-    for(const observationReceipt of [token,prior.observationReceipt]) {
-      const rejected=await f.handler(call('navigate',{url,observationMode:'observed',observationReceipt}));
-      undispatched(rejected,'BROWSER_REOBSERVE_REQUIRED');
-      assert.equal(f.calls.length,count,'Invalid observed receipt must not dispatch or consume the recovery state.');
+    for(const observationMode of ['observed',undefined]) {
+      const observation=observationMode?{observationMode}:{};
+      for(const observationReceipt of [token,prior.observationReceipt]) {
+        const rejected=await f.handler(call('navigate',{url,...observation,observationReceipt}));
+        undispatched(rejected,'BROWSER_REOBSERVE_REQUIRED');
+        assert.equal(f.calls.length,count,'Invalid supplied receipt must not dispatch or consume the recovery state.');
+      }
     }
     const recovery=recoveryMode?{observationMode:recoveryMode}:{};
     assert.equal((await f.handler(call('navigate',{url,...recovery}))).success,true);

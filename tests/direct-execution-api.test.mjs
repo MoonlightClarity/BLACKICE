@@ -382,6 +382,68 @@ test('private browser failures preserve safe diagnostic facts across saved recei
   });
 });
 
+test('private re-observation failures retain every receipt state through durable replay', async t => {
+  const secret = 'private-reobserve-direct-marker';
+  const cases = [
+    { state: 'missing-after-observation', observed: true },
+    { state: 'superseded-or-invalid', observed: true, token: 'obs-00000000-0000-0000-0000-000000000000' },
+    { state: 'new-observation-needed', observed: false },
+  ];
+  for (const [index, entry] of cases.entries()) await t.test(entry.state, async t => {
+    const dispatched = [];
+    const browser = new BrowserWorkspace({ driver: {
+      status: () => ({ contained: true, available: true, activeTab: 'one',
+        tabs: [{ tabId: 'one', documentId: 'one:1', url: 'https://example.test/form' }] }),
+      perform: async args => {
+        dispatched.push(args.action);
+        return { tabId: 'one', documentId: 'one:1', url: 'https://example.test/form',
+          ...(entry.observed ? { frames: [{ frame: 'main', observation: 'content-observed', elements: [] }] } : {}) };
+      },
+      close: async () => {},
+    } }); t.after(() => browser.close());
+    const { api, cwd, dataDir } = await harness(t, { browser });
+    const first = await api.call('blackice_browser_action', {
+      requestId: 'initial-reobserve-' + index, action: 'click', tabId: 'one', ref: 'first',
+    }, client);
+    const firstDone = await waitJob(api, first.jobId);
+    assert.equal(firstDone.status, 'succeeded');
+    const prior = JSON.parse(firstDone.result.text.text);
+    const args = {
+      requestId: 'private-reobserve-' + index, action: 'fill', tabId: 'one', ref: 'field', text: secret,
+      ...(entry.token ? { observationReceipt: entry.token } : {}),
+    };
+    const pending = await api.call('blackice_browser_action', args, client);
+    const done = await waitJob(api, pending.jobId);
+    assert.equal(done.status, 'failed');
+    assert.deepEqual(done.effects, { possible: false, confirmed: false });
+    const receipt = JSON.parse(done.result.text.text);
+    assert.equal(receipt.code, 'BROWSER_REOBSERVE_REQUIRED');
+    assert.equal(receipt.receiptState, entry.state);
+    assert.equal(receipt.actionDispatched, false);
+    assert.equal(receipt.inputDispatched, false);
+    assert.equal(receipt.pageContentOmitted, true);
+    assert.equal(receipt.observationReceipt, undefined);
+    assert.equal(receipt.frames, undefined);
+    assert.doesNotMatch(stored(dataDir, pending.jobId), new RegExp(secret));
+    assert.doesNotMatch(JSON.stringify(done), new RegExp(secret));
+    if (prior.observationReceipt) assert.equal(done.result.text.text.includes(prior.observationReceipt), false);
+    if (entry.token) assert.equal(done.result.text.text.includes(entry.token), false);
+    assert.deepEqual(dispatched, ['click'], 'Rejected input must not dispatch or trigger a new page read');
+    const originalText = done.result.text.text;
+    await api.close();
+    const reopened = new DirectExecutionAPI({ dataDir, allowedRoot: cwd, browser }); await reopened.init();
+    try {
+      const saved = await reopened.getJob(pending.jobId, client);
+      assert.equal(saved.result.text.text, originalText);
+      assert.deepEqual(saved.effects, { possible: false, confirmed: false });
+      const replay = await reopened.call('blackice_browser_action', args, client);
+      assert.equal(replay.existing, true);
+      assert.equal(replay.jobId, pending.jobId);
+      assert.deepEqual(dispatched, ['click'], 'Exact replay must return the saved rejection without another input or read');
+    } finally { await reopened.close(); }
+  });
+});
+
 test('direct private thrown errors preserve explicit dispatch certainty and bounded cause without error content', async t => {
   for (const dispatch of [undefined, false, true]) await t.test(String(dispatch), async t => {
     const secret = 'private-thrown-diagnostic-marker';

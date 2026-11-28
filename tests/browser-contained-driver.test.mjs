@@ -3101,6 +3101,59 @@ test('stopped-task adoption preserves live page, typed form state, popups and du
   await restored.close();
 });
 
+test('stopped-task adoption carries only the previous owner mark and preserves its protection across restart',async t=>{
+  const previous={taskId:'marked-old',runId:'old-run',nodeId:'old-worker'};
+  const next={taskId:'marked-new',runId:'new-run',nodeId:'new-worker'};
+  const cases=[
+    {name:'previous owner',mark:{kind:'task',taskId:previous.taskId,nodeId:previous.nodeId},carried:true},
+    {name:'user',mark:{kind:'user'}},
+    {name:'other task',mark:{kind:'task',taskId:'another-task',nodeId:previous.nodeId}},
+    {name:'other worker',mark:{kind:'task',taskId:previous.taskId,nodeId:'another-worker'}},
+  ];
+  for(const {name,mark,carried} of cases)await t.test(name,async t=>{
+    const {driver,directory,windows}=await fixture(t);await driver.init();
+    const browser=new BrowserWorkspace({driver});t.after(()=>browser.close());
+    browser.setStoppedOwnerResolver(owner=>({eligible:owner.taskId===previous.taskId,runId:owner.runId,status:'completed'}),async()=>({uncertain:false}));
+    const tab=driver.newTab('https://fixture.invalid/marked-adoption',{restore:true,owner:previous});
+    Object.assign(tab,{inUse:true,inUseBy:structuredClone(mark)});await driver.flushPersistence();
+    let activations=0;
+    const activate=driver.activate.bind(driver);driver.activate=(...args)=>{activations++;return activate(...args);};
+    const inventory=await browser.perform({action:'tabs',query:'stopped-task-recovery'},{owner:next});
+    const candidate=inventory.ownershipCandidates.find(row=>row.tabId===tab.id);assert.ok(candidate);
+    const adopted=await browser.perform({action:'take_ownership',tabId:candidate.tabId,expectedOwnerKey:candidate.ownerKey,
+      expectedUrl:candidate.url,expectedDocumentId:candidate.documentId},{owner:next});
+    const expectedMark=carried?{kind:'task',taskId:next.taskId,nodeId:next.nodeId}:mark;
+    assert.deepEqual(adopted.ownershipReceipt.previousOwner,previous);assert.deepEqual(tab.owner,next);
+    assert.equal(tab.inUse,true);assert.deepEqual(tab.inUseBy,expectedMark);
+    assert.equal(adopted.ownershipReceipt.documentId,candidate.documentId);
+    await assert.rejects(browser.perform({action:'tab_mark',tabId:tab.id,inUse:false},{owner:previous}),{code:'BROWSER_TAB_OWNERSHIP'});
+    await assert.rejects(browser.perform({action:'close',tabId:tab.id},{owner:next}),{code:'BROWSER_TAB_IN_USE'});
+    const saved=JSON.parse(await readFile(path.join(directory,'browser-tabs.json'),'utf8')).tabs.find(row=>row.tabId===tab.id);
+    assert.equal(saved.inUse,true);assert.deepEqual(saved.inUseBy,expectedMark);
+    await browser.close();
+    const restored=new driver.constructor({dataDir:directory,downloadDir:path.join(directory,'downloads')});
+    try{
+      await restored.init();const restoredActivate=restored.activate.bind(restored);
+      restored.activate=(...args)=>{activations++;return restoredActivate(...args);};
+      const retained=restored.status().tabs.find(row=>row.tabId===tab.id);
+      assert.deepEqual(retained.owner,next);assert.equal(retained.inUse,true);assert.deepEqual(retained.inUseBy,expectedMark);
+      assert.equal(retained.suspended,true);
+      await assert.rejects(restored.perform({action:'tab_mark',tabId:tab.id,inUse:false},{source:'agent',owner:previous}),{code:'BROWSER_TAB_OWNERSHIP'});
+      const release={action:'tab_mark',tabId:tab.id,inUse:false},context={source:'agent',owner:next};
+      if(carried){
+        await restored.perform(release,context);assert.equal(restored.tabs.get(tab.id).inUse,false);
+        assert.equal(restored.tabs.get(tab.id).inUseBy,null);
+        await restored.perform({action:'close',tabId:tab.id},context);assert.equal(restored.tabs.has(tab.id),false);
+      }else{
+        await assert.rejects(restored.perform(release,context),{code:'BROWSER_TAB_IN_USE'});
+        assert.deepEqual(restored.tabs.get(tab.id).inUseBy,mark);assert.equal(restored.tabs.get(tab.id).inUse,true);
+      }
+      assert.equal(activations,0);assert.equal(windows.length,0);
+      assert.equal(windows.flatMap(window=>window.protocol).some(command=>command.method.startsWith('Input.')),false);
+    }finally{await restored.close();}
+  });
+});
+
 test('stopped-task adoption rejects resumed owners after queued admission and during effect verification',async t=>{
   const {driver}=await fixture(t);await driver.init();const browser=new BrowserWorkspace({driver});t.after(()=>browser.close());
   const old={taskId:'race-old',runId:'run-old',nodeId:'agent'},next={taskId:'race-new',runId:'run-new',nodeId:'agent'};
