@@ -579,6 +579,51 @@ test('filtered browser inspection tells the model to take an unfiltered same-tab
   }
 });
 
+test('filtered browser inspection distinguishes unrendered frames from incomplete capture', async t => {
+  const tab={tabId:'fixture-tab',documentId:'fixture-tab:54',url:'https://example.test/search',
+    observationReceipt:'obs-11111111-1111-4111-8111-111111111111'};
+  // Native query reads mark observation unknown even after a complete read.
+  // Hidden frames are deliberately not evaluated and have no readyState.
+  const main={frame:'20-4',url:tab.url,readyState:'complete',observation:'unknown',
+    text:'',elements:[],truncated:false,textContext:{matches:0,before:1,after:8}};
+  const auxiliary={...main,frame:'20-5',url:'about:blank',
+    embeddingVisibility:{state:'unknown',reason:'owner-ambiguous'}};
+  const hidden={frame:'21-6',url:'https://example.test/embedded',title:'',elements:[],text:'',
+    truncated:false,observation:'not-rendered',embeddingVisibility:{state:'hidden',reason:'embedding-hidden'}};
+  const cases=[
+    {name:'native-proven hidden frame with no readyState',frames:[main,auxiliary,hidden],expected:'no-filter-match'},
+    {name:'hidden visibility without non-rendered proof',frames:[main,{...hidden,observation:'unknown'}],expected:'capture-unknown'},
+    {name:'non-rendered observation with unknown visibility',frames:[main,{...hidden,embeddingVisibility:{state:'unknown'}}],expected:'capture-unknown'},
+    {name:'explicitly loading hidden frame remains incomplete',frames:[main,{...hidden,readyState:'loading'}],expected:'capture-unknown'},
+    {name:'truncated hidden frame remains incomplete',frames:[main,{...hidden,truncated:true}],expected:'capture-unknown'},
+    {name:'loading main frame remains incomplete',frames:[{...main,readyState:'loading'},hidden],expected:'capture-unknown'},
+    {name:'truncated main frame remains incomplete',frames:[{...main,truncated:true},hidden],expected:'capture-unknown'},
+    {name:'visible frame unavailable remains incomplete',frames:[main,{...hidden,observation:'unknown',embeddingVisibility:{state:'visible'}}],expected:'capture-unknown'},
+    {name:'native frame failure remains incomplete',frames:[main,hidden],frameErrors:[{frame:'child',error:'Snapshot time budget reached.'}],expected:'capture-unknown'},
+    {name:'missing frames remain incomplete',frames:[],expected:'capture-unknown'},
+    {name:'captured match remains usable beside unknown frame',frames:[{...main,text:'Current contact details',elements:[{ref:'current-control',name:'Contact details'}]},
+      {...auxiliary,readyState:undefined}],expected:undefined},
+  ];
+  for(const {name,expected,...fixture} of cases) await t.test(name,async()=>{
+    const calls=[];
+    const handler=createBrowserToolHandler({browser:{
+      status:()=>({available:true,contained:true,tabs:[tab]}),
+      perform:async args=>{calls.push(args);return {...tab,...fixture};},
+    }});
+    const result=await handler({name:'relay_browser',arguments:{action:'read',tabId:tab.tabId,query:'contact details'}});
+    assert.equal(result.success,true);
+    const payload=JSON.parse(result.contentItems[0].text);
+    assert.equal(payload.filterRecovery?.reason,expected);
+    assert.deepEqual(payload.frames,JSON.parse(JSON.stringify(fixture.frames)),'retain frame evidence, including unknown observation and visibility');
+    assert.deepEqual(payload.frameErrors,fixture.frameErrors);
+    assert.equal(payload.observationReceipt,tab.observationReceipt);
+    assert.equal(payload.documentId,tab.documentId);
+    assert.equal(payload.url,tab.url);
+    if(expected==='no-filter-match') assert.match(payload.filterRecovery.hint,/No controls or text matched.*query/);
+    assert.equal(calls.length,1,'report recovery information without replaying or dispatching another action');
+  });
+});
+
 test('a genuine pending chooser publishes a compact guarded upload call before large observations', async () => {
   const tab={tabId:'fixture-tab',documentId:'fixture-document',url:'https://example.test/form'};
   const chooser={...tab,kind:'file_chooser',status:'pending',id:'browser_input_7aae8b0a-49f5-4d35-85e1-125c4568eb00'};

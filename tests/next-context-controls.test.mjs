@@ -1,4 +1,9 @@
 import test from 'node:test';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {RuntimeSettingsStore} from '../lib/runtime-settings.mjs';
+
 import assert from 'node:assert/strict';
 import {planningDOM} from './fixture-planning-dom.mjs';
 import {createContextControls,createContextCompaction,contextModelInfo,contextBudgetPreview,validateContextOptions,conversationContext} from '../public/next/core/context-controls.mjs';
@@ -436,7 +441,10 @@ test('Stop compression stays scoped to the original operation and a cancel ackno
 
 test('saved default context round-trips only on explicit runtime Save and keeps unrelated preferences',async t=>{
   const dom=planningDOM(t),status=info(),calls=[],runtime={defaultEffort:'high',defaultServiceTier:'default',providerIdleTimeoutMs:300000,runTimeoutMs:null,maxSubagents:3,subagentsEnabled:false,connectedGmail:true,executionGuardrails:false,defaultContext:{preset:'900k',autoCompact:false,headroomTokens:2048}};
-  const api=async(route,method='GET',body)=>{calls.push({route,method,body});if(route==='/api/status')return{...status,runtimeSettings:structuredClone(runtime)};if(route==='/api/runtime/settings'){if(method==='POST')Object.assign(runtime,structuredClone(body));return structuredClone(runtime);}if(route==='/api/execution/settings')return{maxConcurrentRuns:null};throw Error('Unexpected default-context fixture route');};
+  const dataDir=await mkdtemp(path.join(tmpdir(),'blackice-context-default-roundtrip-'));
+  const store=await new RuntimeSettingsStore({dataDir}).init();await store.update(runtime);
+  t.after(async()=>{await store.close();await rm(dataDir,{recursive:true,force:true});});
+  const api=async(route,method='GET',body)=>{calls.push({route,method,body});if(route==='/api/status')return{...status,runtimeSettings:structuredClone(runtime)};if(route==='/api/runtime/settings'){if(method==='POST')Object.assign(runtime,await store.update(body));return structuredClone(runtime);}if(route==='/api/execution/settings')return{maxConcurrentRuns:null};throw Error('Unexpected default-context fixture route');};
   const workspace=createSettingsWorkspace({mount:dom.mount,api,getStatus:()=>status,events:{subscribe:()=>()=>{}}});t.after(()=>workspace.destroy());workspace.enter();
   await until(()=>dom.$('#next-runtime-context-preset').value==='900k');
   assert.equal(dom.$('#next-runtime-context-body').hidden,true,'Settings context starts collapsed.');
@@ -447,7 +455,7 @@ test('saved default context round-trips only on explicit runtime Save and keeps 
   assert.equal(calls.filter(call=>call.method!=='GET').length,0);
   await dom.$('#next-runtime-settings-form').dispatch('submit');await until(()=>dom.$('#next-runtime-feedback').textContent==='Saved.');
   const writes=calls.filter(call=>call.method==='POST');assert.equal(writes.length,1);
-  assert.deepEqual(writes[0].body.defaultContext,{preset:'extended',windowTokens:null,autoCompact:false,headroomTokens:2048});
+  assert.deepEqual(writes[0].body.defaultContext,{preset:'extended',windowTokens:null,autoCompact:false,headroomTokens:2048,compactAtTokens:null,keepRecentTokens:null,outputReserveTokens:null});
   assert.equal(writes[0].body.connectedGmail,true);
   for(const key of ['defaultEffort','defaultServiceTier','verbosity'])assert.equal(Object.hasOwn(writes[0].body,key),false,'Config omits response choice '+key);
   assert.equal(runtime.defaultEffort,'high');assert.equal(runtime.defaultServiceTier,'default');assert.equal(Object.hasOwn(runtime,'verbosity'),false);
@@ -626,4 +634,77 @@ test('bounded context draft storage retains the currently edited conversation',a
   assert.equal(Object.keys(saved).length,50);assert.equal(saved['chat-0'].window,'450000');
   const restored=controls(t,{draftStorage});restored.control.select('chat-0',{});
   assert.equal(restored.control.read().windowTokens,450000);assert.equal(restored.control.dirty,true);
+});
+
+test('Automatic optional budget controls require numeric entry and preserve deliberate overrides',async t=>{
+  const f=controls(t),keys={trigger:'compactAtTokens',recent:'keepRecentTokens',reserve:'outputReserveTokens',headroom:'headroomTokens'};
+  f.control.select('entry',{});
+  for(const [field,key] of Object.entries(keys)){
+    const input=f.$('#fixture-context-'+field);
+    assert.equal(input.getAttribute('type'),'text',field+' must not promote Automatic through a native number stepper');
+    assert.equal(input.getAttribute('inputmode'),'numeric');
+    assert.equal(input.getAttribute('min'),null);
+    await f.input('#fixture-context-'+field,'256');assert.equal(f.control.read()[key],256);
+    await f.input('#fixture-context-'+field,'');assert.equal(Object.hasOwn(f.control.read(),key),false);
+  }
+  assert.equal(f.$('#fixture-context-window').getAttribute('type'),'number','Custom window remains an explicit numeric budget.');
+  f.$('#fixture-context-preset').value='extended';await f.$('#fixture-context-preset').dispatch('change');
+  f.control.update({status:info(),model:'gpt-6-luna'});
+  for(const key of Object.values(keys))assert.equal(Object.hasOwn(f.control.read(),key),false);
+  for(const value of ['nonnumeric','12.5','255','9007199254740992','0x100','0b100000000','0o400']){
+    await f.input('#fixture-context-trigger',value);
+    assert.throws(()=>f.control.read(),/Compression trigger must be a whole token count/);
+  }
+  for(const value of ['256','256.0','2.56e2',' 256 ']){await f.input('#fixture-context-trigger',value);assert.equal(f.control.read().compactAtTokens,256);}
+});
+
+test('Defaults Save clears blank optional overrides through the real persistent settings store',async t=>{
+  const dataDir=await mkdtemp(path.join(tmpdir(),'blackice-context-default-clear-'));
+  const store=await new RuntimeSettingsStore({dataDir}).init();
+  t.after(async()=>{await store.close();await rm(dataDir,{recursive:true,force:true});});
+  const seeded={preset:'model',autoCompact:true,compactAtTokens:256,keepRecentTokens:1024,outputReserveTokens:4096,headroomTokens:2048};
+  await store.update({defaultContext:seeded,defaultEffort:'high',connectedGmail:true});
+  await store.update({defaultContext:{preset:'extended'}});
+  assert.equal(store.get().defaultContext.compactAtTokens,256,'Partial backend patches retain unrelated overrides.');
+  const dom=planningDOM(t),status=info(),calls=[];
+  const api=async(route,method='GET',body)=>{
+    calls.push({route,method,body});
+    if(route==='/api/status')return{...status,runtimeSettings:store.get()};
+    if(route==='/api/runtime/settings')return method==='POST'?store.update(body):store.get();
+    if(route==='/api/execution/settings')return{maxConcurrentRuns:null};
+    throw Error('Unexpected real default-context route '+route);
+  };
+  const workspace=createSettingsWorkspace({mount:dom.mount,api,getStatus:()=>status,events:{subscribe:()=>()=>{}}});
+  t.after(()=>workspace.destroy());workspace.enter();
+  await until(()=>dom.$('#next-runtime-context-trigger').value==='256');
+  for(const field of ['trigger','recent','reserve','headroom']){
+    const input=dom.$('#next-runtime-context-'+field);input.value='';await input.dispatch('input',{},true);
+  }
+  assert.equal(store.get().defaultContext.compactAtTokens,256,'Editing does not save implicitly.');
+  await dom.$('#next-runtime-settings-form').dispatch('submit');
+  await store.tail;await until(()=>dom.$('#next-runtime-feedback').textContent==='Saved.');
+  const sent=calls.find(c=>c.route==='/api/runtime/settings'&&c.method==='POST').body.defaultContext;
+  for(const key of ['compactAtTokens','keepRecentTokens','outputReserveTokens','headroomTokens']){
+    assert.equal(sent[key],null,key+' must explicitly clear the previous value');
+    assert.equal(Object.hasOwn(store.get().defaultContext,key),false);
+  }
+  assert.equal(store.get().defaultContext.preset,'extended');
+  assert.equal(store.get().defaultEffort,'high');assert.equal(store.get().connectedGmail,true);
+  const disk=JSON.parse(await readFile(store.file,'utf8'));assert.deepEqual(disk.defaultContext,store.get().defaultContext);
+  const reloaded=await new RuntimeSettingsStore({dataDir}).init();
+  t.after(()=>reloaded.close());assert.deepEqual(reloaded.get().defaultContext,{preset:'extended',windowTokens:null,autoCompact:true});
+  workspace.leave();workspace.enter();await tick();await tick();
+  for(const field of ['trigger','recent','reserve','headroom'])assert.equal(dom.$('#next-runtime-context-'+field).value,'');
+});
+
+test('invalid optional numeric drafts remain visible and invalid after refresh',async t=>{
+  let saved={};const draftStorage={read:()=>structuredClone(saved),write:value=>{saved=structuredClone(value);}};
+  const f=controls(t,{draftStorage});f.control.select('invalid',{});
+  f.$('#fixture-context-preset').value='extended';await f.$('#fixture-context-preset').dispatch('change');
+  await f.input('#fixture-context-trigger','not a token count');
+  assert.throws(()=>f.control.read(),/Compression trigger must be a whole token count/);
+  const restored=controls(t,{draftStorage});restored.control.select('invalid',{});
+  assert.equal(restored.$('#fixture-context-trigger').value,'not a token count');
+  assert.equal(restored.$('#fixture-context-preset').value,'extended');
+  assert.throws(()=>restored.control.read(),/Compression trigger must be a whole token count/);
 });

@@ -193,12 +193,12 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
     '<button type="button" id="'+id+'-native-reset" hidden>Use native automatic context</button>',
     '<label id="'+id+'-auto-row" class="next-row"><input type="checkbox" id="'+id+'-auto"><span id="'+id+'-auto-label"></span></label>',
     '<p id="'+id+'-auto-help" class="next-help"></p>',
-    '<div id="'+id+'-api-options" class="next-settings-grid"><label class="next-label"><span id="'+id+'-trigger-label">Compression trigger (tokens)</span><input class="next-field" type="number" min="256" max="9007199254740991" step="1" placeholder="Automatic" id="'+id+'-trigger"></label>',
-    '<label class="next-label" id="'+id+'-recent-label">Recent context to keep (tokens)<input class="next-field" type="number" min="256" max="9007199254740991" step="1" placeholder="Automatic" id="'+id+'-recent"></label></div>',
+    '<div id="'+id+'-api-options" class="next-settings-grid"><label class="next-label"><span id="'+id+'-trigger-label">Compression trigger (tokens)</span><input class="next-field" type="text" inputmode="numeric" placeholder="Automatic" id="'+id+'-trigger"></label>',
+    '<label class="next-label" id="'+id+'-recent-label">Recent context to keep (tokens)<input class="next-field" type="text" inputmode="numeric" placeholder="Automatic" id="'+id+'-recent"></label></div>',
     '<p id="'+id+'-trigger-help" class="next-help"></p>',
     '<details id="'+id+'-advanced"><summary>Advanced budgets</summary><p class="next-help">Reserve room for the answer and safety margin. Blank uses the runtime’s calculated default.</p>',
-    '<div class="next-settings-grid"><label class="next-label">Output reserve (tokens)<input class="next-field" type="number" min="256" max="9007199254740991" step="1" placeholder="Automatic" id="'+id+'-reserve"></label>',
-    '<label class="next-label">Safety headroom (tokens)<input class="next-field" type="number" min="128" max="9007199254740991" step="1" placeholder="Automatic" id="'+id+'-headroom"></label></div></details>',
+    '<div class="next-settings-grid"><label class="next-label">Output reserve (tokens)<input class="next-field" type="text" inputmode="numeric" placeholder="Automatic" id="'+id+'-reserve"></label>',
+    '<label class="next-label">Safety headroom (tokens)<input class="next-field" type="text" inputmode="numeric" placeholder="Automatic" id="'+id+'-headroom"></label></div></details>',
     '<p id="'+id+'-saved" class="next-help"></p><p id="'+id+'-warnings" class="next-help"></p>',
     '</div><div id="'+id+'-result" class="next-context-result" hidden><p id="'+id+'-feedback" class="next-context-feedback next-help" role="status" aria-live="polite"></p>',
     defaults?'':'<button type="button" id="'+id+'-stop" hidden>Stop compression</button>',
@@ -211,7 +211,7 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
   const draftFields=['window','trigger','recent','reserve','headroom'];
   const restoreDraft=value=>{
     if(!value||typeof value!=='object'||!presets.has(value.preset)||typeof value.auto!=='boolean'
-      ||draftFields.some(key=>typeof value[key]!=='string'||value[key].length>64||!/^[0-9eE+.-]*$/.test(value[key])))return null;
+      ||draftFields.some(key=>typeof value[key]!=='string'||value[key].length>64))return null;
     return {base:contextOptions({}),preset:value.preset,auto:value.auto,
       ...Object.fromEntries(draftFields.map(key=>[key,value[key]])),advanced:value.advanced===true,revision:0};
   };
@@ -233,7 +233,11 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
   const compaction=api&&!defaults?createContextCompaction({api,onChange:target=>{draw();onOperationChange(target);},onComplete}):null;
   const draft=()=>{
     const value={...base,preset:f.preset.value,windowTokens:f.preset.value==='custom'?(f.window.value.trim()?Number(f.window.value):null):null,autoCompact:automaticCompaction||f.auto.checked};
-    for(const [element,key]of [[f.trigger,'compactAtTokens'],[f.recent,'keepRecentTokens'],[f.reserve,'outputReserveTokens'],[f.headroom,'headroomTokens']]){if(element.value.trim())value[key]=Number(element.value);else delete value[key];}
+    for(const [element,key]of [[f.trigger,'compactAtTokens'],[f.recent,'keepRecentTokens'],[f.reserve,'outputReserveTokens'],[f.headroom,'headroomTokens']]){
+      const text=element.value.trim();
+      if(text)value[key]=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)?Number(text):NaN;
+      else delete value[key];
+    }
     return contextOptions(value);
   };
   function draw(){
@@ -360,7 +364,13 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
       void compaction.start({...snapshot.target});return{accepted:true};
     },
     stop(){return compaction?.stop(snapshot.target?.key);},
-    read(){return validateContextOptions(draft(),info);},
+    read(){
+      const value=validateContextOptions(draft(),info);
+      // Defaults Save submits the whole form; null clears an earlier override
+      // while an omitted key in an ordinary runtime patch intentionally keeps it.
+      if(defaults)for(const key of Object.keys(bounds))if(value[key]===undefined)value[key]=null;
+      return value;
+    },
     get dirty(){return dirty;},get revision(){return revision;},
     isCompacting(){return compaction?.state(snapshot.target?.key)?.pending===true;},
     operation(key){return compaction?.state(key);},
