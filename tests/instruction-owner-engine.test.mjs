@@ -24,6 +24,7 @@ test('saved common Instructions are pinned across nodes and explicit empty appli
   }
   const runtime = new Runtime(), engine = await new HarnessEngine({ runtime, dataDir: path.join(dir, 'data'), defaultCwd: cwd }).init();
   engine.runtimeSettings = { get: () => ({ subagentsEnabled: false, executionGuardrails: false }) };
+  engine.browser = { status: () => ({ available: true, contained: true, browsers: { relay: { available: true } } }) };
   t.after(async () => { release(); await engine.close(); await rm(dir, { recursive: true, force: true }); });
   const initial = await engine.instructionSettings.read();
   const owner = await engine.instructionSettings.update({ content: '  OWNER_ADMITTED_CORE\n  ', expectedRevision: initial.revision, expectedHash: initial.hash });
@@ -64,7 +65,15 @@ test('saved common Instructions are pinned across nodes and explicit empty appli
     edges: [{ source: 'input', target: 'agent' }, { source: 'agent', target: 'output' }], settings: { planningMode: 'off' } };
   const correctionStart = engine.startRun({ workflow: correctionWorkflow, input: { task: 'Describe the current fixture.', directoryMode: 'off' } });
   await engine.executions.get(correctionStart.id);
-  const stopped = engine.continueRun(correctionStart.id, { nodeId: 'agent', message: 'Please stop.' });
+  assert.ok(runtime.calls.at(-1).dynamicTools.some(tool => tool.name === 'relay_browser'));
+  assert.ok(runtime.calls.at(-1).dynamicTools.some(tool => tool.name === 'relay_browser_signin'), 'available browser capability exposes sign-in without domain or URL wording');
+  const constrained = engine.continueRun(correctionStart.id, { nodeId: 'agent', message: 'Do not use a ledger.' });
+  await engine.executions.get(constrained.id);
+  assert.equal(engine.getRun(constrained.id).chatCorrectionScope, undefined, 'a partial constraint does not stop the entire task');
+  const bareStop = engine.continueRun(correctionStart.id, { nodeId: 'agent', message: 'Please stop.' });
+  await engine.executions.get(bareStop.id);
+  assert.equal(engine.getRun(bareStop.id).chatCorrectionScope, 'stop');
+  const stopped = engine.continueRun(correctionStart.id, { nodeId: 'agent', message: 'Do not describe the current fixture.' });
   await engine.executions.get(stopped.id);
   const stoppedRun = engine.getRun(stopped.id); assert.equal(stoppedRun.status, 'completed', stoppedRun.error);
   assert.equal(stoppedRun.chatCorrectionScope, 'stop');
@@ -99,4 +108,29 @@ test('saved common Instructions are pinned across nodes and explicit empty appli
   assert.deepEqual(runtime.calls.at(-1).dynamicTools ?? [], []);
   assert.equal(runtime.calls.at(-1).hostOnlyTools, true);
   assert.doesNotMatch(runtime.calls.at(-1).developerInstructions, /OWNER_CORRECTION_CORE|EXECUTION COMPLETION|BLACKICE AGENT HARNESS/);
+
+  const bareTask = engine.continueRun(correctionStart.id, { nodeId: 'agent', message: 'Continue.' });
+  await engine.executions.get(bareTask.id);
+  const taskStop = engine.continueRun(bareTask.id, { nodeId: 'agent', message: 'Do not describe the current fixture.' });
+  await engine.executions.get(taskStop.id);
+  assert.equal(engine.getRun(taskStop.id).chatCorrectionScope, 'stop', 'adjacent bare turns retain the admitted task context');
+
+  const goalParent = engine.startRun({ workflow: correctionWorkflow, input: { task: 'Continue the admitted objective.', directoryMode: 'off' } });
+  await engine.executions.get(goalParent.id);
+  const boundParent = engine.runs.get(goalParent.id);
+  boundParent.goal = { id: 'fixture-bound-goal', generation: 1, objective: 'Reconcile supplier invoices' };
+  boundParent.goalDispatch = { conversationId: boundParent.taskId || boundParent.id, goalId: boundParent.goal.id, generation: 1, epoch: 0 };
+  const goalStop = engine.continueRun(goalParent.id, { nodeId: 'agent', message: 'Do not reconcile supplier invoices.' });
+  await engine.executions.get(goalStop.id);
+  assert.equal(engine.getRun(goalStop.id).chatCorrectionScope, 'stop', 'the exactly bound objective controls task-relative stop matching');
+  assert.deepEqual(runtime.calls.at(-1).dynamicTools ?? [], []);
+  // Older saved turns may lack the response-only marker; recover it from the same task context.
+  delete engine.runs.get(goalStop.id).chatCorrectionScope;
+  delete engine.runs.get(goalStop.id).nodes.agent.chatCorrectionScope;
+  const recoveredStop = engine.continueRun(goalStop.id, { nodeId: 'agent', message: 'Continue' });
+  await engine.executions.get(recoveredStop.id);
+  assert.equal(engine.getRun(recoveredStop.id).chatCorrectionScope, 'stop');
+  assert.match(runtime.calls.at(-1).prompt, /PRECEDING USER DIRECTION/);
+  assert.equal(engine.getRun(recoveredStop.id).chatCorrectionSourceRunId, goalStop.id);
+  assert.deepEqual(runtime.calls.at(-1).dynamicTools ?? [], []);
 });

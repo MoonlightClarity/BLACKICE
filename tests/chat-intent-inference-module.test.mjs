@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { HarnessEngine } from '../lib/engine.mjs';
 import { intentInferenceSignals, explicitMethodTitles, boundGoalMethodObjective } from '../lib/chat-intent-inference.mjs';
+import {chatDirectionScope} from '../lib/chat-direction-scope.mjs';
 import { projectPlanningModuleReceipts } from '../public/next/chat/model.mjs';
 
 const id='builtin-intent-inference', artifact='intent-advice';
@@ -19,6 +20,8 @@ test('intent triggers catch the reported request without selecting ordinary jobs
  assert.ok(intentInferenceSignals(task).includes('clock-time'));
  assert.ok(intentInferenceSignals('Please infer my intent before choosing an approach.').includes('explicit-intent'));
  assert.deepEqual(intentInferenceSignals('Find three plausible analyst jobs.'),[]);
+ assert.deepEqual(intentInferenceSignals('apply to jobs'),[]);
+ assert.deepEqual(intentInferenceSignals('Send the invoice'),[]);
  assert.deepEqual(intentInferenceSignals('Correct the typo in the first paragraph.'),[]);
 });
 
@@ -204,4 +207,28 @@ test('explicit selected method with coordinated constraints survives initial and
  for(const input of ['Describe the Remote Job Search skill.','Use the Remote Job Search skill and explain why it is flawed.','> Use the Remote Job Search skill and existing user constraints.','The prior user said "Use the Remote Job Search skill and existing user constraints."']){
    assert.deepEqual(explicitMethodTitles(input),[],input);
  }
+});
+
+test('stop authority follows the complete admitted task rather than a subject keyword',()=>{
+ for(const currentTask of ['Apply to jobs','Translate the document','Reconcile supplier invoices']){
+  assert.equal(chatDirectionScope('Do not '+currentTask.toLowerCase()+'.',{currentTask}),'stop');
+  assert.equal(chatDirectionScope('Please don’t '+currentTask.toLowerCase()+'.',{currentTask}),'stop');
+  assert.equal(chatDirectionScope('Do not use a ledger',{currentTask}),null);
+  assert.equal(chatDirectionScope('Do not upload files',{currentTask}),null);
+  assert.equal(chatDirectionScope('> Do not '+currentTask.toLowerCase()+'.',{currentTask}),null);
+ }
+ assert.equal(chatDirectionScope('Do not translate "draft A".',{currentTask:'Translate "draft A"'}),'stop');
+ assert.equal(chatDirectionScope('Do not translate "draft B".',{currentTask:'Translate "draft A"'}),null,'quoted target identity must not collapse');
+ assert.equal(chatDirectionScope('Do not translate "us".',{currentTask:'Translate "US"'}),null,'quoted target case is identity');
+ assert.equal(chatDirectionScope('Do not translate "two words".',{currentTask:'Translate "two  words"'}),null,'quoted whitespace is identity');
+ assert.equal(chatDirectionScope('DO NOT TRANSLATE "US".',{currentTask:'Translate "US"'}),'stop','surrounding instruction casing is not identity');
+ assert.equal(chatDirectionScope('Do not TRANSLATE "A\\"B".',{currentTask:'Translate "A\\"B"'}),'stop','escaped quote bytes remain intact');
+ assert.equal(chatDirectionScope('Do not translate "A\\"b".',{currentTask:'Translate "A\\"B"'}),null,'escaped quotes do not end the literal early');
+ assert.equal(chatDirectionScope('Don’t translate "can’t".',{currentTask:'Translate "can\'t"'}),null,'curly contraction handling must not rewrite quoted apostrophes');
+ assert.equal(chatDirectionScope("Do not translate 'us'.",{currentTask:"Translate 'US'"}),null,'single-quoted target case is identity');
+ assert.equal(chatDirectionScope('Do not translate the document'),null,'an unbound constraint cannot stop an unidentified task');
+ assert.equal(chatDirectionScope('Do not use a ledger',{currentTask:'Use a ledger'}),'stop','the same words can explicitly cancel that whole task');
+ assert.equal(chatDirectionScope('Do not use a ledger. Stop.'),'stop');
+ assert.equal(chatDirectionScope('Stop. Tell me what failed.'),'diagnose');
+ assert.equal(chatDirectionScope('Tell me what failed, then resume the task'),null);
 });

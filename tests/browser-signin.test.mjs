@@ -3,12 +3,19 @@ import assert from 'node:assert/strict';
 import {BROWSER_SIGNIN_TOOL,BROWSER_SIGNIN_INSTRUCTIONS,normalizeBrowserSignIn,createBrowserSignInHandler,observedEmailAuthAlternative} from '../lib/browser-signin.mjs';
 import {browserTaskIntent} from '../lib/tool-routing.mjs';
 
-test('generic authorized job applications activate the browser sign-in fallback without an explicit URL', () => {
-  assert.equal(browserTaskIntent('Find and apply to worthwhile remote jobs using my resume. Use the planning tool.'),true,
-    'the original Mercor run must receive website sign-in guidance before reaching the LinkedIn overlay');
-  assert.equal(browserTaskIntent('Complete my account sign in through the email option.'),true);
-  assert.equal(browserTaskIntent('Continue my job applications without duplicating previous submissions.'),true);
-  assert.equal(browserTaskIntent('Calculate inventory totals from the local CSV.'),false);
+test('browser intent recognizes explicit web context without classifying job tasks', () => {
+  for (const request of [
+    'Open https://example.test/settings.',
+    'Use the browser to inspect the account.',
+    'Complete my account sign in through the email option.',
+  ]) assert.equal(browserTaskIntent(request), true, request);
+  for (const request of [
+    'apply to jobs',
+    'Find and apply to worthwhile remote jobs using my resume.',
+    'Continue my job applications without duplicating previous submissions.',
+    'Calculate inventory totals from the local CSV.',
+  ]) assert.equal(browserTaskIntent(request), false,
+    'Available browser capabilities must not depend on domain words: ' + request);
 });
 
 test('visible email sign-in options are recognized without mistaking newsletters or CAPTCHA for login', () => {

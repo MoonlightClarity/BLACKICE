@@ -16,7 +16,22 @@ async function fixture(t){
  return {catalog,remote,invoices,irrelevant};
 }
 
-test('automatically discover the remote method from actual job intent, not a named request',async t=>{
+test('literal application requests discover effective owner metadata without a domain routing rewrite',()=>{
+ const request='apply to jobs';
+ const method={id:'owner-method-current',title:'Remote Job Search',source:'user',revision:39,
+  description:'Use when the user delegates job discovery or applications. “Find jobs” means discovery; “apply to jobs” authorizes completing and submitting applications. The user’s current instructions override these defaults.'};
+ const queries=taskSkillQueries(request);
+ assert.deepEqual(queries.queries,[request],'retrieval uses the actual request, without inventing a remote-work query');
+ assert.deepEqual(queries.facets,[],'a topic alone does not impose planning or resource-allocation methods');
+ assert.equal(Object.hasOwn(queries,'job'),false);
+ assert.equal(Object.hasOwn(queries,'intent'),false);
+ const found=discoverTaskSkills(request,[method]);
+ assert.ok(found.shortlist.some(row=>row.id===method.id),'the effective native method remains available through generic metadata retrieval');
+ assert.equal(found.shortlist[0].revision,39);
+ assert.ok(!JSON.stringify(found).includes('job-intent-mismatch'));
+});
+
+test('discover the remote method from the actual request and effective metadata',async t=>{
  const {catalog,remote,irrelevant}=await fixture(t);
  const metadata=await catalog.taskMetadata();
  assert.ok(metadata.every(row=>!Object.hasOwn(row,'content')));
@@ -28,8 +43,8 @@ test('automatically discover the remote method from actual job intent, not a nam
   'Conduct my real overnight remote job search and submit genuine applications until 6 AM EST Tuesday November 24, 2026 (11:00 UTC). Apply within my requested range: US-compatible fully remote W-2 employment. Discover broad current postings date-first, not by predicted applicant fit or familiar employer; optimize incremental return relative to time. Reconcile existing application and outreach records. Do not stop at an arbitrary application count.',
   'Carry out my remote job search and submit applications.',
  ]){
-  assert.ok(taskSkillQueries(request).intent.includes('remote job search'),request);
-  const selected=discoverTaskSkills(request,metadata).automatic;
+  assert.ok(taskSkillQueries(request).queries.every(query=>request.replace(/\s+/g,' ').includes(query)),request);
+  const selected=discoverTaskSkills(request,metadata).shortlist;
   assert.ok(selected.some(row=>row.id===remote.id),request);
   assert.ok(!selected.some(row=>row.id===irrelevant.id),request);
  }
@@ -45,20 +60,33 @@ test('new owner methods can be discovered through purpose, without their title',
  assert.ok(!selected.some(row=>row.id===remote.id));
 });
 
-test('diagnostic discussion and quoted tasks are not operational job-skill selections',async t=>{
+test('quoted requests and explicit method maintenance do not implicitly select operational methods',async t=>{
  const {catalog,remote}=await fixture(t);
  const metadata=await catalog.taskMetadata();
  for(const request of [
   'Explain how remote job search works.',
-  'Diagnose the remote job search workflow.',
   'Review the remote job search skill.',
   '> Apply to remote jobs for me.',
-  'Run the remote job search workflow as a dry run.',
-  'Conduct the remote job search workflow as a dry run.',
-  'Conduct the remote job search workflow tests.',
+  'The user wrote: "Apply to remote jobs for me."',
   'Explain how to conduct a remote job search.',
  ]){
   assert.ok(!discoverTaskSkills(request,metadata).automatic.some(row=>row.id===remote.id),request);
+ }
+});
+
+test('workflow discussion and dry runs retain their actual scope in metadata discovery',async t=>{
+ const {catalog}=await fixture(t);
+ const metadata=await catalog.taskMetadata();
+ for(const request of [
+  'Diagnose the remote job search workflow.',
+  'Run the remote job search workflow as a dry run.',
+  'Conduct the remote job search workflow tests.',
+ ]){
+  assert.deepEqual(taskSkillQueries(request).queries,[request.slice(0,-1)],request);
+  const result=discoverTaskSkills(request,metadata);
+  assert.ok(!result.selection.facets.includes('resource-allocation'),request);
+  assert.ok(result.shortlist.every(row=>!Object.hasOwn(row,'content')));
+  assert.ok(!JSON.stringify(result.shortlist).includes('DATE_FIRST_BODY_SENTINEL'));
  }
 });
 

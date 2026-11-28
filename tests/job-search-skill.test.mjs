@@ -9,14 +9,14 @@ import {HarnessEngine} from '../lib/engine.mjs';
 import {IdentityStore} from '../lib/identity.mjs';
 import {ACTION_DIRECTORY_INSTRUCTIONS,ACTION_DIRECTORY_TOOL} from '../lib/task-action-directory.mjs';
 import {ProviderRuntime} from '../lib/providers.mjs';
-import {wantsJobSearchSkill,wantsJobSearchExecutionSkill,wantsIntentInferenceSkill,wantsBrowserNavigationSkill} from '../lib/chat-intent-inference.mjs';
+import {wantsBrowserNavigationSkill} from '../lib/chat-intent-inference.mjs';
 import {createSkillsCatalog} from '../lib/skills-catalog.mjs';
 import {submitChat} from '../public/next/chat/send.mjs';
 
 test('browser continuity applies to current navigation or a bare continuation of the same task',()=>{
  const browse='Open the vendor portal.';
- for(const task of [browse,'Visit https://example.test','Continue in the same browser tab.','Apply to one job for me: Circana.','Read the Browser Navigation and Continuity skill.']) assert.equal(wantsBrowserNavigationSkill(task),true,task);
- for(const task of ['Explain browser navigation.', '> Open the vendor portal.', 'Summarize the document instead.','Continue.']) assert.equal(wantsBrowserNavigationSkill(task),false,task);
+ for(const task of [browse,'Visit https://example.test','Continue in the same browser tab.','Read the Browser Navigation and Continuity skill.']) assert.equal(wantsBrowserNavigationSkill(task),true,task);
+ for(const task of ['Explain browser navigation.', '> Open the vendor portal.', 'Summarize the document instead.','Continue.','Apply to one job for me: Circana.','Apply to jobs.']) assert.equal(wantsBrowserNavigationSkill(task),false,task);
  assert.equal(wantsBrowserNavigationSkill('Continue.',{previousTask:browse}),true);
  assert.equal(wantsBrowserNavigationSkill('Summarize the document instead.',{previousTask:browse}),false);
 });
@@ -89,58 +89,6 @@ const jobConfirmationContract=[
 const assertJobConfirmationMethod=content=>{for(const expected of jobConfirmationContract)assert.ok(content.includes(expected),expected);};
 const heading='JOB SEARCH (advisory execution method; not permission)';
 const accepted={type:'skill_context_submitted',skillId:id,title:'Job Search',source:'bundled',sourceRevision:'browser-jobsearch-hardening-20261127',contentMode:'brief'};
-
-test('current actionable job requests select only the job skill, not the general intent skill',()=>{
- for(const input of [example,'Apply for jobs until 6 AM EST.','Apply for the Circana Senior Product Manager, AI Evaluation & Quality position.','Apply to this job opening.','Job search for me. Stop at 3 jobs.','Can you shortlist remote open roles?','Please load the Job Search skill.','Search job boards for research roles.']){
-  assert.equal(wantsJobSearchSkill(input),true,input);
-  if(!input.startsWith('Apply'))assert.equal(wantsIntentInferenceSkill(input),false,input);
- }
- for(const input of ['Improve our job search skill.','How does job search work?','Find the jobs in the queue.','Find current roles and permissions.',
-   'The user wrote: "Find three market analyst jobs."','> '+example,
-   '`\x60\x60text\n'+example+'\n`\x60\x60','\u201c'+example+'\u201d'])assert.equal(wantsJobSearchSkill(input),false,input);
-});
-const diagnosisOnlyWorkflows=[
- 'Run the job search workflow, but only diagnose it; do not take any actions.',
- 'Restart the job-search workflow. Diagnose only.',
- 'Run the job search workflow in simulation mode.',
- 'Run the job search workflow for diagnosis only.',
-];
-test('explicit operational workflow commands select Job Search without selecting diagnostic examples',()=>{
- for(const input of [
-  'Restart the real BLACKICE job-search/application workflow as a diagnostic endurance test in Chat Mode.',
-  'Run my job search workflow and only shortlist roles.',
-  'Resume the job application workflow.',
-  'Conduct my real overnight remote job search and submit genuine applications until 6 AM EST.',
-  'Carry out my remote job search and submit applications.',
-  'Please perform the job search workflow.',
-  'Could you conduct my remote job search?',
-  'Begin the remote job search.',
-  'Restart my ongoing remote job search now and work end to end until 6:00 a.m. EST.',
-   'Continue my real overnight remote job search and submit genuine applications until 6 AM EST.',
- ]) {
-  assert.equal(wantsJobSearchExecutionSkill(input),true,input);
-  assert.equal(wantsJobSearchSkill(input),false,"the legacy selector is unchanged: "+input);
-  assert.equal(wantsBrowserNavigationSkill(input),false,"workflow syntax alone does not load browser guidance: "+input);
- }
- for(const input of [
-  'Diagnose why we failed to restart the real BLACKICE job-search/application workflow.',
-  'Explain how to resume the job search workflow.',
-  'Run the job search workflow as a dry run without searching.',
-  'Use this example: "Restart the real BLACKICE job-search/application workflow."',
-  '> Restart the real BLACKICE job-search/application workflow.',
-  'Restart the BLACKICE job runtime scheduler.',
-  'Run the job-search skill tests.',
-  'Run the job-search workflow tests.',
-  'Run the job-search workflow as a simulation.',
-  'Conduct the remote job search workflow as a dry run.',
-  'Perform the job search workflow tests.',
-  'Carry out the remote job search skill audit.',
-  'Explain how to conduct a remote job search.',
-  '> Conduct my real overnight remote job search.',
-  'Conduct the job search workflow, but only diagnose it; do not take any actions.',
-  ...diagnosisOnlyWorkflows,
- ]) assert.equal(wantsJobSearchExecutionSkill(input),false,input);
-});
 
 test('the discoverable packaged skill prioritizes employer sources, W-2 fit and live requisitions',async()=>{
  const catalog=createSkillsCatalog();
@@ -382,11 +330,12 @@ test('source filtering precedes listing expansion and preserves unknown eligibil
 });
 
 
-test('exact job applications discover the owner job-search method without restating remote work',async()=>{
- const {discoverTaskSkills}=await import('../lib/task-skill-discovery.mjs');
+test('exact application requests expose relevant owner metadata without changing task scope',async()=>{
+ const {discoverTaskSkills,taskSkillQueries}=await import('../lib/task-skill-discovery.mjs');
  const skill={id:'user-job-search',title:'Remote Job Search',description:'Use when the user delegates job discovery or applications.',source:'user',ownerCreated:true,revision:27,activation:[]};
  const exact='Apply to these two jobs for me:\n\nCentene: https://jobs.centene.com/us/en/jobs/1678103/\nNMI: https://job-boards.greenhouse.io/nmi/jobs/5428012008';
- assert.equal(discoverTaskSkills(exact,[skill]).automatic[0]?.id,skill.id);
- for(const unrelated of ['Summarize this document.','Apply to jobs in this repository.','Explain how to apply to these jobs.'])
+ assert.equal(discoverTaskSkills(exact,[skill]).shortlist[0]?.id,skill.id);
+  assert.deepEqual(taskSkillQueries('Apply to jobs in this repository.').queries,['Apply to jobs in this repository']);
+ for(const unrelated of ['Summarize this document.','Explain how to apply to these jobs.'])
    assert.equal(discoverTaskSkills(unrelated,[skill]).automatic.length,0,unrelated);
 });

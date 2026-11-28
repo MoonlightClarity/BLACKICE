@@ -201,6 +201,7 @@ test('delegated execution has a separate exact audit with frozen SOUL and assign
  await catalog.save({id:method.id,value:{expectedRevision:method.revision,content:'# Completion\nOWNER_SHARED_COMPLETION'}});
  const jobMethod=await catalog.detail({id:'library-job-search'});
  await catalog.save({id:jobMethod.id,value:{expectedRevision:jobMethod.revision,content:'# Job search\nOWNER_JOB_ONLY'}});
+ const invoiceMethod=await catalog.create({value:{content:'# Invoice Matching\n\nReconcile supplier invoices against the bank ledger.\n\n## Procedure\nOWNER_INVOICE_ONLY'}});
 
  let childCall;
  class Runtime extends EventEmitter {
@@ -213,7 +214,8 @@ test('delegated execution has a separate exact audit with frozen SOUL and assign
    if(child){childCall=options;return {output:'Worker checked the assigned fixture.'};}
    const currentCore=await engine.instructionSettings.read();
    await engine.instructionSettings.update({content:'FUTURE_WORKER_CORE',expectedRevision:currentCore.revision,expectedHash:currentCore.hash});
-   const result=await options.onToolCall({name:'relay_delegate',arguments:{tasks:[{id:'review',prompt:'Inspect the synthetic fixture and report its result.',readOnly:true},{id:'reference',prompt:'Inspect a separate reference fixture and report its result.',readOnly:true}]}});
+   await catalog.save({id:invoiceMethod.id,value:{expectedRevision:invoiceMethod.revision,content:'# Changed Method\n\nPlan irrigation for garden plants.\n\n## Procedure\nFUTURE_INVOICE_METHOD'}});
+   const result=await options.onToolCall({name:'relay_delegate',arguments:{tasks:[{id:'review',prompt:'Reconcile supplier invoices against the bank ledger.',readOnly:true},{id:'reference',prompt:'Use the Job search skill. Inspect a separate reference fixture and report its result.',readOnly:true}]}});
    assert.equal(result.success,true,result.contentItems?.[0]?.text);
    return {output:'Coordinator combined the result.'};
   }
@@ -224,7 +226,7 @@ test('delegated execution has a separate exact audit with frozen SOUL and assign
  const ownerCore=await engine.instructionSettings.update({content:'ADMITTED_WORKER_CORE\n',expectedRevision:initialCore.revision,expectedHash:initialCore.hash});
  t.after(async()=>{await engine.close();await identity.close();await catalog.close();await rm(dir,{recursive:true,force:true});});
  const workflow={id:'mission_chat_delegate_audit',description:'A focused task started from Mission.',name:'Delegated instruction audit',nodes:[{id:'input',type:'input'},{id:'agent',type:'agent',model:'fixture::remote',prompt:'Delegate an independent fixture check.'},{id:'output',type:'output'}],edges:[{source:'input',target:'agent'},{source:'agent',target:'output'}],settings:{planningMode:'off'}};
- const started=engine.startRun({workflow,input:{task:'Use the job search skill. Inspect a synthetic fixture.',directoryMode:'off'}});await engine.executions.get(started.id);
+ const started=engine.startRun({workflow,input:{task:'Use the Job search skill and the Invoice Matching skill. Inspect a synthetic fixture.',directoryMode:'off'}});await engine.executions.get(started.id);
  const run=engine.getRun(started.id);assert.equal(run.status,'completed',run.error);
  const parent=run.nodes.agent.instructionAudit,delegate=parent.delegates.find(item=>item.id==='review');
  assert.equal(delegate.label,'review');assert.ok(delegate.nodeId);assert.equal(delegate.audit.captureStage,'adapter-prepared');assert.equal(delegate.audit.delivery,'accepted');
@@ -235,7 +237,15 @@ test('delegated execution has a separate exact audit with frozen SOUL and assign
  assert.equal(parent.sections.find(item=>item.id==='core').text,ownerCore.content);
  assert.doesNotMatch(childCall.developerInstructions,/FUTURE_WORKER_CORE/);
  assert.match(childCall.prompt,/DELEGATE_FROZEN_SOUL/);
- assert.doesNotMatch(childCall.prompt,/PRIVATE_DELEGATE_PROFILE|OWNER_JOB_ONLY|OWNER_SHARED_COMPLETION/);
+ assert.doesNotMatch(childCall.prompt,/PRIVATE_DELEGATE_PROFILE|OWNER_SHARED_COMPLETION|FUTURE_INVOICE_METHOD/);
+ const inheritedInvoice=delegate.audit.sections.find(item=>item.id==='inherited-skill-'+invoiceMethod.id);
+ assert.ok(inheritedInvoice,'a custom parent method relevant by metadata reaches its child');
+ assert.equal(inheritedInvoice.revision,invoiceMethod.revision);
+ assert.match(inheritedInvoice.text,/OWNER_INVOICE_ONLY/);
+ assert.doesNotMatch(delegate.audit.sections.map(item=>item.text).join(''),/OWNER_JOB_ONLY|FUTURE_INVOICE_METHOD/);
+ const reference=parent.delegates.find(item=>item.id==='reference');
+ assert.ok(reference.audit.sections.some(item=>item.id==='inherited-skill-library-job-search'),'an exact explicit child method remains available');
+ assert.ok(!reference.audit.sections.some(item=>item.id==='inherited-skill-'+invoiceMethod.id),'unrelated parent methods are not inherited');
  assert.match(parent.sections.find(item=>item.id==='skill-library-job-search').text,/OWNER_JOB_ONLY/);
  assert.equal(parent.delegates.length,2);
  assert.deepEqual(new Set(parent.delegates.map(item=>item.id)),new Set(['review','reference']));
