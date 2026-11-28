@@ -2169,8 +2169,15 @@ export class ElectronBrowserDriver extends EventEmitter {
       check='resolve-hit';
       const resolved = await this.cdp(tab, 'DOM.resolveNode', { backendNodeId: hit.backendNodeId }, signal, undefined, sessionId);
       objectId = resolved.object?.objectId;
+      const nativePseudo = resolved.object?.type === 'object' && resolved.object?.className === 'CSSPseudoElement';
+      if (nativePseudo) {
+        const { node } = await this.cdp(tab, 'DOM.describeNode', { backendNodeId: hit.backendNodeId, depth: 0 }, signal, undefined, sessionId);
+        if (node?.backendNodeId !== hit.backendNodeId || node?.nodeType !== 1 || typeof node?.pseudoType !== 'string' || !node.pseudoType)
+          throw error('The native pseudo-element hit identity could not be verified.');
+      }
       if (!objectId) diagnostic.pointerResolvedObject = 'missing';
       else if (resolved.object?.subtype === 'node') diagnostic.pointerResolvedObject = 'node';
+      else if (resolved.object?.type === 'object' && resolved.object?.className === 'CSSPseudoElement') diagnostic.pointerResolvedObject = 'other';
       else if (['function','undefined','string','number','boolean','symbol','bigint'].includes(resolved.object?.type)
         || ['array','null','regexp','date','map','set','weakmap','weakset','iterator','generator','error','proxy',
           'promise','typedarray','arraybuffer','dataview','webassemblymemory','wasmvalue'].includes(resolved.object?.subtype))
@@ -2179,8 +2186,13 @@ export class ElectronBrowserDriver extends EventEmitter {
       if (!objectId) throw error('The pointer hit document is unavailable.');
       check='verify-hit';
       const checked = await this.cdp(tab, 'Runtime.callFunctionOn', { objectId,
-        functionDeclaration: `function(key,ref,point){return (${elementAction.toString()})(key,ref,'pointer-verify',{hit:this,point},undefined,undefined,${browserControlDescriptor.toString()},${browserPointerHitMatches.toString()},undefined,${browserActionDiagnostics.toString()});}`,
-        arguments: [{ value: this.key }, { value: expected.ref }, { value: expected.pointerLocalPoint || { x: point.x, y: point.y } }], returnByValue: true }, signal, undefined, sessionId);
+        // Chromium exposes a hit on ::before/::after as CSSPseudoElement,
+        // an EventTarget without Node.isConnected or Node.ownerDocument. Only
+        // a native CDP-classified pseudo hit may use its branded origin getter;
+        // that exact originating node still passes every normal identity check.
+        functionDeclaration: `function(key,ref,point,nativePseudo){let hit=this;if(nativePseudo){const getOrigin=typeof CSSPseudoElement==='function'&&Object.getOwnPropertyDescriptor(CSSPseudoElement.prototype,'element')?.get;if(typeof getOrigin!=='function')return {verified:false};hit=Reflect.apply(getOrigin,this,[]);}return (${elementAction.toString()})(key,ref,'pointer-verify',{hit,point},undefined,undefined,${browserControlDescriptor.toString()},${browserPointerHitMatches.toString()},undefined,${browserActionDiagnostics.toString()});}`,
+        arguments: [{ value: this.key }, { value: expected.ref }, { value: expected.pointerLocalPoint || { x: point.x, y: point.y } },
+          { value: nativePseudo }], returnByValue: true }, signal, undefined, sessionId);
       if (checked.exceptionDetails || checked.result?.value?.verified !== true) {
         const proof=checked.result?.value;
         const rejected=proof?.__blackiceElementError;

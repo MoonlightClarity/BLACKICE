@@ -23,7 +23,7 @@ async function fixture(t,text='archive text '.repeat(1000)){
 }
 test('invalid page sizes preserve the actual failed numeric or type condition without private values',async t=>{
  const {store,reference}=await fixture(t);
- for(const [maxBytes,reason,numericKind] of [[0,'below-minimum','finite-integer'],[511,'below-minimum','finite-integer'],
+ for(const [maxBytes,reason,numericKind] of [[0,'below-minimum','finite-integer'],[3,'below-minimum','finite-integer'],
   [-1,'below-minimum','finite-integer'],[512.5,'non-integer','finite-fraction'],[NaN,'non-integer','nan'],
   [Infinity,'non-integer','infinite'],[Number.MAX_SAFE_INTEGER+1,'non-integer','unsafe-integer'],
   [privateText,'invalid-type',undefined]]){

@@ -3,37 +3,37 @@ export function createTurnReceiptsInspector({frame,api,getRuns,showLauncher=true
  const doc=frame.ownerDocument,make=(tag,value='')=>{const n=doc.createElement(tag);n.textContent=value;return n;};
  const launch=make('button','Turn receipts');launch.type='button';launch.hidden=true;launch.title='Inspect this task’s context provenance and retained action receipts';
  if(showLauncher)(frame.querySelector('.next-chat-head-actions')||frame).append(launch);
- const category=make('select'),search=make('input');category.setAttribute('aria-label','Receipt category');for(const [name,label] of [['context','Context'],['tools','Tool calls'],['failures','Tool failures'],['decisions','Outline decisions']]){const option=make('option',label);option.value=name;category.append(option);}category.value='context';search.type='search';search.maxLength=120;search.placeholder='Filter receipts';search.setAttribute('aria-label','Filter receipts');search.hidden=true;
+ const category=make('select'),search=make('input');category.setAttribute('aria-label','Receipt category');for(const [name,label] of [['context','Context'],['tools','Tool calls'],['failures','Tool failures'],['distinct-failures','Distinct tool failures'],['decisions','Outline decisions']]){const option=make('option',label);option.value=name;category.append(option);}category.value='context';search.type='search';search.maxLength=120;search.placeholder='Filter receipts';search.setAttribute('aria-label','Filter receipts');search.hidden=true;
  const dialog=make('dialog'),heading=make('h2','Turn receipts'),close=make('button','Close'),turn=make('select'),refresh=make('button','Refresh'),status=make('p'),tree=make('div'),more=make('button','More actions');
  dialog.className='next-directory-inspector';dialog.setAttribute('aria-label','Turn receipts');turn.setAttribute('aria-label','Receipt turn');status.setAttribute('role','status');for(const b of [close,refresh,more])b.type='button';more.hidden=true;
  dialog.append(heading,close);
  if(typeof onBack==='function'){const back=make('button','Back to Receipts');back.type='button';back.addEventListener('click',()=>{dialog.close();void onBack();});dialog.append(back);}
  const machine=make('div'),copyTrace=make('button','Copy trace JSON'),downloadTrace=make('button','Download trace JSON');
  machine.hidden=true;copyTrace.type=downloadTrace.type='button';machine.append(copyTrace,downloadTrace);
- const distinctButton=make('button','Distinct failures'),backGroup=make('button','Back to distinct failures');
- distinctButton.type='button';distinctButton.setAttribute('aria-label','Distinct failures');distinctButton.setAttribute('aria-pressed','true');distinctButton.hidden=true;
+ const backGroup=make('button','Back to distinct failures');
  backGroup.type='button';backGroup.hidden=true;
- dialog.append(turn,category,search,distinctButton,refresh,backGroup,machine,status,tree,more);frame.append(dialog);
- let taskId=null,generation=0,controller=null,exportController=null,offset=null,revision=null,destroyed=false,selectedGroup=null,distinctEnabled=true;
- const updateMode=()=>{distinctButton.hidden=category.value!=='failures'||selectedGroup!==null;distinctButton.setAttribute('aria-pressed',String(distinctEnabled));backGroup.hidden=category.value!=='failures'||selectedGroup===null;};
+ dialog.append(turn,category,search,refresh,backGroup,machine,status,tree,more);frame.append(dialog);
+ let taskId=null,generation=0,controller=null,exportController=null,offset=null,revision=null,destroyed=false,selectedGroup=null;
+ const failureView=()=>category.value==='failures'||category.value==='distinct-failures';
+ const updateMode=()=>{backGroup.hidden=!failureView()||selectedGroup===null;};
  const reset=()=>{generation++;controller?.abort();exportController?.abort();controller=null;offset=null;revision=null;selectedGroup=null;tree.replaceChildren();more.hidden=true;machine.hidden=true;updateMode();};
  function options(){const all=getRuns()||[],latest=all.at(-1);taskId=latest&&(latest.taskId||latest.id);return all.filter(r=>(r.taskId||r.id)===taskId);}
  function branch(parent,label,body){const detail=make('details'),summary=make('summary',label);detail.append(summary);if(body!==undefined)detail.append(make('pre',body));parent.append(detail);return detail;}
  async function load(append=false){
   if(destroyed||!dialog.open||!turn.value||!taskId)return;generation++;controller?.abort();controller=new AbortController();const token=generation,id=turn.value,root=taskId;
   if(!append){offset=null;revision=null;tree.replaceChildren();}more.hidden=true;status.textContent='Reading selected task records…';
-  const query=new URLSearchParams({taskId:root,offset:String(append?offset||0:0),limit:'30',view:category.value,q:search.value});
-   if(category.value==='failures'){if(selectedGroup)query.set('group',selectedGroup);else if(distinctEnabled)query.set('distinct','1');}
+  const query=new URLSearchParams({taskId:root,offset:String(append?offset||0:0),limit:'30',view:failureView()?'failures':category.value,q:search.value});
+   if(failureView()){if(selectedGroup)query.set('group',selectedGroup);else if(category.value==='distinct-failures')query.set('distinct','1');}
    if(append&&revision)query.set('revision',revision);
   try{const result=await api('/api/conversations/'+encodeURIComponent(id)+'/receipts?'+query,'GET',undefined,{signal:controller.signal});if(destroyed||!dialog.open||token!==generation||taskId!==root||turn.value!==id)return;
    if(result.taskId!==root||result.runId!==id)throw Error('Turn receipts scope mismatch.');
    revision=result.revision;offset=result.nextOffset;machine.hidden=result.depth!=='maximal';
     status.textContent=result.coverage.reason+' Context: '+result.coverage.receiptAvailability+'.'+
-      (category.value==='failures'&&Number.isInteger(result.coverage.failureTotal)?' Recorded failures: '+result.coverage.failureTotal+'.'+
+      (failureView()&&Number.isInteger(result.coverage.failureTotal)?' Recorded failures: '+result.coverage.failureTotal+'.'+
         (result.coverage.omittedFailures?' '+result.coverage.omittedFailures+' older individual receipts omitted.':'')+
         (result.coverage.missingSummary?' '+result.coverage.missingSummary+' older failures lack category indexing.':'')+
         (result.coverage.distinctOverflow?' '+result.coverage.distinctOverflow+' failures exceeded distinct-category capacity.':'')+
-        (selectedGroup?' '+result.actions.length+' retained occurrences shown for selected category.':distinctEnabled?' '+result.actions.length+' distinct categories on this page.':''):'');
+        (selectedGroup?' '+result.actions.length+' retained occurrences shown for selected category.':category.value==='distinct-failures'?' '+result.actions.length+' distinct categories on this page.':''):'');
    if(!append){const task=branch(tree,'Task '+root);task.open=true;const selected=branch(task,'Turn '+id+(' · '+(result.depth==='maximal'?'Maximal':result.depth==='detailed'||result.enabled?'Detailed':'Basic')));selected.open=true;branch(selected,'Saved turn state',JSON.stringify(result.terminal||{},null,2));selected.append(make('p',result.terminal?.code?'Recorded cause: '+result.terminal.code:'No recorded cause.'));
     for(const receipt of category.value==='context'?result.receipts:[]){if(receipt.context.hostTools)branch(selected,'BLACKICE tool handler calls (not all provider actions)',JSON.stringify(receipt.context.hostTools,null,2));branch(selected,'Context prepared · '+receipt.nodeId,JSON.stringify(receipt.context,null,2));}
     const label=make('p','Source: turn receipts for the selected task. Prepared inputs and provider activity do not prove which sources the model used. A tool return does not prove task completion.');selected.append(label);}
@@ -49,8 +49,7 @@ export function createTurnReceiptsInspector({frame,api,getRuns,showLauncher=true
   }catch(error){if(!destroyed&&dialog.open&&token===generation)status.textContent=error.message;}
  }
  async function open(){reset();const rows=options();turn.replaceChildren();for(const run of rows){const option=make('option',run.id);option.value=run.id;turn.append(option);}turn.value=rows.at(-1)?.id||'';if(!turn.value)return;if(typeof dialog.showModal==='function')dialog.showModal();else dialog.open=true;await load();}
- category.addEventListener('change',()=>{search.hidden=category.value==='context';search.value='';selectedGroup=null;distinctEnabled=true;updateMode();void load();});
-  distinctButton.addEventListener('click',()=>{distinctEnabled=!distinctEnabled;selectedGroup=null;updateMode();void load();});
+ category.addEventListener('change',()=>{search.hidden=category.value==='context';search.value='';selectedGroup=null;updateMode();void load();});
   backGroup.addEventListener('click',()=>{selectedGroup=null;updateMode();void load();});
   search.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();selectedGroup=null;updateMode();void load();}});
  async function exportMachine(format){

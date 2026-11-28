@@ -4224,6 +4224,54 @@ test('diagnostic producer strips raw authentication inspection metadata at every
   });
 });
 
+test('native pseudo hits retain exact pointer identity across Chromium wrapper types', async t => {
+  for (const mode of ['target','descendant','overlay','disconnected','foreign-document','unbranded','unproved']) await t.test(mode, async t => {
+    const f=await goalPointerFixture(t,{covered:false}),ref=f.original.arguments.ref,doc=f.control.ownerDocument;
+    f.control.nodeType=1;
+    const origin=mode==='target'||mode==='unbranded'||mode==='unproved'?f.control
+      : {nodeType:1,tagName:'SPAN',isConnected:mode!=='disconnected',
+          ownerDocument:mode==='foreign-document'?{}:doc,parentNode:mode==='overlay'?null:f.control};
+    // The native getter rejects ordinary lookalike objects. This models
+    // Chromium's CSSPseudoElement WebIDL brand, not an object.element shortcut.
+    class NativePseudo {
+      #origin;
+      constructor(element){this.#origin=element;}
+      get element(){return this.#origin;}
+    }
+    const hit=mode==='unbranded'?{element:f.control}:new NativePseudo(origin);
+    const context=vm.createContext({document:doc,CSSPseudoElement:NativePseudo,
+      getComputedStyle:()=>({display:'block',visibility:'visible'}),
+      [f.driver.key]:{document:doc,elements:new Map([[ref,f.control]]),identities:new Map()},
+      hit,argumentsForProof:[]});
+    const debug=f.tab.window.webContents.debugger,send=debug.sendCommand;
+    debug.sendCommand=async(method,params,...rest)=>{
+      if(method==='DOM.resolveNode')return {object:{objectId:'native-pseudo',type:'object',className:'CSSPseudoElement'}};
+      if(method==='DOM.describeNode')return {node:{backendNodeId:99,nodeType:1,...(mode==='unproved'?{}:{pseudoType:'before'})}};
+      if(method==='Runtime.callFunctionOn'){
+        context.argumentsForProof=params.arguments.map(argument=>argument.value);
+        try{return {result:{value:JSON.parse(JSON.stringify(vm.runInContext('('+params.functionDeclaration+').apply(hit,argumentsForProof)',context)))}};}
+        catch{return {exceptionDetails:{text:'Native brand check failed'}};}
+      }
+      return send(method,params,...rest);
+    };
+    if(['target','descendant'].includes(mode)){
+      const result=await f.driver.perform(f.original.arguments);
+      assert.equal(result.receipt.clicked,ref);
+      assert.equal(f.tab.window.protocol.filter(x=>x.method==='Input.dispatchMouseEvent'&&x.params.type==='mousePressed').length,1);
+    }else{
+      await assert.rejects(f.driver.perform(f.original.arguments),cause=>{
+        assert.equal(cause.code,'BROWSER_REF_STALE');assert.equal(cause.inputDispatched,false);
+        assert.equal(cause.browserReferenceDiagnostic.pointerCheck,mode==='unproved'?'resolve-hit':'verify-hit');
+        if(mode==='unbranded')assert.equal(cause.browserReferenceDiagnostic.pointerVerification,'renderer-exception');
+        else if(mode!=='unproved')assert.equal(cause.browserReferenceDiagnostic.pointerHitRelationship,
+          mode==='overlay'?'unrelated':mode==='disconnected'?'disconnected':'different-document');
+        return true;
+      });
+      assert.equal(f.tab.window.protocol.some(x=>x.method.startsWith('Input.')),false);
+    }
+  });
+});
+
 test('diagnostic producer retains a genuine host renderer failure during protected field evaluation', async t => {
   const {driver}=await fixture(t),tab=driver.newTab('https://login.example.test/signup');await tab.loading;
   const frame=tab.window.webContents.mainFrame;frame.url=tab.url;

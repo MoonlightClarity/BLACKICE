@@ -15,20 +15,49 @@ function fixture(){
  });
  return{id:'turn-1',taskId:'task',updatedAt:'2026-11-26T15:40:00.000Z',nodes:{agent:{}},events:[],toolFailureHistory:history};
 }
-test('primary Receipts switches between distinct categories and exact original occurrences',async t=>{
+
+function primary(t,f=fixture()){
  const d=planningDOM(t),head=d.element('div');head.className='next-chat-head-actions';d.mount.append(head);
- const f=fixture(),family={rootId:'task',runs:[f]},urls=[];
+ const urls=[],family={rootId:'task',runs:[f]};
  const inspector=createActivityInspector({frame:d.mount,getRunId:()=>f.id,
   api:async route=>{const u=new URL(route,'http://localhost');urls.push(u);return searchTaskFailures(family,{
    view:u.searchParams.get('view'),q:u.searchParams.get('q')||'',offset:Number(u.searchParams.get('offset')||0),
+   limit:Number(u.searchParams.get('limit')||30),revision:u.searchParams.get('revision')||null,
    distinct:u.searchParams.get('distinct')==='1',group:u.searchParams.get('group')||null
   });},events:{subscribe(){return()=>{}}}});
  t.after(()=>inspector.destroy());
- await inspector.open();
- const view=d.$('.next-activity-view');view.value='failures';await view.dispatch('change');await tick();
+ return {d,urls,inspector,view:d.$('.next-activity-view')};
+}
+function turns(t,f=fixture()){
+ const d=planningDOM(t),urls=[];
+ const inspector=createTurnReceiptsInspector({frame:d.mount,getRuns:()=>[f],
+  api:async route=>{const u=new URL(route,'http://localhost');urls.push(u);return projectTurnReceipts(f,{
+   view:u.searchParams.get('view')||'context',q:u.searchParams.get('q')||'',
+   offset:Number(u.searchParams.get('offset')||0),limit:Number(u.searchParams.get('limit')||30),
+   revision:u.searchParams.get('revision')||null,distinct:u.searchParams.get('distinct')==='1',
+   group:u.searchParams.get('group')||null
+  });}});
+ t.after(()=>inspector.destroy());
+ return {d,urls,inspector,view:Array.from(d.mount.querySelectorAll('select')).find(e=>e.getAttribute('aria-label')==='Receipt category')};
+}
+const choose=async(view,value)=>{view.value=value;await view.dispatch('change');await tick();};
+const findButton=(d,label)=>Array.from(d.mount.querySelectorAll('button')).find(b=>b.textContent===label);
+function largeFixture(){
+ const f=fixture();let history;
+ for(let kind=0;kind<35;kind++)for(let n=0;n<3;n++)history=retainToolFailureHistory(history,{
+  at:new Date(Date.UTC(2026,10,26,15,kind,n)).toISOString(),nodeId:'agent',runId:f.id,
+  data:{type:'tool.result',tool:'relay_browser',action:'click',code:'BROWSER_CASE_'+kind,success:false,callId:'case-'+kind+'-'+n}
+ });
+ return {...f,toolFailureHistory:history};
+}
+test('primary Receipts exposes distinct tool failures directly and drills into original occurrences',async t=>{
+ const {d,urls,inspector,view}=primary(t);await inspector.open();
+ const option=Array.from(view.querySelectorAll('option')).find(o=>o.value==='distinct-failures');
+ assert.equal(option?.textContent,'Distinct tool failures');
+ await choose(view,'distinct-failures');
+ assert.equal(urls.at(-1).searchParams.get('view'),'failures');
  assert.equal(urls.at(-1).searchParams.get('scope'),'task');
  assert.equal(urls.at(-1).searchParams.get('distinct'),'1');
- const distinctButton=d.$('.next-activity-distinct-button');assert.equal(distinctButton.tagName,'BUTTON');assert.equal(distinctButton.getAttribute('aria-pressed'),'true');assert.equal(distinctButton.textContent,'Distinct failures');assert.equal(d.mount.querySelector('.next-activity-distinct-toggle'),null);
  assert.match(d.$('.next-activity-status').textContent,/2 distinct categories/);
  assert.equal(d.mount.querySelectorAll('.next-activity-results li').length,2);
  await d.click('.next-activity-show-occurrences');await tick();
@@ -36,31 +65,59 @@ test('primary Receipts switches between distinct categories and exact original o
  assert.equal(urls.at(-1).searchParams.has('distinct'),false);
  assert.match(d.$('.next-activity-status').textContent,/retained occurrences/);
  await d.click('.next-activity-back-groups');await tick();
+ assert.equal(view.value,'distinct-failures');
  assert.equal(urls.at(-1).searchParams.get('distinct'),'1');
- await d.click('.next-activity-distinct-button');await tick();assert.equal(distinctButton.getAttribute('aria-pressed'),'false');
+ await choose(view,'failures');
  assert.equal(urls.at(-1).searchParams.has('distinct'),false);
  assert.equal(urls.at(-1).searchParams.has('group'),false);
- assert.equal(d.mount.querySelectorAll('.next-activity-results li').length,5);await d.click('.next-activity-distinct-button');await tick();assert.equal(distinctButton.getAttribute('aria-pressed'),'true');assert.equal(urls.at(-1).searchParams.get('distinct'),'1');
+ assert.equal(d.mount.querySelectorAll('.next-activity-results li').length,5);
 });
-test('Turn receipts offers distinct categories and an exact individual-drilldown',async t=>{
- const d=planningDOM(t),f=fixture(),urls=[];
- const inspector=createTurnReceiptsInspector({frame:d.mount,getRuns:()=>[f],
-   api:async route=>{const u=new URL(route,'http://localhost');urls.push(u);return projectTurnReceipts(f,{
-    view:u.searchParams.get('view')||'context',q:u.searchParams.get('q')||'',
-    offset:Number(u.searchParams.get('offset')||0),distinct:u.searchParams.get('distinct')==='1',
-    group:u.searchParams.get('group')||null
-   });}});
- t.after(()=>inspector.destroy());
- await inspector.open();
- const category=Array.from(d.mount.querySelectorAll('select')).find(e=>e.getAttribute('aria-label')==='Receipt category');
- category.value='failures';await category.dispatch('change');await tick();
- assert.equal(urls.at(-1).searchParams.get('distinct'),'1');const distinctButton=Array.from(d.mount.querySelectorAll('button')).find(b=>b.textContent==='Distinct failures');assert.equal(distinctButton.tagName,'BUTTON');assert.equal(distinctButton.getAttribute('aria-pressed'),'true');
- assert.equal(d.mount.querySelectorAll('details').length>=4,true);
+test('Turn receipts exposes distinct tool failures directly and exact individual drilldown',async t=>{
+ const {d,urls,inspector,view}=turns(t);await inspector.open();
+ assert.equal(Array.from(view.querySelectorAll('option')).find(o=>o.value==='distinct-failures')?.textContent,'Distinct tool failures');
+ await choose(view,'distinct-failures');
+ assert.equal(urls.at(-1).searchParams.get('view'),'failures');
+ assert.equal(urls.at(-1).searchParams.get('distinct'),'1');
+ assert.match(d.mount.textContent,/2 distinct categories on this page/);
  const inspect=Array.from(d.mount.querySelectorAll('button')).find(b=>b.textContent.startsWith('Inspect '));
- assert.ok(inspect);
- await inspect.dispatch('click');await tick();
+ assert.ok(inspect);await inspect.dispatch('click');await tick();
  assert.match(urls.at(-1).searchParams.get('group'),/^fg-[a-f0-9]{64}$/);
- const back=Array.from(d.mount.querySelectorAll('button')).find(b=>b.textContent==='Back to distinct failures');
- await back.dispatch('click');await tick();
- assert.equal(urls.at(-1).searchParams.get('distinct'),'1');await distinctButton.dispatch('click');await tick();assert.equal(distinctButton.getAttribute('aria-pressed'),'false');assert.equal(urls.at(-1).searchParams.has('distinct'),false);
+ assert.equal(urls.at(-1).searchParams.has('distinct'),false);
+ await findButton(d,'Back to distinct failures').dispatch('click');await tick();
+ assert.equal(urls.at(-1).searchParams.get('distinct'),'1');
+ await choose(view,'failures');
+ assert.equal(urls.at(-1).searchParams.has('distinct'),false);
+ assert.equal(urls.at(-1).searchParams.has('group'),false);
+});
+test('primary distinct filter survives paging refresh and search and clears on category change',async t=>{
+ const {d,urls,inspector,view}=primary(t,largeFixture());await inspector.open();await choose(view,'distinct-failures');
+ assert.match(d.$('.next-activity-status').textContent,/35 distinct categories/);
+ assert.equal(d.mount.querySelectorAll('.next-activity-results li').length,30);
+ await d.click('.next-activity-more');await tick();
+ assert.equal(urls.at(-1).searchParams.get('offset'),'30');
+ assert.equal(urls.at(-1).searchParams.get('distinct'),'1');
+ assert.ok(urls.at(-1).searchParams.get('revision'));
+ assert.equal(d.mount.querySelectorAll('.next-activity-results li').length,35);
+ await d.click('.next-activity-refresh');await tick();
+ assert.equal(urls.at(-1).searchParams.get('offset'),'0');assert.equal(urls.at(-1).searchParams.get('distinct'),'1');
+ d.$('.next-activity-search').value='BROWSER_CASE_34';
+ await d.$('.next-activity-controls').dispatch('submit');await tick();
+ assert.equal(urls.at(-1).searchParams.get('distinct'),'1');assert.equal(urls.at(-1).searchParams.get('q'),'BROWSER_CASE_34');
+ assert.match(d.$('.next-activity-status').textContent,/1 distinct categories; 3 reported failure occurrences/);
+ await choose(view,'tools');
+ assert.equal(urls.at(-1).searchParams.has('distinct'),false);assert.equal(urls.at(-1).searchParams.has('group'),false);assert.equal(urls.at(-1).searchParams.has('scope'),false);
+});
+test('Turn receipts distinct filter survives paging refresh and search and clears on category change',async t=>{
+ const {d,urls,inspector,view}=turns(t,largeFixture());await inspector.open();await choose(view,'distinct-failures');
+ assert.match(d.mount.textContent,/30 distinct categories on this page/);
+ await findButton(d,'More actions').dispatch('click');await tick();
+ assert.equal(urls.at(-1).searchParams.get('offset'),'30');assert.equal(urls.at(-1).searchParams.get('distinct'),'1');assert.ok(urls.at(-1).searchParams.get('revision'));
+ await findButton(d,'Refresh').dispatch('click');await tick();
+ assert.equal(urls.at(-1).searchParams.get('offset'),'0');assert.equal(urls.at(-1).searchParams.get('distinct'),'1');
+ const search=Array.from(d.mount.querySelectorAll('input')).find(e=>e.getAttribute('aria-label')==='Filter receipts');
+ assert.equal(search.hidden,false);search.value='BROWSER_CASE_34';await search.dispatch('keydown',{key:'Enter'});await tick();
+ assert.equal(urls.at(-1).searchParams.get('distinct'),'1');assert.equal(urls.at(-1).searchParams.get('q'),'BROWSER_CASE_34');
+ assert.match(d.mount.textContent,/1 distinct categories on this page/);
+ await choose(view,'tools');
+ assert.equal(urls.at(-1).searchParams.has('distinct'),false);assert.equal(urls.at(-1).searchParams.has('group'),false);
 });

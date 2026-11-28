@@ -71,3 +71,23 @@ test('key-only agent intent enters the existing guarded native press instead of 
   assert.equal(invalid.actionDispatched,false);
   assert.equal(calls.length,1);
 });
+
+test('operation description preserves opaque classification while dispatch rejects unsupported actions',async()=>{
+  let observed=0,dispatched=0;
+  const browser={status(){observed++;return {available:true,contained:true,tabs:[],folders:[]};},
+    async perform(){dispatched++;throw Error('unsupported action reached dispatch');}};
+  const handler=createBrowserToolHandler({browser,maxCalls:4});
+  const call={name:'relay_browser',arguments:{action:'evaluate',script:'submit()'}};
+  const descriptor=await handler.describeOperation(call);
+  assert.equal(descriptor.effect,'opaque');
+  assert.equal(observed,0);
+  assert.equal(dispatched,0);
+  const rejected=await handler(call);
+  assert.equal(rejected.code,'BROWSER_VALIDATION');
+  assert.equal(rejected.actionDispatched,false);
+  assert.equal(dispatched,0);
+  for(const arguments_ of [{key:'Tab'},{action:'key',key:'Tab'}])
+    await assert.rejects(handler.describeOperation({name:'relay_browser',arguments:arguments_}),
+      {code:'BROWSER_VALIDATION',actionDispatched:false,inputDispatched:false});
+  assert.equal(observed,0);
+});
