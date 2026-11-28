@@ -328,6 +328,38 @@ test('an explicit no-submission ending earns one same-turn correction',async()=>
  }});
 });
 
+test('late no-submission job search handoff receives one correction after elapsed-time cutoff and prior browser commit',async()=>{
+  const f=fixture();
+  await f.goals.save('root',{...f.goals.raw('root'),objective:'Continue my remote job search and submit verified applications.'});
+  await f.turn(search(null),receipt(cursor(1),100),{beforeSettle:run=>{
+    run.startedAt=new Date(Date.now()-180000).toISOString();
+    f.goals.observeConfirmedCommit(run,{adapter:'relay_browser',effect:'commit',
+      effectKey:'unrelated-browser-commit',operationId:'native:unrelated'});
+    const output='No new application was submitted this turn. The custom dropdown remains blocked, but independent eligible roles are available.';
+    const corrective=f.goals.beforeCheckpoint(run,{output});
+    assert.equal(corrective?.continue,true);
+    assert.match(corrective.prompt,/Execute the next useful available action/);
+    assert.match(corrective.prompt,/independent in-scope action/);
+    assert.equal(f.goals.beforeCheckpoint(run,{output}),null,'One correction per turn');
+  }});
+});
+
+test('late job-search handoff with an actionable next step cannot be accepted merely because a prior role committed',async()=>{
+  const f=fixture();
+  await f.goals.save('root',{...f.goals.raw('root'),objective:'Apply to several viable fully remote roles in my ongoing job search.'});
+  await f.turn(search(null),receipt(cursor(1),100),{beforeSettle:run=>{
+    run.startedAt=new Date(Date.now()-180000).toISOString();
+    f.goals.observeConfirmedCommit(run,{adapter:'relay_browser',effect:'commit',
+      effectKey:'previous-role-confirmed',operationId:'native:confirmed'});
+    const output='The next step is to inspect another remote intelligence posting and complete its employer application.';
+    const candidate={output};
+    const first=f.goals.beforeCheckpoint(run,candidate);
+    assert.equal(first?.continue,true);
+    assert.match(first.prompt,/Execute the next useful available action/);
+    assert.equal(f.goals.beforeCheckpoint(run,candidate),null,'one correction only');
+  }});
+});
+
 test('job-search Goals correct unsupported screening at a late checkpoint even after another role was submitted', async () => {
  const f=fixture();
  const objective='Restart my ongoing remote job search now and work end to end until 6:00 a.m. EST.';

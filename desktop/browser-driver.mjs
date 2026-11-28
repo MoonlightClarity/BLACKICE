@@ -383,6 +383,12 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
     let targetPoint=null;
     if(right>left&&bottom>topEdge)for(const [fx,fy] of [[.5,.5],[.22,.5],[.78,.5],[.5,.22],[.5,.78],[.22,.22],[.78,.22],[.22,.78],[.78,.78]]){
       const x=left+(right-left)*fx,y=topEdge+(bottom-topEdge)*fy;
+      // A renderer-exposed point can disagree with Chromium's native hit
+      // lookup. The one permitted in-call recovery may choose a different
+      // exposed point on this SAME observed element. Native verification
+      // must still independently approve that point before input.
+      if (args?.avoidPoint && Number.isFinite(args.avoidPoint.x) && Number.isFinite(args.avoidPoint.y)
+        && Math.hypot(x-args.avoidPoint.x,y-args.avoidPoint.y)<1) continue;
       const hit=document.elementFromPoint(x,y);
       let host=el,shadowMatch=false;
       while(host?.getRootNode()?.host){host=host.getRootNode().host;if(host===hit)shadowMatch=true;}
@@ -2857,10 +2863,11 @@ export class ElectronBrowserDriver extends EventEmitter {
           try {
             this.assertInputDocument(tab,args);
             recoveryStage='reveal';
-            const prepared=await this.element(tab,args,'prepare',signal);
+            const alternative={...args,avoidPoint:result};
+            const prepared=await this.element(tab,alternative,'prepare',signal);
             if(tab.popupViewport){recoveryStage='capture';await this.capture(tab,signal,tab.revision,{beforeInput:true,expected:args});}
             recoveryStage='reveal';
-            const current=tab.popupViewport?await this.element(tab,args,'prepare',signal):prepared;
+            const current=tab.popupViewport?await this.element(tab,alternative,'prepare',signal):prepared;
             if(current.frame!==prepared.frame||!this.referenceCurrent(tab,args.ref,args.expectedDocumentId)){recoveryCause='frame-identity';throw cause;}
             recoveryStage='frame-point';
             next=await this.browserPoint(tab,current.frame,current.result,signal);

@@ -615,6 +615,15 @@ async function goalPointerFixture(t, { covered = true, modal = false, inputError
     scrolls: () => scrolls, scrollAlignments, captures: () => captures, uncover: () => { overlay = false; }, resolveFrame: () => { candidates = 1; } };
 }
 
+test('malformed key-only Goal browser operation reports typed validation before any input',async t=>{
+  const f=await goalPointerFixture(t,{covered:false});
+  const result=await f.wrapped({name:'relay_browser',arguments:{key:'Tab'}});
+  assert.equal(result.success,false);
+  assert.equal(result.code,'BROWSER_VALIDATION');
+  assert.equal(result.actionDispatched,false);
+  assert.equal(f.tab.window.protocol.filter(x=>x.method.startsWith('Input.')).length,0);
+});
+
 test('native mismatches preserve the independent renderer hit and existing no-input result', async t => {
   const f=await goalPointerFixture(t,{covered:false,pointerMismatch:'different-native-hit'});
   const result=await f.wrapped(f.original);
@@ -634,10 +643,31 @@ test('native mismatches preserve the independent renderer hit and existing no-in
   assert.equal(evidence.pointerWithinTargetBox,true);
   assert.equal(evidence.pointerScrollY,241);
   assert.equal(evidence.pointerLookupRoundingY,-50);
-  assert.equal(evidence.pointerRecovery,'same-point');
-  assert.equal(evidence.pointerRecoveryDistance,0);
+  assert.equal(evidence.pointerRecovery,'retry-failed');
+  assert.equal(evidence.pointerRecoveryDistance,28);
   assert.doesNotMatch(JSON.stringify(evidence),/PRIVATE_FIXED_OVERLAY|example\.test/);
   assert.ok(f.tab.window.protocol.every(entry=>!entry.method.startsWith('Input.')));
+});
+
+test('native hit disagreement gets one alternate point on the same observed control before input', async t => {
+  const f=await goalPointerFixture(t,{covered:false,pointerMismatch:'different-native-hit'});
+  const debug=f.tab.window.webContents.debugger,send=debug.sendCommand;
+  let proofs=0;
+  debug.sendCommand=async (method,params,...rest)=>{
+    if(method==='Runtime.callFunctionOn' && params.arguments?.[2]?.value?.x!==undefined){
+      proofs++;
+      if(params.arguments[2].value.x!==60) return {result:{value:{verified:true}}};
+    }
+    return send(method,params,...rest);
+  };
+  const result=await f.wrapped(f.original);
+  assert.equal(result.success,true,JSON.stringify(result));
+  assert.ok(proofs>=3,'native verification precedes both move and press');
+  const input=f.tab.window.protocol.filter(call=>call.method==='Input.dispatchMouseEvent');
+  assert.equal(input.filter(call=>call.params.type==='mousePressed').length,1);
+  assert.equal(input.filter(call=>call.params.type==='mouseReleased').length,1);
+  assert.equal(input.find(call=>call.params.type==='mousePressed').params.x,32);
+  assert.equal(f.scrolls(),2);
 });
 
 for (const candidates of [0, 2]) for (const action of ['click', 'hover']) {
@@ -3903,15 +3933,16 @@ test('diagnostic producer labels native lookup units and measured renderer ident
     const d=cause.browserReferenceDiagnostic;
     assert.equal(cause.code,'BROWSER_REF_STALE');assert.equal(cause.inputDispatched,false);
     assert.equal(d.pointerCoordinateUnit,'css-px');assert.equal(d.pointerLookupRoundingUnit,'centi-css-px');
-    assert.equal(d.pointerInputX,60);assert.equal(d.pointerInputY,20);
-    assert.equal(d.pointerLocalX,60);assert.equal(d.pointerLocalY,20);
-    assert.equal(d.pointerLookupX,60);assert.equal(d.pointerLookupY,260);
+    assert.equal(d.pointerInputX,32);assert.equal(d.pointerInputY,20);
+    assert.equal(d.pointerLocalX,32);assert.equal(d.pointerLocalY,20);
+    assert.equal(d.pointerLookupX,32);assert.equal(d.pointerLookupY,260);
     assert.equal(d.pointerLookupRoundingY,-50);
     assert.equal(d.pointerNativeNodeType,1);assert.equal(d.pointerNativeConnected,true);
     assert.equal(d.pointerTargetConnected,true);assert.equal(d.pointerSameDocument,true);
     assert.equal(d.pointerStateDocumentMatches,true);
     assert.equal(d.pointerResolvedObject,'node');
-    assert.equal(d.pointerRendererHit,'target');assert.equal(d.pointerRecovery,'same-point');
+    assert.equal(d.pointerRendererHit,'target');assert.equal(d.pointerRecovery,'retry-failed');
+    assert.equal(d.pointerRecoveryDistance,28);
     assert.doesNotMatch(JSON.stringify(cause),/PRIVATE_FIXED_OVERLAY/);return true;
   });
   assert.equal(f.tab.window.protocol.some(x=>x.method.startsWith('Input.')),false);
@@ -4039,7 +4070,7 @@ test('diagnostic producer distinguishes an unresolved native object from a rende
 test('diagnostic producer retains a native refusal when secondary renderer hit evidence throws', async t => {
   const f=await goalPointerFixture(t,{covered:false,pointerMismatch:'different-native-hit'});
   const doc=f.control.ownerDocument;let calls=0;
-  doc.elementFromPoint=()=>{if(++calls===3)throw Error('PRIVATE_HIT_QUERY');return f.control;};
+  doc.elementFromPoint=()=>{if(++calls>=3)throw Error('PRIVATE_HIT_QUERY');return f.control;};
   await assert.rejects(f.driver.perform(f.original.arguments),cause=>{
     assert.equal(cause.code,'BROWSER_REF_STALE');assert.equal(cause.inputDispatched,false);
     const d=cause.browserReferenceDiagnostic;
