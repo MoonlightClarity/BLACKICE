@@ -129,12 +129,29 @@ test('context projector rejects untrusted fields and cannot infer dispatch from 
 test('context facts survive actual handler, event, archive and saved history without changing failure identity rules',async t=>{
  const {store,reference,dataDir}=await fixture(t);
  const args={action:'read',reference,maxBytes:-5};
- const result=await store.handle(call(args));
- assert.strictEqual(await store.archiveResult(call(args),result),result,'failed responses must retain their original diagnostic envelope');
- const event={at:'2026-11-28T00:00:00.000Z',nodeId:'agent',runId:'context-failure-run',data:outcomes.toolResultEvent(call(args),result)};
+ const result=await store.handle(call(args)),original=structuredClone(result);
+ const originalKeys=Reflect.ownKeys(result),originalDescriptors=Object.getOwnPropertyDescriptors(result);
+ const returned=await store.archiveResult(call(args),result),{failureArchive,...envelope}=returned;
+ assert.notStrictEqual(returned,result);
+ assert.deepEqual(Reflect.ownKeys(result),originalKeys);
+ assert.deepEqual(Object.getOwnPropertyDescriptors(result),originalDescriptors);
+ assert.deepEqual(JSON.parse(JSON.stringify(returned)).failureArchive,failureArchive);
+ assert.deepEqual(envelope,original,'archive metadata must be the only change to the original diagnostic envelope');
+ for(const key of Object.keys(result))assert.strictEqual(returned[key],result[key],key+' must retain its original value or reference');
+ assert.deepEqual(result,original,'archiving must not mutate the source failure');
+ assert.equal(returned.success,false);assert.equal(returned.code,'CONTEXT_ARCHIVE_INVALID');
+ assert.match(failureArchive.reference,/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i);
+ const text=result.contentItems.filter(item=>typeof item.text==='string').map(item=>item.text).join('\n');
+ assert.deepEqual(failureArchive,{version:1,status:'retained',source:'task-external-context',
+  taskId:store.taskId,reference:failureArchive.reference,bytes:Buffer.byteLength(text),contentProjection:'redacted-text-only'});
+ const recovered=await store.handle(call({action:'read',reference:failureArchive.reference}));
+ assert.equal(recovered.success,true);assert.equal(JSON.parse(recovered.contentItems[0].text).text,text);
+ const event={at:'2026-11-28T00:00:00.000Z',nodeId:'agent',runId:'context-failure-run',data:outcomes.toolResultEvent(call(args),returned)};
+ assert.deepEqual(event.data.evidence.failureArchive,failureArchive);
  assert.equal(event.data.evidence.contextDiagnostic.field,'maxBytes');
  let history=retainToolFailureHistory(undefined,event);
  const shown=projectToolFailureHistory(history);assert.deepEqual(shown.receipts[0].evidence.contextDiagnostic,result.contextDiagnostic);
+ assert.deepEqual(shown.receipts[0].evidence.failureArchive,failureArchive);
  const similar=await store.handle(call({...args,maxBytes:-10}));
  const similarEvent=outcomes.toolResultEvent(call({...args,maxBytes:-10}),similar);
  assert.equal(failureFingerprint({...shown.receipts[0],evidence:similarEvent.evidence}),failureFingerprint(shown.receipts[0]),'numeric sample values must not split one mechanism');
@@ -149,6 +166,7 @@ test('context facts survive actual handler, event, archive and saved history wit
  engine.runs.set(run.id,run);await archive.capture(run);
  const raw=await readFile(path.join(dataDir,'conversations',run.id+'.json'),'utf8');
  const saved=JSON.parse(raw);assert.deepEqual(saved.toolFailureHistory.receipts[0].evidence.contextDiagnostic,result.contextDiagnostic);
+ assert.deepEqual(saved.toolFailureHistory.receipts[0].evidence.failureArchive,failureArchive);
  assert.ok(!raw.includes(privateText));assert.ok(!raw.includes('"tool.result"'));
  } finally { await archive.close(); }
 });

@@ -157,7 +157,7 @@ test('an explicit configured native default wins, while runtime usage does not r
 
 test('opening and metadata refresh never save settings or create a dirty context draft',async t=>{
   const f=controls(t);f.control.select('chat-a',{preset:'extended',autoCompact:true});
-  assert.match(f.$('#fixture-context-summary').textContent,/Extended.*872k/);
+  assert.match(f.$('#fixture-context-summary').textContent,/Long context.*872k/);
   assert.match(f.$('#fixture-context-budget-note').textContent,/Estimated usable context: 828,400/);
   for(const model of ['first::gpt-6-luna','second::gpt-6-luna','gpt-6-luna'])f.control.update({status:info(),model});
   assert.equal(f.control.read().preset,'extended');assert.equal(f.control.dirty,false);assert.equal(f.changed.length,0);assert.equal(f.calls.length,0);
@@ -318,11 +318,13 @@ async function chatFixture(t,{compress,continueResponse,cancel,steerResponse,att
     if(route.endsWith('/steer'))return steerResponse||{accepted:true,delivery:'delivered'};
     throw Error('Unexpected fixture request '+route);
   };
-  const workspace=createChatWorkspace({mount:dom.mount,api,events:{subscribe:listener=>{listeners.add(listener);return()=>listeners.delete(listener);}},getStatus:()=>status});
+  const create=()=>createChatWorkspace({mount:dom.mount,api,events:{subscribe:listener=>{listeners.add(listener);return()=>listeners.delete(listener);}},getStatus:()=>status});
+  let workspace=create();
   t.after(()=>{workspace.destroy();if(oldWorker===undefined)delete globalThis.Worker;else globalThis.Worker=oldWorker;if(oldStorage===undefined)delete globalThis.localStorage;else globalThis.localStorage=oldStorage;});
   workspace.enter();await tick();
   const open=async id=>{workspace.openConversationId(id);await until(()=>workspace.getState().selected===id&&workspace.getState().runCount===1);};
-  return {...dom,status,families,calls,workspace,open,storage,emit:event=>{for(const listener of listeners)listener(event);}};
+  const refresh=async()=>{workspace.destroy();workspace=create();workspace.enter();await tick();};
+  return {...dom,status,families,calls,get workspace(){return workspace;},open,storage,refresh,emit:event=>{for(const listener of listeners)listener(event);}};
 }
 
 test('Chat removes the manual command palette and sends former commands as ordinary text',async t=>{
@@ -540,4 +542,88 @@ test('a verified runtime diagnostic appears live, is scoped to the selected turn
  assert.match(message.textContent,/Repeated 2 times/);assert.equal(alarm.hidden,false);
  f.emit({type:'diagnostic.alarm',runId:'a',data});assert.match(message.textContent,/Repeated 2 times/);
  assert.equal(f.calls.length,original,'a diagnostic never initiates recovery or another tool action');
+});
+
+test('Chat exposes supported long context through its collapsed toggle and persists an explicit choice',async t=>{
+  const f=await chatFixture(t,{continueResponse:({body,families})=>{
+    const next=saved('b-next',body.context,{taskId:'b'});
+    families.set('b-next',{rootId:'b',state:'active',runs:[next]});
+    families.set('b',{rootId:'b',state:'active',runs:[next]});
+    return next;
+  }});
+  await f.open('b');
+  const old=f.families.get('b').runs[0],before=structuredClone(old),defaults=structuredClone(f.status.runtimeSettings.defaultContext);
+  const toggle=f.$('#next-chat-context-toggle'),body=f.$('#next-chat-context-body'),preset=f.$('#next-chat-context-preset');
+  assert.equal(f.$('#next-chat-context-heading').hidden,false,'Collapsed Chat must expose its settings entry point.');
+  assert.equal(toggle.closest('[hidden]'),null,'The settings entry point must be reachable without commands or programmatic opening.');
+  assert.equal(toggle.textContent,'Context settings');assert.equal(toggle.getAttribute('aria-expanded'),'false');assert.equal(body.hidden,true);
+  await f.click('#next-chat-context-toggle');
+  assert.equal(body.hidden,false);assert.equal(toggle.getAttribute('aria-expanded'),'true');assert.equal(toggle.textContent,'Close context settings');
+  const extended=preset.children.find(option=>option.value==='extended');
+  assert.equal(extended.disabled,false);assert.equal(extended.textContent,'Long context — 872,000 tokens supported');
+  preset.value='extended';await preset.dispatch('change');
+  assert.match(f.$('#next-chat-context-summary').textContent,/Long context.*872k.*next response/);
+  assert.deepEqual(f.status.runtimeSettings.defaultContext,defaults);assert.equal(f.calls.some(call=>call.method==='POST'),false);
+  await f.click('#next-chat-context-toggle');assert.equal(body.hidden,true);assert.equal(toggle.closest('[hidden]'),null);
+  await f.click('#next-chat-context-toggle');assert.equal(body.hidden,false);assert.equal(preset.value,'extended');
+  await f.input('#next-chat-input','Continue with the supported long context budget');await f.$('#next-chat-form').dispatch('submit');
+  await until(()=>f.$('#next-chat-hint').textContent==='Message sent. BLACKICE is working.');
+  const sent=f.calls.find(call=>call.route==='/api/runs/b/continue');
+  assert.deepEqual(sent.body.context,{preset:'extended',windowTokens:null,autoCompact:true});
+  assert.equal(Object.hasOwn(sent.body,'model'),false,'Choosing context does not override the saved model.');
+  assert.deepEqual(old,before,'An explicit next-response budget does not rewrite the historical run.');
+  assert.deepEqual(f.status.runtimeSettings.defaultContext,defaults);
+  await f.open('a');await f.open('b');assert.equal(preset.value,'extended');
+  assert.equal(f.calls.filter(call=>call.method==='POST').length,1);
+});
+
+test('long context label follows selected capacity and never invents an unknown maximum',async t=>{
+  const f=controls(t),toggle=f.$('#fixture-context-toggle'),preset=f.$('#fixture-context-preset');
+  assert.equal(toggle.closest('[hidden]'),null);await f.click('#fixture-context-toggle');
+  f.control.update({status:info(),model:'second::gpt-6-luna'});
+  const extended=()=>preset.children.find(option=>option.value==='extended');
+  assert.equal(extended().textContent,'Long context — 128,000 tokens supported');assert.equal(extended().disabled,false);
+  f.control.update({status:{models:[{id:'unknown-native',model:'unknown-native',displayName:'Unknown model'}]},model:'unknown-native'});
+  assert.equal(extended().textContent,'Long context — maximum unavailable');assert.equal(extended().disabled,true);
+  assert.equal(f.control.read().preset,'model');assert.equal(f.changed.length,0);assert.equal(f.calls.length,0);
+});
+
+test('unsent context choices survive mounted Chat refresh and clear only after their successful submission',async t=>{
+  const f=await chatFixture(t,{continueResponse:({body,families})=>{
+    const next=saved('b-next',body.context,{taskId:'b'});
+    for(const key of ['b','b-next'])families.set(key,{rootId:'b',state:'active',runs:[next]});
+    return next;
+  }});
+  const preset=()=>f.$('#next-chat-context-preset');
+  await f.click('#next-chat-context-toggle');preset().value='extended';await preset().dispatch('change');
+  await f.refresh();assert.equal(preset().value,'extended','An unsent new-chat choice must survive a page reload.');
+  f.workspace.updateStatus(f.status);assert.equal(preset().value,'extended','Default reconciliation must retain the explicit draft.');
+  await f.open('b');await f.click('#next-chat-context-toggle');
+  preset().value='custom';await preset().dispatch('change');await f.input('#next-chat-context-window','640000');
+  await f.refresh();await f.open('b');
+  assert.equal(preset().value,'custom');assert.equal(f.$('#next-chat-context-window').value,'640000');
+  assert.match(f.$('#next-chat-context-summary').textContent,/next response/);
+  await f.open('a');assert.equal(preset().value,'extended');await f.open('b');assert.equal(f.$('#next-chat-context-window').value,'640000');
+  await f.input('#next-chat-input','Save this context choice');await f.$('#next-chat-form').dispatch('submit');
+  await until(()=>f.$('#next-chat-hint').textContent==='Message sent. BLACKICE is working.');
+  const sent=f.calls.find(call=>call.route==='/api/runs/b/continue');assert.equal(sent.body.context.windowTokens,640000);
+  const stored=JSON.parse(f.storage.get('blackice.next.contextDrafts'));assert.equal(Object.hasOwn(stored,'b'),false);assert.equal(stored.new.preset,'extended');
+  await f.refresh();await f.open('b');assert.equal(preset().value,'custom');assert.equal(f.$('#next-chat-context-window').value,'640000');
+  assert.doesNotMatch(f.$('#next-chat-context-summary').textContent,/next response/,'A committed selection now restores from saved conversation state.');
+  assert.deepEqual(f.status.runtimeSettings.defaultContext,{preset:'model',autoCompact:true});
+  assert.equal(f.calls.filter(call=>call.method==='POST').length,1);
+});
+
+test('bounded context draft storage retains the currently edited conversation',async t=>{
+  let saved={};const draftStorage={read:()=>structuredClone(saved),write:value=>{saved=structuredClone(value);}};
+  const f=controls(t,{draftStorage});
+  for(let index=0;index<51;index++){
+    f.control.select('chat-'+index,{});
+    f.$('#fixture-context-preset').value='extended';await f.$('#fixture-context-preset').dispatch('change');
+  }
+  f.control.select('chat-0',{});f.$('#fixture-context-preset').value='custom';await f.$('#fixture-context-preset').dispatch('change');
+  await f.input('#fixture-context-window','450000');
+  assert.equal(Object.keys(saved).length,50);assert.equal(saved['chat-0'].window,'450000');
+  const restored=controls(t,{draftStorage});restored.control.select('chat-0',{});
+  assert.equal(restored.control.read().windowTokens,450000);assert.equal(restored.control.dirty,true);
 });

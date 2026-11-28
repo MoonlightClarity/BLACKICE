@@ -52,6 +52,55 @@ async function report(options, action, fields = {}) {
 }
 const output = n => ({output:'Fixture progress '+n,threadId:'goal-test-thread'});
 
+test('Mission Goal Extended context reaches initial and successor providers and survives reload independently of runtime defaults', async t => {
+  const {createMissionWorkflow}=await import('../public/mission-model.mjs');
+  const selected={preset:'extended',windowTokens:null,autoCompact:true};
+  let defaultContext={preset:'custom',windowTokens:131072,autoCompact:true};
+  const objective='Read both fixture stages and report their observed state.';
+  const {engine,goals,conversations,runtime,dataDir,cwd}=await fixture(t,async(options,n)=>{
+    assert.deepEqual(options.context,selected,'the provider receives the explicit saved context choice');
+    if(n===1){
+      defaultContext={preset:'model',windowTokens:null,autoCompact:true};
+      await report(options,'progress',{nextAction:'Read the remaining fixture stage.'});
+    }else await report(options,'complete');
+    return output(n);
+  });
+  engine.runtimeSettings={get:()=>({defaultContext})};
+  const status=()=>({connected:true,authenticated:true,defaultModel:'test-model',models:[{
+    id:'test-model',model:'test-model',contextWindowTokens:272000,runtimeDefaultContextWindowTokens:272000,
+    maxContextWindowTokens:872000,effectiveContextWindowPercent:95,contextWindowSource:'runtime-reported'
+  }]});
+  runtime.status=status;
+  const first=engine.startRun({workflow:createMissionWorkflow({
+    task:objective,id:'mission_chat_context',model:'test-model',context:{preset:'extended'},planningMode:'off'
+  }),input:{task:objective,goal:{objective,maxTurns:2}}});
+  await waitFor(async()=>(await goals.get(first.id))?.status==='completed','Extended context Goal completion');
+  const family=await conversations.family(first.id);
+  assert.equal(runtime.calls.length,2);assert.equal(family.runs.length,2);
+  for(const run of family.runs){
+    assert.deepEqual(run.workflow.settings.context,selected);
+    assert.equal(run.nodes.agent.goalOutcomeReview.required,true,'both Goal turns retain substantive review');
+    assert.equal(run.nodes.agent.goalOutcomeReview.reviewDecision,'accepted');
+    await conversations.capture(engine.getRun(run.id));
+  }
+  assert.equal(family.runs[0].runtimeSettings.defaultContext.preset,'custom');
+  assert.equal(family.runs[1].runtimeSettings.defaultContext.preset,'model');
+  await goals.close();await engine.persist();await engine.close();await conversations.close();
+  const restoredRuntime=new Runtime(()=>assert.fail('Reopening a completed Goal must not call a provider.'));
+  restoredRuntime.status=status;
+  const restoredEngine=await new HarnessEngine({runtime:restoredRuntime,dataDir,defaultCwd:cwd}).init();
+  const restoredArchive=await new ConversationArchive({dataDir,engine:restoredEngine}).init();
+  const restoredGoals=await new ConversationGoals({engine:restoredEngine,conversations:restoredArchive,autoStart:false}).init();
+  try{
+    assert.equal((await restoredGoals.get(first.id)).status,'completed');
+    const saved=await restoredArchive.family(first.id);
+    assert.equal(saved.runs.length,2);
+    for(const run of saved.runs)assert.deepEqual(run.workflow.settings.context,selected);
+    assert.equal(restoredRuntime.calls.length,0);
+  }finally{await restoredGoals.close();await restoredEngine.close();await restoredArchive.close();}
+});
+
+
 test('optional milestone schema and progress handler accept the same authored values', async t => {
   const cases = [
     { label: 'omitted', accepted: true },

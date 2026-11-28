@@ -108,6 +108,8 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   const contextMount=mount.ownerDocument.createElement('section');
   view.form.parentElement.insertBefore(contextMount,view.form);
   const contextControls=createContextControls({mount:contextMount,id:'next-chat-context',automaticCompaction:true,api,
+    draftStorage:{read:()=>{const saved=localStorage.getItem('blackice.next.contextDrafts');return saved&&saved.length<=64000?JSON.parse(saved):{};},
+      write:value=>localStorage.setItem('blackice.next.contextDrafts',JSON.stringify(value))},
     onClose:()=>view.input.focus({preventScroll:true}),
     onOperationChange:()=>{if(!state.destroyed)updateHead();},
     onComplete:(target,result)=>{

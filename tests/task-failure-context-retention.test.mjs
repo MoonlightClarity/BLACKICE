@@ -38,9 +38,15 @@ test('full failed text survives continuity eviction and reopening without changi
   const {dataDir,store}=await fixture(t);
   const text='TypeError: exact first failure\n'+'diagnostic 世界😀\n'.repeat(7000)+'LAST_DIAGNOSTIC';
   const original=result(text),before=structuredClone(original),beforeOutcome=toolResultEvent(call,original);
+  const beforeKeys=Reflect.ownKeys(original),beforeDescriptors=Object.getOwnPropertyDescriptors(original);
   const returned=await store.archiveResult(call,original);
+  assert.notStrictEqual(returned,original);
   assertOriginalFields(returned,original);
   assert.deepEqual(original,before);
+  assert.deepEqual(Reflect.ownKeys(original),beforeKeys,'No hidden archive property may be attached to the source result.');
+  assert.deepEqual(Object.getOwnPropertyDescriptors(original),beforeDescriptors);
+  assert.deepEqual(JSON.parse(JSON.stringify(returned)).failureArchive,returned.failureArchive);
+  assert.equal(Object.getOwnPropertyDescriptor(returned,'failureArchive').enumerable,true);
   assert.deepEqual(returned.failureArchive,{version:1,status:'retained',source:'task-external-context',
     taskId:'failure-task',reference:returned.failureArchive.reference,bytes:Buffer.byteLength(text),
     contentProjection:'redacted-text-only'});
@@ -62,6 +68,31 @@ test('full failed text survives continuity eviction and reopening without changi
   const foreign=new TaskExternalContextStore({dataDir,taskId:'another-task'});
   await assert.rejects(foreign.read({reference:returned.failureArchive.reference}),{code:'CONTEXT_ARCHIVE_NOT_FOUND'});
 });
+
+for(const status of ['retained','omitted','unavailable']) {
+  test('frozen failed result keeps serializable '+status+' archive metadata without hidden mutation',async t=>{
+    const {store}=await fixture(t);
+    const request=status==='omitted'?{name:'relay_credentials',arguments:{action:'read'}}:call;
+    if(status==='unavailable')store.save=async()=>{throw Object.assign(Error('archive unavailable'),{code:'EACCES'});};
+    const original=Object.freeze(result('TypeError: frozen failure diagnostic'));
+    const beforeKeys=Reflect.ownKeys(original),beforeDescriptors=Object.getOwnPropertyDescriptors(original);
+    const returned=await store.archiveResult(request,original);
+    assert.notStrictEqual(returned,original,'Metadata requires an outer copy even when the source is frozen.');
+    assertOriginalFields(returned,original);
+    assert.deepEqual(Reflect.ownKeys(original),beforeKeys);
+    assert.deepEqual(Object.getOwnPropertyDescriptors(original),beforeDescriptors);
+    assert.equal(Object.hasOwn(original,'failureArchive'),false);
+    assert.equal(returned.failureArchive.status,status);
+    assert.equal(Object.getOwnPropertyDescriptor(returned,'failureArchive').enumerable,true);
+    const serialized=JSON.parse(JSON.stringify(returned));
+    assert.deepEqual(serialized.failureArchive,returned.failureArchive);
+    assert.equal(serialized.success,false);assert.equal(serialized.code,original.code);
+    assert.deepEqual(toolResultEvent(request,serialized).evidence.failureArchive,returned.failureArchive);
+    if(status==='retained')assert.equal(await complete(store,returned.failureArchive.reference),original.contentItems[0].text);
+    if(status==='unavailable')assert.equal(returned.failureArchive.code,'EACCES');
+    if(status==='omitted')assert.equal(returned.failureArchive.reason,'sensitive-tool');
+  });
+}
 
 test('semantic command failure keeps a true legacy wrapper true and every command byte intact',async t=>{
   const {store}=await fixture(t);

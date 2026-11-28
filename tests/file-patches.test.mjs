@@ -92,5 +92,51 @@ test('journal admission failure prevents edits while a failed final receipt reta
 });
 
 test('corrupt or missing history is reported without changing the target file',async t=>{
-  const{cwd,store}=await fixture(t),file=path.join(cwd,'file.txt');await writeFile(file,'before');const receipt=await store.patch({cwd,path:file,oldText:'before',newText:'after'}),record=await store.get(receipt.id);record.before='Tampered';await writeFile(store.file(receipt.id),JSON.stringify(record));await assert.rejects(store.undo(receipt.id),/damaged/);assert.equal(await readFile(file,'utf8'),'after');assert.equal((await store.list()).damaged,1);await assert.rejects(store.get('missing'),error=>error.status===404);
+  const{cwd,store}=await fixture(t),file=path.join(cwd,'file.txt');await writeFile(file,'before');const receipt=await store.patch({cwd,path:file,oldText:'before',newText:'after'}),record=await store.get(receipt.id);record.before='Tampered';await writeFile(store.file(receipt.id),JSON.stringify(record));await assert.rejects(store.undo(receipt.id),/damaged/);assert.equal(await readFile(file,'utf8'),'after');
+  const listed=await store.list();assert.equal(listed.damaged,0);assert.equal(listed.contentIntegrity,'not-checked','metadata listing must not imply text-body verification');
+  record.at='invalid-date';await writeFile(store.file(receipt.id),JSON.stringify(record));const damaged=await store.list();assert.equal(damaged.damaged,1);assert.equal(damaged.diagnostics[0].patchId,receipt.id);assert.equal(damaged.patches.length,0);await assert.rejects(store.get('missing'),error=>error.status===404);
+  await Promise.all(Array.from({length:12},(_,index)=>writeFile(store.file('invalid-'+index),'damaged')));
+  const handler=createWorkspaceToolHandler({cwd,patchStore:store}),view=parsed(await handler({name:'relay_workspace',arguments:{action:'patch_history'}}));
+  assert.equal(view.damaged,13);assert.equal(view.diagnostics.length,10);assert.equal(view.omittedDiagnostics,3);assert.equal(view.contentIntegrity,'not-checked');
+});
+
+test('history listing reads bounded metadata rather than full bodies and sorts by receipt time, not mtime',async t=>{
+  const{cwd,dataDir,store}=await fixture(t),file=path.join(cwd,'large.txt');await writeFile(file,'old '+'x'.repeat(700000));
+  const applied=await store.patch({cwd,path:file,oldText:'old',newText:'new'}),base=await store.get(applied.id);
+  await store.save({...base,id:'older',at:'3000-01-01T00:00:00.000Z'});
+  await store.save({...base,id:'newer',at:'3001-01-01T00:00:00.000Z'});
+  await fs.utimes(store.file('older'),new Date(),new Date('2030-01-01T00:00:00.000Z'));
+  let bytes=0,reads=0;
+  const reader=new FilePatchStore({dataDir,io:{...fs,readFile:async()=>assert.fail('listing cannot load full text bodies'),open:async(...args)=>{
+    const handle=await fs.open(...args),read=handle.read.bind(handle);handle.read=async(...values)=>{const result=await read(...values);bytes+=result.bytesRead;reads++;return result;};return handle;
+  }}});
+  const result=await reader.list({cwd,limit:1});assert.equal(result.total,3);assert.equal(result.hasMore,true);assert.equal(result.patches[0].id,'newer');assert.equal(result.contentIntegrity,'not-checked');assert.equal('before' in result.patches[0],false);
+  assert.ok(bytes<=3*(8192+2048),'bounded prefix/footer I/O despite megabyte receipts');assert.equal(reads,6);await reader.close();
+});
+
+test('metadata listing fills legal short reads without exceeding the bounded regions',async t=>{
+  const{cwd,dataDir,store}=await fixture(t),file=path.join(cwd,'short-read.txt');await writeFile(file,'old '+'x'.repeat(20000));
+  const applied=await store.patch({cwd,path:file,oldText:'old',newText:'new'});let bytes=0,reads=0;
+  const reader=new FilePatchStore({dataDir,io:{...fs,readFile:async()=>assert.fail('listing cannot fall back to full-body reads'),open:async(...args)=>{
+    const handle=await fs.open(...args),read=handle.read.bind(handle);
+    handle.read=async(buffer,offset,length,position)=>{const result=await read(buffer,offset,Math.min(length,1024),position);bytes+=result.bytesRead;reads++;return result;};return handle;
+  }}});
+  const listed=await reader.list({cwd});assert.equal(listed.damaged,0);assert.equal(listed.total,1);assert.equal(listed.patches[0].id,applied.id);assert.equal(listed.patches[0].afterHash,applied.afterHash);
+  assert.equal(bytes,8192+2048);assert.ok(reads>=10);assert.equal(listed.contentIntegrity,'not-checked');await reader.close();
+});
+
+test('history cancellation propagates during reads and is never counted as damaged metadata',async t=>{
+  const{cwd,dataDir,store}=await fixture(t),file=path.join(cwd,'file.txt');await writeFile(file,'before');const applied=await store.patch({cwd,path:file,oldText:'before',newText:'after'});
+  const controller=new AbortController();
+  const reader=new FilePatchStore({dataDir,io:{...fs,open:async(...args)=>{
+    const handle=await fs.open(...args),read=handle.read.bind(handle);handle.read=async(...values)=>{const result=await read(...values);controller.abort();return result;};return handle;
+  }}});
+  await assert.rejects(reader.list({signal:controller.signal}),{name:'AbortError',code:'ABORT_ERR'});
+  await assert.rejects(store.get(applied.id,{signal:controller.signal}),{name:'AbortError',code:'ABORT_ERR'});await reader.close();
+  const observed=[],handler=createWorkspaceToolHandler({cwd,signal:new AbortController().signal,patchStore:{
+    list:async options=>{observed.push(options.signal);return{patches:[]};},get:async(id,options)=>{observed.push(options.signal);return{id};}
+  }});
+  await handler({name:'relay_workspace',arguments:{action:'patch_history'}});
+  await handler({name:'relay_workspace',arguments:{action:'patch_history',patchId:applied.id}});
+  assert.equal(observed.length,2);assert.ok(observed.every(signal=>signal instanceof AbortSignal));
 });
