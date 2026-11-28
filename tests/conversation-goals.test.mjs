@@ -20,7 +20,18 @@ const graph = () => ({id:'goal-test',name:'Goal test',nodes:[{id:'input',type:'i
 class Runtime extends EventEmitter {
   constructor(execute) { super(); this.execute = execute; this.calls = []; this.defaultModel = 'test-model'; }
   status() { return {connected:true,authenticated:true,defaultModel:this.defaultModel}; }
-  async runAgent(options) { this.calls.push(options); return this.execute(options, this.calls.length); }
+  async runAgent(options) {
+    if(options.hostOnlyTools===true){
+      const {snapshot}=JSON.parse(options.prompt.split('\nREVIEW DATA (JSON):\n').at(-1));
+      const refs=snapshot.evidence.records.map(row=>row.citationRef);
+      return {output:JSON.stringify({decision:'respond',summary:'The scripted fixture result was assessed.',remaining:[],nextAction:'',
+        evidenceRefs:refs.length?refs:['user-request','candidate'],blockers:[],supportBasis:refs.length?'observed-results':'request-and-candidate-only'})};
+    }
+    this.calls.push(options);
+    const result=await this.execute(options,this.calls.length);
+    if(options.onBeforeFinal)assert.equal(await options.onBeforeFinal({output:result.output,remainingSteps:10}),null);
+    return result;
+  }
   async savedThreadModel() { return 'test-model'; }
 }
 async function fixture(t, execute, options = {}) {
@@ -127,11 +138,9 @@ for(const isolatedHistory of [false,true])for(const remote of [false,true])test(
       assert.ok(options.developerInstructions.includes(objective),'the immutable objective remains in the active Goal contract');
       const contract=goals.instructions(run);
       assert.ok(options.developerInstructions.includes(contract),'the provider receives the complete current Goal contract on both initial and successor turns');
-      assert.match(contract,/When the user requires remote work,[\s\S]*supported remote-only filters[\s\S]*before queuing or assigning a role/);
-      assert.match(contract,/explicit, unambiguous onsite, in-office or hybrid attendance requirements[\s\S]*individual artifact or checkpoint[\s\S]*end the turn just to reject/);
-      assert.match(contract,/Continue in the same turn[\s\S]*routine card rejection is not a real work increment/);
-      assert.match(contract,/one narrow check for unknown or conflicting work arrangements[\s\S]*location name alone does not establish onsite work/);
-      assert.match(contract,/current user directions, pauses and cutoffs/);
+      assert.match(contract,/Use the user’s hard constraints and current evidence/);
+      assert.match(contract,/Respect user cancellation and the host deadline/);
+      assert.doesNotMatch(contract,/remote-only filters|routine card rejection|years-of-experience|citizenship/,'Task-specific rules belong to the actual user/skill context, not the Goal runtime');
       if(n===2){
         assert.equal(goals.skillObjectiveForDispatch(run),objective);
         const bound=run.goalDispatch;
@@ -616,10 +625,14 @@ test('goal start can be deferred until server dependencies are ready', async t =
   goals.start(); await waitFor(async()=>(await goals.get(run.id))?.status==='completed'); assert.equal(runtime.calls.length,2);
 });
 
-test('a durable completion candidate is reconciled on restart without another model turn', async t => {
+for(const reviewRequired of [false,true])test('durable completion replay preserves '+(reviewRequired?'a modern missing-review requirement':'legacy completion compatibility')+' without another model turn', async t => {
   let fixtureValues;
   fixtureValues=await fixture(t,async(options,n)=>{
-    await report(options,'complete'); fixtureValues.engine.off('event',fixtureValues.goals.listener); return output(n);
+    await report(options,'complete');
+    const run=[...fixtureValues.engine.runs.values()].at(-1);
+    if(reviewRequired)run.nodes.agent.goalOutcomeReview={required:true,reviewDecision:'pending',reason:'review-not-run'};
+    assert.equal(run.goalCompletion.outcomeReview,undefined);
+    fixtureValues.engine.off('event',fixtureValues.goals.listener); return output(n);
   });
   const {engine,goals,conversations,dataDir,cwd}=fixtureValues;
   const first=engine.startRun({workflow:graph(),input:{task:'Do work',goal:{objective:'Do work'}}});
@@ -628,8 +641,12 @@ test('a durable completion candidate is reconciled on restart without another mo
   const runtime2=new Runtime(async()=>{assert.fail('A completed goal must not start again.');});
   const engine2=await new HarnessEngine({runtime:runtime2,dataDir,defaultCwd:cwd}).init();
   const archive2=await new ConversationArchive({dataDir,engine:engine2}).init();
-  const goals2=await new ConversationGoals({engine:engine2,conversations:archive2,continuationDelayMs:10}).init();
-  try {assert.equal((await goals2.get(first.id)).status,'completed'); assert.equal(runtime2.calls.length,0);}
+  const goals2=await new ConversationGoals({engine:engine2,conversations:archive2,continuationDelayMs:10,autoStart:false}).init();
+  try {
+    assert.equal(engine2.getRun(first.id).nodes.agent.goalOutcomeReview?.required===true,reviewRequired);
+    assert.equal((await goals2.get(first.id)).status,reviewRequired?'active':'completed');
+    assert.equal(runtime2.calls.length,0);
+  }
   finally {await goals2.close();await engine2.close();await archive2.close();}
 });
 
@@ -1346,25 +1363,6 @@ test('a newer owner objective revokes finishing-turn recovery without giving old
  await waitFor(()=>engine.getRun(first.id).settled);
  assert.equal(runtime.calls.length,1);
 });
-
-test('ordinary Chat Goal review corrects a deferred action in the admitted provider work period',async t=>{
- let corrected=false,callbackError;
- const {engine,goals,runtime}=await fixture(t,async(options,n)=>{
-  try { assert.equal(n,1);
-  const p=await report(options,'progress',{nextAction:'Inspect the known document.'});assert.equal(p.result.success,true);
-  assert.equal(typeof options.onBeforeFinal,'function');
-  const correction=await options.onBeforeFinal({output:'The next step is to inspect the known document.'});
-  assert.equal(correction?.continue,true);corrected=true;
-  const c=await report(options,'complete',{evidence:'The fixture inspected the requested known document and verified its contents.'});assert.equal(c.result.success,true);
-  assert.ok((await options.onBeforeFinal({output:'The document was inspected and verified.'}))==null);
-  return output(n); } catch(error){callbackError=error;throw error;}
- });
- const workflow={...graph(),id:'mission_chat_checkpoint_test',description:'A focused task started from Mission.'};
- const run=engine.startRun({workflow,input:{task:'Inspect the known document.',goal:{objective:'Inspect the known document.'}}});
- await waitFor(()=>{if(callbackError)throw callbackError;return goals.view(run.id)?.status==='completed';},'checkpoint Goal completion');
- assert.equal(corrected,true);assert.equal(runtime.calls.length,1);
-});
-
 
 test('on-demand discovery surfaces a readable Job Search candidate for exact initial and successor Goal turns, without injecting its body', async t=>{
   const calls=[];

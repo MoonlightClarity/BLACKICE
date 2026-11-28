@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BROWSER_ACTIONS, BROWSER_TOOL, normalizeBrowserFillRequest } from '../lib/browser.mjs';
-import { validateBrowserActionArguments } from '../lib/browser-action-contract.mjs';
+import { validateBrowserActionArguments, BROWSER_DEPENDENT_ACTIONS } from '../lib/browser-action-contract.mjs';
 import { DirectExecutionAPI, validDirectArguments } from '../lib/direct-execution-api.mjs';
 import { tmpdir } from 'node:os';
 
@@ -40,7 +40,7 @@ test('advertised field inputs and pure admission agree on actionable and invalid
   ];
   for (const [input, accepted] of cases) {
     const request = { browser: 'relay', tabId: 'one', ...input };
-    assert.equal(validDirectArguments(request, BROWSER_TOOL.inputSchema), accepted,
+    assert.equal(validDirectArguments({...request,observationMode:'initial'}, BROWSER_TOOL.inputSchema), accepted,
       'Published schema: ' + JSON.stringify(input).slice(0, 180));
     const validate = () => validateBrowserActionArguments(normalizeBrowserFillRequest(request));
     if (accepted) assert.doesNotThrow(validate);
@@ -49,8 +49,12 @@ test('advertised field inputs and pure admission agree on actionable and invalid
 });
 
 test('action-specific input branches retain every unrelated browser action', () => {
-  for (const action of BROWSER_ACTIONS.filter(action => !['fill', 'type', 'press'].includes(action)))
-    assert.equal(validDirectArguments({ action }, BROWSER_TOOL.inputSchema), true, action);
+  for (const action of BROWSER_ACTIONS.filter(action => !['fill', 'type', 'press'].includes(action))) {
+    const dependent=BROWSER_DEPENDENT_ACTIONS.includes(action);
+    const request=dependent?{action,tabId:'one',observationMode:'initial',...(action==='navigate'?{url:identity.expectedUrl}:action==='upload'?{paths:['C:\\resume.pdf'],ref:'file-input'}:{})}:{action};
+    assert.equal(validDirectArguments(request, BROWSER_TOOL.inputSchema), true, action);
+    if(dependent)assert.equal(validDirectArguments({action},BROWSER_TOOL.inputSchema),false,action+' requires an explicit lifecycle basis');
+  }
   assert.equal(validDirectArguments({ action: 'imaginary-action' }, BROWSER_TOOL.inputSchema), false);
 });
 

@@ -157,11 +157,15 @@ test('large structured diagnostic results preserve both ends and actionable stat
   assert.equal(host.contentItems[0].text,raw);
 });
 
-test('large failed reads are not hidden behind context references',async t=>{
+test('large failed reads remain fully visible and retain a durable diagnostic copy',async t=>{
   const {store}=await fixture(t);
   const failure={success:false,code:'WORKSPACE_ERROR',contentItems:[{type:'inputText',text:'File error '+('x'.repeat(3000))}]};
-  assert.strictEqual(await store.archiveResult(readCall,failure),failure);
-  assert.deepEqual((await store.list()).items,[]);
+  const returned=await store.archiveResult(readCall,failure);
+  assert.strictEqual(returned.contentItems,failure.contentItems);
+  assert.equal(returned.success,false);assert.equal(returned.code,'WORKSPACE_ERROR');
+  assert.equal(returned.failureArchive.status,'retained');
+  assert.equal((await store.read({reference:returned.failureArchive.reference,maxBytes:8192})).text,failure.contentItems[0].text);
+  assert.equal((await store.list()).items.length,1);
 });
 
 test('identical tool observations deduplicate across concurrent calls, retries, and reopened task stores',async t=>{
@@ -350,7 +354,7 @@ test('archived browser observations expose only a bounded exact subset of curren
  assert.equal(protectedResponse.browserObservation,undefined);
 });
 
-test('goal field projection keeps exact edit receipt, live ref, and full archived observation without changing other mutations', async t => {
+test('field projection keeps exact edits while generic page projection preserves other outcomes', async t => {
   const {dataDir}=await fixture(t);
   const store=new TaskExternalContextStore({dataDir,taskId:'field-task',compactFieldEdits:true});
   const args={action:'fill',tabId:'t',expectedDocumentId:'t:2',expectedUrl:'https://example.test/form',ref:'observed',text:'Answer'};
@@ -367,11 +371,17 @@ test('goal field projection keeps exact edit receipt, live ref, and full archive
   assert.ok(JSON.stringify(projected).length<1500);
   assert.equal(await readFile(store.file(projected.reference,'.txt'),'utf8'),original.contentItems[0].text);
   for(const modified of [{...page,pendingInteraction:{id:'pending'}},{...page,documentId:'t:3'},{...page,receipt:{submitted:true}},{...page,frameErrors:['changed']}]){
-    const value=result(JSON.stringify(modified));assert.strictEqual(await store.archiveResult(call,value),value);
+    const value=result(JSON.stringify(modified)),projected=parsed(await store.archiveResult(call,value));
+    assert.equal(projected.externalContext,true);
+    for(const [key,expected] of Object.entries(modified))if(!['frames','tabs'].includes(key))assert.deepEqual(projected[key],expected,key);
+    assert.equal(await readFile(store.file(projected.reference,'.txt'),'utf8'),value.contentItems[0].text);
   }
-  assert.strictEqual(await store.archiveResult({...call,arguments:{...args,action:'click'}},original),original);
+  const clicked=parsed(await store.archiveResult({...call,arguments:{...args,action:'click'}},original));
+  assert.equal(clicked.externalContext,true);assert.deepEqual(clicked.receipt,page.receipt);
   const legacy=new TaskExternalContextStore({dataDir,taskId:'legacy'});
-  assert.strictEqual(await legacy.archiveResult(call,original),original);
+  const generic=parsed(await legacy.archiveResult(call,original));
+  assert.equal(generic.externalContext,true);assert.deepEqual(generic.receipt,page.receipt);
+  assert.equal(generic.observationProjection.partial,true);
   const selectArgs={...args,action:'select',value:'yes'};delete selectArgs.text;
   const selectPage={...page,receipt:{selected:'yes'},frames:[{...page.frames[0],elements:[{ref:'observed',name:'Question',tag:'select',value:'yes'}]}]};
   const selectProjection=parsed(await store.archiveResult({name:'relay_browser',arguments:selectArgs},result(JSON.stringify(selectPage))));

@@ -4,6 +4,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {TaskExternalContextStore,eligibleExternalContextCall} from '../lib/task-external-context.mjs';
+import {toolResultEvent} from '../lib/tool-outcomes.mjs';
 
 async function fixture(t,opts={}){
  const dataDir=await mkdtemp(path.join(tmpdir(),'blackice-shell-context-'));
@@ -45,19 +46,22 @@ test('archives large successful command stdout while retaining exact exit/status
  assert.equal(original.contentItems[0].text,JSON.stringify(body()),'The host result is unchanged.');
 });
 
-test('nonzero exit, truncated shell capture, signal and diagnostic stderr remain authoritative',async t=>{
+test('nonzero exit keeps full diagnostic text visible and a durable copy with exact failure semantics',async t=>{
  const store=await fixture(t);
  const shell=body({stdout:'A'.repeat(4100),stderr:'ERR_START\n'+'x'.repeat(1500)+'\nERR_FINAL',exitCode:1,signal:'SIGTERM',truncated:true,timedOut:true});
- const view=parse(await store.archiveResult(call,output(shell)));
- assert.equal(view.exitCode,1);
- assert.equal(view.truncated,true);
- assert.equal(view.archiveCaptureTruncated,true);
- assert.equal(view.signal,'SIGTERM');
- assert.equal(view.timedOut,true);
- assert.match(view.stderr,/ERR_START/);
- assert.match(view.stderr,/ERR_FINAL/);
- assert.match(view.nextAction,/already omitted bytes/);
- const exact=await store.read({reference:view.reference,maxBytes:8192});
+ const original=output(shell),before=toolResultEvent(call,original);
+ const returned=await store.archiveResult(call,original),view=parse(returned);
+ assert.strictEqual(returned.contentItems,original.contentItems);
+ assert.equal(returned.success,true,'The legacy outer wrapper is preserved verbatim.');
+ assert.deepEqual(view,shell);
+ assert.equal(view.exitCode,1);assert.equal(view.truncated,true);
+ assert.equal(view.signal,'SIGTERM');assert.equal(view.timedOut,true);
+ assert.equal(view.stderr,shell.stderr);
+ assert.equal(before.success,false);assert.equal(toolResultEvent(call,returned).success,false);
+ assert.equal(toolResultEvent(call,returned).operationKey,before.operationKey);
+ assert.equal(returned.failureArchive.status,'retained');
+ const exact=await store.read({reference:returned.failureArchive.reference,maxBytes:8192});
+ assert.equal(exact.text,original.contentItems[0].text);
  assert.deepEqual(JSON.parse(exact.text),shell);
 });
 

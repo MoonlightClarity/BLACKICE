@@ -93,9 +93,30 @@ export function projectContextFailureDiagnostic(input){
  return contextCodes.has(contextRead(input,'code'))?projectContextEvidence(input):{};
 }
 
+/** Safe locator for the redacted failure result; never a recovered action or effect. */
+export function projectFailureArchive(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      contextRead(value,'version') !== 1 || contextRead(value,'source') !== 'task-external-context') return null;
+  const status=contextRead(value,'status'),base={version:1,status,source:'task-external-context'};
+  if (status==='retained') {
+    const taskId=contextRead(value,'taskId'),reference=contextRead(value,'reference'),bytes=contextRead(value,'bytes');
+    if (typeof taskId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(taskId)||!archiveId(reference)||
+        !Number.isSafeInteger(bytes)||bytes<0||contextRead(value,'contentProjection')!=='redacted-text-only') return null;
+    return {...base,taskId,reference,bytes,contentProjection:'redacted-text-only'};
+  }
+  if (status==='unavailable') {
+    const code=contextRead(value,'code');
+    return contextCodes.has(code)?{...base,code}:null;
+  }
+  return status==='omitted'&&contextRead(value,'reason')==='sensitive-tool'?{...base,reason:'sensitive-tool'}:null;
+}
+export const FAILURE_RECOVERY_MATCH_BASIS='same-node-tool-and-exact-arguments';
+export const failureRecoveryMatch=row=>({matchBasis:FAILURE_RECOVERY_MATCH_BASIS,matchingSuccessRecorded:row?.recovered===true});
+
 export function projectFailureEvidence(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  const safe = {...projectBrowserEvidence(input),...projectContextEvidence(input)};
+  const archive=projectFailureArchive(contextRead(input,'failureArchive'));
+  const safe = {...projectBrowserEvidence(input),...projectContextEvidence(input),...(archive?{failureArchive:archive}:{})};
   for (const [key, allowed] of Object.entries(choices)) if (allowed.includes(input[key])) safe[key] = input[key];
   if (safe.pointerCheck) Object.assign(safe, projectPointerEvidence(input));
   if (choices.keyboardStage.includes(safe.keyboardStage)) {
@@ -233,11 +254,16 @@ function addFailureKind(kinds,row){
     sampleCallId:row.callId,sampleAt:row.at});
  if(!entry)return false;kinds.push(entry);return true;
 }
+/** Initialize coverage only when a new run is created, never when restoring unknown history. */
+export function createToolFailureHistory(){
+ return {version:1,total:0,omitted:0,receipts:[],distinctKinds:[],distinctOverflow:0};
+}
 /** Individual chronological failures; no result bodies, arguments, secret values, or raw error prose. */
 export function retainToolFailureHistory(previous,entry){
  const e=entry?.data;
  if(e?.type!=='tool.result'||typeof e.tool!=='string')return previous;
  const prior=previous&&typeof previous==='object'?previous:{};
+ const unrecordedPrior=prior.unrecordedPrior===true||!(prior.version===1&&Number.isSafeInteger(prior.total)&&prior.total>=0&&Array.isArray(prior.receipts));
  const summaryPresent=Array.isArray(prior.distinctKinds);
  const kinds=summaryPresent?prior.distinctKinds.slice(0,DISTINCT_FAILURE_KINDS_LIMIT).map(safeFailureKind).filter(Boolean):[];
  const historical=Array.isArray(prior.receipts)?prior.receipts:[];
@@ -267,7 +293,7 @@ export function retainToolFailureHistory(previous,entry){
    ...(Number.isSafeInteger(exitCode)?{exitCode}:{}),...(evidence?{evidence}:{})};
  receipts.push(row);
  const indexed=addFailureKind(kinds,row);
- return {version:1,total:total+1,omitted:Math.max(0,total+1-TOOL_FAILURE_HISTORY_LIMIT),receipts:receipts.slice(-TOOL_FAILURE_HISTORY_LIMIT),distinctKinds:kinds,distinctOverflow:distinctOverflow+(indexed?0:1)};
+ return {version:1,...(unrecordedPrior?{unrecordedPrior:true}:{}),total:total+1,omitted:Math.max(0,total+1-TOOL_FAILURE_HISTORY_LIMIT),receipts:receipts.slice(-TOOL_FAILURE_HISTORY_LIMIT),distinctKinds:kinds,distinctOverflow:distinctOverflow+(indexed?0:1)};
 }
 /** Safe Chat projection. Keep chronological failures and omit matching digests. */
 export function projectToolFailureHistory(history){
@@ -276,7 +302,10 @@ export function projectToolFailureHistory(history){
  const total=Number.isSafeInteger(history.total)&&history.total>=receipts.length?history.total:receipts.length;
  const kinds=Array.isArray(history.distinctKinds)?history.distinctKinds.slice(0,DISTINCT_FAILURE_KINDS_LIMIT).map(safeFailureKind).filter(Boolean):null;
  const distinctOverflow=Number.isSafeInteger(history.distinctOverflow)&&history.distinctOverflow>=0?history.distinctOverflow:0;
- return receipts.length||kinds?.length?{version:1,total,omitted:Math.max(0,total-receipts.length),receipts,
+ const recordedCountsWithoutRows=history.version===1&&Number.isSafeInteger(history.total)&&history.total>=0&&
+   history.omitted===history.total&&history.receipts.length===0&&Array.isArray(history.distinctKinds)&&
+   history.distinctKinds.length===0&&Number.isSafeInteger(history.distinctOverflow)&&history.distinctOverflow>=0&&history.distinctOverflow<=history.total;
+ return receipts.length||kinds?.length||recordedCountsWithoutRows?{version:1,...(history.unrecordedPrior===true?{unrecordedPrior:true}:{}),total,omitted:Math.max(0,total-receipts.length),receipts,
   ...(kinds?{distinctKinds:kinds,distinctOverflow}:{})}:null;
 }
 export const archivedToolFailureHistory=projectToolFailureHistory;

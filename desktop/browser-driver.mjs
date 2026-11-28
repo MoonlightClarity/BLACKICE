@@ -134,7 +134,7 @@ const bounded = (promise, signal, ms = 12000) => new Promise((resolve, reject) =
 
 // The same function executes inside each frame, including cross-origin frames.
 // No Node APIs, keys or local application handles are exposed to the page.
-function pageSnapshot(key, prefix, query, readContext = false, describeControl, associatedFileInput) {
+function pageSnapshot(key, prefix, query, readContext = false, describeControl, associatedFileInput, pointerHitMatches) {
   let state = globalThis[key];
   if (!state || state.document !== document || state.prefix !== prefix) state = globalThis[key] = { document, prefix, documentId: Math.random().toString(36).slice(2), elements: new Map(), identities: new Map(), descriptors: new WeakMap(), ids: new WeakMap(), next: 0 };
   const items = [], text = []; let scanned = 0, truncated = false, visibleControlsUnderHiddenAncestor = 0;
@@ -169,6 +169,89 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
       if (following > 0) { appendText(excerpt(value, 'after'), index); following--; }
     }
     previousText = { value: excerpt(value, 'before'), index };
+  };
+  // These are observations at bounded points in this frame, not dispatch
+  // permission or proof about an embedding iframe's visibility.
+  const dialogContext = element => {
+    try {
+      const seen = new Set(); let node = element;
+      while (node && seen.size < 128 && !seen.has(node)) {
+        seen.add(node);
+        const role = node.getAttribute?.('role'), nativeDialog = node.tagName === 'DIALOG';
+        if (nativeDialog || role === 'dialog' || role === 'alertdialog') {
+          const name = describeControl(node, role || 'dialog')[3].slice(0, 120);
+          const context = { state: 'within-dialog', tag: node.tagName.toLowerCase(), role: role || 'dialog', ...(name ? { name } : {}) };
+          const ariaModal = node.getAttribute('aria-modal');
+          if (nativeDialog) {
+            if (typeof node.matches !== 'function') return { ...context, modal: null, modalSource: 'measurement-unavailable', diagnosticFailures: [{ stage: 'native-modal', category: 'api-unavailable' }] };
+            try {
+              if (node.matches(':modal')) return { ...context, modal: true, modalSource: 'native' };
+            } catch {
+              return { ...context, modal: null, modalSource: 'measurement-unavailable', diagnosticFailures: [{ stage: 'native-modal', category: 'exception' }] };
+            }
+          }
+          const declaredModal = ariaModal === 'true' || ariaModal === 'false';
+          return { ...context, modal: declaredModal ? ariaModal === 'true' : nativeDialog ? false : null, modalSource: declaredModal ? 'aria' : nativeDialog ? 'native' : 'not-declared' };
+        }
+        node = node.assignedSlot || node.parentNode || node.host || null;
+      }
+      return node ? { state: 'measurement-unavailable', diagnosticFailures: [{ stage: 'dialog-ancestors', category: seen.has(node) ? 'cycle' : 'depth-limit' }] } : { state: 'outside-dialog' };
+    } catch {
+      return { state: 'measurement-unavailable', diagnosticFailures: [{ stage: 'dialog-context', category: 'exception' }] };
+    }
+  };
+  const observePointer = (el, box) => {
+    const observation = { scope: 'frame-local', state: 'measurement-unavailable' };
+    const failure = (stage, category) => {
+      observation.diagnosticFailures ||= [];
+      if (!observation.diagnosticFailures.some(item => item.stage === stage && item.category === category))
+        observation.diagnosticFailures.push({ stage, category });
+    };
+    try {
+      const bx = Number.isFinite(box?.left) ? box.left : box?.x, by = Number.isFinite(box?.top) ? box.top : box?.y;
+      if (!Number.isFinite(box?.width) || !Number.isFinite(box?.height)) { failure('geometry', 'invalid-measurement'); return observation; }
+      if (!(box.width > 0 && box.height > 0)) return { ...observation, state: 'no-area' };
+      if (![bx, by, globalThis.innerWidth, globalThis.innerHeight].every(Number.isFinite) || !(innerWidth > 0 && innerHeight > 0)) { failure('viewport-geometry', 'invalid-measurement'); return observation; }
+      const left = Math.max(0, bx), topEdge = Math.max(0, by);
+      const right = Math.min(innerWidth, Number.isFinite(box.right) ? box.right : bx + box.width), bottom = Math.min(innerHeight, Number.isFinite(box.bottom) ? box.bottom : by + box.height);
+      if (!(right > left && bottom > topEdge)) return { ...observation, state: 'offscreen' };
+      if (typeof document.elementFromPoint !== 'function' || typeof pointerHitMatches !== 'function') { failure('hit-test', 'api-unavailable'); return observation; }
+      const covererNodes = [], points = observation.points = [];
+      let incomplete = false;
+      // Keep the same bounded interior grid as prepare. Observation neither
+      // reveals the target nor replaces the later independent native check.
+      for (const [fx, fy] of [[.5,.5],[.22,.5],[.78,.5],[.5,.22],[.5,.78],[.22,.22],[.78,.22],[.22,.78],[.78,.78]]) {
+        const x = left + (right - left) * fx, y = topEdge + (bottom - topEdge) * fy;
+        const point = { x, y, hit: 'measurement-unavailable' }; points.push(point);
+        try {
+          const hit = document.elementFromPoint(x, y);
+          if (!hit) { point.hit = 'none'; incomplete = true; failure('hit-test', 'no-hit'); continue; }
+          const diagnostic = {};
+          const matched = pointerHitMatches(el, hit, { x, y }, diagnostic);
+          for (const item of diagnostic.diagnosticFailures || []) failure(item.stage, item.category);
+          if (matched) { point.hit = 'target'; observation.state = 'sampled-hit'; return observation; }
+          if (!['unrelated', 'shadow-hit-unrelated'].includes(diagnostic.pointerHitRelationship)) {
+            incomplete = true; failure('hit-relationship', diagnostic.pointerHitRelationship || 'unavailable'); continue;
+          }
+          point.hit = 'other';
+          let coverer = covererNodes.indexOf(hit);
+          if (coverer < 0 && covererNodes.length < 3) {
+            const descriptor = describeControl(hit);
+            const record = { tag: String(hit.tagName || '').toLowerCase(), role: descriptor[2], ...(descriptor[3] ? { name: descriptor[3].slice(0, 120) } : {}), dialogContext: dialogContext(hit) };
+            coverer = covererNodes.push(hit) - 1;
+            (observation.coverers ||= []).push(record);
+          }
+          if (coverer >= 0) point.coverer = coverer;
+          else observation.coverersTruncated = true;
+        } catch {
+          incomplete = true; failure('hit-test', 'exception');
+        }
+      }
+      if (!incomplete) observation.state = 'covered-at-sampled-points';
+      return observation;
+    } catch {
+      failure('pointer-observation', 'exception'); return observation;
+    }
   };
   function walk(root, hiddenAncestor = false) {
     for (const el of root.children || []) {
@@ -210,7 +293,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
           const ariaRequired = el.getAttribute('aria-required');
           const required = el.matches?.(':required') || ariaRequired === 'true' ? true
             : el.matches?.(':optional') || ariaRequired === 'false' ? false : undefined;
-          items.push({ ref, ...(uploadOnly ? { uploadOnly: true, hidden: true } : {}), role: role || (el.isContentEditable ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : 'element'), name: label, tag: el.tagName.toLowerCase(), ...(el.type ? { type: el.type } : {}), ...(required === undefined ? {} : { required }), ...(value === undefined ? {} : { value: value.slice(0, 300) }), disabled: Boolean(el.disabled || el.matches?.(':disabled') || el.getAttribute('aria-disabled') === 'true'), ...(el.checked ? { checked: true } : {}), ...(el.getAttribute('aria-expanded') ? { expanded: el.getAttribute('aria-expanded') } : {}), ...(el.tagName === 'A' ? { href: el.href } : {}), ...(el.tagName === 'SELECT' ? { options: [...el.options].slice(0, 80).map(o => ({ value: o.value, label: o.label })) } : {}) });
+          items.push({ ref, pointerObservation: observePointer(el, box), dialogContext: dialogContext(el), ...(uploadOnly ? { uploadOnly: true, hidden: true } : {}), role: role || (el.isContentEditable ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : 'element'), name: label, tag: el.tagName.toLowerCase(), ...(el.type ? { type: el.type } : {}), ...(required === undefined ? {} : { required }), ...(value === undefined ? {} : { value: value.slice(0, 300) }), disabled: Boolean(el.disabled || el.matches?.(':disabled') || el.getAttribute('aria-disabled') === 'true'), ...(el.checked ? { checked: true } : {}), ...(el.getAttribute('aria-expanded') ? { expanded: el.getAttribute('aria-expanded') } : {}), ...(el.tagName === 'A' ? { href: el.href } : {}), ...(el.tagName === 'SELECT' ? { options: [...el.options].slice(0, 80).map(o => ({ value: o.value, label: o.label })) } : {}) });
         }
       }
       for (const node of el.childNodes) if (node.nodeType === 3) {
@@ -1670,7 +1753,7 @@ export class ElectronBrowserDriver extends EventEmitter {
             continue;
           }
           const prefix = `${stamp.mainRevision}-${stamp.lineage.map(value => value.revision).join('_')}-${frameLabel}`;
-          const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${browserControlDescriptor.toString()},${browserAssociatedFileInput.toString()})`), signal, Math.max(1, Math.min(deadline - Date.now(), frame === mainFrame ? 5000 : 500)));
+          const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${browserControlDescriptor.toString()},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()})`), signal, Math.max(1, Math.min(deadline - Date.now(), frame === mainFrame ? 5000 : 500)));
           if (!this.frameStampCurrent(tab, stamp)) {
             if (frame === mainFrame) { changedRead = true; break; }
             frameDisposed = true; errors.push({ frame: frameLabel, error: 'Child frame changed during inspection.' }); continue;

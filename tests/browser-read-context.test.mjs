@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import vm from 'node:vm';
-import { browserControlDescriptor, browserAssociatedFileInput } from '../desktop/browser-control-identity.mjs';
+import { browserControlDescriptor, browserAssociatedFileInput, browserPointerHitMatches } from '../desktop/browser-control-identity.mjs';
 
 // Exercise the production renderer function and public driver read path. Only
 // Electron and DOM boundaries are fixtures; no website or native app is opened.
@@ -31,7 +31,7 @@ function domFixture(children, protectedFields = []) {
   const key = '__snapshot_fixture', document = { forms: [], title: 'Role fixture', readyState: 'complete', documentElement: { children: [element('body', '', { children })] }, getElementById: () => null,
     querySelectorAll: selector => selector === 'input,select,textarea' ? descendants(children).filter(node => ['INPUT', 'SELECT', 'TEXTAREA'].includes(node.tagName)) : [] };
   const context = vm.createContext({ document, location: { href: 'https://jobs.example.test/role' }, getComputedStyle: el => ({ display: el.hidden ? 'none' : 'block', visibility: el.invisible ? 'hidden' : 'visible' }), [key]: { document, prefix: 'old', credentialFields: new WeakSet(protectedFields) } });
-  const run = (query = '', readContext = false) => JSON.parse(JSON.stringify(vm.runInContext(`(${snapshotSource})(${JSON.stringify(key)},"current",${JSON.stringify(query)},${readContext},${browserControlDescriptor.toString()},${browserAssociatedFileInput.toString()})`, context)));
+  const run = (query = '', readContext = false) => JSON.parse(JSON.stringify(vm.runInContext(`(${snapshotSource})(${JSON.stringify(key)},"current",${JSON.stringify(query)},${readContext},${browserControlDescriptor.toString()},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()})`, context)));
   return { key, context, run };
 }
 function roleFixture() {
@@ -264,4 +264,170 @@ test('frame observation distinguishes captured content, empty complete content a
   const filtered = await f.driver.perform({ action: 'read', tabId: f.tab.id, query: 'not on the page' });
   assert.equal(filtered.frames.length, 5);
   assert.ok(filtered.frames.every(v => v.observation === 'unknown'));
+});
+
+function pointerNode(tag, name, x = 10, y = 10, width = 100, height = 24, options = {}) {
+  const node = element(tag, '', { ...options, attributes: { 'aria-label': name, ...(options.attributes || {}) } });
+  node.nodeType = 1;
+  node.getBoundingClientRect = () => ({ x, y, left: x, top: y, right: x + width, bottom: y + height, width, height });
+  for (const method of ['focus', 'click', 'scrollIntoView']) node[method] = () => assert.fail('Read-only pointer observation must not call ' + method);
+  return node;
+}
+function pointerFixture(children, hitTest) {
+  const fixture = domFixture(children), document = fixture.context.document;
+  const attach = (node, parent, root) => {
+    node.ownerDocument = document; node.parentNode = parent; node.getRootNode = () => root;
+    for (const child of node.children || []) attach(child, node, root);
+    if (node.shadowRoot) {
+      node.shadowRoot.host = node;
+      for (const child of node.shadowRoot.children || []) attach(child, node.shadowRoot, node.shadowRoot);
+    }
+  };
+  attach(document.documentElement, document, document);
+  document.elementFromPoint = hitTest;
+  fixture.context.innerWidth = 800; fixture.context.innerHeight = 600;
+  return fixture;
+}
+
+test('pointer observations report exposed samples and retain a blocked center without calling it wholly inaccessible', () => {
+  const target = pointerNode('button', 'Continue'), cover = pointerNode('div', 'Popover');
+  let centerCovered = false;
+  const fixture = pointerFixture([target, cover], x => centerCovered && x > 45 && x < 75 ? cover : target);
+  const exposed = fixture.run().elements.find(item => item.name === 'Continue');
+  assert.deepEqual(exposed.pointerObservation, { scope: 'frame-local', state: 'sampled-hit', points: [{ x: 60, y: 22, hit: 'target' }] });
+  assert.deepEqual(exposed.dialogContext, { state: 'outside-dialog' });
+  centerCovered = true;
+  const partial = fixture.run().elements.find(item => item.name === 'Continue');
+  assert.equal(partial.ref, exposed.ref);
+  assert.equal(partial.pointerObservation.state, 'sampled-hit');
+  assert.deepEqual(partial.pointerObservation.points.map(point => point.hit), ['other', 'target']);
+  assert.equal(partial.pointerObservation.coverers[0].name, 'Popover');
+  assert.equal(partial.pointerObservation.points[0].coverer, 0);
+});
+
+test('pointer evidence failures remain visible when a later sample proves the control is reachable', () => {
+  const target = pointerNode('button', 'Continue'), cover = pointerNode('div', 'Popover');
+  const fixture = pointerFixture([target, cover], x => x > 45 && x < 75 ? cover : target);
+  let reads = 0;
+  Object.defineProperty(cover, 'ownerDocument', { get() {
+    if (++reads === 1) throw Error('Synthetic diagnostic getter failure');
+    return fixture.context.document;
+  } });
+  const observation = fixture.run('Continue').elements[0].pointerObservation;
+  assert.equal(observation.state, 'sampled-hit');
+  assert.deepEqual(observation.points.map(point => point.hit), ['other', 'target']);
+  assert.deepEqual(observation.diagnosticFailures, [{ stage: 'pointer-evidence', category: 'exception' }]);
+});
+
+test('duplicate field names retain underlying and foreground refs with observed modal provenance', () => {
+  const underlying = pointerNode('input', 'Email', 10, 10);
+  const foreground = pointerNode('input', 'Email', 10, 110);
+  const modal = pointerNode('div', 'Sign In', 0, 0, 600, 500, { attributes: { role: 'dialog', 'aria-modal': 'true' }, children: [foreground] });
+  const fixture = pointerFixture([underlying, modal], (_x, y) => y >= 100 && y < 150 ? foreground : modal);
+  const email = fixture.run('Email').elements;
+  assert.equal(email.length, 2); assert.notEqual(email[0].ref, email[1].ref);
+  assert.equal(email[0].pointerObservation.state, 'covered-at-sampled-points');
+  assert.equal(email[0].pointerObservation.points.length, 9);
+  assert.ok(email[0].pointerObservation.points.every(point => point.hit === 'other' && point.coverer === 0));
+  assert.equal(email[0].pointerObservation.coverers.length, 1);
+  assert.deepEqual(email[0].dialogContext, { state: 'outside-dialog' });
+  assert.deepEqual(email[0].pointerObservation.coverers[0].dialogContext, { state: 'within-dialog', tag: 'div', role: 'dialog', name: 'Sign In', modal: true, modalSource: 'aria' });
+  assert.equal(email[1].pointerObservation.state, 'sampled-hit');
+  assert.deepEqual(email[1].dialogContext, email[0].pointerObservation.coverers[0].dialogContext);
+  assert.deepEqual(fixture.run('Email', true).elements, email);
+});
+
+test('zero-area controls and hidden associated uploads remain observed without fabricated pointer reachability', () => {
+  const zero = pointerNode('button', 'Zero width', 10, 10, 0, 44);
+  const upload = pointerNode('input', 'Resume', 10, 10, 0, 0, { type: 'file', hidden: true, name: 'resume' });
+  const form = pointerNode('form', '', 0, 0, 600, 500, { children: [upload] }); upload.form = form;
+  const fixture = pointerFixture([zero, form], () => assert.fail('No-area observation must not hit-test'));
+  const controls = fixture.run().elements;
+  assert.deepEqual(controls.map(item => [item.name, item.pointerObservation.state]), [['Zero width', 'no-area'], ['Resume', 'no-area']]);
+  assert.equal(controls[1].uploadOnly, true); assert.equal(controls[1].hidden, true);
+  assert.equal(controls[0].pointerObservation.points, undefined);
+});
+
+test('offscreen, failed hit testing, missing hit data and invalid geometry remain distinct observations', () => {
+  const outside = pointerNode('button', 'Offscreen', 900, 10);
+  const offscreen = pointerFixture([outside], () => assert.fail('Offscreen observation must not hit-test')).run().elements[0];
+  assert.equal(offscreen.pointerObservation.state, 'offscreen');
+  const target = pointerNode('button', 'Target');
+  const throwing = pointerFixture([target], () => { throw Error('Synthetic measurement failure'); }).run().elements[0].pointerObservation;
+  assert.equal(throwing.state, 'measurement-unavailable');
+  assert.equal(throwing.points.length, 9);
+  assert.ok(throwing.points.every(point => point.hit === 'measurement-unavailable'));
+  assert.deepEqual(throwing.diagnosticFailures, [{ stage: 'hit-test', category: 'exception' }]);
+  const absent = pointerFixture([target], () => null).run().elements[0].pointerObservation;
+  assert.equal(absent.state, 'measurement-unavailable');
+  assert.ok(absent.points.every(point => point.hit === 'none'));
+  assert.deepEqual(absent.diagnosticFailures, [{ stage: 'hit-test', category: 'no-hit' }]);
+  const unavailable = pointerFixture([target], undefined).run().elements[0].pointerObservation;
+  assert.equal(unavailable.state, 'measurement-unavailable');
+  assert.deepEqual(unavailable.diagnosticFailures, [{ stage: 'hit-test', category: 'api-unavailable' }]);
+  const geometry = domFixture([target]).run().elements[0].pointerObservation;
+  assert.equal(geometry.state, 'measurement-unavailable');
+  assert.deepEqual(geometry.diagnosticFailures, [{ stage: 'viewport-geometry', category: 'invalid-measurement' }]);
+});
+
+test('shadow observations descend the topmost composed hit and report missing shadow measurements as unknown', () => {
+  const target = pointerNode('input', 'Shadow Email'), cover = pointerNode('div', 'Shadow cover');
+  let shadowHit = target;
+  const root = { children: [target, cover], elementsFromPoint: () => [shadowHit] };
+  const host = pointerNode('custom-field', '', 0, 0, 600, 500, { shadowRoot: root });
+  const modal = pointerNode('div', 'Account', 0, 0, 600, 500, { attributes: { role: 'dialog', 'aria-modal': 'true' }, children: [host] });
+  const fixture = pointerFixture([modal], () => host);
+  const observed = () => fixture.run('Shadow Email').elements[0];
+  assert.equal(observed().pointerObservation.state, 'sampled-hit');
+  assert.equal(observed().dialogContext.name, 'Account');
+  shadowHit = cover;
+  assert.equal(observed().pointerObservation.state, 'covered-at-sampled-points', 'A shadow host rectangle alone must never establish reachability.');
+  root.elementsFromPoint = undefined;
+  const unknown = observed().pointerObservation;
+  assert.equal(unknown.state, 'measurement-unavailable');
+  assert.deepEqual(unknown.diagnosticFailures, [{ stage: 'hit-relationship', category: 'shadow-root-unavailable' }]);
+});
+
+test('undeclared custom dialog modality stays unknown while explicit and measured false remain false', () => {
+  for (const [tag, role, ariaModal, expected, source] of [
+    ['div', 'dialog', undefined, null, 'not-declared'],
+    ['div', 'alertdialog', 'invalid', null, 'not-declared'],
+    ['div', 'dialog', 'false', false, 'aria'],
+    ['dialog', undefined, undefined, false, 'native']
+  ]) {
+    const field = pointerNode('input', 'Modal field');
+    const dialog = pointerNode(tag, 'Account', 0, 0, 600, 500, {
+      children: [field], matches: () => false,
+      attributes: { ...(role ? { role } : {}), ...(ariaModal === undefined ? {} : { 'aria-modal': ariaModal }) }
+    });
+    const context = pointerFixture([dialog], () => field).run('Modal field').elements[0].dialogContext;
+    assert.equal(context.modal, expected, JSON.stringify({ tag, role, ariaModal }));
+    assert.equal(context.modalSource, source);
+  }
+});
+
+test('native dialog modality is measured, and failures preserve an unknown modal state', () => {
+  const field = pointerNode('input', 'Native Email');
+  const dialog = pointerNode('dialog', 'Native account', 0, 0, 600, 500, { children: [field], matches: selector => selector === ':modal' });
+  const fixture = pointerFixture([dialog], () => field);
+  const measured = fixture.run('Native Email').elements[0].dialogContext;
+  assert.equal(measured.modal, true); assert.equal(measured.modalSource, 'native');
+  dialog.matches = selector => { if (selector === ':modal') throw Error('Synthetic modality failure'); return false; };
+  const failed = fixture.run('Native Email').elements[0].dialogContext;
+  assert.equal(failed.modal, null); assert.equal(failed.modalSource, 'measurement-unavailable');
+  assert.deepEqual(failed.diagnosticFailures, [{ stage: 'native-modal', category: 'exception' }]);
+});
+
+test('child-frame hit observations remain frame-local and never inspect an ancestor document', async () => {
+  const target = pointerNode('button', 'Embedded continue');
+  const childDom = pointerFixture([target], () => target), main = readableFrame(roleFixture());
+  Object.defineProperty(childDom.context, 'parent', { get: () => assert.fail('A local observation cannot inspect the ancestor page') });
+  const child = { ...readableFrame(childDom), routingId: 13, parent: main, url: 'https://embedded.example.test/' };
+  main.framesInSubtree = [main, child];
+  const fixture = frameFixture(() => main);
+  const result = await fixture.driver.perform({ action: 'snapshot', tabId: fixture.tab.id });
+  const observed = result.frames.flatMap(frame => frame.elements).find(item => item.name === 'Embedded continue');
+  assert.ok(observed);
+  assert.equal(observed.pointerObservation.scope, 'frame-local');
+  assert.equal(observed.pointerObservation.state, 'sampled-hit');
 });
