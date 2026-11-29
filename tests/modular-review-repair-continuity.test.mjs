@@ -15,7 +15,8 @@ async function fixture(t,reviewer){
  const cwd=await mkdtemp(path.join(os.tmpdir(),'review-continuity-'));t.after(()=>rm(cwd,{recursive:true,force:true}));
  const records=[row('large-noise','Unrelated prior source text. '.repeat(18000)),
    row('file-read','Exact saved file: requested contents exist.'),
-   row('check-result','Exact final check: exit 0 and assertions passed.')];
+   row('check-result','Exact final check: exit 0 and assertions passed.'),
+   ...Array.from({length:64},(_,i)=>row('small-'+i,String(i)))];
  const snapshot={request:'Save the requested file and verify its contents.',policy:{},evidence:{auditRoot:path.join(cwd,'evidence'),records,total:records.length,omitted:0}};
  const candidate={output:'The requested file is saved and checked.'};
  const updates=[],requests=[];
@@ -36,6 +37,10 @@ test('citation-only repair retains the small previously inspected citation as we
    assert.equal(file.result,undefined);assert.equal(check.result,undefined);
    const observed=await options.onToolCall({name:'relay_directory_context',arguments:{action:'read',ref:file.savedSource.ref}});
    assert.equal(observed.success,true);assert.match(observed.contentItems[0].text,/Exact saved file/);
+  }else{
+   assert.equal(attempt,2);
+   assert.equal(file.result.contentItems[0].text,'Exact saved file: requested contents exist.');
+   assert.equal(check.result.contentItems[0].text,'Exact final check: exit 0 and assertions passed.');
   }
   return response(['evidence-0002','evidence-0003']);
  });
@@ -43,7 +48,9 @@ test('citation-only repair retains the small previously inspected citation as we
  assert.equal(f.requests.length,2);
  assert.deepEqual(f.result.record.evidenceRefs,['file-read','check-result']);
  assert.deepEqual(f.updates[0].validation.uninspectedReferences,['evidence-0003']);
- assert.deepEqual(f.result.record.evidenceInspection.inlineEvidenceIds.sort(),['check-result','file-read']);
+ const actualInline=f.requests.at(-1).snapshot.evidence.records.filter(row=>row.result!==undefined).map(row=>row.id).sort();
+ assert.deepEqual([...f.result.record.evidenceInspection.inlineEvidenceIds].sort(),actualInline,'fresh-session inspection credit requires actual re-presented contents');
+ assert.ok(actualInline.includes('file-read'));assert.ok(actualInline.includes('check-result'));assert.ok(!actualInline.includes('large-noise'));
 });
 
 test('citation repair does not convert an invented reference into admitted evidence',async t=>{

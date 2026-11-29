@@ -21,31 +21,10 @@ class Native extends EventEmitter {
 }
 
 const outcomeMarker='BLACKICE ORDINARY TASK OUTCOME REVIEW';
-function syntheticOutcomeAssessment(request,turn){
-  const prompt=request.messages?.find(message=>typeof message.content==='string'&&message.content.includes(outcomeMarker))?.content;
-  if(!prompt)return null;
-  assert.ok(turn.workers.length,'assessment follows a worker request on this provider');
-  const {snapshot}=JSON.parse(prompt.split('\nREVIEW DATA (JSON):\n').at(-1));
-  assert.equal(snapshot.request,turn.task,'assessment retains the unchanged current request');
-  assert.equal(request.model,turn.workers[0].model,'assessment uses the worker model');
-  assert.equal(request.reasoning_effort,turn.workers[0].reasoning_effort,'assessment preserves worker effort');
-  assert.equal(request.service_tier,turn.workers[0].service_tier,'assessment preserves worker service tier');
-  assert.deepEqual(request.tools||[],[],'inline-evidence assessment has no action tools');
-  turn.assessors.push(request);
-  // This mock disposition tests transport, not model judgment or an external outcome.
-  return {decision:'respond',summary:'Synthetic transport assessment; no real external outcome is verified.',
-    remaining:[],nextAction:'',evidenceRefs:snapshot.evidence.records.length?[snapshot.evidence.records.at(-1).citationRef]:['user-request'],blockers:[]};
-}
-function assertTransport(turn,workers,assessors){
-  assert.equal(turn.workers.length,workers,'exact scripted worker and completion-check requests');
-  assert.equal(turn.assessors.length,assessors,'exact read-only outcome assessment requests');
-  assert.equal(turn.all.length,workers+assessors,'every provider request is accounted for');
-  if(assessors){
-    const prompt=turn.workers.at(-1).messages.findLast(message=>message.role==='user').content;
-    const parts=prompt.split('\n\nCURRENT USER REQUEST (unchanged JSON string):\n');
-    assert.equal(parts.length,2,'the extra worker request is the completion evidence check');
-    assert.equal(JSON.parse(parts[1]),turn.task,'completion check retains the current request');
-  }
+function assertTransport(turn,workers){
+  assert.equal(turn.workers.length,workers,'Every scripted task-owner provider request is counted.');
+  assert.equal(turn.all.length,workers,'Ordinary Chat adds no hidden completion-check or review request.');
+  assert.ok(turn.all.every(request=>!JSON.stringify(request.messages).includes(outcomeMarker)));
 }
 
 test('Skill loaded corresponds to a real model tool result, not discovery or a missing skill', {timeout:20000}, async t=>{
@@ -71,8 +50,7 @@ test('Skill loaded corresponds to a real model tool result, not discovery or a m
       let raw='';for await(const part of req)raw+=part;
       const body=JSON.parse(raw);
       currentTurn.all.push(body);
-      const assessment=syntheticOutcomeAssessment(body,currentTurn);
-      if(assessment)return send({choices:[{index:0,finish_reason:'stop',message:{role:'assistant',content:JSON.stringify(assessment)}}]});
+      assert.equal(JSON.stringify(body.messages).includes(outcomeMarker),false,'Retired automatic review must not run.');
       currentTurn.workers.push(body);
       const current=[...engine.runs.values()].at(-1);
       observed.push(structuredClone(current?.skillLoadReceipts??[]));
@@ -96,15 +74,15 @@ test('Skill loaded corresponds to a real model tool result, not discovery or a m
   engine=await new HarnessEngine({runtime,dataDir:path.join(dir,'engine'),defaultCwd:dir}).init();
   const api=async(route,_method,body)=>route==='/api/workflows'?body:engine.startRun(body);
   const run=async task=>{
-    const turn=currentTurn={task,workerStart:requests.length,workers:[],assessors:[],all:[]};
+    const turn=currentTurn={task,workerStart:requests.length,workers:[],all:[]};
     const started=await submitChat({api,runs:[],task,model:'fixture::fixture',cwd:dir});
     for(let i=0;i<1000;i++){
       const done=engine.getRun(started.run.id);
       if(done.settled){
         assert.equal(done.status,'completed',done.error);
-        assertTransport(turn,turn.workerStart===0?6:2,1);
+        assertTransport(turn,turn.workerStart===0?5:1);
         turns.set(done.id,turn);
-        t.diagnostic(JSON.stringify({workerStart:turn.workerStart,workers:turn.workers.length,assessors:turn.assessors.length,total:turn.all.length}));
+        t.diagnostic(JSON.stringify({workerStart:turn.workerStart,workers:turn.workers.length,total:turn.all.length}));
         return done;
       }
       await delay(10);
@@ -112,7 +90,7 @@ test('Skill loaded corresponds to a real model tool result, not discovery or a m
     throw Error('Fixture run did not settle.');
   };
   const done=await run('Read a PDF for evidence.');
-  assert.equal(requests.length,6,'four scripted skill calls, final response, and one completion evidence check');
+  assert.equal(requests.length,5,'Four scripted skill calls and one final task-owner response.');
   const audit=Object.values(done.nodes).find(node=>node.instructionAudit)?.instructionAudit;
   assert.equal(audit.captureStage,'adapter-prepared');
   assert.equal(audit.adapter,'compatible');

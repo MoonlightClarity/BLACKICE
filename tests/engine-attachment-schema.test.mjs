@@ -98,11 +98,20 @@ test('current native attachment continuation retains text/image scope and cancel
 
 test('tampered native attachment catalog fails its fingerprint before provider dispatch', async t=>{
   const f=await fixture(t,async()=>({output:'Saved file result.',threadId:'native-attachment-thread'}));
-  const first=await f.settled(f.start().id);completed(first);
-  const saved=f.engine.runs.get(first.id);saved.nodes.agent.toolNames=saved.nodes.agent.toolNames.filter(name=>name!=='relay_files');
+  const first=await f.settled(f.engine.startRun({workflow:f.workflow,input:{task:'Read the actual attachment.',attachmentIds:Object.values(ids),directoryActions:'off',chatPlanning:'off'}}).id);completed(first);
+  assert.equal(first.directoryActions,'off');assert.equal(first.chatPlanning,'off');
+  const saved=f.engine.runs.get(first.id);
+  assert.ok(saved.nodes.agent.toolNames.includes('relay_files'));
+  // Keep the current attachment scope: changing membership requests a fresh
+  // provider session. Corrupt the active session's exact catalog hash instead.
+  const contract=saved.nodes.agent.providerExecutionContract;
+  assert.match(contract.catalogHash,/^[a-f0-9]{64}$/);
+  saved.nodes.agent.providerExecutionContract={...contract,catalogHash:(contract.catalogHash[0]==='0'?'1':'0')+contract.catalogHash.slice(1)};
   const before=structuredClone(saved);
   const next=await f.settled(f.engine.continueRun(first.id,{nodeId:'agent',message:'Continue'}).id);
   assert.equal(next.status,'failed');assert.match(next.error,/different execution contract or tool catalog/);
+  assert.equal(next.modelHandoff,undefined);assert.equal(next.nodes.agent.resumeThreadId,f.threadId);
+  assert.equal(next.nodes.agent.errorCode,'TASK_CONTRACT_FRESH_SESSION_REQUIRED');
   assert.deepEqual(saved,before);assert.equal(f.runtime.calls.length,1);
 });
 

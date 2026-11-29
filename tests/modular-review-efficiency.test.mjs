@@ -63,17 +63,22 @@ test('citation repair re-presents a small disputed exact receipt, never treats a
  const cwd=await mkdtemp(path.join(os.tmpdir(),'review-repair-source-'));t.after(()=>rm(cwd,{recursive:true,force:true}));
  const snapshot={request:{id:'user-request',text:'Report the confirmed outcome.'},policy,evidence:{auditRoot:path.join(cwd,'receipts'),records:[
   {id:'large',tool:'relay_browser',action:'read',result:{text:'unrelated observation '.repeat(18000)}},
-  {id:'receipt',tool:'relay_browser',action:'read',result:{text:'Confirmed receipt EXACT-42'}}
+  {id:'receipt',tool:'relay_browser',action:'read',result:{text:'Confirmed receipt EXACT-42'}},
+  ...Array.from({length:64},(_,i)=>({id:'small-'+i,tool:'relay_browser',action:'read',result:{text:String(i)}})),
  ]}};
- let attempts=0;const updates=[];
+ let attempts=0;const updates=[],delivered=[];
  const controller=createModularCompletionController({policy,getSnapshot:()=>snapshot,onUpdate:r=>updates.push(r),review:args=>reviewModularOutcome({cwd,model:'fixture',...args,runtime:{status:()=>({models:[model]}),async runAgent(options){
-  attempts++;const p=packet(options);assert.equal(p.snapshot.savedReview.mode,'indexed-exact-sources');
+  attempts++;const p=packet(options);delivered.push(p);assert.equal(p.snapshot.savedReview.mode,'indexed-exact-sources');
   if(attempts===1)assert.equal(p.snapshot.evidence.records[1].result,undefined);
   else {assert.equal(attempts,2);assert.equal(p.snapshot.evidence.records[1].result.text,'Confirmed receipt EXACT-42');}
   return {output:JSON.stringify({...assessment,evidenceRefs:['evidence-0002'],metadataOnlyRefs:[]})};
  }}})});
  assert.equal(await controller.beforeFinal({output:'Confirmed receipt EXACT-42'}),null);
  const accepted=(await controller.assertReady()).assessment;
- assert.deepEqual(accepted.evidenceRefs,['receipt']);assert.deepEqual(accepted.evidenceInspection.inlineEvidenceIds,['receipt']);
- assert.equal(updates.filter(r=>r.status==='rejected-repairing').length,1);
+ assert.deepEqual(accepted.evidenceRefs,['receipt']);
+ const actualInline=delivered.at(-1).snapshot.evidence.records.filter(row=>row.result!==undefined).map(row=>row.id).sort();
+ assert.deepEqual([...accepted.evidenceInspection.inlineEvidenceIds].sort(),actualInline,'inspection credit matches exact bodies delivered in the fresh repair session');
+ assert.ok(actualInline.includes('receipt'));assert.ok(!actualInline.includes('large'));
+ const rejected=updates.filter(r=>r.status==='rejected-repairing');
+ assert.equal(rejected.length,1);assert.deepEqual(rejected[0].validation.uninspectedReferences,['evidence-0002']);
 });

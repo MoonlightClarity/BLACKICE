@@ -218,20 +218,6 @@ test('Directory models capped and required searches differently in the instructi
 });
 
 
-function syntheticOutcomeAssessment(request,expectedInput,workerRequest){
- const prompt=request.messages?.find(message=>typeof message.content==='string'&&message.content.includes('BLACKICE ORDINARY TASK OUTCOME REVIEW'))?.content;
- if(!prompt)return null;
- const {snapshot}=JSON.parse(prompt.split('\nREVIEW DATA (JSON):\n').at(-1));
- assert.equal(snapshot.request,expectedInput,'the readonly assessment retains the unchanged ordinary request');
- assert.equal(request.model,workerRequest.model,'assessment uses the same model as the worker');
- assert.equal(request.reasoning_effort,workerRequest.reasoning_effort,'assessment preserves the worker effort');
- assert.deepEqual(request.tools||[],[],'these small inline-evidence fixtures expose no reviewer action tools');
- // This explicit mock disposition exercises transport, not model judgment or
- // a real application outcome. All original worker/history assertions remain.
- return {decision:'respond',summary:'Synthetic transport assessment. No real application outcome is claimed.',
-  remaining:[],nextAction:'',evidenceRefs:snapshot.evidence.records.length?[snapshot.evidence.records.at(-1).citationRef]:['user-request'],blockers:[]};
-}
-
 class Native extends EventEmitter {
  status(){return {connected:false,authenticated:false,models:[]};}
  async close(){}
@@ -247,11 +233,11 @@ test('Compatible provider uses job skills only when explicitly requested and hon
   res.setHeader('Content-Type','application/json');
   if(req.method==='GET')return res.end(JSON.stringify({data:[{id:'fixture'}]}));
   let raw='';for await(const part of req)raw+=part;
-  const request=JSON.parse(raw),current=[...engine.runs.values()].at(-1);
-  const assessment=syntheticOutcomeAssessment(request,current.input,workers.at(-1));
-  if(assessment){
+  const request=JSON.parse(raw);
+  if(request.messages?.some(message=>typeof message.content==='string'&&message.content.includes('BLACKICE ORDINARY TASK OUTCOME REVIEW'))){
    assessors.push(request);
-   return res.end(JSON.stringify({choices:[{index:0,finish_reason:'stop',message:{role:'assistant',content:JSON.stringify(assessment)}}]}));
+   res.statusCode=500;
+   return res.end(JSON.stringify({error:{message:'Unexpected retired ordinary-task outcome review'}}));
   }
   workers.push(request);
   return res.end(JSON.stringify({choices:[{index:0,finish_reason:'stop',message:{role:'assistant',content:'Synthetic read-only reply.'}}]}));
@@ -280,8 +266,8 @@ test('Compatible provider uses job skills only when explicitly requested and hon
   await engine.executions.get(started.run.id);
   const run=engine.getRun(started.run.id);
   assert.equal(run.status,'completed',run.error);
-  assert.equal(workers.length-workerStart,2,'main response and one evidence check');
-  assert.equal(assessors.length-reviewStart,1,'one read-only assessment');
+  assert.equal(workers.length-workerStart,1,'one ordinary worker response preserves the current skill context');
+  assert.equal(assessors.length-reviewStart,0,'no retired automatic outcome reviewer is added');
   return{prompt:JSON.stringify(workers[workerStart].messages),receipts:run.skillLoadReceipts||[],
     input:run.input};
  };

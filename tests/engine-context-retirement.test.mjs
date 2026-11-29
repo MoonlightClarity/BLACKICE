@@ -33,7 +33,8 @@ test('ordinary engine never loads or extracts persistent learning or runs module
 
 test('stale autonomous wakes cannot dispatch or continue runs',()=>{
  const error={code:'AUTONOMY_RETIRED',status:410};
- assert.throws(()=>HarnessEngine.prototype.dispatchRun.call({}, {autonomyDispatch:{generation:1}}),error);
+ const dispatchFixture=Object.create(HarnessEngine.prototype);
+ assert.throws(()=>dispatchFixture.dispatchRun({workflow:{nodes:[]},nodes:{},autonomyDispatch:{generation:1}}),error);
  assert.throws(()=>HarnessEngine.prototype.continueRun.call({}, 'old',{}, {autonomyDispatch:{generation:1}}),error);
 });
 

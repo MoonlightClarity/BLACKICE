@@ -17,7 +17,7 @@ class NoNative extends EventEmitter {
 }
 const reply=content=>({choices:[{index:0,finish_reason:'stop',message:{role:'assistant',content}}],
   usage:{prompt_tokens:75,completion_tokens:24,total_tokens:99}});
-test('ordinary Chat at final provider step does not accept a false completion when review says work remains',{timeout:30000},async t=>{
+test('ordinary Chat at its final provider step preserves worker attribution without fabricating review evidence',{timeout:30000},async t=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'blackice-last-step-review-'));
  const cwd=path.join(root,'work');await mkdir(cwd);
  const source=path.join(cwd,'result.cjs'),original='module.exports=()=>0;\n';
@@ -30,11 +30,7 @@ test('ordinary Chat at final provider step does not accept a false completion wh
      const body=JSON.parse(raw);
      if(JSON.stringify(body.messages).includes('BLACKICE ORDINARY TASK OUTCOME REVIEW')){
        requests.review++;
-       res.end(JSON.stringify(reply(JSON.stringify({
-         decision:'continue',summary:'There is no saved fix or passing test receipt.',
-         remaining:['Save the fix','Run the tests'],nextAction:'Edit result.cjs and run its test.',
-         evidenceRefs:['user-request'],blockers:[]
-       }))));return;
+       throw Error('Retired automatic ordinary Chat review must not run.');
      }
      requests.worker++;
      res.end(JSON.stringify(reply('I fixed result.cjs and all tests pass.')));
@@ -62,9 +58,10 @@ test('ordinary Chat at final provider step does not accept a false completion wh
    directoryMode:'off',directoryActions:'off',chatPlanning:'off',pastChats:'off'}});
  await engine.executions.get(run.id);
  const settled=engine.getRun(run.id);
- assert.equal(settled.status,'failed','The unsupported success must not be published.');
- assert.equal(settled.nodes.agent.errorCode,'CHAT_OUTCOME_STEP_BUDGET',settled.error);
+ assert.equal(settled.status,'completed',settled.error);
+ assert.equal(settled.nodes.agent.output,'I fixed result.cjs and all tests pass.','The authored model claim is preserved exactly.');
+ assert.equal(settled.nodes.agent.outcomeAssessment,undefined,'A settled provider turn does not manufacture independent verification.');
  assert.equal(requests.worker,1,'Provider step limit remains enforced.');
- assert.equal(requests.review,1,'A separate read-only final review occurs despite zero worker steps.');
- assert.equal(await readFile(source,'utf8'),original,'Reviewer did not perform task effects.');
+ assert.equal(requests.review,0,'The provider budget does not trigger a hidden automatic reviewer.');
+ assert.equal(await readFile(source,'utf8'),original,'The unsupported worker claim did not change the actual file.');
 });

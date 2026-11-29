@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-import {browserControlDescriptor,browserAssociatedFileInput,browserPointerHitMatches} from '../desktop/browser-control-identity.mjs';
+import {browserControlDescriptor,browserAssociatedFileInput,browserPointerHitMatches,browserControlRole} from '../desktop/browser-control-identity.mjs';
+const rendererControlDescriptor = `((el, role = (${browserControlRole})(el)) => (${browserControlDescriptor})(el, role))`;
 const source = await readFile(new URL('../desktop/browser-driver.mjs',import.meta.url),'utf8');
 const snapshotSource=source.slice(source.indexOf('function pageSnapshot('),source.indexOf('\nasync function smoothPageScroll('));
 const elementSource=source.slice(source.indexOf('function elementAction('),source.indexOf('\nasync function elementActionResult('));
@@ -12,8 +13,8 @@ function fixture() {
  const unrelated={...input,name:'unrelated',labels:[]}, disabled={...input,name:'disabled',disabled:true};
  const doc={forms:[],title:'Fixture',readyState:'complete',documentElement:{children:[label,input,unrelated,disabled]},querySelectorAll:()=>[],getElementById:()=>null};
  const context=vm.createContext({document:doc,location:{href:'https://example.test/'},getComputedStyle:el=>({display:el.hidden?'none':'block',visibility:'visible'})});
- const snapshot=()=>JSON.parse(JSON.stringify(vm.runInContext(`(${snapshotSource})("fixture","same","",false,${browserControlDescriptor.toString()},${browserAssociatedFileInput.toString()})`,context)));
- const act=(ref,action,args)=>JSON.parse(JSON.stringify(vm.runInContext(`(${elementSource})("fixture",${JSON.stringify(ref)},${JSON.stringify(action)},${JSON.stringify(args)},null,()=>({kind:"file"}),${browserControlDescriptor.toString()},${browserPointerHitMatches.toString()},${browserAssociatedFileInput.toString()})`,context)));
+ const snapshot=()=>JSON.parse(JSON.stringify(vm.runInContext(`(${snapshotSource})("fixture","same","",false,${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()},null)`,context)));
+ const act=(ref,action,args)=>JSON.parse(JSON.stringify(vm.runInContext(`(${elementSource})("fixture",${JSON.stringify(ref)},${JSON.stringify(action)},${JSON.stringify(args)},null,()=>({kind:"file"}),${rendererControlDescriptor},${browserPointerHitMatches.toString()},${browserAssociatedFileInput.toString()})`,context)));
  return {input,label,snapshot,act};
 }
 test('hidden associated native file input is observable for upload only, not arbitrary hidden or disabled controls',()=>{

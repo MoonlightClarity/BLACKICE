@@ -79,6 +79,8 @@ test('large wrapped review retains inspection provenance, repairs an unread cita
     const original=packet.snapshot.savedReview.original,bytes=await readFile(original.file,'utf8');
     assert.equal(createHash('sha256').update(bytes).digest('hex'),original.sha256);assert.deepEqual(JSON.parse(bytes),{snapshot,candidate});
     const first=packet.snapshot.evidence.records[0];
+    assert.equal(first.result,undefined,'the large claimed source still requires a real saved-evidence read');
+    for(const index of [1,2])assert.deepEqual(packet.snapshot.evidence.records[index].result,rows[index].result,'small exact sources are really delivered before receiving inspection credit');
     if(calls.length===2){
       assert.match(options.prompt,/uninspectedReferences/);
       const forbidden=await options.onToolCall({name:'relay_browser',arguments:{action:'click'}});assert.equal(forbidden.code,'MODULAR_REVIEW_READ_ONLY');
@@ -100,7 +102,7 @@ test('large wrapped review retains inspection provenance, repairs an unread cita
   assert.equal(await controller.beforeFinal(candidate),null);assert.equal(returns,0);assert.equal(calls.length,2);
   const rejected=updates.find(row=>row.status==='rejected-repairing');assert.deepEqual(rejected.validation.uninspectedReferences,['evidence-0001']);
   const accepted=(await controller.assertReady()).assessment;assert.deepEqual(accepted.evidenceRefs,['owned-operation-0']);
-  assert.deepEqual(accepted.evidenceInspection.inlineEvidenceIds,[]);assert.equal(accepted.evidenceInspection.indexedRecords,3);
+  assert.deepEqual(accepted.evidenceInspection.inlineEvidenceIds,['owned-operation-1','owned-operation-2']);assert.equal(accepted.evidenceInspection.indexedRecords,3);
   assert.deepEqual([...new Set(accepted.evidenceInspection.reads.flatMap(read=>read.evidenceIds))],['owned-operation-0']);
   assert.ok(accepted.evidenceInspection.reads.every(read=>read.completeSource===false));
   assert.equal(usage.at(-1).inputTokens,500000);assert.equal(usage.at(-1).last.inputTokens,4200);assert.equal(usage.at(-1).modelContextWindow,12000);

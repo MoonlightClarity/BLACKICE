@@ -11,8 +11,9 @@ import { BROWSER_TOOL } from '../lib/browser.mjs';
 import * as cleanupPolicy from '../lib/browser-cleanup-policy.mjs';
 
 const { BROWSER_CLEANUP_PROTOCOL } = cleanupPolicy;
-// Frozen 2.40.73 external connector contract. Native delivery must not alter it.
-const directProtocolSha256 = '43e6503cc34852dd6b619c731bb1a9b4bbac6e3688d2a748b767825939ab0fde';
+// Reviewed 2.40.86 external connector contract, including explicit popup tracking.
+// Native delivery must preserve the same task-page cleanup safeguards.
+const directProtocolSha256 = '35ac6e38b4c4bc778e9b64128380f3fe372c598430390f62c411ff232935d899';
 
 test('direct cleanup protocol is byte-stable and delivered by MCP initialization and browser action metadata', async t => {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'blackice-cleanup-protocol-'));
@@ -41,7 +42,7 @@ test('direct cleanup protocol is byte-stable and delivered by MCP initialization
   assert.ok(action.description.endsWith(BROWSER_CLEANUP_PROTOCOL));
   assert.equal(exposed.description, action.description);
   assert.equal(createHash('sha256').update(BROWSER_CLEANUP_PROTOCOL).digest('hex'), directProtocolSha256);
-  for (const required of ['record the baseline', 'exact tab IDs', 'connection-wide owner', 'personal/pre-existing', 'awaiting input', 'running downloads', 'unfinished forms', 'blackice_get_job', 'verify removal', 'already absent']) assert.ok(BROWSER_CLEANUP_PROTOCOL.includes(required), required);
+  for (const required of ['record the baseline', 'exact tab IDs', 'newChildTabs', 'Release finished task pages as work progresses', 'connection-wide owner', 'personal/pre-existing', 'awaiting input', 'running downloads', 'unfinished forms', 'blackice_get_job', 'verify removal', 'already absent']) assert.ok(BROWSER_CLEANUP_PROTOCOL.includes(required), required);
 });
 
 test('native and direct browser cleanup share preservation rules with their own execution semantics', () => {
@@ -54,7 +55,7 @@ test('native and direct browser cleanup share preservation rules with their own 
     assert.ok(native.includes(shared));
   }
   assert.ok(native.endsWith(cleanupPolicy.NATIVE_BROWSER_CLEANUP_PROTOCOL));
-  for (const required of ['incrementally', 'navigate', 'relay_browser', 'action:"close"', 'action:"tabs"', 'native tool result', 'verify removal', 'already absent', 'inUse', 'your own', 'personal/pre-existing', 'foreign', 'empty']) assert.ok(native.includes(required), required);
+  for (const required of ['incrementally', 'newChildTabs', 'navigate', 'relay_browser', 'action:"close"', 'action:"tabs"', 'native tool result', 'verify removal', 'already absent', 'inUse', 'your own', 'personal/pre-existing', 'foreign', 'empty']) assert.ok(native.includes(required), required);
   assert.doesNotMatch(native, /blackice_browser_action|blackice_get_job/);
   assert.doesNotMatch(BROWSER_CLEANUP_PROTOCOL, /relay_browser|native tool result/);
 });

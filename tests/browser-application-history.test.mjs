@@ -184,28 +184,16 @@ class NoNative extends EventEmitter{
   async runAgent(){assert.fail('This fixture cannot call a live model.');}
 }
 
-function syntheticOutcomeAssessment(request,expectedInput,workerRequest){
-  const prompt=request.messages?.find(message=>typeof message.content==='string'&&message.content.includes('BLACKICE ORDINARY TASK OUTCOME REVIEW'))?.content;
-  if(!prompt)return null;
-  const {snapshot}=JSON.parse(prompt.split('\nREVIEW DATA (JSON):\n').at(-1));
-  assert.equal(snapshot.request,expectedInput);
-  assert.equal(request.model,workerRequest.model);
-  assert.equal(request.reasoning_effort,workerRequest.reasoning_effort);
-  assert.deepEqual(request.tools||[],[]);
-  return {decision:'respond',summary:'Synthetic transport assessment. No real application outcome is claimed.',
-    remaining:[],nextAction:'',evidenceRefs:snapshot.evidence.records.length?[snapshot.evidence.records.at(-1).citationRef]:['user-request'],blockers:[]};
-}
-
 for(const page of pages){
   test('ordinary engine Chat delivers '+page.name+' page facts without implicit history lookup',{timeout:20000},async t=>{
-    const f=await temporary(),files=await seedHistory(f),requests=[],assessments=[],allRequests=[];
+    const f=await temporary(),files=await seedHistory(f),requests=[],allRequests=[];
     let engine,runtime,identity,store,watching=false,filesystem,attachments;
     const browser=browserFixture({observedUrl:page.url,onPerform:()=>{watching=true;}});
     const reply=message=>({choices:[{index:0,finish_reason:message.tool_calls?'tool_calls':'stop',message:{role:'assistant',...message}}]});
     const final='Fixture page observed. No application outcome is claimed.';
     const script=[
       reply({content:null,tool_calls:[{id:'open-role',type:'function',function:{name:'relay_browser',arguments:JSON.stringify({browser:'relay',action:'open',url:page.url})}}]}),
-      reply({content:final}),reply({content:final}),
+      reply({content:final}),
     ];
     const server=http.createServer(async(req,res)=>{
       res.setHeader('Content-Type','application/json');
@@ -213,8 +201,6 @@ for(const page of pages){
       watching=false;
       let raw='';for await(const chunk of req)raw+=chunk;
       const request=JSON.parse(raw);allRequests.push(request);
-      const assessment=syntheticOutcomeAssessment(request,task,requests.at(-1));
-      if(assessment){assessments.push(request);return res.end(JSON.stringify(reply({content:JSON.stringify(assessment)})));}
       requests.push(request);
       const response=script[requests.length-1];
       if(!response){res.statusCode=500;return res.end(JSON.stringify({error:{message:'Unexpected fixture request'}}));}
@@ -244,10 +230,11 @@ for(const page of pages){
     await engine.executions.get(start.id);const run=engine.getRun(start.id);
     assert.equal(run.status,'completed',run.error||run.nodes.agent.error);
     assert.equal(run.input,task);
-    assert.equal(requests.length,3);
-    assert.equal(assessments.length,1);
-    assert.equal(allRequests.length,4,'every synthetic provider request is accounted for');
-    assert.equal(run.events.filter(row=>row.data?.type==='chat.outcome-review'&&row.data.status==='validated').length,1);
+    assert.equal(requests.length,2,'one browser call and its worker response complete the ordinary Chat turn');
+    assert.equal(allRequests.length,2,'every provider request is an accounted-for worker request');
+    assert.equal(run.nodes.agent.output,final);
+    assert.equal(run.outcomeAssessment,undefined,'ordinary Chat does not synthesize an outcome review');
+    assert.equal(run.events.filter(row=>row.data?.type==='chat.outcome-review').length,0);
     assert.equal(browser.calls.length,1);
     assert.deepEqual(filesystem.calls,[],'engine browser delivery must not trigger workspace history reads');
     assert.deepEqual(attachments.calls,[],'engine browser delivery must not trigger attachment history reads');

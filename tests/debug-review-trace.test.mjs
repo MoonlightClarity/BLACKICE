@@ -18,7 +18,9 @@ test('debug trace retains failed read, successful inspection credit, and origina
     options.onEvent?.({type:'thread',threadId:'review-thread-'+attempt,turnId:'review-turn-'+attempt});
     const data=view(options);
     assert.equal(data.snapshot.savedReview.mode,'indexed-exact-sources');
-    proofRef??=data.snapshot.evidence.records[1].savedSource.ref;
+    const proof=data.snapshot.evidence.records[1];
+    assert.equal(proof.result,undefined,'the claimed large source must still require an actual archive read');
+    proofRef??=proof.savedSource.ref;
     if(attempt===1){
       const failed=await options.onToolCall({name:'relay_directory_context',callId:'bad-read',arguments:{action:'read',ref:'saved-'+'0'.repeat(64)}});
       assert.equal(failed.success,false);
@@ -32,7 +34,7 @@ test('debug trace retains failed read, successful inspection credit, and origina
     auditRoot:path.join(cwd,'review'),onTrace:event=>{trace.push(structuredClone(event));if(event.receipt)event.receipt.success='observer-mutation';if(event.bindingCandidates?.[0])event.bindingCandidates[0].ids.push('observer-mutation');},onUpdate:event=>updates.push(event)});
   const records=[
     {id:'noise',source:'admitted-tool-delivery',tool:'relay_workspace',action:'read',success:true,result:{contentItems:[{type:'inputText',text:'Unrelated archived content. '.repeat(18000)}]}},
-    {id:'proof',source:'admitted-tool-delivery',tool:'relay_workspace',action:'read',success:true,result:{contentItems:[{type:'inputText',text:'Exact synthetic output: 17 rows returned.'}]}}
+    {id:'proof',source:'admitted-tool-delivery',tool:'relay_workspace',action:'read',success:true,result:{contentItems:[{type:'inputText',text:'Exact synthetic output: 17 rows returned. '+('Archived output context. '.repeat(18000))}]}}
   ];
   const result=await reviewer.assess({input:'Report the admitted output.',candidate:{output:'The admitted output is supported.'},evidenceFingerprint:'evidence-revision-1',pendingEffects:[],
     evidence:{source:'current-admitted-tool-receipts',total:2,omitted:0,records}});

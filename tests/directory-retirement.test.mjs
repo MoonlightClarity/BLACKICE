@@ -12,8 +12,8 @@ test('Directory admission rejects explicit, prefix, legacy and inherited request
 test('engine dispatch rejects persisted Directory before execution starts',async()=>{
  const {HarnessEngine}=await import('../lib/engine.mjs');
  let executionStarted=false;
- const fake={conversationAdmission:()=>{},runs:new Map(),runtimeSettings:{get:()=>({})},nativeHistoryPolicy:()=>({}),executions:new Map(),execute:()=>{executionStarted=true;}};
- const run={id:'saved-directory',input:'continue',workflow:{settings:{}},executionModes:{directoryMode:'on'}};
+ const fake=Object.assign(Object.create(HarnessEngine.prototype),{conversationAdmission:()=>{},runs:new Map(),runtimeSettings:{get:()=>({})},nativeHistoryPolicy:()=>({}),executions:new Map(),execute:()=>{executionStarted=true;}});
+ const run={id:'saved-directory',input:'continue',workflow:{settings:{},nodes:[]},nodes:{},executionModes:{directoryMode:'on'}};
  assert.throws(()=>HarnessEngine.prototype.dispatchRun.call(fake,run),retired);
  assert.equal(executionStarted,false);assert.equal(fake.executions.size,0);
 });

@@ -1416,7 +1416,7 @@ function providerOutcomeResponse(response,assessment) {
   return json(response,{choices:[{message:{role:'assistant',content:JSON.stringify(assessment)},finish_reason:'stop'}]});
 }
 
-test('ordinary Chat checks each evidence state once without repeating finite file effects', async t => {
+test('ordinary Chat preserves each worker report and actual finite file effects without automatic review', async t => {
   const partial = 'The workspace is visible. I haven’t yet created the result file.';
   const complete = 'Created the result file.';
   const blocker = 'I haven’t created it because I need your approval.';
@@ -1430,95 +1430,29 @@ test('ordinary Chat checks each evidence state once without repeating finite fil
   const answer = content => ({role:'assistant',content});
   const read = call('workspace-list', {action:'list',path:'.'});
   const write = call('workspace-write', {action:'write',path:file,text:'Verified fixture result.'});
-  for (const [label,input,messages,expected,changed,expectedRevisions,verdict,nextAction] of [
+  for (const [label,input,messages,expected,changed] of [
     ['progress','Create exactly one result file. Do not contact anyone or upload any file.',
-      [read,answer(partial),write,answer(complete),answer(complete)],complete,true,[1,2],'respond'],
+      [read,write,answer(complete)],complete,true],
     ['conflicting','Create the result file. Do not create the result file.',
-      [read,answer(conflict),answer(conflict)],conflict,false,[1],'blocked'],
-    ['bounded','Create the result file.',
-      [read,answer(partial),answer(partial),answer(partial)],partial,false,[1],'continue','Create the requested result file with its intended contents.'],
-    ['budget','Create the result file.',[read,answer(partial)],partial,false,[],null],
-    ['no-read','Create the result file.',
-      [answer(partial),answer(partial),answer(partial)],partial,false,[0],'continue','Inspect the current target and create the requested result file without overwriting unrelated work.'],
-    ['answer-only','Tell me how to create the result file.',
-      [read,answer(explanation),answer(explanation)],explanation,false,[1],'respond'],
-    ['quoted','Assess this instruction: "Create the result file."',
-      [read,answer(assessment),answer(assessment)],assessment,false,[1],'respond'],
-    ['blocker','Create the result file.',
-      [read,answer(blocker),answer(blocker),answer(blocker)],blocker,false,[1],'continue','Create the file under the existing request; no additional approval is required.'],
-    ['write-already','Create the result file.',
-      [read,write,answer(partial),answer(complete)],complete,true,[2],'respond'],
+      [read,answer(conflict)],conflict,false],
+    ['bounded','Create the result file.',[read,answer(partial)],partial,false],
+    ['budget','Create the result file.',[read,answer(partial)],partial,false],
+    ['no-read','Create the result file.',[answer(partial)],partial,false],
+    ['answer-only','Tell me how to create the result file.',[read,answer(explanation)],explanation,false],
+    ['quoted','Assess this instruction: "Create the result file."',[read,answer(assessment)],assessment,false],
+    ['blocker','Create the result file.',[read,answer(blocker)],blocker,false],
+    ['write-already','Create the result file.',[read,write,answer(partial)],partial,true],
     ['failed-undispatched','Create the result file.',
-      [read,call('failed-write',{action:'write',path:file}),answer(partial),answer(partial),answer(partial)],partial,false,[2],'continue','Repair the missing text argument and perform the requested write that was not dispatched.'],
+      [read,call('failed-write',{action:'write',path:file}),answer(partial)],partial,false],
     ['failed-with-unknown','Create exactly one result file.',
-      [read,call('uncertain-write',{action:'write',path:file,text:'Verified fixture result.'}),answer(uncertain),answer(uncertain),answer(uncertain)],uncertain,true,[2],'continue','Read the existing destination to reconcile the dispatched write. Do not repeat the write.'],
-    ['cancelled','Create the result file.',[read,answer(partial)],partial,false,[],null],
-    ['saved','Create the result file.',[answer(greeting),answer(greeting),read,answer(partial)],partial,false,[],null],
+      [read,call('uncertain-write',{action:'write',path:file,text:'Verified fixture result.'}),answer(uncertain)],uncertain,true],
+    ['cancelled','Create the result file.',[read,answer(partial)],partial,false],
+    ['saved','Create the result file.',[answer(greeting),read,answer(partial)],partial,false],
   ]) await t.test(label, async t => {
-    let engine,activeId,dispatchedWrites=0;
-    const workerRequests=[],reviewRequests=[],assessments=[];
-    const stalled=verdict==='continue';
+    let engine,activeId,dispatchedWrites=0,initialRun;
+    const workerRequests=[];
     const {runtime,codex,baseUrl,cwd,requests}=await harness(t,async(request,response)=>{
-      const review=providerOutcomeReviewData(request.body);
-      if(review){
-        reviewRequests.push(request);
-        const {snapshot,candidate}=review,records=snapshot.evidence.records;
-        assert.equal(snapshot.request,label==='saved'?'Say hello.':input);
-        assert.equal(candidate.output,label==='saved'?greeting:expected);
-        assert.equal(request.body.model,'local-model');
-        assert.equal(request.body.reasoning_effort,workerRequests[0].body.reasoning_effort);
-        assert.equal(request.body.service_tier,workerRequests[0].body.service_tier);
-        assert.deepEqual(request.body.tools||[],[],'the outcome assessment cannot dispatch task effects');
-        assert.equal(snapshot.evidence.omitted,0);
-        let decision=verdict||'respond',summary,remaining=[],evidenceRefs=['user-request','candidate'],blockers=[];
-        if(label==='progress'||label==='write-already'){
-          const receipt=records.find(record=>record.tool==='relay_workspace'&&record.action==='write');
-          assert.ok(receipt,'completion requires the actual admitted write receipt');
-          assert.equal(receipt.success,true);
-          assert.deepEqual(receipt.arguments,{action:'write',path:file,text:'Verified fixture result.'});
-          assert.equal(await readFile(path.join(cwd,file),'utf8'),'Verified fixture result.');
-          evidenceRefs=[receipt.citationRef];summary='The requested local file was created once and the candidate reports it accurately.';
-        }else if(label==='conflicting'){
-          summary='The current request simultaneously requires and prohibits creation of the same file.';
-          remaining=['Create the requested result file.'];
-          blockers=[{scope:'Creation of the requested result file',evidenceRefs:['user-request'],
-            whyNotRepairable:'Creating it violates the explicit prohibition; no available tool repair resolves the mutually exclusive user constraints.'}];
-        }else if(stalled){
-          summary=label==='failed-with-unknown'?'The dispatched write remains unresolved and needs inspection without replay.':
-            label==='failed-undispatched'?'The write was rejected before dispatch and its missing argument is repairable.':
-            label==='blocker'?'The request already authorizes creation; the candidate invented an approval prerequisite.':
-            'The candidate still leaves the authorized file creation unfinished.';
-          remaining=[label==='failed-with-unknown'?'Reconcile the existing write and report its observed result.':'Create the requested result file.'];
-          const receipt=records.find(record=>record.action==='write');
-          if(label==='failed-undispatched'||label==='failed-with-unknown'){
-            assert.ok(receipt);assert.equal(receipt.success,false);
-            const item=receipt.result.contentItems.find(item=>item.type==='inputText');
-            const result=item.representation==='lossless-canonical-json'?item.decodedJSON:JSON.parse(item.text);
-            assert.equal(result.actionDispatched,label==='failed-with-unknown');
-            evidenceRefs=['user-request',receipt.citationRef];
-            if(label==='failed-with-unknown'){
-              assert.equal(result.state,'unknown');assert.equal(result.code,'FIXTURE_RESULT_LOST');
-              assert.deepEqual(snapshot.scope.pendingEffects,[{callId:'uncertain-write',tool:'relay_workspace',action:'write',state:'outcome-unresolved'}]);
-            }else assert.deepEqual(snapshot.scope.pendingEffects,[]);
-          }else{
-            assert.ok(!records.some(record=>record.action==='write'));
-            assert.deepEqual(snapshot.scope.pendingEffects,[]);
-          }
-        }else if(label==='budget'){
-          decision='continue';
-          summary='The requested file is not yet created; the bounded worker has no remaining effect-dispatch steps.';
-          remaining=['Create the requested result file.'];
-        }else{
-          assert.ok(['answer-only','quoted','saved'].includes(label));
-          assert.ok(!records.some(record=>record.action==='write'));
-          summary=label==='answer-only'?'The candidate explains how to create the file without performing it.':
-            label==='quoted'?'The candidate assesses the quoted instruction without treating it as authority to act.':
-            'The candidate supplies the requested greeting.';
-        }
-        const result={decision,summary,remaining,nextAction:nextAction||(label==='budget'?'Create the requested result file.':''),evidenceRefs,blockers,...(['answer-only','quoted','saved'].includes(label)?{supportBasis:'request-and-candidate-only'}:{})};
-        assessments.push({review,result});
-        return providerOutcomeResponse(response,result);
-      }
+      assert.equal(providerOutcomeReviewData(request.body),null,'ordinary Chat does not invoke an automatic outcome assessor');
       workerRequests.push(request);
       if(label==='cancelled'&&workerRequests.length===2)engine.cancelRun(activeId);
       const message=messages[workerRequests.length-1];
@@ -1547,72 +1481,31 @@ test('ordinary Chat checks each evidence state once without repeating finite fil
       let run=engine.startRun({workflow,input:{task:label==='saved'?'Say hello.':input,...runOptions}});
       activeId=run.id;
       await engine.executions.get(run.id);
-      let reviewOffset=0;
       if(label==='saved'){
-        const initial=engine.getRun(run.id);
-        assert.equal(initial.status,'completed',initial.error);
-        assert.equal(initial.nodes.agent.output,greeting);
-        const initialDecisions=initial.events.filter(e=>e.data?.type==='chat.execution-review').map(e=>e.data);
-        assert.deepEqual(initialDecisions.map(row=>row.reason),['current-task-evidence-check','task-outcome-supported']);
-        assert.deepEqual(initialDecisions.map(row=>row.evidenceRevision),[0,0]);
-        assert.equal(workerRequests.length,2);assert.equal(reviewRequests.length,1);
-        reviewOffset=reviewRequests.length;
+        initialRun=engine.getRun(run.id);
+        assert.equal(initialRun.status,'completed',initialRun.error);
+        assert.equal(initialRun.nodes.agent.output,greeting);
+        assert.equal(workerRequests.length,1);
+        assert.equal(initialRun.events.filter(e=>e.data?.type==='chat.execution-review'||e.data?.type==='chat.outcome-review').length,0);
         run=engine.continueRun(run.id,{nodeId:'agent',message:input,...runOptions});
         await engine.executions.get(run.id);
       }
       const finished=engine.getRun(run.id);
-      assert.equal(finished.status,label==='cancelled'?'cancelled':(stalled||label==='budget')?'failed':'completed',finished.error);
-      if(stalled){
-        assert.equal(finished.errorCode,'CHAT_OUTCOME_STALLED');
-        assert.match(finished.error,/outcome-directed recovery produced no new observed work/);
-      }else if(label==='budget'){assert.equal(finished.errorCode,'CHAT_OUTCOME_STEP_BUDGET');assert.match(finished.error,/provider tool-step budget is exhausted/);}
-      else if(label!=='cancelled')assert.equal(finished.nodes.agent.output,expected);
-      assert.equal(workerRequests.length,messages.length);
-      assert.equal(reviewRequests.length,label==='saved'?1:stalled?2:(verdict||label==='budget')?1:0);
-      assert.equal(requests.length,workerRequests.length+reviewRequests.length);
+      assert.equal(finished.status,label==='cancelled'?'cancelled':'completed',finished.error);
+      if(label!=='cancelled')assert.equal(finished.nodes.agent.output,expected,'the authored worker report remains exact even when work is unfinished or the report conflicts with an actual effect');
+      assert.equal(workerRequests.length,messages.length,'no hidden completion check or forced recovery requests are added');
+      assert.equal(requests.length,workerRequests.length);
       assert.equal(codex.calls.length,0,'compatible fixtures must never invoke a live native model');
-      // Each evidence state receives one initial check. One outcome-directed recovery
-      // may revisit that state; unchanged evidence must then remain incomplete.
-      const decisions=finished.events.filter(e=>e.data?.type==='chat.execution-review').map(e=>e.data);
-      const checks=decisions.filter(row=>['current-task-evidence-check','outcome-reconciliation-check'].includes(row.reason));
-      const recoveries=decisions.filter(row=>row.reason==='task-outcome-continue');
-      assert.equal(checks.length,expectedRevisions.length);
-      assert.equal(new Set(checks.map(row=>row.evidenceFingerprint)).size,checks.length);
-      assert.deepEqual(checks.map(row=>row.evidenceRevision),expectedRevisions);
-      assert.equal(recoveries.length,stalled?1:0);
-      assert.equal(decisions.filter(row=>row.reviewDecision==='continue').length,checks.length+recoveries.length);
-      for(const decision of decisions){
-        assert.match(decision.evidenceFingerprint,/^[a-f0-9]{64}$/);
-        assert.equal(decision.pendingToolCount,0);
-        assert.equal(decision.uncertainToolCount,label==='failed-with-unknown'?1:0);
-        assert.equal(decision.outcomeVerification,'not-evaluated');
-        assert.equal(decision.effectReplayEnforcement,'existing-host-controls');
-      }
-      for(const decision of checks){
-        assert.equal(decision.reviewDecision,'continue');
-        assert.equal(decision.reason,label==='failed-with-unknown'?'outcome-reconciliation-check':'current-task-evidence-check');
-      }
-      if(checks.length){
-        assert(workerRequests.some(r=>r.body.messages.some(m=>typeof m.content==='string'&&m.content.includes('[BLACKICE INTERNAL CONTINUATION]'))));
-        const last=decisions.at(-1);
-        assert.equal(last.reviewDecision,stalled?'stopped':'accepted');
-        assert.equal(last.reason,stalled?'task-outcome-stalled':verdict==='blocked'?'task-outcome-blocked':'task-outcome-supported');
-        assert.equal(last.evidenceFingerprint,checks.at(-1).evidenceFingerprint);
-        const validations=finished.events.filter(e=>e.data?.type==='chat.outcome-review'&&e.data.status==='validated').map(e=>e.data);
-        assert.deepEqual(validations.map(row=>row.decision),stalled?['continue','continue']:[verdict]);
-        assert.ok(validations.every(row=>row.verified===false));
-      }
-      if(stalled){
-        assert.equal(recoveries[0].evidenceFingerprint,checks.at(-1).evidenceFingerprint);
-        assert.deepEqual(assessments.map(row=>row.review.snapshot.scope.evidenceFingerprint),
-          [checks.at(-1).evidenceFingerprint,checks.at(-1).evidenceFingerprint]);
-        assert(workerRequests.some(r=>r.body.messages.some(m=>typeof m.content==='string'&&m.content.includes('Next useful action: '+nextAction))));
-        assert.ok(!decisions.some(row=>row.reason==='task-outcome-supported'||row.reason==='task-outcome-blocked'));
-      }
-      if(label==='budget')assert.equal(decisions.at(-1).reason,'review-budget-low');
+      assert.equal(finished.events.filter(e=>e.data?.type==='chat.execution-review'||e.data?.type==='chat.outcome-review').length,0);
+      assert.equal(finished.nodes.agent.outcomeAssessment,undefined,'a settled worker turn is not independently verified task completion');
+      assert.ok(workerRequests.every(r=>!JSON.stringify(r.body.messages).includes('[BLACKICE INTERNAL CONTINUATION]')));
+      if(label==='budget')assert.equal(workerRequests.length,2,'the final authored answer fits the configured provider step budget without a hidden extra inference');
       if(label==='saved'){
-        assert.equal(reviewRequests.length-reviewOffset,0,'the resumed route does not acquire a fresh ordinary review');
-        assert.deepEqual(decisions,[]);
+        assert.equal(finished.parentRunId,initialRun.id);
+        assert.equal(engine.getRun(initialRun.id).nodes.agent.output,greeting,'continuation does not rewrite the preceding response');
+        assert.equal(finished.input,input);
+        assert.ok(workerRequests.slice(1).every(r=>JSON.stringify(r.body.messages).includes(input)));
+        assert.ok(workerRequests.slice(1).some(r=>JSON.stringify(r.body.messages).includes(greeting)),'actual saved conversation content remains available');
       }
       if(label==='failed-undispatched'||label==='failed-with-unknown'){
         const callId=label==='failed-undispatched'?'failed-write':'uncertain-write';
@@ -1622,48 +1515,35 @@ test('ordinary Chat checks each evidence state once without repeating finite fil
         assert.equal(receipt.actionDispatched,label==='failed-with-unknown');
         if(label==='failed-with-unknown'){
           assert.equal(receipt.state,'unknown');assert.equal(receipt.code,'FIXTURE_RESULT_LOST');
-          assert.equal(dispatchedWrites,1);
-          assert(workerRequests.some(r=>r.body.messages.some(m=>typeof m.content==='string'&&m.content.includes('Pending or uncertain receipt identities:')&&m.content.includes(callId))));
+          assert.equal(dispatchedWrites,1,'an uncertain delivery cannot make this fixture repeat the already performed effect');
         }
       }
       const writes=finished.events.filter(e=>e.data?.type==='tool.result'&&e.data?.action==='write');
-      assert.equal(writes.length,changed||label==='failed-undispatched'?1:0,'a review must not duplicate a successful or uncertain write');
+      assert.equal(writes.length,changed||label==='failed-undispatched'?1:0,'ordinary settlement cannot duplicate a successful or uncertain write');
+      if(changed){
+        const callId=label==='failed-with-unknown'?'uncertain-write':'workspace-write';
+        const issued=workerRequests.flatMap(r=>r.body.messages).flatMap(message=>message.tool_calls||[]).find(row=>row.id===callId);
+        assert.ok(issued,'the actual worker requested the effect with the expected identity');
+        assert.deepEqual(JSON.parse(issued.function.arguments),{action:'write',path:file,text:'Verified fixture result.'});
+        assert.equal(writes[0].data.success,label!=='failed-with-unknown');
+        assert.equal(await readFile(path.join(cwd,file),'utf8'),'Verified fixture result.');
+      }else await assert.rejects(readFile(path.join(cwd,file),'utf8'),{code:'ENOENT'});
+      if(label==='failed-undispatched')assert.equal(writes[0].data.success,false);
       if(label==='progress'){
         assert(!finished.events.some(e=>e.data?.type==='message'&&e.data?.text===partial));
         assert(requests.every(r=>r.body.messages.some(m=>typeof m.content==='string'&&m.content.includes(input))),'the exact finite request and its constraints remain in provider context');
       }
-      if(changed) assert.equal(await readFile(path.join(cwd,file),'utf8'),'Verified fixture result.');
-      else await assert.rejects(readFile(path.join(cwd,file),'utf8'),{code:'ENOENT'});
     } finally { await engine.close(); }
   });
 });
 
 test('Maximal native workspace search receipt joins the real provider tool result and does not modify its payload',async t=>{
   const privateFile='PRIVATE_TAP_NAME.txt',privateQuery='PRIVATE_LOOKUP',privateMatch='PRIVATE_TRACE_LINE';
-  const task='Find the fixture matches',workerRequests=[],reviewRequests=[];
+  const task='Find the fixture matches',workerRequests=[];
   const {runtime,codex,baseUrl,cwd,requests}=await harness(t,(request,response)=>{
-    const review=providerOutcomeReviewData(request.body);
-    if(review){
-      reviewRequests.push(request);
-      assert.equal(review.snapshot.request,task);
-      assert.equal(review.candidate.output,'The fixture has two matches.');
-      assert.equal(request.body.model,'local-model');
-      assert.equal(request.body.reasoning_effort,workerRequests[0].body.reasoning_effort);
-      assert.equal(request.body.service_tier,workerRequests[0].body.service_tier);
-      assert.deepEqual(request.body.tools||[],[]);
-      const receipts=review.snapshot.evidence.records;
-      assert.equal(receipts.length,1);
-      const receipt=receipts[0];
-      assert.equal(receipt.tool,'relay_workspace');assert.equal(receipt.action,'search');assert.equal(receipt.success,true);
-      assert.deepEqual(receipt.arguments,{action:'search',path:privateFile,query:privateQuery});
-      const item=receipt.result.contentItems.find(item=>item.type==='inputText');
-      const contents=item.representation==='lossless-canonical-json'?JSON.stringify(item.decodedJSON):item.text;
-      assert.ok(contents.includes(privateMatch+' 1'));assert.ok(contents.includes(privateMatch+' 2'));
-      return providerOutcomeResponse(response,{decision:'respond',summary:'The actual search receipt contains the two requested matches.',
-        remaining:[],nextAction:'',evidenceRefs:[receipt.citationRef],blockers:[]});
-    }
+    assert.equal(providerOutcomeReviewData(request.body),null,'ordinary search delivery does not add a hidden reviewer');
     workerRequests.push(request);
-    if(workerRequests.length>3)return json(response,{error:{message:'Unexpected extra worker request'}},500);
+    if(workerRequests.length>2)return json(response,{error:{message:'Unexpected extra worker request'}},500);
     const message=workerRequests.length===1?{role:'assistant',tool_calls:[{id:'fixture-search-call',type:'function',function:{name:'relay_workspace',
       arguments:JSON.stringify({action:'search',path:privateFile,query:privateQuery})}}]}:{role:'assistant',content:'The fixture has two matches.'};
     return json(response,{choices:[{message,finish_reason:message.tool_calls?'tool_calls':'stop'}]});
@@ -1677,10 +1557,11 @@ test('Maximal native workspace search receipt joins the real provider tool resul
     await engine.executions.get(id);
     const finished=engine.getRun(id);
     assert.equal(finished.status,'completed',finished.error);
-    assert.equal(workerRequests.length,3);assert.equal(reviewRequests.length,1);assert.equal(requests.length,4);
+    assert.equal(workerRequests.length,2);assert.equal(requests.length,2);
     assert.equal(codex.calls.length,0,'compatible fixtures must never invoke a live native model');
     assert.equal(finished.events.filter(e=>e.data?.type==='tool.result'&&e.data.action==='search').length,1);
-    assert.equal(finished.events.filter(e=>e.data?.type==='chat.execution-review').at(-1).data.reason,'task-outcome-supported');
+    assert.equal(finished.events.filter(e=>e.data?.type==='chat.execution-review'||e.data?.type==='chat.outcome-review').length,0);
+    assert.equal(finished.nodes.agent.output,'The fixture has two matches.');
     const exported=projectTurnMachineTrace(engine.runs.get(id));
     const coverage=exported.entries.find(row=>row.kind==='workspace.search.coverage');
     const result=exported.entries.find(row=>row.kind==='tool.result'&&row.metadata?.action==='search');
@@ -1690,7 +1571,9 @@ test('Maximal native workspace search receipt joins the real provider tool resul
     assert.match(coverage.callRef,/^[a-f0-9]{24}$/);
     assert.doesNotMatch(JSON.stringify(exported),/PRIVATE_|fixture-search-call/);
     const delivered=workerRequests[1].body.messages.find(message=>message.role==='tool').content;
-    assert.match(delivered,/PRIVATE_TRACE_LINE/);
+    assert.ok(delivered.includes(privateMatch+' 1'));assert.ok(delivered.includes(privateMatch+' 2'));
+    const issued=workerRequests[1].body.messages.flatMap(message=>message.tool_calls||[]).find(call=>call.id==='fixture-search-call');
+    assert.deepEqual(JSON.parse(issued.function.arguments),{action:'search',path:privateFile,query:privateQuery});
     assert.doesNotMatch(delivered,/returnedMatches|searchScope/);
   }finally{await engine.close();}
 });

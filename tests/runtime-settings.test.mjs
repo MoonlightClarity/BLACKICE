@@ -42,9 +42,14 @@ test('BLACKICE private history is mandatory in exposed settings without rewritin
 
 test('legacy history input cannot reactivate temporary sessions and preferences survive restart independently of providers',async t=>{
   const{store,dataDir}=await settingsStore(t),events=[];store.on('updated',value=>events.push(value));
-  assert.deepEqual(await store.update(prefs('codex')),prefs('codex'));assert.deepEqual(events,[prefs('codex')]);assert.deepEqual(JSON.parse(await fs.readFile(store.file,'utf8')),prefs('codex'));assert.deepEqual(await fs.readdir(dataDir),['runtime-settings.json']);
+  assert.deepEqual(await store.update(prefs('codex')),prefs('codex'));assert.deepEqual(events,[prefs('codex')]);
+  const firstSaved=await fs.readFile(store.file,'utf8');
+  assert.deepEqual(JSON.parse(firstSaved),prefs('codex'));assert.deepEqual((await fs.readdir(dataDir)).sort(),['runtime-settings.json','runtime-settings.json.bak']);
+  assert.equal(await fs.readFile(store.file+'.bak','utf8'),firstSaved,'first save retains the exact default recovery bytes');
   const restarted=await new RuntimeSettingsStore({dataDir}).init();t.after(()=>restarted.close());assert.deepEqual(restarted.get(),prefs('codex'));
-  await restarted.update({...prefs('relay'),defaultEffort:'high'});const again=await new RuntimeSettingsStore({dataDir}).init();t.after(()=>again.close());assert.deepEqual(again.get(),{...prefs('codex'),defaultEffort:'high'});
+  await restarted.update({...prefs('relay'),defaultEffort:'high'});
+  assert.equal(await fs.readFile(store.file+'.bak','utf8'),firstSaved,'compatibility saves retain the previous exact preference bytes');
+  const again=await new RuntimeSettingsStore({dataDir}).init();t.after(()=>again.close());assert.deepEqual(again.get(),{...prefs('codex'),defaultEffort:'high'});
 });
 
 test('Fast defaults persist independently from reasoning and reject invalid updates without rewriting saved preferences', async t => {
@@ -73,11 +78,34 @@ test('a failed atomic replacement keeps prior preferences and file bytes, cleans
   store.file=priorFile;await store.update({...prefs('relay'),defaultEffort:'high'});assert.deepEqual(store.get(),{...prefs('codex'),defaultEffort:'high'});assert.deepEqual(events,[{...prefs('codex'),defaultEffort:'high'}]);
 });
 
-test('invalid saved history preferences are reported and preserved instead of replaced by defaults',async t=>{
+test('invalid saved history preferences are quarantined exactly and recovery stays visible without exposing contents',async t=>{
   const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),'relay-history-invalid-'));t.after(()=>fs.rm(dataDir,{recursive:true,force:true}));
-  for(const contents of ['not-json',JSON.stringify({codexHistory:'unsupported'}),JSON.stringify({codexHistory:'codex',apiKey:'do-not-read-or-edit'})]){
-    const file=path.join(dataDir,'runtime-settings.json');await fs.writeFile(file,contents);const store=new RuntimeSettingsStore({dataDir});
-    await assert.rejects(store.init(),/Cannot load runtime preferences.*existing file was preserved/);assert.equal(await fs.readFile(file,'utf8'),contents);await store.close();
+  const warnings=[];t.mock.method(console,'warn',(...args)=>warnings.push(args.join(' ')));
+  const invalidHistory={codexHistory:'unsupported'},privateSettings={codexHistory:'codex',apiKey:'do-not-read-or-edit'};
+  const cases=[
+    {contents:'not-json',invalid:invalidHistory},
+    {contents:JSON.stringify(invalidHistory),invalid:invalidHistory,backup:JSON.stringify({codexHistory:'codex',defaultEffort:'max'},null,2),backupValid:true,expected:{...prefs('codex'),defaultEffort:'max'}},
+    {contents:JSON.stringify(privateSettings),invalid:privateSettings,backup:'PRIVATE_INVALID_BACKUP'},
+  ];
+  for(const [index,fixture] of cases.entries()){
+    const directory=path.join(dataDir,String(index));await fs.mkdir(directory);
+    const file=path.join(directory,'runtime-settings.json');await fs.writeFile(file,fixture.contents);
+    if(fixture.backup!==undefined)await fs.writeFile(file+'.bak',fixture.backup);
+    const store=new RuntimeSettingsStore({dataDir:directory});await store.init();
+    try{
+      assert.deepEqual(store.get(),fixture.expected||prefs('codex'));
+      const quarantined=await Promise.all((await fs.readdir(directory)).filter(name=>name.includes('.corrupt-')).map(name=>fs.readFile(path.join(directory,name),'utf8')));
+      assert.deepEqual(quarantined.sort(),[fixture.contents,...(fixture.backup&&!fixture.backupValid?[fixture.backup]:[])].sort(),'every invalid original remains recoverable byte for byte');
+      const active=await fs.readFile(file,'utf8'),backup=await fs.readFile(file+'.bak','utf8');
+      if(fixture.backupValid)assert.equal(active,fixture.backup,'valid backup recovery preserves its exact stored representation');
+      else assert.deepEqual(JSON.parse(active),prefs('codex'));
+      assert.equal(backup,fixture.backupValid?fixture.backup:active);
+      assert.equal(warnings.length,index+1);assert.equal(warnings.at(-1),'Recovered runtime preferences using '+(fixture.backupValid?'the previous saved settings.':'application defaults.'));
+      assert.doesNotMatch(warnings.join('\n'),/not-json|unsupported|do-not-read-or-edit|apiKey|PRIVATE_/);
+      assert.throws(()=>validateRuntimeSettings(fixture.invalid),{code:'RUNTIME_SETTINGS_INVALID'});
+      await assert.rejects(store.update(fixture.invalid),{code:'RUNTIME_SETTINGS_INVALID'});
+      assert.equal(await fs.readFile(file,'utf8'),active);assert.equal(await fs.readFile(file+'.bak','utf8'),backup);
+    }finally{await store.close();}
   }
 });
 
@@ -153,7 +181,22 @@ test('retired subagent preferences load as defaults while explicit internal cont
   }
 });
 
-test('retired opportunity input rejects without rewriting saved bytes',async t=>{const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),'blackice-retired-opportunity-'));t.after(()=>fs.rm(dataDir,{recursive:true,force:true}));const file=path.join(dataDir,'runtime-settings.json'),original=JSON.stringify({maxSubagents:2,subagentOpportunity:{enabled:true}},null,2);await fs.writeFile(file,original);await assert.rejects(new RuntimeSettingsStore({dataDir}).init(),/existing file was preserved/i);assert.throws(()=>validateRuntimeSettings({subagentOpportunity:{enabled:true}}),{code:'RUNTIME_SETTINGS_INVALID'});assert.equal(await fs.readFile(file,'utf8'),original);});
+test('retired opportunity input stays invalid while saved legacy bytes remain recoverable',async t=>{
+  const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),'blackice-retired-opportunity-'));t.after(()=>fs.rm(dataDir,{recursive:true,force:true}));
+  const file=path.join(dataDir,'runtime-settings.json'),original=JSON.stringify({maxSubagents:2,subagentOpportunity:{enabled:true}},null,2);await fs.writeFile(file,original);
+  const warnings=[];t.mock.method(console,'warn',(...args)=>warnings.push(args.join(' ')));
+  const store=await new RuntimeSettingsStore({dataDir}).init();
+  try{
+    assert.deepEqual(store.get(),prefs('codex'));assert.equal(Object.hasOwn(store.get(),'subagentOpportunity'),false);
+    const quarantined=(await fs.readdir(dataDir)).filter(name=>name.startsWith('runtime-settings.json.corrupt-'));
+    assert.equal(quarantined.length,1);assert.equal(await fs.readFile(path.join(dataDir,quarantined[0]),'utf8'),original);
+    assert.deepEqual(warnings,['Recovered runtime preferences using application defaults.']);
+    const active=await fs.readFile(file,'utf8'),backup=await fs.readFile(file+'.bak','utf8');assert.equal(backup,active);
+    assert.throws(()=>validateRuntimeSettings({subagentOpportunity:{enabled:true}}),{code:'RUNTIME_SETTINGS_INVALID'});
+    await assert.rejects(store.update({subagentOpportunity:{enabled:true}}),{code:'RUNTIME_SETTINGS_INVALID'});
+    assert.equal(await fs.readFile(file,'utf8'),active);assert.equal(await fs.readFile(file+'.bak','utf8'),backup);
+  }finally{await store.close();}
+});
 
 test('Chat defaults are validated, merge independent saves, and reopen without a stored receipt preference',async t=>{
  const {store,dataDir}=await settingsStore(t);

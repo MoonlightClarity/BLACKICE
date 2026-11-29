@@ -15,18 +15,7 @@ import { submitChat } from '../public/next/chat/send.mjs';
 import { createMissionWorkflow } from '../public/mission-model.mjs';
 
 
-const outcomeBoundary='\nREVIEW DATA (JSON):\n';
 const outcomeRequest=body=>body.messages?.some(message=>typeof message.content==='string'&&message.content.includes('BLACKICE ORDINARY TASK OUTCOME REVIEW'));
-function syntheticOutcomeResponse(body) {
-  const prompt=body.messages.find(message=>typeof message.content==='string'&&message.content.includes('BLACKICE ORDINARY TASK OUTCOME REVIEW')).content;
-  const {snapshot}=JSON.parse(prompt.split(outcomeBoundary).at(-1));
-  const evidenceRefs=snapshot.evidence.records.length?[snapshot.evidence.records.at(-1).citationRef]:['user-request'];
-  // These pre-existing fixtures test transport/buffering, not a model's
-  // judgment or live business completion. Separate P fixtures exercise outcome-directed work.
-  return {choices:[{index:0,finish_reason:'stop',message:{role:'assistant',content:JSON.stringify({
-    decision:'respond',summary:'Synthetic transport assessment; no real external outcome is verified.',
-    remaining:[],nextAction:'',evidenceRefs,blockers:[]})}}]};
-}
 
 const application = 'Find one suitable job using my existing résumé and preferences. Apply through the employer’s site and verify that the application was received.';
 const operationalIds = ['builtin-task-grounding', 'library-job-search'];
@@ -55,7 +44,7 @@ async function fixture(t, { responses, files = {} } = {}) {
     let raw = '';
     for await (const chunk of req) raw += chunk;
     const body=JSON.parse(raw);requests.push(body);
-    if(outcomeRequest(body)){res.end(JSON.stringify(syntheticOutcomeResponse(body)));return;}
+    if(outcomeRequest(body)){res.statusCode=500;res.end(JSON.stringify({error:{message:'Unexpected retired ordinary-task outcome review'}}));return;}
     const requestIndex=workerRequestIndex++;
     if (script) {
       const reply = script[requestIndex];
@@ -137,16 +126,11 @@ async function fixture(t, { responses, files = {} } = {}) {
     assert.equal(run.status, 'completed', run.error);
     const allDelivered = requests.slice(before), outcomeRequests=allDelivered.filter(outcomeRequest);
     const delivered = allDelivered.filter(body=>!outcomeRequest(body));
-    // Every structurally ordinary Chat request gets a bounded evidence check.
-    // Static worker responses get one evidence check and a separate read-only
-    // assessment; assigned and authored routes stay single-turn.
-    const expectsReview = !assignment && !authored;
-    assert.equal(delivered.length, script?.length ?? (expectsReview ? 2 : 1),
-      script ? 'the scripted provider must complete both local operations and evidence reviews'
-        : expectsReview ? 'ordinary Chat routes require one evidence review after the main turn'
-          : 'assigned and authored routes must not acquire an ordinary Chat completion review');
-    assert.equal(outcomeRequests.length,expectsReview?1:0,'only ordinary Chat receives the isolated outcome assessment');
-    assert.equal(allDelivered.length,delivered.length+outcomeRequests.length,'all provider calls are accounted for');
+    assert.equal(delivered.length, script?.length ?? 1,
+      script ? 'the worker completes the exact scripted local operations'
+        : 'ordinary, assigned, and authored routes retain their single worker response');
+    assert.equal(outcomeRequests.length, 0, 'ordinary execution never adds a retired outcome reviewer');
+    assert.equal(allDelivered.length, delivered.length, 'all provider calls are accounted for');
     assert.equal(run.planningMode, 'off', 'routing must preserve Planning Off');
     assert.notEqual(run.directoryActions, 'on', 'routing must not enable Action Directory');
     return {
@@ -244,8 +228,7 @@ test('explicit Modular Development selection delivers its current effective body
 });
 
 
-test('ordinary Find then Apply request continues from real local evidence and withholds the unfinished final', { timeout: 20000 }, async t => {
-  const unfinished = 'I found the résumé filename but have not read it, searched for a role, or applied.';
+test('ordinary Find then Apply request preserves worker-owned local evidence and honest outcome reporting', { timeout: 20000 }, async t => {
   const final = 'Offline fixture résumé read completed. No employer application was submitted by this fixture.';
   const response = message => ({ choices: [{ index: 0, finish_reason: message.tool_calls ? 'tool_calls' : 'stop', message: { role: 'assistant', ...message } }] });
   const tool = (id, args) => response({ content: null, tool_calls: [{ id, type: 'function', function: { name: 'relay_workspace', arguments: JSON.stringify(args) } }] });
@@ -253,28 +236,22 @@ test('ordinary Find then Apply request continues from real local evidence and wi
     files: { 'resume-fixture.txt': 'Fixture résumé evidence: source assessment and decision briefs.\n' },
     responses: () => [
       tool('locate-resume', { action: 'list', path: '.' }),
-      response({ content: unfinished }),
       tool('read-resume', { action: 'read', path: 'resume-fixture.txt' }),
-      response({ content: final }),
       response({ content: final }),
     ],
   });
   const result = await f.invoke('mission');
   assert.equal(result.run.input, application);
-  assert.equal(result.requests.length, 5, 'two real local operations and their evidence reviews complete the scripted sequence');
+  assert.equal(result.requests.length, 3, 'two real local operations and the worker final complete the exact scripted sequence');
   const toolResults = result.run.events.filter(row => row.data?.type === 'tool.result' && row.data.tool === 'relay_workspace').map(row => row.data);
   assert.deepEqual(toolResults.map(row => [row.action, row.success]), [['list', true], ['read', true]]);
   assert.match(JSON.stringify(result.requests[1].messages.filter(row => row.role === 'tool')), /resume-fixture\.txt/);
-  assert.match(JSON.stringify(result.requests[3].messages.filter(row => row.role === 'tool')), /Fixture résumé evidence/);
-  assert.match(JSON.stringify(result.requests[2].messages), /BLACKICE INTERNAL CONTINUATION/);
+  assert.match(JSON.stringify(result.requests[2].messages.filter(row => row.role === 'tool')), /Fixture résumé evidence/);
+  assert.doesNotMatch(JSON.stringify(result.requests), /BLACKICE INTERNAL CONTINUATION|BLACKICE ORDINARY TASK OUTCOME REVIEW/);
   assert.ok(result.requests.every(request => JSON.stringify(request.messages).includes(application)), 'the exact original user request stays in the provider conversation');
-  const publicAnswers = result.run.events.filter(row => ['delta', 'message'].includes(row.data?.type) || row.data?.type === 'item' && row.data.item?.type === 'agentMessage');
-  assert.ok(!JSON.stringify(publicAnswers).includes(unfinished), 'the rejected unfinished final must never be published');
   assert.equal(result.run.nodes.agent.output, final);
-  const decisions = result.run.events.filter(row => row.data?.type === 'chat.execution-review').map(row => row.data);
-  assert.deepEqual(decisions.map(row => row.reviewDecision), ['continue', 'continue', 'accepted']);
-  assert.equal(decisions.at(-1).reason, 'task-outcome-supported');
-  assert.ok(decisions.every(row => row.outcomeVerification === 'not-evaluated'));
+  assert.equal(result.run.events.filter(row => row.data?.type === 'chat.execution-review').length, 0);
+  assert.equal(result.run.outcomeAssessment, undefined, 'ordinary completion does not fabricate a verified application outcome');
 });
 
 test('both entry points honor saved owner core and explicitly chosen current skill revisions', {timeout:20000}, async t=>{

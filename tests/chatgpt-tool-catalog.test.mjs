@@ -32,8 +32,15 @@ const withoutDescriptions = value => Array.isArray(value) ? value.map(withoutDes
 const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).map(tool => {
   if (!['blackice_browser_action', 'blackice_browser_upload'].includes(tool.name)) return tool;
   const { observationReceipt, ...properties } = tool.inputSchema.properties;
-  if (tool.name === 'blackice_browser_upload') return { ...tool, inputSchema: { ...tool.inputSchema, properties } };
   const previous = withoutDescriptions(frozenCatalog.tools.find(item => item.name === tool.name).inputSchema);
+  if (tool.name === 'blackice_browser_upload') {
+    // Target exclusivity now lives in DirectExecutionAPI's pre-admission validation.
+    assert.equal(tool.inputSchema.oneOf, undefined, 'Upload alternatives are validated by the direct adapter');
+    assert.deepEqual(previous.oneOf, withoutDescriptions(withTaskContext({
+      oneOf: [{ required: ['ref'] }, { required: ['chooserId'] }],
+    })).oneOf, 'Project only the reviewed historical upload alternatives');
+    return { ...tool, inputSchema: { ...tool.inputSchema, properties, oneOf: previous.oneOf } };
+  }
   const action = name => ({ type: 'string', const: name });
   const expected = withoutDescriptions(withTaskContext({
     properties: {
@@ -87,6 +94,16 @@ test('current catalog matches its live provider schemas and preserves runtime co
   // Wording can change independently. Field types, actions, scopes and annotations
   // remain the same as the captured source contract unless deliberately reviewed.
   assert.deepEqual(projectHistoricalBrowserContracts(current), withoutDescriptions(frozenCatalog.tools));
+  const upload = { tabId: 'observed-tab', paths: ['C:\\fixture\\attachment.txt'],
+    expectedUrl: 'https://example.test/form', expectedDocumentId: 'observed-document' };
+  const ref = 'observed-file-input', chooserId = 'browser_input_00000000-0000-4000-8000-000000000000';
+  for (const target of [{ ref }, { chooserId }]) {
+    assert.doesNotThrow(() => execution.validateAction('blackice_browser_upload', { ...upload, ...target }));
+  }
+  for (const target of [{}, { ref, chooserId }]) {
+    assert.throws(() => execution.validateAction('blackice_browser_upload', { ...upload, ...target }),
+      { code: 'DIRECT_REQUEST_INVALID' }, 'Upload must still select exactly one target before queue admission');
+  }
   for(const name of ['blackice_browser_action','blackice_browser_upload']){
     const observationReceipt=current.find(tool=>tool.name===name)?.inputSchema.properties.observationReceipt;
     assert.deepEqual({type:observationReceipt?.type,minLength:observationReceipt?.minLength,maxLength:observationReceipt?.maxLength},

@@ -23,7 +23,7 @@ class Runtime extends EventEmitter{
 test('optional planning guidance is editable and only delivered when Planning is enabled',async t=>{
  const dataDir=await mkdtemp(path.join(tmpdir(),'blackice-plan-layer-'));
  const runtime=new Runtime(),layers=await new ExecutionLayerOverrides({dataDir}).init();
- const engine=await new HarnessEngine({runtime,dataDir,defaultCwd:dataDir,executionLayers:layers}).init();
+ const engine=await new HarnessEngine({runtime,dataDir,defaultCwd:dataDir,executionLayers:layers,experimentalChatControllers:true}).init();
  t.after(async()=>{await engine.close();await rm(dataDir,{recursive:true,force:true,maxRetries:12,retryDelay:100});});
  const defs=await engine.executionLayerDefinitions();
  assert.ok(defs.some(row=>row.id==='planning'&&row.role==='developer'));

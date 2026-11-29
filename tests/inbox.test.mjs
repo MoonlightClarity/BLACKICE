@@ -70,8 +70,8 @@ test('a user stop prevents the next queued task even after the stopped run ackno
 });
 
 test('restart reconciles an unbound dispatch by actual run metadata and never blindly repeats it',async t=>{
-  const {inbox,engine,add,options,directory}=await harness(t);const item=await add();await inbox.configure({autoRun:true});await until(()=>inbox.get(item.id).runId);await inbox.close();const data=JSON.parse(await readFile(path.join(directory,'inbox.json'),'utf8'));data.items[0].status='dispatching';data.items[0].runId=null;data.items[0].attempts[0].runId=null;await writeFile(path.join(directory,'inbox.json'),JSON.stringify(data));
-  engine.finish(engine.listRuns()[0].id,'completed');const restored=await new TaskInbox(options).init();assert.equal(restored.get(item.id).status,'completed');assert.equal(restored.get(item.id).runId,engine.listRuns()[0].id);assert.equal(restored.status().paused,true);assert.match(restored.status().pauseReason,/restarted/);await tick();assert.equal(engine.calls.length,1);await restored.close();
+  const {inbox,engine,add,options,directory}=await harness(t);const item=await add(),pending=await add('Saved task awaiting explicit resume');await inbox.configure({autoRun:true});await until(()=>inbox.get(item.id).runId);await inbox.close();const data=JSON.parse(await readFile(path.join(directory,'inbox.json'),'utf8'));data.items[0].status='dispatching';data.items[0].runId=null;data.items[0].attempts[0].runId=null;await writeFile(path.join(directory,'inbox.json'),JSON.stringify(data));
+  engine.finish(engine.listRuns()[0].id,'completed');const restored=await new TaskInbox(options).init();assert.equal(restored.get(item.id).status,'completed');assert.equal(restored.get(item.id).runId,engine.listRuns()[0].id);assert.equal(restored.status().paused,true);assert.match(restored.status().pauseReason,/restarted/);await tick();assert.equal(restored.get(pending.id).status,'queued');assert.equal(restored.status().pending,1);assert.equal(engine.calls.length,1);await restored.close();
 });
 
 test('an intent without a saved run becomes interrupted and requires explicit requeue after restart',async t=>{

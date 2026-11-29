@@ -36,7 +36,8 @@ test('loading legacy relay preferences normalizes only in memory and read APIs l
   assert.equal(Object.hasOwn(unpack(description).tool.inputSchema.properties.runtime.properties,'codexHistory'),false);
   assert.doesNotMatch(unpack(description).notes.join('\n'),/chooses codexHistory:relay|temporary native sessions with Relay|Keep in BLACKICE only|Also show in Codex/);
   assert.deepEqual(await readFile(f.preferences),f.original);assert.deepEqual(await readFile(f.providers),f.providerBytes);assert.deepEqual(f.events,[]);
-  assert.equal((await stat(f.preferences)).mtimeMs,f.beforeStat.mtimeMs);assert.deepEqual((await readdir(f.directory)).sort(),['providers.json','runtime-settings.json']);
+  assert.deepEqual(await readFile(f.preferences+'.bak'),f.original,'first load retains exact original recovery bytes');
+  assert.equal((await stat(f.preferences)).mtimeMs,f.beforeStat.mtimeMs);assert.deepEqual((await readdir(f.directory)).sort(),['providers.json','runtime-settings.json','runtime-settings.json.bak']);
 });
 
 test('an explicit unrelated save persists the canonical native policy without resetting selected provider or context preferences',async t=>{
@@ -44,6 +45,7 @@ test('an explicit unrelated save persists the canonical native policy without re
   const saved=await f.store.update({providerIdleTimeoutMs:60000});
   assert.deepEqual(saved,{...before,providerIdleTimeoutMs:60000});assert.equal(saved.codexHistory,'codex');
   assert.deepEqual(JSON.parse(await readFile(f.preferences,'utf8')),saved);assert.deepEqual(await readFile(f.providers),f.providerBytes);
+  assert.deepEqual(await readFile(f.preferences+'.bak'),f.original,'an explicit save keeps the previous exact preferences');
   const restored=await new RuntimeSettingsStore({dataDir:f.directory}).init();t.after(()=>restored.close());assert.deepEqual(restored.get(),saved);
   assert.deepEqual(f.events,[saved]);
 });
@@ -56,11 +58,12 @@ test('old and current runtime control callers cannot re-enable temporary history
     const result=await handler({name:'relay_control',arguments:{action:'runtime_set',runtime:{codexHistory:'relay'}}});
     assert.equal(result.success,true);assert.equal(unpack(result).codexHistory,'codex');assert.deepEqual(f.store.get(),before);
   }
-  const before=await readFile(f.preferences),current=f.handler();
+  const before=await readFile(f.preferences),backupBefore=await readFile(f.preferences+'.bak'),current=f.handler();
   for(const codexHistory of ['private','temporary',false,null]){
     const result=await current({name:'relay_control',arguments:{action:'runtime_set',runtime:{codexHistory}}});
     assert.equal(result.success,false);assert.match(unpack(result).error,/persistent/);
     assert.deepEqual(await readFile(f.preferences),before);
+    assert.deepEqual(await readFile(f.preferences+'.bak'),backupBefore);
   }
   assert.deepEqual(await readFile(f.providers),f.providerBytes);
 });

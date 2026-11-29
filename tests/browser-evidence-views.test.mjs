@@ -59,9 +59,9 @@ test('reviewer can inspect exact section with normal evidence provenance, not a 
  const runtime={status:()=>({models:[{id:'fixture',contextWindowTokens:258400}]}),async runAgent(options){
    const packet=JSON.parse(options.prompt.split('\n\n').find(x=>x.startsWith('{"snapshot":')));
    const record=packet.snapshot.evidence.records[0];
-   assert.equal(packet.snapshot.savedReview.mode,'indexed-exact-sources');assert.equal(record.result,undefined);
-   let view=record.result?.contentItems?.[0];
-   if(!view){const r=await options.onToolCall({name:'relay_directory_context',arguments:{action:'read',ref:record.savedSource.ref}});view=JSON.parse(JSON.parse(r.contentItems[0].text).text).result.contentItems[0];}
+   assert.equal(packet.snapshot.savedReview.mode,'indexed-exact-sources');
+   assert.equal(record.contentState,'inline-exact-projected-source');assert.equal(record.result.success,true);
+   const view=record.result.contentItems[0];
    assert.equal(view.type,'projectedInputText');
    const response=await options.onToolCall({name:'relay_directory_context',arguments:{action:'read',ref:view.value.frames[0].elements.ref,limit:500}});toolCalls++;
    assert.equal(response.success,true);assert.match(response.contentItems[0].text,/value 0/);

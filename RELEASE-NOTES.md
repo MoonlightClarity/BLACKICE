@@ -7,6 +7,7 @@ This file summarizes meaningful changes. Older source notes remain recoverable t
 - Integrates the complete accepted development line, including browser interaction and recovery, Goal continuation, durable action receipts, conversation archives, and past-chat recall repairs.
 - Retires automatic Chat Planning and Action Directory from ordinary chats and Goals. Saved controller preferences no longer reactivate them. Existing plans, conversation history, checkpoints, and explicit development experiments remain available.
 - Removes the retired automatic controller controls from Chat and Settings while preserving historical receipts where they exist.
+- Preserves saved run state when rejecting an obsolete execution mode; controller policy is applied only after admission checks succeed.
 - Allows an initial read of browser forms without requiring a prior mutation receipt. Failed browser observations retain concise diagnostic context and their complete archived error; uncertain or failed effects remain visible.
 - Preserves negative diagnostic evidence so an expected failing baseline does not need to be disguised as a successful command.
 - Uses the existing Windows installer and profile-preserving upgrade process. Exact source qualification, installer checksums, and hosted installation evidence accompany the published release.
