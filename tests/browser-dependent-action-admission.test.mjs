@@ -384,7 +384,7 @@ test('queued admission validation errors cannot roll back the browser observatio
   assert.deepEqual(f.calls.map(call => call.action), ['click']);
 });
 
-test('a delayed validation refusal cannot replace a concurrently delivered observation', async t => {
+test('delayed suspend validation fences concurrent observations and restores only a reusable prior receipt', async t => {
   const f = fixture(t), rejected = deferred(), release = deferred();
   t.after(() => release.resolve());
   const perform = f.browser.perform.bind(f.browser);
@@ -404,14 +404,26 @@ test('a delayed validation refusal cannot replace a concurrently delivered obser
   }));
   await rejected.promise;
   const current = receipt(await f.handler(invoke('one', 'snapshot')));
-  assert.notEqual(current.observationReceipt, prior.observationReceipt);
+  assert.equal(current.frames[0].observation, 'content-observed');
+  assert.equal(current.observationReceipt, undefined);
+  const clickWith = observationReceipt => f.handler(invoke('one', 'click', {ref:'next', observationReceipt}));
+  const blocked = await clickWith(prior.observationReceipt);
+  assert.equal(blocked.code, 'BROWSER_REOBSERVE_REQUIRED');
+  assert.equal(blocked.actionDispatched, false);
+  assert.deepEqual(f.calls.map(call => call.action), ['click', 'snapshot']);
   release.resolve();
   const invalid = await pending;
   assert.equal(invalid.code, 'BROWSER_VALIDATION');
-  assert.equal(receipt(invalid).recovery.observationReceiptPreserved, false);
-  assert.equal((await f.handler(invoke('one', 'click', { ref: 'next', observationReceipt: prior.observationReceipt }))).code, 'BROWSER_REOBSERVE_REQUIRED');
-  assert.equal((await f.handler(invoke('one', 'click', { ref: 'next', observationReceipt: current.observationReceipt }))).success, true);
-  assert.deepEqual(f.calls.map(call => call.action), ['click', 'snapshot', 'click']);
+  assert.equal(invalid.actionDispatched, false);
+  assert.equal(receipt(invalid).recovery.observationReceiptPreserved, true);
+  const corrected = await clickWith(prior.observationReceipt);
+  assert.equal(corrected.success, true);
+  const successor = receipt(corrected).observationReceipt;
+  assert.match(successor, /^obs-/);
+  assert.notEqual(successor, prior.observationReceipt);
+  assert.equal((await clickWith(prior.observationReceipt)).code, 'BROWSER_REOBSERVE_REQUIRED');
+  assert.equal((await clickWith(successor)).success, true);
+  assert.deepEqual(f.calls.map(call => call.action), ['click', 'snapshot', 'click', 'click']);
 });
 
 for (const captureStage of ['render-boundary', 'bitmap-copy']) {

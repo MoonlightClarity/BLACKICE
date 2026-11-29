@@ -12,8 +12,8 @@ const call=(action,extra={})=>({name:'relay_browser',arguments:{action,browser:'
 const parsed=result=>JSON.parse(result.contentItems[0].text);
 function fixture(t,perform){
   const calls=[];
-  const status=()=>({available:true,contained:true,activeTab:'one',tabs:[
-    {tabId:'one',url,documentId:'one:1',contained:true,owner},
+  const tabOne={tabId:'one',url,documentId:'one:1',contained:true,owner};
+  const status=()=>({available:true,contained:true,activeTab:'one',tabs:[tabOne,
     {tabId:'two',url,documentId:'two:1',contained:true,owner}]});
   const driver={status,perform:async args=>{
     calls.push(args);
@@ -23,7 +23,7 @@ function fixture(t,perform){
       frames:[{frame:'main',observation:'content-observed',elements:[]}]};
   }};
   const browser=new BrowserWorkspace({driver});t.after(()=>browser.close());
-  return {calls,browser,handler:createBrowserToolHandler({browser,owner}),
+  return {calls,browser,tabOne,handler:createBrowserToolHandler({browser,owner}),
     newHandler:()=>createBrowserToolHandler({browser,owner})};
 }
 function undispatched(result,code='BROWSER_VALIDATION'){
@@ -165,19 +165,30 @@ test('pre-issued initial actions cannot pass a same-tab reservation while indepe
   assert.equal((await independent).success,true);
 });
 
-test('tabs exposes task-wide lifecycle across handler recreation without leaking or inventing a token',async t=>{
+test('tabs recovers the existing receipt only for the observed current tab across handler recreation',async t=>{
   const f=fixture(t);
   const before=parsed(await f.handler(call('tabs')));
   assert.equal(before.tabs.find(tab=>tab.tabId==='one').observationState,'initial');
+  assert(before.tabs.every(tab=>tab.observationReceipt===undefined));
   const first=parsed(await f.handler(call('navigate',{url,observationMode:'initial'})));
   const nextHandler=f.newHandler(),tabs=parsed(await nextHandler(call('tabs')));
-  assert.equal(tabs.tabs.find(tab=>tab.tabId==='one').observationState,'receipt-required');
-  assert.equal(tabs.tabs.find(tab=>tab.tabId==='two').observationState,'initial');
-  assert(!JSON.stringify(tabs).includes(first.observationReceipt),'Tabs reports state, not a substitute for observing the page.');
+  const one=tabs.tabs.find(tab=>tab.tabId==='one'),two=tabs.tabs.find(tab=>tab.tabId==='two');
+  assert.equal(one.observationState,'receipt-required');
+  assert.match(first.observationReceipt,/^obs-/);
+  assert.equal(one.observationReceipt,first.observationReceipt);
+  assert.equal(two.observationState,'initial');
+  assert.equal(two.observationReceipt,undefined);
   undispatched(await nextHandler(call('navigate',{url,observationMode:'initial'})));
   const snapshot=parsed(await nextHandler(call('snapshot')));
   assert.equal(snapshot.observationReceipt,first.observationReceipt);
   assert.equal((await nextHandler(call('navigate',{url,observationReceipt:snapshot.observationReceipt}))).success,true);
+  for(const [key,value] of [['documentId','one:2'],['url',url+'/changed'],['protectedContent',true]]){
+    const previous=f.tabOne[key];
+    f.tabOne[key]=value;
+    const changed=parsed(await nextHandler(call('tabs')));
+    assert.equal(changed.tabs.find(tab=>tab.tabId==='one').observationReceipt,undefined,key);
+    f.tabOne[key]=previous;
+  }
 });
 
 test('unknown or protected post-action observations do not acquire a receipt through explicit modes',async t=>{
