@@ -444,3 +444,46 @@ test('native browser projection omits unknown capture stages and stages on unrel
     assert.doesNotMatch(JSON.stringify(result), /PRIVATE_RENDERER_STAGE/);
   }
 });
+
+test('guarded reads recover an observed iframe URL only within the same current top-level document',async t=>{
+  const top='https://careers.example.test/apply?id=87',child=top+'&in_iframe=1';
+  const state={tabId:'one',url:top,documentId:'one:20',owner:taskOwner};
+  const calls=[];
+  const driver={
+    status:()=>({available:true,contained:true,activeTab:'one',tabs:[state]}),
+    perform:async args=>{
+      calls.push(args);
+      if(args.action==='read' && (args.expectedUrl!==state.url || args.expectedDocumentId!==state.documentId)){
+        throw Object.assign(new Error('Guarded read mismatch.'),{code:'BROWSER_INPUT_DOCUMENT_CHANGED',
+          browserReferenceDiagnostic:{reason:args.expectedUrl!==state.url?'input-url-mismatch':'input-document-mismatch'}});
+      }
+      return {...state,frames:[{frame:'main',url:state.url,observation:'content-observed',elements:[]},
+        {frame:'child',url:child,observation:'content-observed',elements:[]}]};
+    }
+  };
+  const browser=new BrowserWorkspace({driver});t.after(()=>browser.close());
+  const handle=createBrowserToolHandler({browser,owner:taskOwner});
+  const run=(action,extra={})=>handle(invoke('one',action,extra));
+  assert.equal((await run('click',{ref:'open'})).success,true);
+  const wrong={expectedUrl:child,expectedDocumentId:state.documentId,query:'Work history'};
+  const correct={action:'read',browser:'relay',tabId:'one',...wrong,expectedUrl:top};
+  const snapshot={action:'snapshot',browser:'relay',tabId:'one'};
+  const before=calls.length;
+  const failed=await run('read',wrong);
+  assert.equal(failed.success,false);
+  assert.equal(failed.code,'BROWSER_INPUT_DOCUMENT_CHANGED');
+  assert.equal(calls.length,before+1,'no implicit recovery or page read');
+  assert.deepEqual(receipt(failed).recovery.nextCall,correct);
+  assert.equal((await handle({name:'relay_browser',arguments:correct})).success,true);
+  const unrelated=await run('read',{...wrong,expectedUrl:top+'&somewhere=else'});
+  assert.deepEqual(receipt(unrelated).recovery.nextCall,snapshot);
+  const invalid=await run('read',{expectedDocumentId:state.documentId,query:'Work history'});
+  assert.equal(invalid.success,false);
+  assert.equal(invalid.code,'BROWSER_VALIDATION');
+  state.documentId='one:21';
+  const stale=await run('read',wrong);
+  assert.deepEqual(receipt(stale).recovery.nextCall,snapshot);
+  const stalePair=await handle({name:'relay_browser',arguments:correct});
+  assert.equal(stalePair.success,false);
+  assert.deepEqual(receipt(stalePair).recovery.nextCall,snapshot);
+});
