@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.87",
+  "version": "2.40.88",
   "publish": true,
-  "appFingerprint": "6ea8b5764102409e65edeb9f436f6e4c3468d6b017542f76b544485e80ceb077",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.87.json",
+  "appFingerprint": "68ca9dfb5d1e87699f91cd43c760069101b27da4e60298b64eafabc8df5f1e4e",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.88.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.87",
-    "reviewedAppFingerprint": "6ea8b5764102409e65edeb9f436f6e4c3468d6b017542f76b544485e80ceb077",
+    "reviewedVersion": "2.40.88",
+    "reviewedAppFingerprint": "68ca9dfb5d1e87699f91cd43c760069101b27da4e60298b64eafabc8df5f1e4e",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Reviewed the independently accepted six-file G1/G3 commit 15d9927ae98d03f992bb0bf6dd68179a12c9629a and its 18 + 98 focused assertions. The candidate includes its complete ancestry and published main 65a9886de819789768eef086f8759559c0d5b362, the 2.40.87 version/notes, the reviewed deadline-fixture synchronization, and hidden-console qualification guidance. The older canonical 74372062 checkout retains 82 uncommitted entries. Its prior 26 exact / 47 different / 9 absent classification is retained, but no prior per-file hash snapshot was found; current dirty bytes have not been established unchanged or newly accepted. That work remains separate and preserved. This acknowledgement binds observed accepted ancestry and the canonical warning to this version/fingerprint; the full source receipt and hosted installer qualification are separate evidence."
+    "note": "Reviewed the browser/bridge outcome repairs and final source candidate 35df2203842946597a415757ada5999022cad458, including the complete published main d5c85890e52ffe2436d0d57dca46d34ad05b332c and independently accepted 15d9927ae98d03f992bb0bf6dd68179a12c9629a ancestry. General action/observation/artifact outcomes, native dispatch evidence, superseded UI lifecycle errors, and fresh-reference recovery were reviewed with preserved genuine-failure controls. The canonical dirty-checkout warning from the previous release remains: that separate working copy has not been newly accepted, and its current bytes are not asserted equal to a missing historical per-file hash snapshot. This acknowledgement binds accepted ancestry and that warning to this version/fingerprint; full source qualification and hosted installer verification remain separate evidence."
   }
 }
