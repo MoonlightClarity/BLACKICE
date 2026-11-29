@@ -25,6 +25,14 @@ The request binds an exact source commit, application fingerprint, source-test r
 
 Do not substitute a passing source test for installed-binary validation, or treat an old receipt as evidence for a newer commit. A normal documentation cleanup is not a release request.
 
+## Finish local release work
+
+Prioritize the requested installation. After the restarted app and saved profile are verified, complete the authorized cleanup of audited regenerable build, staging, and cache artifacts. Preserve durable user data and active source and dependency paths. Review unmerged branches and unique changes for current purpose or superseding work; uniqueness alone is not a retention reason. Apply broader cleanup only within the maintainer’s explicit scope and after checking dependencies.
+
+Record the previous-version rollback installer's version, SHA-256, and recovery location. A verified published installer may be that location when a local copy is not retained; report that recovery then requires a download. A retained current-version installer provides current-version repair.
+
+Report publication, local installation verification, and cleanup separately. Keep cleanup pending or incomplete while authorized work remains, and report completed removals plus any deliberate retention or blocker. Publisher success and disposable installer-test cleanup do not establish that local cleanup finished.
+
 ## Source lineage review and acknowledgement
 
 The normal push-to-main release request continues to trigger publication automatically. Before building an installer, the existing workflow checks the independently maintained remote accepted-development branch and records the exact ancestry finding in the GitHub Actions summary. This warning does not require all experimental branches or worktrees to be clean.
