@@ -160,6 +160,24 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   const normalized = value => String(value || '').replace(/\s+/g, ' ').trim();
   const contextual = Boolean(readContext && query), needle = String(query || '').toLowerCase();
   let previousText, following = 0, matches = 0, textScanned = 0, textIndex = 0, textChars = 0, lastTextIndex = -1;
+  // This optional passage follows visible text nodes in traversal order. It
+  // records adjacency only; it never creates refs or reads control values.
+  let firstMatch = '', matchedPassage, passageNodes = 0, passageClipped = false;
+  function observePassageText(node) {
+    if (++passageNodes > 16000) return;
+    const value = normalized(node.textContent);
+    if (!value) return;
+    if (!firstMatch) {
+      const index = value.toLowerCase().indexOf(needle);
+      if (index < 0) return;
+      const start = Math.max(0, index - Math.max(0, 256 - needle.length));
+      firstMatch = value.slice(start, start + 256).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, '');
+      passageClipped = firstMatch !== value;
+    } else {
+      const followingText = value.slice(0, 256).replace(/[\uD800-\uDBFF]$/, '');
+      matchedPassage = {match:firstMatch, followingText, truncated:passageClipped || followingText !== value};
+    }
+  }
   const excerpt = (value, position) => {
     if (value.length <= 2000) return value;
     truncated = true;
@@ -272,8 +290,14 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
       failure('pointer-observation', 'exception'); return observation;
     }
   };
-  function walk(root, hiddenAncestor = false) {
-    for (const el of root.children || []) {
+  function walk(root, hiddenAncestor = false, passageEligible = true) {
+    const includeText = query && !readContext && passageEligible && !items.length && !matchedPassage && passageNodes < 16000;
+    for (const el of (includeText ? root.childNodes || root.children : root.children) || []) {
+      if (el.nodeType === 3) {
+        if (!items.length && !matchedPassage && passageNodes < 16000) observePassageText(el);
+        continue;
+      }
+      if (!el.tagName) continue;
       if (++scanned > 16000 || items.length >= 300) { truncated = true; return; }
       if (['SCRIPT','STYLE','NOSCRIPT','TEMPLATE'].includes(el.tagName)) continue;
       const style = getComputedStyle(el);
@@ -282,8 +306,8 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
       // Unlike display:none, visibility is inherited and descendants can
       // override it. Keep walking without exposing the hidden node itself.
       if (style.visibility === 'hidden' && !associatedUpload) {
-        if (el.shadowRoot) walk(el.shadowRoot, true);
-        walk(el, true);
+        if (el.shadowRoot) walk(el.shadowRoot, true, false);
+        walk(el, true, false);
         continue;
       }
       const role = controlRole(el);
@@ -319,8 +343,12 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
         if (contextual && (textScanned >= 16000 || textChars >= 22000)) { truncated = true; break; }
         collectText(node);
       }
-      if (el.shadowRoot) walk(el.shadowRoot, hiddenAncestor);
-      walk(el, hiddenAncestor);
+      const allowPassage = includeText && !items.length && !matchedPassage && !uploadOnly && !el.isContentEditable &&
+        !['INPUT','TEXTAREA','SELECT','OPTION'].includes(el.tagName) && !el.hidden &&
+        el.getAttribute('aria-hidden') !== 'true' && style.visibility !== 'collapse' &&
+        style.contentVisibility !== 'hidden' && style.opacity !== '0';
+      if (el.shadowRoot) walk(el.shadowRoot, hiddenAncestor, allowPassage);
+      walk(el, hiddenAncestor, allowPassage);
     }
   }
   walk(document.documentElement);
@@ -356,7 +384,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   }));
   const validation = [...document.querySelectorAll('input,select,textarea')].filter(field => (field.validity?.valid === false || field.getAttribute('aria-invalid') === 'true')).slice(0, 100)
     .map(field => ({ name: String(field.name || field.id || '').slice(0, 256), message: String(field.validationMessage || field.getAttribute('aria-errormessage') || '').slice(0, 1000) }));
-  return { title: document.title, url: location.href, elements: items, text: text.join('\n').slice(0, 22000), truncated, ...(visibleControlsUnderHiddenAncestor ? { observationDiagnostics: { visibleControlsUnderHiddenAncestor } } : {}), ...(semanticRecords.length ? { semanticRecords, semanticTruncated } : {}), ...(forms.length ? { forms } : {}), ...(validation.length ? { validation } : {}), readyState: document.readyState, ...(contextual ? { textContext: { matches, before: 1, after: 8 } } : {}) };
+  return { title: document.title, url: location.href, elements: items, text: text.join('\n').slice(0, 22000), truncated, ...(!items.length && matchedPassage ? {matchedPassage} : {}), ...(visibleControlsUnderHiddenAncestor ? { observationDiagnostics: { visibleControlsUnderHiddenAncestor } } : {}), ...(semanticRecords.length ? { semanticRecords, semanticTruncated } : {}), ...(forms.length ? { forms } : {}), ...(validation.length ? { validation } : {}), readyState: document.readyState, ...(contextual ? { textContext: { matches, before: 1, after: 8 } } : {}) };
 }
 
 async function smoothPageScroll(target, top, left, inspectDiagnostics) {
@@ -1831,6 +1859,16 @@ export class ElectronBrowserDriver extends EventEmitter {
       // keyboard/coordinate context with a newer whole-page document token.
       if (frameDisposed) for (const ref of tab.refs.keys()) if (!this.referenceCurrent(tab, ref)) this.retireReference(tab, ref, this.referenceDiagnostic(tab, ref));
       this.rememberReferences(tab, captured, observedDocumentId);
+      // Keep the exact captured text budget and publish only one adjacent passage
+      // for the entire snapshot, after checking all surviving frame results.
+      let publishPassage = Boolean(query && !readContext && !frames.some(frame => frame.elements.length));
+      for (const frame of frames) {
+        const passage = frame.matchedPassage;
+        if (!passage) continue;
+        if (publishPassage && (!frame.embeddingVisibility || frame.embeddingVisibility.state === 'visible') &&
+            passage.match.length + passage.followingText.length <= remainingText) publishPassage = false;
+        else delete frame.matchedPassage;
+      }
       return { tabId: tab.id, url: observedUrl, documentId: observedDocumentId, title: this.tabTitle(tab), frames, ...(tab.siteNotices?.length ? { siteNotices: structuredClone(tab.siteNotices) } : {}), ...(frames.some(f => f.truncated) ? { hint: 'Large page: supply query to narrow the controls/text, or scroll a virtualized region and inspect again.' } : {}), ...(errors.length ? { frameErrors: errors } : {}), ...(tab.loadError ? { navigationError: tab.loadError } : {}), ...(tab.inputWarning ? { inputWarning: tab.inputWarning } : {}), ...(tab.pendingInteraction ? { pendingInteraction: structuredClone(tab.pendingInteraction) } : {}) };
     }
   }

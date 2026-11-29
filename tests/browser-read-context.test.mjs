@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import vm from 'node:vm';
-import { browserControlDescriptor, browserAssociatedFileInput, browserPointerHitMatches } from '../desktop/browser-control-identity.mjs';
+import { browserControlRole, browserControlDescriptor, browserAssociatedFileInput, browserPointerHitMatches } from '../desktop/browser-control-identity.mjs';
 
 // Exercise the production renderer function and public driver read path. Only
 // Electron and DOM boundaries are fixtures; no website or native app is opened.
@@ -31,7 +31,7 @@ function domFixture(children, protectedFields = []) {
   const key = '__snapshot_fixture', document = { forms: [], title: 'Role fixture', readyState: 'complete', documentElement: { children: [element('body', '', { children })] }, getElementById: () => null,
     querySelectorAll: selector => selector === 'input,select,textarea' ? descendants(children).filter(node => ['INPUT', 'SELECT', 'TEXTAREA'].includes(node.tagName)) : [] };
   const context = vm.createContext({ document, location: { href: 'https://jobs.example.test/role' }, getComputedStyle: el => ({ display: el.hidden ? 'none' : 'block', visibility: el.invisible ? 'hidden' : 'visible' }), [key]: { document, prefix: 'old', credentialFields: new WeakSet(protectedFields) } });
-  const run = (query = '', readContext = false) => JSON.parse(JSON.stringify(vm.runInContext(`(${snapshotSource})(${JSON.stringify(key)},"current",${JSON.stringify(query)},${readContext},${browserControlDescriptor.toString()},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()})`, context)));
+  const run = (query = '', readContext = false) => JSON.parse(JSON.stringify(vm.runInContext(`(${snapshotSource})(${JSON.stringify(key)},"current",${JSON.stringify(query)},${readContext},((el,role=(${browserControlRole})(el))=>(${browserControlDescriptor})(el,role)),${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()})`, context)));
   return { key, context, run };
 }
 function roleFixture() {
@@ -69,6 +69,53 @@ test('queried read includes exactly eight following text nodes while snapshot ke
   const secretSearch = f.run('PASSWORD', true); assert.match(secretSearch.text, /OPAQUE_PASSWORD_SECRET/);
   assert.deepEqual(secretSearch.elements.map(item => item.name), ['Password', 'Protected field']);
   assert.deepEqual(secretSearch.elements.map(item => item.value), ['PASSWORD_VALUE_SECRET', 'OPAQUE_PASSWORD_SECRET'], 'Ordinary password and formerly opaque fields are observable after credential opacity removal.');
+});
+
+test('exact snapshot reports an adjacent visible text node without granting additional controls', () => {
+  // Separate text nodes as observed in the OCHIN listing.
+  const value = element('span', '74,500 - 111,000');
+  const container = element('div', '', {children:[value], childNodes:[text('Salary Description'), value, text('Details')]});
+  const f = domFixture([container]);
+  const snapshot = f.run('salary');
+  assert.equal(snapshot.text, 'Salary Description');
+  assert.deepEqual(snapshot.elements, []);
+  assert.deepEqual(snapshot.matchedPassage, {match:'Salary Description', followingText:'74,500 - 111,000', truncated:false});
+  for (const result of [f.run(), f.run('salary', true), f.run('missing')]) assert.equal(result.matchedPassage, undefined);
+  assert.equal(domFixture([container, element('button', 'Salary')]).run('salary').matchedPassage, undefined);
+});
+
+test('passages exclude hidden and field text, stop at the first pair and bound both strings', () => {
+  const hidden=element('div', '', {hidden:true,children:[element('p','HIDDEN')]});
+  const f=domFixture([element('p','a'.repeat(450)+' Salary'), hidden,
+    element('textarea','PRIVATE'),element('p','UNRENDERED',{invisible:true}),element('span','x'.repeat(600)),
+    element('p','Salary again'),element('p','later')]);
+  const result=f.run('Salary');
+  assert.equal(result.matchedPassage.truncated,true);
+  assert(result.matchedPassage.match.endsWith(' Salary'));
+  assert(result.matchedPassage.match.length<=256);
+  assert.equal(result.matchedPassage.followingText,'x'.repeat(256));
+  assert.equal(domFixture([element('p','Salary')]).run('Salary').matchedPassage,undefined);
+});
+
+test('a page publishes at most one passage within its text budget and none alongside matched controls', async () => {
+  async function inspect(mainText, chosenChild) {
+    const main=readableFrame(domFixture([element('p',mainText),element('p','main value')]));
+    const child={...readableFrame(domFixture(chosenChild)),routingId:13,parent:main};
+    main.framesInSubtree=[main,child];
+    const f=frameFixture(()=>main);
+    f.driver.frameEmbeddingVisibility=async()=>({state:'visible'});
+    return (await f.driver.perform({action:'snapshot',tabId:f.tab.id,query:'Salary'})).frames;
+  }
+  const pair=[element('p','Salary'),element('p','child value')];
+  const both=await inspect('Salary',pair);
+  assert.equal(both.length,2);
+  assert.deepEqual(both.map(f=>f.matchedPassage?.followingText),['main value',undefined]);
+  const control=await inspect('Salary',[element('button','Salary')]);
+  assert(control[1].elements.length>0);
+  assert(control.every(f=>!f.matchedPassage));
+  const full=await inspect('Salary'+'x'.repeat(22000),[element('p','Salary'+'y'.repeat(10000))]);
+  assert.equal(full.reduce((sum,f)=>sum+f.text.length,0),24000);
+  assert(full.every(f=>!f.matchedPassage));
 });
 
 test('a huge adjacent paragraph cannot bury the match and context stays within per-node and total caps', () => {
