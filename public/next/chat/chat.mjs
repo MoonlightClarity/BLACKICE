@@ -75,7 +75,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   };
   let runtimeStatus=getStatus?.()||{};
   const root = () => rootId(state.selected) || 'new';
-  const actionDrafts=new Map(),planningDrafts=new Map(),debugTraceDrafts=new Map();
+  const debugTraceDrafts=new Map();
   const selectedDebugTrace=(owner=root(),runs=state.runs)=>debugTraceDrafts.has(owner)?debugTraceDrafts.get(owner):runs.at(-1)?.debugTrace===true;
   const actionOutline=createActionDirectory({frame:view.shell,api,getRuns:()=>state.runs});
   const selectedMode=(key,drafts)=>{
@@ -83,8 +83,6 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     return chatTurnMode(key,{draft:drafts.get(root()),saved:latest?.[key],defaults:runtimeStatus.runtimeSettings?.chatDefaults,
       existing:Boolean(state.selected),ordinary:latest?.ordinaryChat??ordinaryChatRun(latest)});
   };
-  const selectedActions=()=>selectedMode('directoryActions',actionDrafts);
-  const selectedPlanning=()=>selectedMode('chatPlanning',planningDrafts);
   const turnReceiptsInspector=createTurnReceiptsInspector({frame:view.shell,api,getRuns:()=>state.runs,showLauncher:false,onBack:()=>activityInspector.open()});
   const activityInspector=createActivityInspector({frame:view.shell,api,events,getRunId:()=>state.runs.at(-1)?.id||null,onTurnReceipts:()=>turnReceiptsInspector.open()});
   const pastChatsDrafts=new Map();
@@ -171,9 +169,8 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     activityInspector.refresh(state.selected?state.runs.at(-1)?.id:null);
     const item=state.selected,bucket=selectedBucket(),latest=state.runs.at(-1),busy=state.pending||state.managing||contextControls.isCompacting()||goalControls?.isBusy();
     turnReceiptsInspector.refresh(state.selected?state.runs.at(-1)?.id:null);
-    actionOutline.refresh(state.selected?state.runs.at(-1)?.id:null);
-    view.directoryActions.value=selectedActions();view.chatPlanning.value=selectedPlanning();
-    view.directoryActions.disabled=view.chatPlanning.disabled=Boolean(busy||state.loading||bucket!=='active'||state.runs.some(running));
+    const hasActionHistory=state.runs.some(run=>run.directoryActions==='on'||run.planningModuleReceipts?.length>0);
+    actionOutline.refresh(state.selected&&hasActionHistory?state.runs.at(-1)?.id:null);
     view.pastChats.value=selectedPastChats();
     view.pastChats.disabled=Boolean(busy||state.loading||bucket!=='active'||state.runs.some(running));
     view.debugTrace.value=selectedDebugTrace()?'on':'off';
@@ -652,7 +649,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       const context=active?undefined:contextControls.read();
       const submittedContextRevision=contextControls.revision;
       const result=await submitChat({api,runs:current,task,model:previous&&!submittedModel.explicit?undefined:options.model,
-        effort:options.effort,serviceTier:options.serviceTier,context,goal,pastChats:active?undefined:pastChatsDrafts.get(submittedContextOwner),directoryActions:active?undefined:state.selected?selectedActions():actionDrafts.get(root()),chatPlanning:active?undefined:state.selected?selectedPlanning():planningDrafts.get(root()),
+        effort:options.effort,serviceTier:options.serviceTier,context,goal,pastChats:active?undefined:pastChatsDrafts.get(submittedContextOwner),
         debugTrace:active?undefined:current.length?selectedDebugTrace(submittedContextOwner,current):debugTraceDrafts.get(submittedContextOwner),
         planningMode:options.planningMode,planningExecutionMode:options.planningExecutionMode,attachmentIds:[...(state.attachmentIds.get(root())||[])],
         cwd:(()=>{try{return localStorage.getItem('blackice.next.cwd')||status?.cwd||'';}catch{return status?.cwd||'';}})()});
@@ -664,7 +661,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
         hint(result.receipt.delivery==='rejected'?'Direction saved; live delivery was rejected.':result.receipt.delivery==='uncertain'?'Direction saved; live delivery is uncertain.':(result.receipt.queued===true||result.receipt.delivery==='queued')?'Direction queued.':'Direction delivered.');
       } else if(result.run?.id) {
         modelSelections.consume(submittedModel);
-        pastChatsDrafts.delete(submittedContextOwner);actionDrafts.delete(submittedContextOwner);planningDrafts.delete(submittedContextOwner);debugTraceDrafts.delete(submittedContextOwner);
+        pastChatsDrafts.delete(submittedContextOwner);debugTraceDrafts.delete(submittedContextOwner);
         const run=result.run;
         if(context!==undefined)contextControls.commit(submittedContextOwner,context,submittedContextRevision);
         const item=previous ? {...previous,runId:run.id,latestRunId:run.id}
@@ -856,8 +853,6 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     state.bucket=view.bucket.value;state.list=[];state.indexLimit=CHAT_INDEX_BATCH;
       state.generation++;showNew({focus:false});void loadList();
   });
-  view.directoryActions.addEventListener('change',()=>{if(!view.directoryActions.disabled)actionDrafts.set(root(),view.directoryActions.value);});
-  view.chatPlanning.addEventListener('change',()=>{if(!view.chatPlanning.disabled)planningDrafts.set(root(),view.chatPlanning.value);});
   view.pastChats.addEventListener('change',()=>{if(!view.pastChats.disabled)pastChatsDrafts.set(root(),view.pastChats.value);});
   view.debugTrace.addEventListener('change',()=>{if(!view.debugTrace.disabled)debugTraceDrafts.set(root(),view.debugTrace.value==='on');});
   view.form.addEventListener('submit',event=>{event.preventDefault();void send();});

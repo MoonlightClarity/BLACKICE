@@ -493,20 +493,40 @@ test('Chat shows actual live steer receipt '+message,async t=>{
  await until(()=>f.$('#next-chat-hint').textContent===message);
 });
 
-test('new Chat selector reflects persisted defaults while saved Chat settings stay unchanged',async t=>{
- const f=await chatFixture(t);
- const controls={directoryActions:'#next-chat-directory-actions',chatPlanning:'#next-chat-planning-actions',pastChats:'#next-chat-past-chats'};
- const actual=()=>Object.fromEntries(Object.entries(controls).map(([key,selector])=>[key,f.$(selector).value]));
+test('retired controller controls stay absent while Past Chats keeps default and saved values',async t=>{
+ const f=await chatFixture(t),history=f.families.get('a').runs[0];
  const configured={directoryActions:'on',chatPlanning:'on',pastChats:'on'};
- const saved={directoryActions:'off',chatPlanning:'off',pastChats:'off'};
- Object.assign(f.families.get('a').runs[0],saved);
+ Object.assign(history,{directoryActions:'on',chatPlanning:'on',pastChats:'off'});
+ const assertControls=()=>{
+   for(const id of ['next-chat-directory-actions','next-chat-planning-actions','next-chat-directory-diagnostics'])assert.equal(f.$('#'+id),null);
+ };
  f.workspace.updateStatus({...f.status,runtimeSettings:{chatDefaults:configured}});
- assert.deepEqual(actual(),configured);
- assert.equal(f.$('#next-chat-directory-diagnostics'),null);
+ assertControls();assert.equal(f.$('#next-chat-past-chats').value,'on');
  await f.open('a');
- assert.deepEqual(actual(),saved);
+ assertControls();assert.equal(f.$('#next-chat-past-chats').value,'off');
  f.workspace.updateStatus({...f.status,runtimeSettings:{chatDefaults:configured}});
- assert.deepEqual(actual(),saved);
+ assertControls();assert.equal(f.$('#next-chat-past-chats').value,'off');
+ assert.equal(history.directoryActions,'on');assert.equal(history.chatPlanning,'on');
+});
+
+test('Action outline stays hidden for new off work and remains available for loaded historical evidence',async t=>{
+ const f=await chatFixture(t);
+ const launch=[...f.mount.querySelectorAll('button')].find(button=>button.textContent==='Action outline');
+ assert.ok(launch);assert.equal(launch.hidden,true);
+ const a=f.families.get('a').runs[0],b=f.families.get('b').runs[0];
+ Object.assign(a,{directoryActions:'off',chatPlanning:'off'});
+ Object.assign(b,{directoryActions:'off',chatPlanning:'off'});
+ await f.open('a');assert.equal(launch.hidden,true,'a new off conversation has no outline to advertise');
+ const prior=saved('b-prior',undefined,{taskId:'b',directoryActions:'on',chatPlanning:'on'});
+ f.families.get('b').runs.unshift(prior);
+ f.workspace.openConversationId('b');
+ await until(()=>f.workspace.getState().selected==='b'&&f.workspace.getState().runCount===2);
+ assert.equal(launch.hidden,false,'prior Directory history remains reachable after an off continuation');
+ const receiptRun=saved('c',undefined,{directoryActions:'off',chatPlanning:'on',planningModuleReceipts:[{type:'planning.module',runId:'c',taskId:'c',nodeId:'agent',moduleId:'builtin-decomposition',artifact:'pending-actions',phase:'completed',revision:1,actionId:'inspect'}]});
+ f.families.set('c',{rootId:'c',state:'active',runs:[receiptRun]});
+ await f.open('c');assert.equal(launch.hidden,false,'actual saved planning receipts also retain the viewer');
+ assert.equal(prior.directoryActions,'on');assert.equal(b.directoryActions,'off');
+ assert.equal(f.calls.some(call=>call.method==='POST'),false,'view selection does not change execution or history');
 });
 
 test('legacy ordinary Chat displays the current Past Chats default and submits only an explicit draft',async t=>{

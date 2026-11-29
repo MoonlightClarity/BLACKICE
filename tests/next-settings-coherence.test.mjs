@@ -46,18 +46,17 @@ test('Config keeps troubleshooting out of General and opens it read-only',async 
 
 test('runtime save cannot silently rewrite Chat response choices',async t=>{const f=await fixture(t);await f.$('#next-runtime-settings-form').dispatch('submit');await settle();const write=f.calls.find(x=>x.route==='/api/runtime/settings'&&x.method==='POST');assert.ok(write);for(const field of ['defaultEffort','defaultServiceTier','verbosity'])assert.equal(Object.hasOwn(write.body,field),false);});
 
-test('Config saves only explicitly edited new Chat defaults and shows durable values',async t=>{
+test('Config retires controller defaults and saves only explicitly edited Past Chats',async t=>{
  const f=await fixture(t);
- const value=key=>f.$('#next-chat-default-'+key).value;
- const choose=async(key,mode)=>{const setting=f.$('#next-chat-default-'+key);setting.value=mode;await setting.dispatch('change');};
- assert.equal(f.$('#next-chat-default-directoryDiagnostics'),null);
- assert.equal(value('pastChats'),'off');
- await choose('directoryActions','on');await choose('pastChats','on');
+ f.workspace.updateStatus({runtimeSettings:{chatDefaults:{directoryActions:'on',chatPlanning:'on',pastChats:'off'}}});
+ for(const key of ['directoryDiagnostics','directoryActions','chatPlanning'])assert.equal(f.$('#next-chat-default-'+key),null);
+ const control=f.$('#next-chat-default-pastChats');assert.equal(control.value,'off');
+ control.value='on';await control.dispatch('change');
  await f.$('#next-chat-defaults-form').dispatch('submit');await settle();
  const write=f.calls.find(x=>x.route==='/api/runtime/settings'&&x.method==='POST');
- assert.deepEqual(write.body,{chatDefaults:{directoryActions:'on',pastChats:'on'}});
- assert.equal(f.$('#next-chat-defaults-feedback').textContent,'Saved.');
- assert.equal(value('directoryActions'),'on');assert.equal(value('pastChats'),'on');
- f.workspace.updateStatus({runtimeSettings:{chatDefaults:{directoryActions:'off',pastChats:'off'}}});
- assert.equal(value('directoryActions'),'off');assert.equal(value('pastChats'),'off');
+ assert.deepEqual(write.body,{chatDefaults:{pastChats:'on'}});
+ assert.equal(f.$('#next-chat-defaults-feedback').textContent,'Saved.');assert.equal(control.value,'on');
+ f.workspace.updateStatus({runtimeSettings:{chatDefaults:{directoryActions:'on',chatPlanning:'on',pastChats:'off'}}});
+ assert.equal(control.value,'off');
+ for(const key of ['directoryActions','chatPlanning'])assert.equal(f.$('#next-chat-default-'+key),null);
 });

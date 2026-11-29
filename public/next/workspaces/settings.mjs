@@ -6,7 +6,7 @@ import { enableProviderForModel } from '../../provider-availability.mjs';
 import { createContextControls } from '../core/context-controls.mjs';
 import {chatTurnMode} from '../../chat-turn-defaults.mjs';
 
-const chatDefaultFields=[['directoryActions','Directory',[['off','Off'],['on','On']]],['chatPlanning','Planning',[['off','Off'],['on','On']]],['pastChats','Search Previous Chats',[['off','Off'],['on','On demand']]]];
+const chatDefaultFields=[['pastChats','Search Previous Chats',[['off','Off'],['on','On demand']]]];
 
 export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{}}) {
   mount.innerHTML=[
