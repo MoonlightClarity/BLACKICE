@@ -39,6 +39,7 @@ test('saved common Instructions are pinned across nodes and explicit empty appli
   release(); await engine.executions.get(first.id);
   const completed = engine.getRun(first.id); assert.equal(completed.status, 'completed', completed.error);
   assert.equal(runtime.calls.length, 2);
+  assert.match(runtime.calls[0].prompt, /Return a useful handoff with the work performed/, 'the upstream workflow agent hands its work to the downstream agent');
   for (const [index, id] of ['a', 'b'].entries()) {
     const audit = completed.nodes[id].instructionAudit, core = audit.sections.find(item => item.id === 'core');
     assert.equal(core.text, owner.content); assert.equal(core.revision, owner.revision); assert.equal(core.sourceHash, owner.hash);
@@ -65,6 +66,10 @@ test('saved common Instructions are pinned across nodes and explicit empty appli
     edges: [{ source: 'input', target: 'agent' }, { source: 'agent', target: 'output' }], settings: { planningMode: 'off' } };
   const correctionStart = engine.startRun({ workflow: correctionWorkflow, input: { task: 'Describe the current fixture.', directoryMode: 'off' } });
   await engine.executions.get(correctionStart.id);
+  assert.doesNotMatch(runtime.calls.at(-1).prompt, /Return a useful handoff with the work performed/, 'the ordinary Chat agent delivers directly to the user');
+  assert.doesNotMatch(runtime.calls.at(-1).prompt, /UPSTREAM RESULTS \(context from previous agents\)/);
+  assert.ok(runtime.calls.at(-1).prompt.includes(correctionWorkflow.nodes[1].prompt));
+  assert.ok(runtime.calls.at(-1).prompt.includes('Describe the current fixture.'));
   assert.ok(runtime.calls.at(-1).dynamicTools.some(tool => tool.name === 'relay_browser'));
   assert.ok(runtime.calls.at(-1).dynamicTools.some(tool => tool.name === 'relay_browser_signin'), 'available browser capability exposes sign-in without domain or URL wording');
   const constrained = engine.continueRun(correctionStart.id, { nodeId: 'agent', message: 'Do not use a ledger.' });
