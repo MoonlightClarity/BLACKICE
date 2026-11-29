@@ -2,7 +2,13 @@
 
 This file summarizes meaningful changes. Older source notes remain recoverable through Git history rather than as hundreds of permanent files in the current tree.
 
-## BLACKICE 2.40.86 — reliable direct execution and continuity
+## BLACKICE 2.40.87 — reliable continuation and current Goal evidence
+
+- Keeps compact, attributed tool-result projections when resumed history still requires automatic compaction. The original transcript remains available for exact recovery.
+- Records tool activity that occurs after a saved Goal progress checkpoint, so continuations revalidate older next-action proposals against later results. Progress counters are not treated as proof that no useful work or completed outcome exists.
+- Clarifies that a progress report is a nonterminal checkpoint and preserves the full user objective when fitting continuation guidance. Execution continues within the existing user scope, stop controls, deadlines, and budgets.
+
+## Previous published Windows release: 2.40.86 — reliable direct execution and continuity
 
 - Integrates the complete accepted development line, including browser interaction and recovery, Goal continuation, durable action receipts, conversation archives, and past-chat recall repairs.
 - Retires automatic Chat Planning and Action Directory from ordinary chats and Goals. Saved controller preferences no longer reactivate them. Existing plans, conversation history, checkpoints, and explicit development experiments remain available.
