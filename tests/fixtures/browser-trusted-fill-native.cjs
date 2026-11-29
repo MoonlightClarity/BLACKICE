@@ -51,12 +51,12 @@ async function main() {
   let formObservation;
   for (let attempt = 0; attempt < 20; attempt++) {
     formObservation = await driver.perform({ action: 'read', tabId: tab.id });
-    if (formObservation.frames.some(frame => frame.url.endsWith('/empty') && frame.observation === 'no-content-observed')
+    if (formObservation.frames.some(frame => frame.url.endsWith('/empty') && frame.observation === 'not-rendered')
       && formObservation.frames.some(frame => frame.url.endsWith('/frame') && frame.elements.some(item => item.name === 'Frame field'))) break;
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   check('native browser distinguishes the empty hidden document from observed embedded controls', () => {
-    assert.equal(formObservation.frames.find(frame => frame.url.endsWith('/empty'))?.observation, 'no-content-observed');
+    assert.equal(formObservation.frames.find(frame => frame.url.endsWith('/empty'))?.observation, 'not-rendered');
     const embedded = formObservation.frames.find(frame => frame.url.endsWith('/frame'));
     assert.equal(embedded?.observation, 'content-observed');
     assert.ok(embedded?.elements.some(item => item.name === 'Frame field'));
@@ -102,7 +102,7 @@ async function main() {
   check('invalid native month input rejects without changing the field', () => assert.equal(unchangedMonth, ''));
   await fill('Rich text', 'Rich replacement'); await commit(); current = await state();
   check('contenteditable trusted replacement remains supported', () => assert.equal(current.fields.rich.committed, 'Rich replacement'));
-  await fill('Rich text', ''); await commit(); current = await state();
+  const richClear = await fill('Rich text', ''); assert.notEqual(richClear.success, false); await commit(); current = await state();
   check('contenteditable empty replacement uses trusted deletion', () => assert.equal(current.fields.rich.committed, ''));
   for (const name of ['Read only', 'Disabled']) { await fresh(); const target = ref(name); await assert.rejects(driver.perform({ action: 'fill', tabId: tab.id, ref: target, text: 'must not write', expectedUrl: snapshot.url, expectedDocumentId: snapshot.documentId }), /read only|disabled/); }
   const protectedValues = await wc.executeJavaScript(`['readonly','disabled'].map(id=>({value:document.getElementById(id).value,trustedInputs:fixture.fields[id].trustedInputs}))`);
@@ -114,6 +114,43 @@ async function main() {
   const childState = await child.executeJavaScript('({field:structuredClone(window.fixture.fields.name),raw:document.getElementById("name").value})');
   check('cross-origin iframe fill reaches its own trusted application state', () => { assert.equal(childState.raw, 'Frame 東京🚀'); assert.equal(childState.field.committed, 'Frame 東京🚀'); assert.ok(childState.field.trustedInputs > 0); });
   report.frameProcesses = { main: wc.mainFrame.processId, child: child.processId, crossProcess: wc.mainFrame.processId !== child.processId };
+  await child.executeJavaScript(`(()=>{
+    const choice=document.createElement('select'); choice.setAttribute('aria-label','Controlled choice');
+    choice.add(new Option('First','a')); choice.add(new Option('Second','b')); document.body.prepend(choice);
+    choice.onchange=()=>{fixture.selectionChanges=(fixture.selectionChanges||0)+1; queueMicrotask(()=>{choice.value='a';});};
+    const field=document.getElementById('name'); field.oninput=()=>{field.value=field.value.toUpperCase();};
+  })()`);
+  await fresh();
+  const selectRef=ref('Controlled choice');
+  const changed=await driver.perform({ action:'select', tabId:tab.id, ref:selectRef, value:'b', expectedUrl:snapshot.url, expectedDocumentId:snapshot.documentId });
+  const transformed=await fill('Frame field', 'mixed');
+  const retained=await child.executeJavaScript("({selection:document.querySelector('select').value,edits:fixture.selectionChanges,text:document.getElementById('name').value})");
+  check('settled exact cross-origin controls report a changed value and the original input dispatch', () => {
+    assert.deepEqual(retained,{selection:'a',edits:1,text:'MIXED'});
+    for (const result of [changed, transformed]) {
+      assert.equal(result.success,false); assert.equal(result.code,'BROWSER_FIELD_VALUE_DIFFERENT');
+      assert.equal(result.actionDispatched,true); assert.equal(result.inputDispatched,true);
+    }
+    assert.equal(changed.frames.flatMap(frame=>frame.elements).find(item=>item.ref===selectRef).value,'a');
+    assert.equal(transformed.receipt.filled,false);
+  });
+  await child.executeJavaScript("document.getElementById('name').oninput=e=>{const replacement=e.target.cloneNode();replacement.value='replacement state';e.target.replaceWith(replacement);}");
+  const replaced=await fill('Frame field','edited old control');
+  check('replaced field reports an unobserved final value and keeps its dispatch receipt', () => {
+    assert.equal(replaced.fieldValueState,'unobserved'); assert.equal(replaced.inputDispatched,true);
+    assert.notEqual(replaced.success,false);
+    assert.equal(replaced.frames.flatMap(frame=>frame.elements).find(item=>item.name==='Frame field').value,'replacement state');
+  });
+  const longValue='x'.repeat(350)+'a', longOK=await fill('Frame field',longValue);
+  await child.executeJavaScript("document.getElementById('name').oninput=e=>{e.target.value=e.target.value.slice(0,-1)+'b';}");
+  const longChanged=await fill('Frame field',longValue);
+  check('field verdict compares beyond the published 300-character preview without expanding it', () => {
+    assert.notEqual(longOK.success,false); assert.equal(longOK.fieldValueState,undefined);
+    assert.equal(longChanged.code,'BROWSER_FIELD_VALUE_DIFFERENT');
+    const observed=longChanged.frames.flatMap(frame=>frame.elements).find(item=>item.name==='Frame field');
+    assert.equal(observed.value.length,300); assert.ok(!JSON.stringify(longChanged).includes(longValue));
+    assert.ok(!JSON.stringify(longChanged).includes('editedField'));
+  });
   await fresh(); await assert.rejects(driver.perform({ action: 'fill', tabId: tab.id, ref: ref('Redirect on select'), text: 'must not reach another field', expectedUrl: snapshot.url, expectedDocumentId: snapshot.documentId }), /lost focus|could not be selected/);
   const redirected = await wc.executeJavaScript(`({raw:document.getElementById('redirect').value,address:document.getElementById('address').value,selectionRedirects:fixture.selectionRedirects})`);
   check('selection focus redirection cannot send replacement into another field', () => { assert.equal(redirected.selectionRedirects, 1); assert.equal(redirected.raw, 'preserve'); assert.equal(redirected.address, 'Main remains separate'); });

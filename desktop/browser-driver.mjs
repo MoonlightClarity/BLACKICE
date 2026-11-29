@@ -19,6 +19,7 @@ import { NativePasswordManager, passwordManagerURL, passwordManagerPreload } fro
 import { prepareBrowserCompatibility } from './browser-compatibility.mjs';
 import { projectBrowserControlBinding, projectPointerEvidence, projectBrowserFailureDiagnostic } from '../lib/browser-reference-diagnostic.mjs';
 import { BrowserDiagnostics } from '../lib/browser-diagnostics.mjs';
+import { browserFieldEditOutcome } from '../lib/browser-field-edit-outcome.mjs';
 import { BrowserTabDiagnostics, diagnosticText } from '../lib/browser-tab-diagnostics.mjs';
 import { BrowserProtection, protectionOrigin } from '../lib/browser-protection.mjs';
 import { BrowserSurfaceHost } from './browser-surface.mjs';
@@ -153,7 +154,8 @@ const bounded = (promise, signal, ms = 12000) => new Promise((resolve, reject) =
 
 // The same function executes inside each frame, including cross-origin frames.
 // No Node APIs, keys or local application handles are exposed to the page.
-function pageSnapshot(key, prefix, query, readContext = false, describeControl, associatedFileInput, pointerHitMatches, controlRole) {
+function pageSnapshot(key, prefix, query, readContext = false, describeControl, associatedFileInput, pointerHitMatches, controlRole, editRead) {
+  let editedField;
   let state = globalThis[key];
   if (!state || state.document !== document || state.prefix !== prefix) state = globalThis[key] = { document, prefix, documentId: Math.random().toString(36).slice(2), elements: new Map(), identities: new Map(), descriptors: new WeakMap(), ids: new WeakMap(), next: 0 };
   const items = [], text = []; let scanned = 0, truncated = false, visibleControlsUnderHiddenAncestor = 0;
@@ -330,6 +332,15 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
         const matches = !query || `${label} ${value ?? ''}`.toLowerCase().includes(needle)
           || (typeof el.type === 'string' && el.type.toLowerCase().includes(needle));
         if (matches) {
+          // The native host consumes this one control's readback before publishing
+          // frames. Only the opaque ref and length limit enter this renderer.
+          if (ref === editRead?.ref && typeof value === 'string') {
+            const observed = el.isContentEditable ? String(el.innerText ?? value) : value;
+            editedField = { value: observed.slice(0, editRead.limit), length: observed.length,
+              type: el.isContentEditable ? 'contenteditable' : el.tagName === 'TEXTAREA' ? 'textarea' : el.type,
+              multiple: el.multiple === true,
+              ...(el.isContentEditable && value !== observed ? { textContent: value.slice(0, editRead.limit), textLength: value.length } : {}) };
+          }
           state.elements.delete(ref); state.elements.set(ref, el); state.identities.set(ref, descriptor);
           if (hiddenAncestor) visibleControlsUnderHiddenAncestor++;
           // Only report browser-declared requirements, not label punctuation or inferred server rules.
@@ -393,7 +404,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   }));
   const validation = [...document.querySelectorAll('input,select,textarea')].filter(field => (field.validity?.valid === false || field.getAttribute('aria-invalid') === 'true')).slice(0, 100)
     .map(field => ({ name: String(field.name || field.id || '').slice(0, 256), message: String(field.validationMessage || field.getAttribute('aria-errormessage') || '').slice(0, 1000) }));
-  return { title: document.title, url: location.href, elements: items, text: text.join('\n').slice(0, 22000), truncated, ...(!items.length && matchedPassage ? {matchedPassage} : {}), ...(visibleControlsUnderHiddenAncestor ? { observationDiagnostics: { visibleControlsUnderHiddenAncestor } } : {}), ...(semanticRecords.length ? { semanticRecords, semanticTruncated } : {}), ...(forms.length ? { forms } : {}), ...(validation.length ? { validation } : {}), readyState: document.readyState, ...(contextual ? { textContext: { matches, before: 1, after: 8 } } : {}) };
+  return { ...(editedField ? { editedField } : {}), title: document.title, url: location.href, elements: items, text: text.join('\n').slice(0, 22000), truncated, ...(!items.length && matchedPassage ? {matchedPassage} : {}), ...(visibleControlsUnderHiddenAncestor ? { observationDiagnostics: { visibleControlsUnderHiddenAncestor } } : {}), ...(semanticRecords.length ? { semanticRecords, semanticTruncated } : {}), ...(forms.length ? { forms } : {}), ...(validation.length ? { validation } : {}), readyState: document.readyState, ...(contextual ? { textContext: { matches, before: 1, after: 8 } } : {}) };
 }
 
 async function smoothPageScroll(target, top, left, inspectDiagnostics) {
@@ -1809,7 +1820,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       return unknown('inspection-unavailable');
     }
   }
-  async snapshot(tab, query, signal, { readContext = false } = {}) {
+  async snapshot(tab, query, signal, { readContext = false, fieldEdit } = {}) {
     if (tab.pendingInteraction?.automatic && tab.alertAcknowledgement) await bounded(tab.alertAcknowledgement, signal, 8500);
     if (tab.providerKeyProtected) return { tabId: tab.id, url: this.tabURL(tab), documentId: inputDocumentId(tab), frames: [], protectedContent: true, hint: 'This API-key page is masked for tools. Use protected provider key inspection or the local human browser view.' };
     if (tab.pendingInteraction?.status === 'pending') return this.interactionReceipt(tab, { frames: [] });
@@ -1878,7 +1889,9 @@ export class ElectronBrowserDriver extends EventEmitter {
           // not start a renderer inspection after that deadline has expired.
           if (Date.now() >= captureDeadline) { skippedByTimeLimit = allFrames.length - index; break; }
           const prefix = `${stamp.mainRevision}-${stamp.lineage.map(value => value.revision).join('_')}-${frameLabel}`;
-          const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()})`), signal, Math.max(1, Math.min(captureDeadline - Date.now(), frame === mainFrame ? 5000 : 500)));
+          const editRead = fieldEdit && tab.refs.get(fieldEdit.ref) === frame
+            ? { ref: fieldEdit.ref, limit: Math.min(16384, Math.max(300, fieldEdit.expected.length + 1)) } : null;
+          const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()},${JSON.stringify(editRead)})`), signal, Math.max(1, Math.min(captureDeadline - Date.now(), frame === mainFrame ? 5000 : 500)));
           if (!this.frameStampCurrent(tab, stamp)) {
             if (frame === mainFrame) { changedRead = true; break; }
             frameDisposed = true; errors.push({ frame: frameLabel, ...(this.frameNavigationPending(tab, frame) ? { navigationUnsettled: true } : {}), error: 'Child frame changed during inspection.' }); continue;
@@ -1886,7 +1899,9 @@ export class ElectronBrowserDriver extends EventEmitter {
           if (value.elements.length > remainingElements || value.text.length > remainingText) value.truncated = true;
           value.elements = value.elements.slice(0, remainingElements); value.text = value.text.slice(0, remainingText);
           remainingElements -= value.elements.length; remainingText -= value.text.length;
-          captured.push({ stamp, elements: value.elements });
+          const editedField = value.editedField;
+          delete value.editedField;
+          captured.push({ stamp, elements: value.elements, editedField });
           // An embedded document URL is not evidence of rendered content. This
           // describes this capture only, not visibility of the embedding frame.
           const observation = query || value.truncated || value.readyState !== 'complete' ? 'unknown'
@@ -1938,6 +1953,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       // keyboard/coordinate context with a newer whole-page document token.
       if (frameDisposed) for (const ref of tab.refs.keys()) if (!this.referenceCurrent(tab, ref)) this.retireReference(tab, ref, this.referenceDiagnostic(tab, ref));
       this.rememberReferences(tab, captured, observedDocumentId);
+      if (fieldEdit) fieldEdit.observed = captured.find(entry => entry.editedField)?.editedField;
       // Keep the exact captured text budget and publish only one adjacent passage
       // for the entire snapshot, after checking all surviving frame results.
       let publishPassage = Boolean(query && !readContext && !frames.some(frame => frame.elements.length));
@@ -3442,6 +3458,8 @@ export class ElectronBrowserDriver extends EventEmitter {
         await bounded(new Promise(resolve => setTimeout(resolve, 120)), signal, 1000);
       } while (true);
     }
+    const fieldEdit = ['fill', 'select'].includes(args.action) && receipt
+      ? { ref: args.ref, expected: args.action === 'select' ? args.value : fillText } : null;
     const quietRecovery = settleRecoveryRead && args.action === 'snapshot';
     cancel(signal); await navigation?.wait();
     if (!quietRecovery) await this.settle(tab, signal);
@@ -3469,7 +3487,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       if (tab.loadError) throw navigationFailure(tab);
       observedMainRevision = tab.mainRevision;
       try {
-        result = await this.snapshot(tab, args.query, signal, { readContext: args.action === 'read' });
+        result = await this.snapshot(tab, args.query, signal, { readContext: args.action === 'read', fieldEdit });
         if (guardedRead) this.assertInputDocument(tab, args);
       }
       catch (cause) {
@@ -3497,7 +3515,9 @@ export class ElectronBrowserDriver extends EventEmitter {
       && result.documentId === inputDocumentId(tab) && result.url === this.tabURL(tab)) {
       tab.capacityReadOnlyOpen = {documentId:result.documentId,url:result.url};
     }
-    return { ...result, ...(receipt ? { receipt } : {}), ...(capacityReclamation ? {capacityReclamation} : {}), tabs: this.status().tabs };
+    const editOutcome = fieldEdit && !result.protectedContent
+      ? browserFieldEditOutcome(args.action, fieldEdit.expected, fieldEdit.observed, receipt) : {};
+    return { ...result, ...(receipt ? { receipt } : {}), ...editOutcome, ...(capacityReclamation ? {capacityReclamation} : {}), tabs: this.status().tabs };
     } finally { navigation?.dispose(); await releaseInputFocus?.(); }
     } catch (reason) {
       // A leaf helper may prove its input was not sent. That cannot erase an

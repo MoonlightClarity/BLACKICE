@@ -7,10 +7,24 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import vm from 'node:vm';
-import { browserControlDescriptor, browserPointerHitMatches, browserAssociatedFileInput } from '../desktop/browser-control-identity.mjs';
+import { browserControlRole, browserControlDescriptor, browserPointerHitMatches, browserAssociatedFileInput } from '../desktop/browser-control-identity.mjs';
+
+import { browserFieldEditOutcome } from '../lib/browser-field-edit-outcome.mjs';
 
 const source = await fs.readFile(new URL('../desktop/browser-driver.mjs', import.meta.url), 'utf8');
 const elementSource = source.slice(source.indexOf('function elementAction('), source.indexOf('\nasync function elementActionResult('));
+
+test('native value normalization is distinct from a page changing an exact field value', () => {
+  const outcome=(action, expected, value, type, multiple=false)=>browserFieldEditOutcome(action,expected,{value,length:value.length,type,multiple},{filled:true});
+  for(const [expected,value,type,multiple] of [
+    ['a\r\nb','a\nb','textarea'], ['  a@example.test,   b@example.test  ','a@example.test,b@example.test','email',true],
+    ['  https://example.test/  ','https://example.test/','url'], ['1.00','1','number'],
+  ]) assert.deepEqual(outcome('fill',expected,value,type,multiple),{});
+  assert.equal(outcome('fill','9007199254740992','9007199254740993','number').fieldValueState,'different');
+  assert.equal(outcome('select','01','1','select-one').fieldValueState,'different');
+  assert.equal(outcome('fill','Case','case','text').fieldValueState,'different');
+  assert.equal(browserFieldEditOutcome('select','a',undefined,{selected:'a'}).fieldValueState,'unobserved');
+});
 
 test('renderer fill and replacement preparation reject missing or non-string text without touching existing input', () => {
   for (const action of ['fill', 'fill-ready']) for (const payload of [{}, { value: 'Sample Operator' }, { text: '', value: 'Sample Operator' }, { text: 'Intended Operator', value: 'Different Operator' }, { text: null }, { text: 0 }, { text: false }, { text: [] }, { text: {} }]) {
@@ -130,6 +144,7 @@ test('renderer stale diagnostics distinguish fixed causes and redact control con
       select() { calls.push('select'); }, dispatchEvent() { calls.push('input'); },
     };
     const context = vm.createContext({
+      browserControlRole,
       fixture: { elements: new Map([['field', field]]), identities: new Map([['field', JSON.stringify(['INPUT', 'text', 'textbox', 'PRIVATE_OLD_LABEL'])]]) },
       document: { activeElement: null, getElementById: () => null },
       getComputedStyle: () => ({ display: kind === 'hidden' ? 'none' : 'block', visibility: 'visible' }),

@@ -458,6 +458,34 @@ test('fill and select receipts omit echoed page values, URLs, images and dialog 
   assert.deepEqual(observed, [secret, secret, secret]);
 });
 
+test('controlled field outcomes retain dispatch and verification without storing either value or replaying input', async t => {
+  for (const mode of ['different','unobserved']) await t.test(mode, async t => {
+    const marker='private-form-state-marker'; let writes=0;
+    const browser=new BrowserWorkspace({driver:{
+      status:()=>({contained:true,available:true,tabs:[{tabId:'one',documentId:'one:1',url:'https://example.test/form'}],activeTab:'one'}),
+      perform:async args=>{
+        const page={tabId:'one',documentId:'one:1',url:'https://example.test/form',frames:[{frame:'main',elements:[{ref:'field',role:'textbox',value:marker}]}]};
+        if(args.action==='snapshot')return page;
+        writes++;
+        return {...page,inputDispatched:true,actionDispatched:true,fieldValueState:mode,
+          ...(mode==='different'?{success:false,code:'BROWSER_FIELD_VALUE_DIFFERENT',error:marker}:{}),
+          receipt:{filled:mode!=='different',characters:args.text.length,input:'browser'}};
+      },
+      close:async()=>{},
+    }});
+    t.after(()=>browser.close());
+    const {api,dataDir}=await harness(t,{browser});
+    const args={requestId:'controlled-'+mode,action:'fill',tabId:'one',ref:'field',text:marker};
+    const pending=await api.call('blackice_browser_action',args,client),done=await waitJob(api,pending.jobId);
+    assert.equal(done.status,mode==='different'?'failed':'succeeded'); assert.deepEqual(done.effects,{possible:true,confirmed:false});
+    const receipt=JSON.parse(done.result.text.text);
+    assert.equal(receipt.fieldValueState,mode); assert.equal(receipt.inputDispatched,true); assert.equal(receipt.actionDispatched,true);
+    if(mode==='different'){assert.equal(receipt.code,'BROWSER_FIELD_VALUE_DIFFERENT');assert.equal(receipt.receipt.filled,false);}
+    assert.doesNotMatch(stored(dataDir,pending.jobId),new RegExp(marker));
+    assert.equal((await api.call('blackice_browser_action',args,client)).jobId,pending.jobId);assert.equal(writes,1);
+  });
+});
+
 test('private browser failures preserve safe diagnostic facts across saved receipts and exact replay', async t => {
   const secret = 'private-diagnostic-content-marker';
   const cases = [
