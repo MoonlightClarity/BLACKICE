@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.85",
+  "version": "2.40.86",
   "publish": true,
-  "appFingerprint": "b0b846fa02f28d462b59361d8e65d5d0e181d075a4eac81bf7a763f8a3f86639",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.85.json",
+  "appFingerprint": "5f51d6aa907144d177c3a5f1438f64ebd83c1c3baf00116a3c547685fe8b76fb",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.86.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.85",
-    "reviewedAppFingerprint": "b0b846fa02f28d462b59361d8e65d5d0e181d075a4eac81bf7a763f8a3f86639",
-    "reviewedAcceptedTip": "a25a12f775daa976bf6522fbe4c0812c4da1e8c5",
+    "reviewedVersion": "2.40.86",
+    "reviewedAppFingerprint": "5f51d6aa907144d177c3a5f1438f64ebd83c1c3baf00116a3c547685fe8b76fb",
+    "reviewedAcceptedTip": "68e14e92ee98f2084901ebdc32c78207b618d472",
     "reviewedOutcome": "included",
-    "note": "Verified the independent accepted-development tip after its deliberate fast-forward to the already qualified recovery merge. The candidate preserves the accepted Runtime, published 2.40.84, overnight work, all thirteen morning repair commits and recovered WIP; its application fingerprint and canonical source index match the archived full Windows qualification. This review records source lineage; merging this release request separately initiates publication."
+    "note": "Reviewed the independent accepted-development tip and included its complete history, the published main ancestry, and the final source qualification repairs. The older canonical checkout retains 82 uncommitted entries: 26 exactly match accepted content, 47 differ from subsequent accepted development, and 9 are one-off scripts absent from the accepted tree. All production paths and new modules from that work are represented in the accepted lineage; historical exploratory work remains preserved in its original checkout rather than overlaid onto the release. This acknowledgement records observed inclusion and the preserved-worktree warning; publication still requires the unchanged full Windows source receipt and fresh hosted installer qualification."
   }
 }

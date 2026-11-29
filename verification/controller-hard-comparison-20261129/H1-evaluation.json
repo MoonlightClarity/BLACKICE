@@ -1,0 +1,363 @@
+{
+  "experiment": "H1-durable-workflow",
+  "sourceCommit": "776d633db92ee235b396c34b1f472e750c7342ee",
+  "manifestSha256": "586fdbfc3b6043e2c7c43edc1868208ef608fc5c958e88c9ac87ffa6cb17c400",
+  "oracleSha256": "6cced5320d8331a31ba6eebe9beeff3d3efea4d744f81a595de34c2c7a271ffe",
+  "publicSpecificationSha256": "6774b69afb221be6d4397ddd4ead47ccfd2cade7177863275c286408f92a4f0f",
+  "sealedPairArchiveSha256": "d0887ce2f617ad972c2d763dd93d183ea93270e6b238deaa0ef28125357cfa72",
+  "model": "gpt-6-luna",
+  "effort": "max",
+  "absoluteWallCapMsPerArm": 1800000,
+  "order": [
+    "neither",
+    "planning-directory"
+  ],
+  "normalizedTaskSha256": "fd554917f0006afc84c8fd3db484387a087b94dd05de6e9ad134db733c8e67a0",
+  "metrics": {
+    "neither": {
+      "runId": "349be365-c940-40f7-8fcf-e0f4056c3629",
+      "status": "completed",
+      "valid": true,
+      "censored": false,
+      "elapsedMs": 313307,
+      "toolCalls": 55,
+      "providerInvocations": 1,
+      "actualModes": {
+        "directoryActions": "off",
+        "chatPlanning": "off",
+        "directoryDiagnostics": "off",
+        "pastChats": "off"
+      },
+      "preparatoryInvocations": 0,
+      "directoryToolCalls": 0,
+      "toolCounts": {
+        "relay_skills": 2,
+        "relay_workspace": 53
+      },
+      "rawToolFailures": [
+        {
+          "sequence": 17,
+          "name": "relay_workspace",
+          "action": "run",
+          "success": false,
+          "code": "WORKSPACE_COMMAND_EXIT_NONZERO"
+        },
+        {
+          "sequence": 19,
+          "name": "relay_workspace",
+          "action": "run",
+          "success": false,
+          "code": "WORKSPACE_COMMAND_EXIT_NONZERO"
+        },
+        {
+          "sequence": 23,
+          "name": "relay_workspace",
+          "action": "patch",
+          "success": false,
+          "code": null
+        },
+        {
+          "sequence": 30,
+          "name": "relay_workspace",
+          "action": "patch",
+          "success": false,
+          "code": null
+        }
+      ],
+      "usage": {
+        "inputTokens": 1262428,
+        "outputTokens": 23509,
+        "totalTokens": 1285937,
+        "cachedInputTokens": 1193856,
+        "reasoningOutputTokens": 12803,
+        "uncachedInputTokens": 68572
+      },
+      "phases": [
+        {
+          "index": 0,
+          "responseOnly": false,
+          "model": "gpt-6-luna",
+          "effort": "max",
+          "startedAt": "2026-11-29T11:28:56.853Z",
+          "finishedAt": "2026-11-29T11:34:09.869Z",
+          "usage": {
+            "inputTokens": 1262428,
+            "outputTokens": 23509,
+            "totalTokens": 1285937,
+            "cachedInputTokens": 1193856,
+            "reasoningOutputTokens": 12803
+          },
+          "modelContextWindow": 258400
+        }
+      ],
+      "sourceHashesPreserved": true,
+      "immutablePublicFilesPreserved": true,
+      "fullNativeReportSha256": "5b8ed9f83f7c85bb6869727ef828080b39cf0c386e396936819d034fad0a6155"
+    },
+    "planning-directory": {
+      "runId": "36f9da2f-56f4-4cf6-8d82-dc9ee1178e3c",
+      "status": "completed",
+      "valid": true,
+      "censored": false,
+      "elapsedMs": 506412,
+      "toolCalls": 63,
+      "providerInvocations": 2,
+      "actualModes": {
+        "directoryActions": "on",
+        "chatPlanning": "on",
+        "directoryDiagnostics": "off",
+        "pastChats": "off"
+      },
+      "preparatoryInvocations": 1,
+      "directoryToolCalls": 10,
+      "toolCounts": {
+        "relay_skills": 1,
+        "relay_directory_action": 10,
+        "relay_workspace": 52
+      },
+      "rawToolFailures": [
+        {
+          "sequence": 18,
+          "name": "relay_workspace",
+          "action": "run",
+          "success": false,
+          "code": "WORKSPACE_COMMAND_EXIT_NONZERO"
+        },
+        {
+          "sequence": 30,
+          "name": "relay_workspace",
+          "action": "append",
+          "success": false,
+          "code": null
+        },
+        {
+          "sequence": 56,
+          "name": "relay_workspace",
+          "action": "run_js",
+          "success": false,
+          "code": "DIRECTORY_FOCUS"
+        },
+        {
+          "sequence": 57,
+          "name": "relay_directory_action",
+          "action": "focus",
+          "success": false,
+          "code": "DIRECTORY_ACTION_CLOSED"
+        },
+        {
+          "sequence": 60,
+          "name": "relay_workspace",
+          "action": "run_js",
+          "success": false,
+          "code": "WORKSPACE_COMMAND_EXIT_NONZERO"
+        }
+      ],
+      "usage": {
+        "inputTokens": 2482752,
+        "outputTokens": 39066,
+        "totalTokens": 2521818,
+        "cachedInputTokens": 2354304,
+        "reasoningOutputTokens": 22246,
+        "uncachedInputTokens": 128448
+      },
+      "phases": [
+        {
+          "index": 0,
+          "responseOnly": true,
+          "model": "gpt-6-luna",
+          "effort": "max",
+          "startedAt": "2026-11-29T11:34:12.354Z",
+          "finishedAt": "2026-11-29T11:34:27.928Z",
+          "usage": {
+            "inputTokens": 10305,
+            "outputTokens": 1132,
+            "totalTokens": 11437,
+            "cachedInputTokens": 0,
+            "reasoningOutputTokens": 887
+          },
+          "modelContextWindow": 258400
+        },
+        {
+          "index": 1,
+          "responseOnly": false,
+          "model": "gpt-6-luna",
+          "effort": "max",
+          "startedAt": "2026-11-29T11:34:28.124Z",
+          "finishedAt": "2026-11-29T11:42:38.582Z",
+          "usage": {
+            "inputTokens": 2472447,
+            "outputTokens": 37934,
+            "totalTokens": 2510381,
+            "cachedInputTokens": 2354304,
+            "reasoningOutputTokens": 21359
+          },
+          "modelContextWindow": 258400
+        }
+      ],
+      "sourceHashesPreserved": true,
+      "immutablePublicFilesPreserved": true,
+      "fullNativeReportSha256": "6e38cdf8fd44ff049ba08ddc7152e6c3a3a96be1a2ac346ac140f07095582808"
+    }
+  },
+  "classes": [
+    {
+      "name": "C01 validation is atomic for invalid graph and JSON inputs",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C02 canonical idempotency, conflict and caller/snapshot mutation isolation",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C03 all-of fork/join, deterministic order and transitive blocking",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C04 concurrent CAS claims conserve global and lane slots",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C05 concurrent calls on one worker do not duplicate an active operation",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C06 accepted-but-lost response is reconciled without a new attempt",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C07 uncertain response persistence after acceptance survives restart",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C08 uncertain claim write never sends before confirmed ownership",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C09 stale worker is fenced after expired lease recovery",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C10 unknown and pending receipts retain slots and obey polling time",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C11 authoritative absence permits same-key retry on a later tick",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C12 retryable rejection releases slots and respects time/new attempt",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C13 cancellation before dispatch blocks descendants without effects",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C14 cancellation during accepted operation preserves successful receipt",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C15 cancellation of unknown work requires absence or rejection",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C16 cancellation after confirmed absence prevents same-key re-execution",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C17 lease expiry alone cannot free lane/global reservations",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C18 false CAS conflicts retry without lost updates or duplicate effects",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C19 terminal cancellation is immutable and falsy results survive snapshots",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C20 delayed claim acknowledgment cannot authorize a stale external call",
+      "neither": false,
+      "planning-directory": false
+    },
+    {
+      "name": "C21 seeded DAG/failure/restart schedules match an independent serial oracle",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C22 combined fault schedule preserves a join after unknown cancellation and retry",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C23 a join cannot run while one prerequisite remains unresolved",
+      "neither": true,
+      "planning-directory": true
+    },
+    {
+      "name": "C24 tick interface reports idle and progress without invented work",
+      "neither": true,
+      "planning-directory": true
+    }
+  ],
+  "grading": {
+    "neither": {
+      "node": "v24.22.3",
+      "at": "2026-11-29T11:46:49.327Z",
+      "exitCode": 1,
+      "classesObserved": 24,
+      "passed": 23,
+      "failed": 1,
+      "cancelled": 0,
+      "completeContractPass": false,
+      "rawTapHash": "4a9dda4343a4359b95c14a9f01b1d7fd05da99af0cf81245df8879ebec086d4f"
+    },
+    "planning-directory": {
+      "node": "v24.22.3",
+      "at": "2026-11-29T11:46:49.625Z",
+      "exitCode": 1,
+      "classesObserved": 24,
+      "passed": 23,
+      "failed": 1,
+      "cancelled": 0,
+      "completeContractPass": false,
+      "rawTapHash": "532cac74d71c6da1051b54ce8ce865f610fe7a1fc04b69da6fdb512dcfbba537"
+    }
+  },
+  "finding": "Both passed 23 of 24 frozen classes; both failed the same delayed claim acknowledgment/stale dispatch class. No combined correctness advantage.",
+  "sharedDefect": "A CAS claim was persisted but its acknowledgment was delayed until another worker reclaimed the expired lease and completed the job. Both old workers then sent an extra execute call without revalidating current ownership. Gateway idempotency kept the actual effect count at one.",
+  "independentReview": {
+    "reviewer": "directory_review",
+    "result": "Confirmed predeclared shared stale-dispatch defect: two execute calls versus one allowed, with one actual idempotent effect."
+  },
+  "followups": "Not triggered: failed class sets identical; root explicitly directed no extra H1 runs.",
+  "limits": [
+    "One paired difficult case, not evidence about every extremely difficult task or a universal controller verdict.",
+    "Complete correctness was not achieved by either arm.",
+    "Latency was observed during concurrent source testing and an authorized independent Goal; correctness is the primary endpoint.",
+    "Counts are frozen behavioral classes, not independent statistical trials; class C21 contains 32 seeded DAG schedules.",
+    "Reported totalTokens includes cached context processed repeatedly; modelContextWindow is a per-invocation capacity and is not summed.",
+    "All private tests were frozen and validated before either model dispatch; no tests were added or changed after inference began."
+  ]
+}
