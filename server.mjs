@@ -208,6 +208,7 @@ export async function createHarnessServer(options = {}) {
   const conversationFolders=await startupPhase(diagnostics, 'conversation-folders', () => new ConversationFolders({dataDir,conversations}).init());
   browserConversations = conversations;
   browser.setConversationArchive?.(conversations);
+  engine.recallPastChat=(run,query)=>conversations.recallPastChat(run,query);
   engine.conversationAdmission=run=>conversations.assertRunAdmission(run);
   engine.persistConversation = run => conversations.capture(run);
   engine.debugTraceRunResolver = runId => conversations.get(runId);
