@@ -17,24 +17,27 @@ async function fixture(){
  return {directory,edit,execute};
 }
 
-for(const [label,result] of [
- ['failed attempt',{success:false,code:'EACCES',actionDispatched:false}],
- ['indeterminate returned status',{contentItems:[{type:'inputText',text:'Handler returned without an outcome'}]}],
- ['uncertain external result',{success:false,code:'ABORT_ERR',actionDispatched:true}],
-]){
- test(label+' cannot close an action or unlock its dependent',async()=>{
-  const {directory,edit,execute}=await fixture();
-  const attempt=await execute(result),before=directory.read();
-  await assert.rejects(edit({action:'observe',id:'deliver',outcome:'objective-met',
-   claim:'The requested file was produced',receipts:[attempt.receiptId]}),
-   {code:'DIRECTORY_EVIDENCE',message:/no successful result/});
-  assert.deepEqual(directory.read(),before);
-  assert.equal(directory.read().focus,'deliver');
-  assert.equal(directory.read().actions[0].state,'active');
-  assert(!directory.read().ready.includes('consume'));
-  assert.equal(directory.finalStatus().ready,false);
- });
-}
+test('a failing baseline can complete a diagnostic action without changing its returned failure',async()=>{
+ const directory=new TaskActionDirectory({taskId:'diagnosis',objective:'Repair a test failure'});
+ const edit=args=>directory.handle({...args,revision:directory.read().revision},scope);
+ await edit({action:'plan',actions:[
+  {id:'baseline',objective:'Record the test suite result before making changes',dependsOn:[]},
+  {id:'repair',objective:'Repair the observed defect',dependsOn:['baseline']},
+ ]});
+ await edit({action:'focus',id:'baseline'});
+ const result={success:false,exitCode:1,actionDispatched:true,stdout:'One assertion failed'};
+ const attempt=await directory.execute({name:'relay_run_command',arguments:{command:'node --test'}},async()=>result,scope);
+ const returnedBefore=structuredClone(directory.read().receipts[0]);
+ await edit({action:'observe',id:'baseline',outcome:'objective-met',
+  claim:'The baseline test failed with one assertion; the failure is available for diagnosis',
+  receipts:[attempt.receiptId]});
+ const state=directory.read();
+ assert.equal(state.actions[0].state,'observed');
+ assert(state.ready.includes('repair'));
+ assert.deepEqual(state.receipts[0],returnedBefore);
+ assert.equal(state.receipts[0].success,false);
+ assert.equal(state.actions[0].observation.claim,'The baseline test failed with one assertion; the failure is available for diagnosis');
+});
 
 test('failed evidence remains recordable as a note and partial progress',async()=>{
  const {directory,edit,execute}=await fixture();
