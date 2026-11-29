@@ -123,7 +123,9 @@ test('search projects visible messages without copying traces, held text, prompt
   });
   const document = createConversationSearchDocument(source);
   assert.deepEqual(document.fields.map(item => item.text), ['Request 0', 'Accepted actual direction', 'Visible final receipt']);
-  assert.ok(!JSON.stringify(document).includes('PRIVATE_'));
+  const {cwd,...searchable}=document;
+  assert.equal(cwd,source.cwd,'recall uses the original workspace as a scope boundary');
+  assert.ok(!JSON.stringify(searchable).includes('PRIVATE_'));
   assert.equal(document.fields.at(-1).messageId, 'agent:visible-item');
 });
 
