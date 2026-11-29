@@ -79,8 +79,7 @@ test('Mission Goal Extended context reaches initial and successor providers and 
   assert.equal(runtime.calls.length,2);assert.equal(family.runs.length,2);
   for(const run of family.runs){
     assert.deepEqual(run.workflow.settings.context,selected);
-    assert.equal(run.nodes.agent.goalOutcomeReview.required,true,'both Goal turns retain substantive review');
-    assert.equal(run.nodes.agent.goalOutcomeReview.reviewDecision,'accepted');
+    assert.equal(run.nodes.agent.goalOutcomeReview,undefined,'fresh Goal turns run without the retired independent reviewer');
     await conversations.capture(engine.getRun(run.id));
   }
   assert.equal(family.runs[0].runtimeSettings.defaultContext.preset,'custom');
