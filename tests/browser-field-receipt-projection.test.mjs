@@ -77,25 +77,39 @@ for (const action of ['fill', 'select']) {
     assert.equal(await readFile(f.archive.file(compact.reference, '.txt'), 'utf8'), original.contentItems[0].text);
   });
 
-  test('archived ' + action + ' receipt does not authorize missing, old, foreign-tab or repeated input tokens', async t => {
+  test('archived ' + action + ' receipt rejects unobserved refs and old, foreign-tab or repeated tokens', async t => {
     const f = await fixture(t, action);
+    // An initial read can return refs before any mutation generation exists.
+    // Establish a real observation token on each tab before testing stale/foreign tokens.
+    for (const tabId of ['one','two']) {
+      const response=await f.handler(call(tabId,'navigate',{url:'https://example.test/'+tabId,observationMode:'initial'}));
+      assert.equal(response.success,true);
+    }
     const { before, compact } = await edit(f, action);
     const other = parsed(await f.handler(call('two', 'snapshot')));
+    assert.match(before.observationReceipt,/^obs-/);
+    assert.match(other.observationReceipt,/^obs-/);
+    assert.notEqual(before.observationReceipt,compact.observationReceipt);
     const target = {
       ref: compact.frames[0].elements[0].ref,
       expectedUrl: compact.url, expectedDocumentId: compact.documentId,
     };
-    for (const token of [undefined, before.observationReceipt, other.observationReceipt]) {
-      const denied = await f.handler(call('one', 'click', { ...target, ...(token ? { observationReceipt: token } : {}) }));
-      assert.equal(denied.code, 'BROWSER_REOBSERVE_REQUIRED');
+    for (const fields of [{...target,ref:'unobserved'}, {...target,observationReceipt:before.observationReceipt},
+      {...target,observationReceipt:other.observationReceipt}]) {
+      const denied = await f.handler(call('one', 'click', fields));
+      assert.equal(denied.code, 'BROWSER_REOBSERVE_REQUIRED', JSON.stringify({fields,success:denied.success,code:denied.code,calls:f.calls.map(row=>row.action)}));
       assert.equal(denied.actionDispatched, false);
       assert.equal(denied.inputDispatched, false);
     }
-    assert.deepEqual(f.calls.map(args => [args.tabId, args.action]), [['one', 'snapshot'], ['one', action], ['two', 'snapshot']]);
+    assert.deepEqual(f.calls.map(args => [args.tabId, args.action]), [['one','navigate'], ['two','navigate'], ['one', 'snapshot'], ['one', action], ['two', 'snapshot']]);
     const accepted = await f.handler(call('one', 'click', { ...target, observationReceipt: compact.observationReceipt }));
     assert.equal(accepted.success, true);
     const repeated = await f.handler(call('one', 'click', { ...target, observationReceipt: compact.observationReceipt }));
     assert.equal(repeated.code, 'BROWSER_REOBSERVE_REQUIRED');
     assert.equal(f.calls.filter(args => args.action === 'click').length, 1);
+    // A fresh observed control can be used without an extra single-use token.
+    const byRef = await f.handler(call('one', 'click', target));
+    assert.equal(byRef.success,true);
+    assert.equal(f.calls.filter(args => args.action === 'click').length, 2);
   });
 }

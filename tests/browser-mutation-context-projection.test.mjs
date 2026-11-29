@@ -52,6 +52,19 @@ test('filtered observations keep all frames when only the tab inventory exceeds 
   assert(Buffer.byteLength(JSON.stringify(response))<=12000);
 });
 
+test('oversize filtered frames still deliver the bounded observed passage on the first response',async t=>{
+  const store=await fixture(t);
+  const original=page();
+  const frame=original.frames[0];
+  frame.elements=[];
+  frame.matchedPassage={match:'Salary Description',followingText:'74,500 - 111,000',truncated:false};
+  const response=parse(await store.archiveResult({name:'relay_browser',arguments:{action:'snapshot',tabId:original.tabId,query:'Salary'}},result(original)));
+  assert.deepEqual(response.matchedPassage,{frame:'main',...frame.matchedPassage});
+  assert.equal(response.contextRead,undefined);
+  assert(Buffer.byteLength(JSON.stringify(response))<=12000);
+  assert.deepEqual(JSON.parse(await completeArchive(store,response.reference)),original);
+});
+
 test('archiving a filtered snapshot preserves its same-tab follow-up when the value is missing',async t=>{
   const store=await fixture(t);
   for(const [text,key,action] of [['Salary Description','contextRead','read'],['','filterRecovery','snapshot']]){
