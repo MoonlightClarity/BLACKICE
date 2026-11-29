@@ -20,7 +20,7 @@ async function fixture(t,handle){
  await writeFile(path.join(root,'README.md'),'Write result.mjs after reading these requirements.\n');
  const runtime=new Runtime();
  runtime.handle=handle;
- const engine=await new HarnessEngine({runtime,dataDir:path.join(root,'data'),defaultCwd:root}).init();
+ const engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(root,'data'),defaultCwd:root}).init();
  t.after(async()=>{await engine.close();await rm(root,{recursive:true,force:true});});
  return {root,engine};
 }

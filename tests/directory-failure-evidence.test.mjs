@@ -123,7 +123,7 @@ test('ordinary Directory worker receives the native failed-edit facts when it re
       return {output:'The fixture did not retain the entered text.'};
     }
   }
-  const engine=await new HarnessEngine({runtime:new Runtime(),dataDir:root,defaultCwd:root,browser}).init();
+  const engine=await new HarnessEngine({experimentalChatControllers:true,runtime:new Runtime(),dataDir:root,defaultCwd:root,browser}).init();
   t.after(async()=>{await engine.close();await rm(root,{recursive:true,force:true});});
   const workflow={name:'Directory receipt',nodes:[{id:'i',type:'input'},{id:'a',type:'agent',name:'Worker',model:'fixture',prompt:'Read the receipt.'},{id:'o',type:'output'}],
     edges:[{source:'i',target:'a'},{source:'a',target:'o'}],settings:{maxParallel:1,planningMode:'off'}};

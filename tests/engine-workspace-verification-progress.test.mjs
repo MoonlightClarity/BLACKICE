@@ -133,7 +133,7 @@ async function exercise(t, { profile = BENCHMARK_AGENT_TOOLS_PROFILE, passes = t
       }
     } } : {}) });
   };
-  engine = await new HarnessEngine({ runtime, dataDir: path.join(f.root, 'engine'), defaultCwd: f.workspace }).init();
+  engine = await new HarnessEngine({experimentalChatControllers:true, runtime, dataDir: path.join(f.root, 'engine'), defaultCwd: f.workspace }).init();
   const workflow = structuredClone(fixtureWorkflow); workflow.id = 'workspace-progress-' + randomUUID();
   workflow.nodes.find(node => node.type === 'agent').model = 'fixture::fixture';
   const started = engine.startRun({ workflow, requestId: 'workspace-progress-' + randomUUID(), input: {

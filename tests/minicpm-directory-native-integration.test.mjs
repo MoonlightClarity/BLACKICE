@@ -103,7 +103,7 @@ test('real native Directory and compatible adapter execute saved failure, repair
       return options.onToolResultDelivered?.(event);
     }});
   };
-  engine=await new HarnessEngine({runtime,dataDir:path.join(root,'engine'),defaultCwd:workspace}).init();
+  engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(root,'engine'),defaultCwd:workspace}).init();
   const graph={name:'Native coding infrastructure',nodes:[
     {id:'i',type:'input'}, {id:'a',type:'agent',name:'Fixture',model:'fixture::fixture',prompt:'Execute the coding fixture.'}, {id:'o',type:'output'}
   ],edges:[{source:'i',target:'a'},{source:'a',target:'o'}],settings:{maxParallel:1,planningMode:'off'}};

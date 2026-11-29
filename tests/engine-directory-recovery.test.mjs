@@ -70,7 +70,7 @@ test('the actual provider/engine path preserves rejected effects and only the mo
     } }).init();
   await runtime.saveProvider({ id: 'fixture', type: 'compatible', baseUrl: 'http://127.0.0.1:45680/v1',
     models: ['fixture'], maxTokens: 90000 });
-  engine = await new HarnessEngine({ runtime, dataDir: path.join(root, 'engine'), defaultCwd: root }).init();
+  engine = await new HarnessEngine({experimentalChatControllers:true, runtime, dataDir: path.join(root, 'engine'), defaultCwd: root }).init();
   t.after(async () => { await engine.close(); await runtime.close(); await rm(root, { recursive: true, force: true }); });
   const started = engine.startRun({ workflow: graph('fixture::fixture'),
     input: { task: 'Save a verified local result file', directoryActions: 'on' } });
@@ -103,7 +103,7 @@ class InspectRuntime extends EventEmitter {
 async function inspectFixture(t, execute) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'engine-recovery-hook-'));
   const runtime = new InspectRuntime(); runtime.execute = execute;
-  const engine = await new HarnessEngine({ runtime, dataDir: root, defaultCwd: root }).init();
+  const engine = await new HarnessEngine({experimentalChatControllers:true, runtime, dataDir: root, defaultCwd: root }).init();
   t.after(async () => { await engine.close(); await rm(root, { recursive: true, force: true }); });
   return { root, runtime, engine };
 }
@@ -222,7 +222,7 @@ test('current Directory choices survive actual engine and compatible tool-result
   };
   await runtime.saveProvider({ id: 'fixture', type: 'compatible', baseUrl: 'http://127.0.0.1:45681/v1',
     models: ['fixture'], maxTokens: 90000 });
-  engine = await new HarnessEngine({ runtime, dataDir: path.join(root, 'engine'), defaultCwd: root }).init();
+  engine = await new HarnessEngine({experimentalChatControllers:true, runtime, dataDir: path.join(root, 'engine'), defaultCwd: root }).init();
   t.after(async () => { await engine.close(); await runtime.close(); await rm(root, { recursive: true, force: true }); });
   const started = engine.startRun({ workflow: graph('fixture::fixture'),
     input: { task: 'Save the reviewed local output', directoryActions: 'on' } });

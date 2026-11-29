@@ -38,7 +38,7 @@ async function fixture(t,{ordinary=false,review=false}={}){
   }
   await fs.writeFile(path.join(cwd,'fixture.txt'),'Synthetic local evidence.');
   const runtime=new Runtime();
-  engine=await new HarnessEngine({runtime,dataDir:path.join(cwd,'engine'),defaultCwd:cwd}).init();
+  engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(cwd,'engine'),defaultCwd:cwd}).init();
   const workflow={id:ordinary?'mission_chat_provider_config_review':'provider_config_fixture',
     name:'Provider trace fixture',...(ordinary?{description:'A focused task started from Mission.'}:{}),
     nodes:[{id:'input',type:'input',name:'Request'},

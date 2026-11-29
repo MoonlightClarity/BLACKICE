@@ -64,7 +64,7 @@ test('explicit Chat Planning reaches a real compatible provider and advances the
   runtime=new ProviderRuntime({codex:new Native(),dataDir:dir,modelLimitResolver:{enrich:async(_config,model)=>model}});
   await runtime.store.init();
   await runtime.saveProvider({id:'fixture',type:'compatible',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',models:[{id:'fixture',contextWindowTokens:65536,maxOutputTokens:4096}]},{preserveDefault:true});
-  engine=await new HarnessEngine({runtime,dataDir:path.join(dir,'engine'),defaultCwd:dir}).init();
+  engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(dir,'engine'),defaultCwd:dir}).init();
   const seed=await engine.instructionSettings.read();
   const ownerCore=await engine.instructionSettings.update({content:'OWNER_PROVIDER_CORE\n',expectedRevision:seed.revision,expectedHash:seed.hash});
   skillCatalog=createSkillsCatalog({dataDir:engine.dataDir});

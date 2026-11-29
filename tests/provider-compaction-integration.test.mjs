@@ -207,7 +207,7 @@ test('composed streamed reasoning, Directory recovery and genuine user anchors s
     assert.equal(typeof options.onDirectoryToolRecovery, 'function', 'Use the actual engine-installed host hook.');
     engineOptions = options; return runAgent(options);
   };
-  engine = await new HarnessEngine({ runtime, dataDir: path.join(root, 'engine'), defaultCwd: root }).init();
+  engine = await new HarnessEngine({experimentalChatControllers:true, runtime, dataDir: path.join(root, 'engine'), defaultCwd: root }).init();
   const workflow = { name: 'Composed continuity fixture',
     nodes: [{ id: 'i', type: 'input' }, { id: 'a', type: 'agent', name: 'Agent',
       model: 'local_llamacpp::fixture', prompt: 'Do the current task' }, { id: 'o', type: 'output' }],

@@ -152,7 +152,7 @@ test('benchmark tracing rejects a remote endpoint before posting correlation hea
 test('actual HarnessEngine supplies admitted run/node/client identities to the production provider trace',async t=>{
  const cleanup=[],f=benchmarkFixture({after:fn=>cleanup.push(fn)});
  const h=await harness(t,(_req,res)=>json(res,{id:'engine-response',choices:[{index:0,finish_reason:'tool_calls',message:{role:'assistant',content:null,tool_calls:[{id:'engine-read-method',type:'function',function:{name:'relay_workspace',arguments:'{"action":"read","path":"METHOD.md"}'}}]}}]}),{maxSteps:1});
- const engine=await new HarnessEngine({runtime:h.runtime,dataDir:path.join(f.root,'engine-trace'),defaultCwd:f.workspace}).init();
+ const engine=await new HarnessEngine({experimentalChatControllers:true,runtime:h.runtime,dataDir:path.join(f.root,'engine-trace'),defaultCwd:f.workspace}).init();
  t.after(async()=>{await engine.close();for(const fn of cleanup)await fn();});
  const workflow=structuredClone(fixtureWorkflow);workflow.id='trace-engine-fixture';workflow.nodes.find(n=>n.type==='agent').model='fixture::fixture-model';
  workflow.settings={...workflow.settings,context:{preset:'custom',windowTokens:65536,autoCompact:false,outputReserveTokens:4096,headroomTokens:512}};

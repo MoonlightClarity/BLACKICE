@@ -73,7 +73,7 @@ test('Action Directory receives unchanged host receipt evidence even when a larg
  const root=await mkdtemp(path.join(tmpdir(),'blackice-shell-dir-engine-'));
  await writeFile(path.join(root,'emit.mjs'),"process.stdout.write('BEGIN\\n'+'e'.repeat(27500)+'\\nEND');\n");
  const runtime=new Runtime();
- const engine=await new HarnessEngine({runtime,dataDir:path.join(root,'engine'),defaultCwd:root}).init();
+ const engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(root,'engine'),defaultCwd:root}).init();
  t.after(async()=>{await engine.close();await rm(root,{recursive:true,force:true});});
  let archivedCount=0;
  runtime.execute=async options=>{

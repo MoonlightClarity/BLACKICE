@@ -78,7 +78,7 @@ test('ambiguous fresh deadline gets a tool-free advice pass without committing a
   assert.match(path.basename(actual),/^blackice-intent-inference-test-/);
   await rm(actual,{recursive:true,force:true});
  });
- engine=await new HarnessEngine({runtime:new Fixture(),dataDir:path.join(dir,'engine'),defaultCwd:dir}).init();
+ engine=await new HarnessEngine({experimentalChatControllers:true,runtime:new Fixture(),dataDir:path.join(dir,'engine'),defaultCwd:dir}).init();
  const workflow={id:'intent_fixture',name:'Intent fixture',nodes:[{id:'input',type:'input',name:'Request'},{id:'agent',type:'agent',name:'Assistant',model:'fixture',prompt:'Answer the current request.'},{id:'output',type:'output',name:'Result'}],edges:[{source:'input',target:'agent'},{source:'agent',target:'output'}]};
  const launch=async(task,chatPlanning)=>{
   const start=calls.length;const run=engine.startRun({workflow,input:{task,cwd:dir,chatPlanning}});

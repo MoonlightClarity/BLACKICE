@@ -18,7 +18,7 @@ const graph={
 async function setup(t,handle){
  const root=await mkdtemp(path.join(os.tmpdir(),'directory-new-effect-final-'));
  const runtime=new Runtime();runtime.handle=handle;
- const engine=await new HarnessEngine({runtime,dataDir:path.join(root,'engine'),defaultCwd:root}).init();
+ const engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(root,'engine'),defaultCwd:root}).init();
  t.after(async()=>{await engine.close();await rm(root,{recursive:true,force:true})});
  return {engine,root};
 }

@@ -17,7 +17,7 @@ class Runtime extends EventEmitter{
 test('malformed Directory plans receive a minimal correction without dispatch or hidden mutation',{timeout:45000},async t=>{
  const root=await mkdtemp(path.join(tmpdir(),'directory-recovery-'));
  const runtime=new Runtime();
- const engine=await new HarnessEngine({runtime,dataDir:path.join(root,'engine'),defaultCwd:root}).init();
+ const engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(root,'engine'),defaultCwd:root}).init();
  t.after(async()=>{await engine.close();await rm(root,{recursive:true,force:true});});
  runtime.execute=async options=>{
   assert.match(String(options.prompt)+'\n'+String(options.developerInstructions),/WORKSPACE MUTATION CAPABILITY \(HOST-VERIFIED FOR THIS RUN\)/);

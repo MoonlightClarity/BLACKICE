@@ -64,7 +64,7 @@ test('real compatible-provider Engine accepts concurrent distinct writes within 
    baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',
    models:[{id:'fixture',contextWindowTokens:65536,maxOutputTokens:4096}]},
    {preserveDefault:true});
- engine=await new HarnessEngine({runtime,dataDir:path.join(root,'engine'),defaultCwd:root}).init();
+ engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(root,'engine'),defaultCwd:root}).init();
  const graph={name:'Parallel fixes',nodes:[
    {id:'i',type:'input'},{id:'a',type:'agent',name:'Repairer',model:'fixture::fixture',
      prompt:'Perform both writes and record the exact returned receipts.'},{id:'o',type:'output'}],

@@ -37,7 +37,7 @@ class Runtime extends EventEmitter{
 test('Planning-only ordinary Chat still receives the outcome reviewer and can take an effect after premature final',async t=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'blackice-planning-outcome-'));
  const runtime=new Runtime();
- const engine=await new HarnessEngine({runtime,dataDir:path.join(root,'data'),defaultCwd:root}).init();
+ const engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(root,'data'),defaultCwd:root}).init();
  t.after(async()=>{await engine.close();await rm(root,{recursive:true,force:true});});
  const task='Write result.mjs and do not stop after planning';
  const workflow=createMissionWorkflow({id:'mission_chat_continuation_fixture',task,cwd:root,model:'fixture',planningMode:'off'});

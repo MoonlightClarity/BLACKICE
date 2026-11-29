@@ -143,7 +143,7 @@ async function fixture(t,transport){
    assert.ok(!toolResults.has(call.id),'A fixture tool call must not execute twice');
    const result=await execute(state,call);toolResults.set(call.id,structuredClone(result));return result;
   };
-  engine=await new HarnessEngine({runtime,dataDir:profilePaths.engine,defaultCwd:workspace}).init();
+  engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:profilePaths.engine,defaultCwd:workspace}).init();
  };
  t.after(async()=>{
   const evidence=process.env.BLACKICE_CI1_EVIDENCE_DIR;

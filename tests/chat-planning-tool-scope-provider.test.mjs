@@ -8,6 +8,8 @@ import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createHarnessServer} from '../server.mjs';
 import {ProviderRuntime} from '../lib/providers.mjs';
+import {HarnessEngine} from '../lib/engine.mjs';
+import {TaskStateStore} from '../lib/task-state.mjs';
 import {submitChat} from '../public/next/chat/send.mjs';
 
 class Native extends EventEmitter {
@@ -60,14 +62,19 @@ test('ordinary Chat omits and cannot call planning tools; /plan explicitly opts 
   await runtime.store.init();
   await runtime.saveProvider({id:'fixture',type:'compatible',baseUrl:'http://127.0.0.1:'+provider.address().port+'/v1',models:[{id:'fixture',contextWindowTokens:196608,maxOutputTokens:4096}]},{preserveDefault:true});
   await runtime.saveProvider({id:'local_llamacpp',type:'compatible',baseUrl:'http://127.0.0.1:'+provider.address().port+'/v1',models:[{id:'fixture',contextWindowTokens:196608,maxOutputTokens:4096}]},{preserveDefault:true});
-  app=await createHarnessServer({runtime,remoteAccess:false,dataDir:path.join(dir,'data'),defaultCwd:cwd,port:0});await app.listen();
+  const tasks=new TaskStateStore({dataDir:path.join(dir,'data')});
+  const engine=new HarnessEngine({experimentalChatControllers:true,tasks,runtime,dataDir:path.join(dir,'data'),defaultCwd:cwd});
+  app=await createHarnessServer({engine,tasks,runtime,remoteAccess:false,dataDir:path.join(dir,'data'),defaultCwd:cwd,port:0});await app.listen();
   const initialCore=await app.engine.instructionSettings.read();
   await app.engine.instructionSettings.update({content:'OWNER_SCOPE_CORE\n',expectedRevision:initialCore.revision,expectedHash:initialCore.hash});
   const api=async(route,_method,body)=>route==='/api/workflows'?body:route==='/api/runs'?app.engine.startRun(body):
     app.engine.continueRun(route.split('/')[3],body);
   const run=async(task,runs=[],options={},expected='completed')=>{
     step=0;
-    const started=await submitChat({api,runs,task,model:'fixture::fixture',cwd,...options});
+    // Experimental fixtures opt in at trusted admission; normal Chat has no controller selectors.
+    const modes=Object.fromEntries(['directoryActions','chatPlanning'].filter(key=>options[key]!==undefined).map(key=>[key,options[key]]));
+    const experimentalApi=(route,method,body)=>api(route,method,route==='/api/runs'?{...body,input:{...body.input,...modes}}:route.endsWith('/continue')?{...body,...modes}:body);
+    const started=await submitChat({api:experimentalApi,runs,task,model:'fixture::fixture',cwd,...options});
     for(let i=0;i<1000;i++){
       const done=app.engine.getRun(started.run.id);
       if(done.settled){

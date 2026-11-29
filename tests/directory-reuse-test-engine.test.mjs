@@ -19,7 +19,7 @@ test('a dependent verification action can use a genuine earlier host test receip
  await writeFile(source,'export const sum=(a,b)=>a-b;\n');
  await writeFile(path.join(root,'sum.test.mjs'),"import test from 'node:test';import assert from 'node:assert/strict';import {sum} from './sum.mjs';test('sum',()=>assert.equal(sum(2,3),5));\n");
  const runtime=new Runtime();
- const engine=await new HarnessEngine({runtime,dataDir:path.join(root,'engine'),defaultCwd:root}).init();
+ const engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(root,'engine'),defaultCwd:root}).init();
  t.after(async()=>{await engine.close();await rm(root,{recursive:true,force:true});});
  let testRuns=0,reviewCount=0;
  runtime.execute=async o=>{

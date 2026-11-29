@@ -26,7 +26,7 @@ test('new, continued and Goal-dispatched turns keep explicit debug mode independ
     }
   }
   await fs.writeFile(path.join(cwd,'fixture.txt'),'Synthetic local evidence.');
-  engine=await new HarnessEngine({runtime:new Runtime(),dataDir:path.join(cwd,'engine'),defaultCwd:cwd}).init();
+  engine=await new HarnessEngine({experimentalChatControllers:true,runtime:new Runtime(),dataDir:path.join(cwd,'engine'),defaultCwd:cwd}).init();
   const workflow={id:'debug_trace_fixture',name:'Debug fixture',nodes:[{id:'input',type:'input',name:'Request'},{id:'agent',type:'agent',name:'Assistant',model:'fixture',prompt:'Read the synthetic fixture.'},{id:'output',type:'output',name:'Result'}],edges:[{source:'input',target:'agent'},{source:'agent',target:'output'}]};
   const settle=async(run,expected='failed')=>{await engine.executions.get(run.id);const result=engine.getRun(run.id);assert.equal(result.status,expected,result.error);if(expected==='failed')assert.equal(result.error,'Action Directory has unfinished work; no completion was recorded.');return result;};
   const first=await settle(engine.startRun({workflow,input:{task:'Read the synthetic fixture.',debugTrace:true,directoryActions:'on',chatPlanning:'on',planningMode:'off',directoryMode:'off'}}));

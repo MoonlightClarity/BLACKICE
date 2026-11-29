@@ -101,7 +101,7 @@ async function exercise(t,{workerRetrieves=false}={}){
     baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',
     models:[{id:'fixture-mini',contextWindowTokens:65536,maxOutputTokens:2048}],maxSteps:workerRetrieves?4:2},
     {preserveDefault:true});
-  engine=await new HarnessEngine({runtime,dataDir:path.join(root,'engine'),defaultCwd:cwd,contextPagingEnabled:true,contextPagingPolicy:'eager'}).init();
+  engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(root,'engine'),defaultCwd:cwd,contextPagingEnabled:true,contextPagingPolicy:'eager'}).init();
   const task='Read incident.log and report the exact diagnosis from the middle, supported by actual source evidence.';
   const workflow=createMissionWorkflow({task,model:'local_llamacpp::fixture-mini',
     cwd,id:'chatgpt_mission_'+randomUUID().replaceAll('-',''),planningMode:'off'});

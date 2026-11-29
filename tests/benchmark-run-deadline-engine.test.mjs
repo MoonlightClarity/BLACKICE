@@ -19,7 +19,7 @@ async function setup(t){
  const runtime=new EventEmitter();
  runtime.status=()=>({connected:true,authenticated:true,models:[{id:'fixture-model',supportsTools:true}]});
  runtime.runAgent=async()=>{throw Error('An external provider must never run in this host fixture.');};
- const engine=await new HarnessEngine({runtime,dataDir:path.join(f.root,'engine'),defaultCwd:f.workspace}).init();
+ const engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(f.root,'engine'),defaultCwd:f.workspace}).init();
  const original={persist:engine.persist,cancelRun:engine.cancelRun,schedulePersist:engine.schedulePersist};
  const release=[];let mocked=false,executions=0;
  // Explicit persistence calls still run. Unrelated coalescing is outside this timer contract.

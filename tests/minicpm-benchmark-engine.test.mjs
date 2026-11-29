@@ -35,7 +35,7 @@ async function setup(t, execute = async () => { throw Error('The provider must n
   let engine;
   t.after(async () => { await engine?.close(); for (const fn of cleanup) await fn(); });
   const runtime = new ScriptedRuntime(); runtime.execute = execute;
-  engine = await new HarnessEngine({ runtime, dataDir: path.join(f.root, 'engine'), defaultCwd: f.workspace }).init();
+  engine = await new HarnessEngine({experimentalChatControllers:true, runtime, dataDir: path.join(f.root, 'engine'), defaultCwd: f.workspace }).init();
   return { ...f, engine, runtime };
 }
 
@@ -127,7 +127,7 @@ test('actual compatible adapter uses exactly two benchmark tools and verifies sa
       delivered.set(event.call.callId, structuredClone(event.result)); return options.onToolResultDelivered?.(event);
     } });
   };
-  engine = await new HarnessEngine({ runtime, dataDir: path.join(f.root, 'engine'), defaultCwd: f.workspace }).init();
+  engine = await new HarnessEngine({experimentalChatControllers:true, runtime, dataDir: path.join(f.root, 'engine'), defaultCwd: f.workspace }).init();
   const request = requestFor(f); request.requestId = 'm6-' + randomUUID();
   request.workflow.nodes.find(node => node.type === 'agent').model = 'fixture::fixture';
   const started = engine.startRun(request);
@@ -194,7 +194,7 @@ test('actual compatible adapter uses exactly two benchmark tools and verifies sa
   assert.throws(() => engine.continueRun(run.id, { nodeId: 'agent', message: 'Continue' }), { code: 'BENCHMARK_RESUME_UNSUPPORTED' });
   await assert.rejects(engine.compactRun(run.id, { nodeId: 'agent' }), { code: 'BENCHMARK_RESUME_UNSUPPORTED' });
   await engine.close();
-  engine = await new HarnessEngine({ runtime, dataDir: path.join(f.root, 'engine'), defaultCwd: f.workspace }).init();
+  engine = await new HarnessEngine({experimentalChatControllers:true, runtime, dataDir: path.join(f.root, 'engine'), defaultCwd: f.workspace }).init();
   assert.deepEqual(engine.getRun(run.id).benchmark, run.benchmark, 'Saved contract survives an engine reload');
   if (process.env.BLACKICE_MINICPM_M6_EVIDENCE_FILE) {
     const providerThread = await runtime.readThread(run.nodes.agent.threadId), receiptPages = {};

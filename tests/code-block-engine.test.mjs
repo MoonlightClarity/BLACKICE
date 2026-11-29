@@ -124,7 +124,7 @@ async function setup(t,{profile=BENCHMARK_AGENT_TOOLS_PROFILE,steps,ownerMethod=
    return result;
   }}:{})});
  };
- engine=await new HarnessEngine({runtime,dataDir:path.join(f.root,'engine'),defaultCwd:f.workspace}).init();
+ engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(f.root,'engine'),defaultCwd:f.workspace}).init();
  if(ownerMethod){
   catalog=createSkillsCatalog({dataDir:engine.dataDir});
   const initial=await catalog.detail({id:'library-modular-development'});
@@ -380,7 +380,7 @@ async function nativeFixture(t,profile,{deliveryEvidence=false}={}){
  runtime=await new ProviderRuntime({codex:native,dataDir:path.join(f.root,'native-provider'),
   fetchImpl:async()=>{throw Error('No HTTP request is permitted in this native fixture.');},
   modelLimitResolver:{enrich:async(_config,models)=>models}}).init();
- engine=await new HarnessEngine({runtime,dataDir:path.join(f.root,'native-engine'),defaultCwd:f.workspace}).init();
+ engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(f.root,'native-engine'),defaultCwd:f.workspace}).init();
  engine.on('event',event=>events.push(structuredClone(event)));
  const workflow=structuredClone(fixtureWorkflow);workflow.id='native-code-block-'+randomUUID();
  workflow.nodes.find(item=>item.type==='agent').model='native-fixture';

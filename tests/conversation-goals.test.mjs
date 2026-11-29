@@ -1459,7 +1459,7 @@ async function unfinishedDirectoryWorkPeriod(options, turn) {
 
 for(const directoryDiagnostics of ['off','maximal'])test('Directory host-incomplete Goal periods preserve failed receipts and continue beyond three within the turn limit: '+directoryDiagnostics,async t=>{
   const objective='Compare the three authoritative reference sources.';
-  const {engine,goals,runtime}=await fixture(t,unfinishedDirectoryWorkPeriod);
+  const {engine,goals,runtime}=await fixture(t,unfinishedDirectoryWorkPeriod,{engine:{experimentalChatControllers:true}});
   const first=engine.startRun({workflow:graph(),input:{task:objective,directoryActions:'on',directoryDiagnostics,goal:{objective,maxTurns:4}}});
   await waitFor(async()=>['blocked','budget_exhausted'].includes((await goals.get(first.id))?.status),'bounded Directory Goal settlement');
   const goal=await goals.get(first.id);
@@ -1495,7 +1495,7 @@ for(const stop of ['pause','deadline'])test('Directory host-incomplete Goal cont
   const {engine,goals,runtime}=await fixture(t,async(options,turn)=>{
     if(turn===4){await release.promise;options.signal.throwIfAborted();}
     return unfinishedDirectoryWorkPeriod(options,turn);
-  },{goals:{now:()=>Date.now()+timeOffset}});
+  },{engine:{experimentalChatControllers:true},goals:{now:()=>Date.now()+timeOffset}});
   const first=engine.startRun({workflow:graph(),input:{task:objective,directoryActions:'on',directoryDiagnostics:'off',
     goal:{objective,maxTurns:null,...(stop==='deadline'?{deadlineAt}:{})}}});
   await waitFor(async()=>runtime.calls.length===4||(await goals.get(first.id))?.status==='blocked','fourth Directory work period');

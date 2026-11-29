@@ -61,7 +61,7 @@ test('a verified same-tab navigate after an undispatched stale click advances an
    assert.equal(clicks,1,'stale browser input was not replayed');
    return {output:'Fixture only.'};
   };
-  const engine=await new HarnessEngine({runtime,browser,dataDir:root,defaultCwd:root}).init();
+  const engine=await new HarnessEngine({experimentalChatControllers:true,runtime,browser,dataDir:root,defaultCwd:root}).init();
   t.after(async()=>{await engine.close();await rm(root,{recursive:true,force:true});});
   const workflow={name:'Read source',nodes:[{id:'i',type:'input'},{id:'a',type:'agent',name:'Agent',model:'fixture-model',prompt:'Do task'},{id:'o',type:'output'}],edges:[{source:'i',target:'a'},{source:'a',target:'o'}],settings:{maxParallel:1,planningMode:'off'}};
   const run=engine.startRun({workflow,input:{task:'Read the fixture source.',directoryActions:'on'}});

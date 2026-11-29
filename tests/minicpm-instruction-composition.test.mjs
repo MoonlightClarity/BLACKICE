@@ -22,7 +22,7 @@ class Runtime extends EventEmitter {
 async function setup(t,execute){
   const root=await mkdtemp(path.join(tmpdir(),'minicpm-composition-'));
   const runtime=new Runtime();runtime.execute=execute;
-  const engine=await new HarnessEngine({runtime,dataDir:path.join(root,'data'),defaultCwd:root}).init();
+  const engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(root,'data'),defaultCwd:root}).init();
   t.after(async()=>{await engine.close();await rm(root,{recursive:true,force:true});});
   return {root,engine};
 }

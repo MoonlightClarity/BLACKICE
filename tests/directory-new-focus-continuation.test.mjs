@@ -49,7 +49,7 @@ test('a newly focused dependent action is valid new work, not an exhausted final
   assert.equal(secondStatus,'continued','Newly focused ready work should not be treated as an exhausted correction loop');
   return {output:'Still working.'};
  };
- engine=await new HarnessEngine({runtime,dataDir:path.join(root,'engine'),defaultCwd:root}).init();
+ engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(root,'engine'),defaultCwd:root}).init();
  const run=engine.startRun({workflow:graph,input:{task:'Inspect then repair',directoryActions:'on',cwd:root}});
  await engine.executions.get(run.id);
  const saved=engine.getRun(run.id);

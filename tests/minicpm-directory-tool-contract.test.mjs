@@ -26,7 +26,7 @@ async function setup(t, execute) {
   const workspace = path.join(root,'workspace');
   await mkdir(workspace);
   const runtime = new Runtime(); runtime.execute = execute;
-  const engine = await new HarnessEngine({runtime,dataDir:path.join(root,'data'),defaultCwd:workspace}).init();
+  const engine = await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(root,'data'),defaultCwd:workspace}).init();
   t.after(async()=>{await engine.close();await rm(root,{recursive:true,force:true});});
   return {root,workspace,engine};
 }

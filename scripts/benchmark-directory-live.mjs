@@ -168,6 +168,7 @@ const acceptanceCache=[
  "test('read refreshes LRU recency',async()=>{const c=new AsyncCache({limit:2});await c.get('a',()=>1);await c.get('b',()=>2);await c.get('a',()=>9);await c.get('c',()=>3);assert.deepEqual(c.snapshot(),['a','c']);});",
  "test('invalidate during pending load prevents stale resurrection',async()=>{let finish;const c=new AsyncCache();const p=c.get('x',()=>new Promise(r=>finish=r));await new Promise(r=>setImmediate(r));c.invalidate('x');finish('old');await p;assert.equal(await c.get('x',()=> 'fresh'),'fresh');});",
  "test('clear during pending load prevents stale resurrection',async()=>{let finish;const c=new AsyncCache();const p=c.get('x',()=>new Promise(r=>finish=r));await new Promise(r=>setImmediate(r));c.clear();finish('old');await p;assert.equal(await c.get('x',()=> 'fresh'),'fresh');});",
+ "test('invalid loaders preserve TypeError and do not poison a cache miss',async()=>{for(const load of [undefined,null,false,0,'load',{},[],Promise.resolve(1)]){const c=new AsyncCache();await assert.rejects(c.get('x',load),TypeError);assert.deepEqual(c.snapshot(),[]);let calls=0;assert.equal(await c.get('x',()=>++calls),1);assert.equal(await c.get('x',load),1);assert.equal(calls,1);}});",
 ];
 const acceptanceScheduler=[
  "import test from 'node:test';import assert from 'node:assert/strict';",
@@ -288,7 +289,7 @@ try{
       return value;
     }catch(error){entry.threw=String(error.code||error.message||error).slice(0,180);throw error;}
   }});
-  engine=await new HarnessEngine({runtime,dataDir:path.join(root,'engine'),defaultCwd:taskRoot,contextPagingEnabled:pagingMode!=='off',contextPagingPolicy:pagingMode==='adaptive'?'adaptive':'eager'}).init();
+  engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(root,'engine'),defaultCwd:taskRoot,contextPagingEnabled:pagingMode!=='off',contextPagingPolicy:pagingMode==='adaptive'?'adaptive':'eager'}).init();
   const graph=createBenchmarkChatWorkflow(model,{workflowKind});
   if(effort)for(const node of graph.nodes)if(node.type==='agent')node.effort=effort;
   const {ordinaryChatWorkflow:recognizedAsChat}=await import(pathToFileURL(path.join(sourceRoot,'public','chat-turn-defaults.mjs')).href);

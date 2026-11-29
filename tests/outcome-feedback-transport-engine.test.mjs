@@ -77,7 +77,7 @@ for(const mode of ['gate-only','gate-and-steer'])test('Engine '+mode+' transport
  const workflow={id:'mission_chat_feedback_transport_fixture',description:'A focused task started from Mission.',name:'Feedback transport fixture',
   nodes:[{id:'i',type:'input'},{id:'a',type:'agent',name:'Agent',model:'fixture',prompt:'Perform the current task.'},{id:'o',type:'output'}],
   edges:[{source:'i',target:'a'},{source:'a',target:'o'}],settings:{planningMode:'off',maxParallel:1}};
- engine=await new HarnessEngine({runtime:new Runtime(),dataDir:path.join(cwd,'data'),defaultCwd:cwd}).init();
+ engine=await new HarnessEngine({experimentalChatControllers:true,runtime:new Runtime(),dataDir:path.join(cwd,'data'),defaultCwd:cwd}).init();
  const started=engine.startRun({workflow,input:{task,cwd,chatPlanning:'off',directoryActions:'on',directoryDiagnostics:'maximal',outcomeReviewFeedback:mode}});
  await engine.executions.get(started.id);
  const run=engine.getRun(started.id);
