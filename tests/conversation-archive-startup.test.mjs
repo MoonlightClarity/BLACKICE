@@ -86,4 +86,3 @@ test('bounded startup scan keeps damage order, builds no unobserved notification
   assert.equal(reopened.entries.size,4);
   await reopened.close();
 });
-
