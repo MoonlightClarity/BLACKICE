@@ -51,8 +51,8 @@ test('post-deadline tool guard refuses dispatch and leaves historic uncertain ef
  assert.equal(result.code,'GOAL_DEADLINE_EXPIRED');
  assert.equal(result.actionDispatched,false);
  assert.equal(dispatched,0);
- // The asynchronous deadline handler persists before cancelling the owned run.
- for(let i=0;i<40 && s.states.root.goal.status!=='paused';i++)await new Promise(r=>setTimeout(r,5));
+ // Wait for the scheduled expiry handler, which persists before cancelling.
+ await Promise.all([...s.goals.pending]);
  assert.equal(s.states.root.goal.status,'paused');
  assert.deepEqual(s.engine.cancelled,['live']);
  assert.deepEqual(s.states.root.goalUnresolvedEffects,s.effects);
