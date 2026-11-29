@@ -82,7 +82,9 @@ test('saved common Instructions are pinned across nodes and explicit empty appli
   let responseAudit = stoppedRun.nodes.agent.instructionAudit;
   assert.equal(responseAudit.sections.find(item => item.id === 'core').text, correctionCore.content);
   assert.equal(responseAudit.sections.find(item => item.id === 'core').revision, correctionCore.revision);
-  assert.ok(responseAudit.sections.some(item => item.id === 'response-only-contract'));
+  const contractText = responseAudit.sections.find(item => item.id === 'response-only-contract')?.text;
+  assert.match(contractText, /RESPONSE-ONLY TURN CONTRACT/);
+  assert.equal(runtime.calls.at(-1).developerInstructions, correctionCore.content + contractText);
   assert.equal(responseAudit.sections.filter(item => item.layer === 'developer').map(item => item.text).join(''), runtime.calls.at(-1).developerInstructions);
   const inspected=await engine.executionLayerDefinitions();
   await engine.executionLayers.save({action:'replace',id:'capabilities',
@@ -97,17 +99,35 @@ test('saved common Instructions are pinned across nodes and explicit empty appli
   assert.match(runtime.calls.at(-1).developerInstructions,/OWNER_CORRECTION_CORE/);
   await engine.executionLayers.save({action:'reset',id:'capabilities',expectedRevision:engine.executionLayers.revision},
     await engine.executionLayerDefinitions());
+  const customLayer=await engine.executionLayers.save({action:'add',title:'Owner standing note',role:'developer',
+    text:'CUSTOM_OWNER_NOTE',expectedRevision:engine.executionLayers.revision},await engine.executionLayerDefinitions());
   const emptyAgain = await engine.instructionSettings.update({ content: '', expectedRevision: correctionCore.revision, expectedHash: correctionCore.hash });
   const continuedStop = engine.continueRun(stopped.id, { nodeId: 'agent', message: 'Continue' });
   await engine.executions.get(continuedStop.id);
   const continuedRun = engine.getRun(continuedStop.id); assert.equal(continuedRun.status, 'completed', continuedRun.error);
   assert.equal(continuedRun.chatCorrectionScope, 'stop');
+  assert.match(runtime.calls.at(-1).developerInstructions, /A bare continuation after a stop/);
   responseAudit = continuedRun.nodes.agent.instructionAudit;
   assert.equal(responseAudit.sections.find(item => item.id === 'core').text, '');
   assert.equal(responseAudit.sections.find(item => item.id === 'core').revision, emptyAgain.revision);
   assert.deepEqual(runtime.calls.at(-1).dynamicTools ?? [], []);
   assert.equal(runtime.calls.at(-1).hostOnlyTools, true);
   assert.doesNotMatch(runtime.calls.at(-1).developerInstructions, /OWNER_CORRECTION_CORE|EXECUTION COMPLETION|BLACKICE AGENT HARNESS/);
+
+  assert.match(runtime.calls.at(-1).developerInstructions,/CUSTOM_OWNER_NOTE/);
+  assert.ok(responseAudit.sections.some(section=>section.id===customLayer.affected));
+  await engine.executionLayers.save({action:'update',id:'core',fields:{role:'prompt',text:'OWNER_CORE_IN_PROMPT'},
+    expectedRevision:engine.executionLayers.revision},await engine.executionLayerDefinitions());
+  const moved=engine.continueRun(stopped.id,{nodeId:'agent',message:'Continue.'});
+  await engine.executions.get(moved.id);
+  const movedRun=engine.getRun(moved.id);
+  assert.equal(movedRun.status,'completed',movedRun.error);
+  assert.match(runtime.calls.at(-1).prompt,/OWNER_CORE_IN_PROMPT/);
+  assert.doesNotMatch(runtime.calls.at(-1).developerInstructions,/OWNER_CORE_IN_PROMPT/);
+  const movedAudit=movedRun.nodes.agent.instructionAudit.sections.find(row=>row.id==='core');
+  assert.equal(movedAudit.text,'OWNER_CORE_IN_PROMPT');
+  assert.equal(movedAudit.role,'user');
+  await engine.executionLayers.save({action:'reset',id:'core',expectedRevision:engine.executionLayers.revision},await engine.executionLayerDefinitions());
 
   const bareTask = engine.continueRun(correctionStart.id, { nodeId: 'agent', message: 'Continue.' });
   await engine.executions.get(bareTask.id);

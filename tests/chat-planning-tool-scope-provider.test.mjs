@@ -31,7 +31,7 @@ test('ordinary Chat omits and cannot call planning tools; /plan explicitly opts 
   const cwd=path.join(dir,'workspace');await mkdir(cwd);
   let phase='ordinary', step=0, app, runtime;
   const requests=new Map();
-  const counts={ordinary:2,explicit:2,after:1,'probe-off':1,'probe-on':1,'probe-followup':1,'probe-failure':1};
+  const counts={ordinary:2,explicit:2,after:1,'probe-off':1,'probe-on':1,'probe-followup':1,'probe-failure':1,diagnose:1,'continue-diagnose':1};
   const provider=http.createServer(async(req,res)=>{
     const send=value=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value));};
     try {
@@ -111,6 +111,20 @@ test('ordinary Chat omits and cannot call planning tools; /plan explicitly opts 
   assert.deepEqual(names(requests.get('after')[0]).filter(name=>graphCalls.some(([tool])=>tool===name)),[]);
   assert.equal(after.taskId,initial.taskId);
   assert.notEqual(after.nodes.agent.threadId,explicit.nodes.agent.threadId);
+  phase='diagnose';
+  const diagnosed=await run('Tell me what failed in the previous turn.',[initial,explicit,after]);
+  phase='continue-diagnose';
+  const continued=await run('Continue.',[initial,explicit,after,diagnosed]);
+  for(const [result,key] of [[diagnosed,'diagnose'],[continued,'continue-diagnose']]){
+    const request=requests.get(key)[0];
+    assert.deepEqual(request.tools,[]);
+    assert.equal(result.chatCorrectionScope,'diagnose');
+    assert.match(request.messages[0].content,/RESPONSE-ONLY TURN CONTRACT/);
+    const audit=result.nodes.agent.instructionAudit;
+    assert.equal(audit.sections.filter(row=>row.layer==='developer').map(row=>row.text).join(''),request.messages[0].content);
+    assert.equal(audit.sections.some(row=>row.id==='workflow-instructions'),false);
+  }
+  assert.match(requests.get('continue-diagnose')[0].messages[0].content,/preceding diagnostic request/);
   const local={model:'local_llamacpp::fixture'};
   for(const directoryActions of ['off','on']){
     if(directoryActions==='on'){const current=await app.engine.instructionSettings.read();await app.engine.instructionSettings.update({content:'',expectedRevision:current.revision,expectedHash:current.hash});}
@@ -126,7 +140,9 @@ test('ordinary Chat omits and cannot call planning tools; /plan explicitly opts 
     const audit=result.nodes.agent.instructionAudit,core=audit.sections.find(row=>row.id==='core');
     assert.equal(core.text,directoryActions==='on'?'':'OWNER_SCOPE_CORE\n');
     assert.equal(core.revision,(await app.engine.instructionSettings.read()).revision);
-    assert.ok(audit.sections.some(row=>row.id==='response-only-contract'));
+    const contract=audit.sections.find(row=>row.id==='response-only-contract');
+    assert.match(contract.text,/CONNECTIVITY CHECK CONTRACT/);
+    assert.equal(wire[0].messages[0].content,core.text+contract.text);
     assert.equal(audit.sections.filter(row=>row.layer==='developer').map(row=>row.text).join(''),wire[0].messages[0].content);
     if(directoryActions==='off'){
       phase='probe-followup';
