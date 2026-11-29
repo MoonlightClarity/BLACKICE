@@ -82,21 +82,25 @@ test('closed artifact alternatives retain discriminators and cardinality after i
         assert.equal(branch.additionalProperties,false);assert.deepEqual(branch.required,Object.keys(branch.properties));
         assert.deepEqual(branch.properties.sourceRefs.items.enum,['own']);
       }
-      assert.deepEqual(missing.properties.focus,{type:'null'});
-      assert.equal(proposed.properties.focus.type,'string');
+      if(module.artifact==='revised-choice') {
+        assert.equal(Object.hasOwn(missing.properties,'focus'),false);
+        assert.equal(Object.hasOwn(proposed.properties,'focus'),false);
+      } else {
+        assert.deepEqual(missing.properties.focus,{type:'null'});
+        assert.equal(proposed.properties.focus.type,'string');
+      }
       if(module.artifact==='pending-actions') {
         assert.equal(proposed.properties.actions.minItems,1);assert.equal(proposed.properties.actions.maxItems,undefined);
         assert.equal(missing.properties.actions.maxItems,0);
         assert.deepEqual(proposed.properties.actions.items.required,['id','objective','dependsOn']);
         assert.equal(proposed.properties.actions.items.additionalProperties,false);
       } else {
-        assert.deepEqual(proposed.properties.focus.enum,['pending_a','pending_b']);
         assert.equal(Object.hasOwn(proposed.properties,'actions'),false);
         if(module.artifact==='revised-choice') {
-          assert.equal(proposed.properties.alternatives.minItems,2);assert.equal(proposed.properties.alternatives.maxItems,2);
-          assert.equal(missing.properties.alternatives.maxItems,0);
-          assert.deepEqual(proposed.properties.alternatives.items.enum,['pending_a','pending_b']);
-        }
+          assert.equal(proposed.properties.rankedChoices.minItems,2);assert.equal(proposed.properties.rankedChoices.maxItems,2);
+          assert.equal(missing.properties.rankedChoices.maxItems,0);
+          assert.deepEqual(proposed.properties.rankedChoices.items.enum,['pending_a','pending_b']);
+        } else assert.deepEqual(proposed.properties.focus.enum,['pending_a','pending_b']);
       }
     }
     const empty=compatibleWireOutputSchema(chatPlanningArtifactSchema(module,snapshot));
@@ -132,7 +136,8 @@ test('only an exact artifact envelope reaches the unchanged host validator',asyn
       ?{status:'proposed',interpretation:'Inspect the supplied request.',reason:'The user supplied it.'}
       :{status:'needs-evidence',reason:'Need a current observation',sourceRefs:[],focus:null,
         ...(selected.artifact==='pending-actions'?{actions:[]}:selected.artifact==='revised-choice'?{alternatives:[]}:{})};
-    const events=[],invoke=make(()=>({output:JSON.stringify({artifact}),usage:{inputTokens:7,outputTokens:5,totalTokens:12}}));
+    const wireArtifact=selected.artifact==='revised-choice'?{status:artifact.status,reason:artifact.reason,sourceRefs:[],rankedChoices:[]}:artifact;
+    const events=[],invoke=make(()=>({output:JSON.stringify({artifact:wireArtifact}),usage:{inputTokens:7,outputTokens:5,totalTokens:12}}));
     const pass=createChatPlanningPass({mode:'on',...scope,read:()=>snapshot,invoke,assertAdmission:()=>{},
       commit:()=>assert.fail('No operational proposal'),emit:event=>events.push(event)});
     assert.equal((await pass.run(selected.id)).status,selected.artifact==='intent-advice'?'completed':'needs-evidence');
@@ -234,12 +239,13 @@ test('PF2 planning puts the current request first once and preserves every artif
         ? { status: 'proposed', interpretation: 'Inspect the named prerequisites first.', reason: 'The current request names them.' }
         : { status: 'needs-evidence', reason: 'The prerequisites have not been inspected.', sourceRefs: [], focus: null,
           ...(selected.artifact === 'pending-actions' ? { actions: [] } : selected.artifact === 'revised-choice' ? { alternatives: [] } : {}) };
+      const wireArtifact=selected.artifact==='revised-choice'?{status:artifact.status,reason:artifact.reason,sourceRefs:[],rankedChoices:[]}:artifact;
       const audits = [];
       let options, admissions = 0;
       const invoke = createChatPlanningProviderInvoker({
         runtime: { runAgent: async value => {
           options = value; value.onPromptAccepted(value.prompt);
-          return { output: JSON.stringify({ artifact }) };
+          return { output: JSON.stringify({ artifact: wireArtifact }) };
         } },
         ...scope, cwd: 'test-workspace', model: 'api1::model1', effort: 'low', serviceTier: 'priority', timeoutMs: 45000,
         assertAdmission: () => { admissions++; }, identity: { documents: { soul } },
