@@ -1634,3 +1634,77 @@ for(const scenario of ['valid pause','stale pause','replayed set']){
     assert.equal(goals.raw(root.id).dispatch,null);
   });
 }
+
+test('Goal continuation scopes recovery to pending effects and current operation failures', async t => {
+  const scenarios = [
+    {name:'uncertain after later observations', effect:true, ageOut:true, pending:true},
+    {name:'unknown remains pending', effect:true, resolution:'unknown', pending:true},
+    {name:'confirmed occurrence', effect:true, resolution:'occurred'},
+    {name:'confirmed absence', effect:true, resolution:'not_occurred'},
+    {name:'a later legacy uncertainty on the same signature', effect:true, resolution:'not_occurred', unmatchedHistoricalAttempt:true, pending:true},
+    {name:'successful retry of the same observation', subsequentQuery:'initial'},
+    {name:'successful observation on a different target', subsequentQuery:'different', failedRead:true},
+  ];
+  for (const scenario of scenarios) await t.test(scenario.name, async t => {
+    let current, clicks=0, reads=0, callbackError;
+    const browser = {
+      status:()=>({available:true,contained:true,tabs:current?[{tabId:'draft',owner:{taskId:current.taskId,runId:current.id,nodeId:'agent'}}]:[]}),
+      async perform(args) {
+        if(args.action==='click'){
+          clicks++;
+          throw Object.assign(new Error('Connection lost after possible dispatch'), {code:'BROWSER_ACTION_FAILED'});
+        }
+        if(args.action==='read'&&!scenario.effect&&++reads===1)
+          throw Object.assign(new Error('Source unavailable'), {code:'BROWSER_OBSERVATION_UNAVAILABLE',actionDispatched:false});
+        return {tabId:'draft',url:'https://fixture.test/draft',documentId:'draft:1',
+          frames:[{frameId:'main',elements:[{ref:'first',role:'button',name:'First'}],text:'Fixture information'}]};
+      }
+    };
+    const {engine,goals,runtime}=await fixture(t,async(opts,n)=>{
+      try{
+        current=[...engine.runs.values()].at(-1);
+        const call = args=>opts.onToolCall({name:'relay_browser',arguments:{browser:'relay',tabId:'draft',...args}});
+        if(n===1){
+          if(scenario.effect){
+            assert.equal((await call({action:'click',ref:'first'})).success,false);
+            if(scenario.ageOut){
+              for(let i=0;i<17;i++)assert.equal((await call({action:'read',query:'source '+i})).success,true);
+              assert.ok(!current.goalEvidence.some(row=>row.kind==='uncertain_external_effect'),'display journal advanced');
+            }
+            if(scenario.resolution){
+              const list=await opts.onToolCall({name:'relay_goal',arguments:{action:'effects'}});
+              const {receipts}=JSON.parse(list.contentItems[0].text);
+              assert.equal(receipts.length,1);
+              const result=await opts.onToolCall({name:'relay_goal',arguments:{action:'reconcile',goalId:current.goal.id,
+                ...receipts[0].reconcileIdentity,outcome:scenario.resolution,evidence:'The fixture operator inspected the destination.'}});
+              assert.equal(result.success,true,JSON.stringify(result));
+              if(scenario.unmatchedHistoricalAttempt){
+                // Simulate an interrupted old save: the later failed attempt is in the journal,
+                // but only the earlier occurrence was reconciled in the durable effect store.
+                const attempt={...current.goalEvidence.find(row=>row.kind==='uncertain_external_effect'),at:new Date(Date.now()+1000).toISOString()};
+                delete attempt.effectReceiptId;
+                current.goalEvidence.push(attempt);
+              }
+            }
+          }else{
+            assert.equal((await call({action:'read',query:'initial'})).success,false);
+            assert.equal((await call({action:'read',query:scenario.subsequentQuery})).success,true);
+          }
+          await report(opts,'progress');
+        }else{
+          assert.equal(n,2);
+          assert.doesNotMatch(current.input,/and work a distinct branch/);
+          assert.equal(current.input.includes('reconcile current destination/receipt read-only before ANY retry'),!!scenario.pending);
+          assert.equal(current.input.includes('BROWSER_OBSERVATION_UNAVAILABLE'),!!scenario.failedRead);
+          if(scenario.pending)assert.match(current.input,/other steps in the same task/);
+          await report(opts,'complete');
+        }
+        return output(n);
+      }catch(error){callbackError=error;throw error;}
+    },{engine:{browser}});
+    const first=engine.startRun({workflow:graph(),input:{task:'Check the draft and its receipt',goal:{objective:'Verify the draft',maxTurns:2}}});
+    await waitFor(()=>{if(callbackError)throw callbackError;return goals.view(first.id)?.status==='completed';});
+    assert.equal(runtime.calls.length,2);
+    assert.equal(clicks,scenario.effect?1:0,'continuation must never replay an effect by itself');
+  });
+});
