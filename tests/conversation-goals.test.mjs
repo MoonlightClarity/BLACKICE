@@ -1601,3 +1601,36 @@ test('a known control replay leaves an in-flight successor lookup intact',async 
   assert.equal(started,1,'the current dispatch starts before the queued replay returns');
   await waitFor(()=>goals.raw(root.id).status==='budget_exhausted');
 });
+
+for(const scenario of ['valid pause','stale pause','replayed set']){
+  test(scenario+' during durable dispatch claim has exactly its authorized effect',async t=>{
+    const saving=deferred(),release=deferred();
+    const {engine,goals,runtime,conversations}=await fixture(t,async(_,n)=>output(n));
+    const root=engine.startRun({workflow:graph(),input:'Root turn'});
+    await waitFor(()=>engine.getRun(root.id).settled);
+    const change=conversations.changeState.bind(conversations);
+    let intercepted=false;
+    conversations.changeState=async(id,patch)=>{
+      if(!intercepted && patch.goal?.dispatch){intercepted=true;saving.resolve();await release.promise;}
+      return change(id,patch);
+    };
+    const body={action:'set',requestId:'claim-start',objective:'Carry one successor',maxTurns:1};
+    const setting=goals.control(root.id,body);
+    await saving.promise;
+    const control=scenario==='replayed set'?goals.control(root.id,body):goals.control(root.id,{
+      action:'pause',...(scenario==='stale pause'?{expectedRevision:0}:{})});
+    const checked=scenario==='stale pause'?assert.rejects(control,{code:'GOAL_REVISION_CONFLICT'}):control;
+    await new Promise(done=>setImmediate(done));
+    release.resolve();await setting;
+    const outcome=await checked;
+    if(scenario==='replayed set')assert.equal(outcome.replayed,true);
+    const paused=scenario==='valid pause';
+    await waitFor(()=>goals.raw(root.id).status===(paused?'paused':'budget_exhausted'));
+    await waitFor(()=>[...engine.runs.values()].every(r=>r.settled));
+    const family=await conversations.family(root.id);
+    assert.equal(runtime.calls.length,paused?1:2);
+    assert.equal(family.runs.length,paused?1:2);
+    assert(family.runs.every(r=>r.status==='completed'));
+    assert.equal(goals.raw(root.id).dispatch,null);
+  });
+}
