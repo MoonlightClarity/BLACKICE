@@ -34,6 +34,20 @@ function domFixture(children, protectedFields = []) {
   const run = (query = '', readContext = false) => JSON.parse(JSON.stringify(vm.runInContext(`(${snapshotSource})(${JSON.stringify(key)},"current",${JSON.stringify(query)},${readContext},((el,role=(${browserControlRole})(el))=>(${browserControlDescriptor})(el,role)),${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()})`, context)));
   return { key, context, run };
 }
+test('native snapshot distinguishes unchecked, selected and unknown controls in the observed form', () => {
+  const form = {id:'app-form'};
+  const fields = [element('input','',{type:'checkbox',checked:false,form,attributes:{'aria-label':'Consent'}}),
+    element('input','',{type:'radio',checked:true,form,attributes:{'aria-label':'Choice'}}),
+    element('select','',{type:'select-one',selectedIndex:1,options:[{label:'A',value:'a'},{label:'B',value:'b'}],form,attributes:{'aria-label':'Region'}}),
+    element('div','',{tabIndex:0,checked:false,attributes:{role:'checkbox','aria-label':'Custom'}})];
+  const records = domFixture(fields).run().elements;
+  assert.equal(records.find(e=>e.name==='Consent').checked,false);
+  assert.equal(records.find(e=>e.name==='Choice').checked,true);
+  assert.equal(records.find(e=>e.name==='Region').selectedIndex,1);
+  assert.equal(records.find(e=>e.name==='Region').formId,form.id);
+  assert.equal(Object.hasOwn(records.find(e=>e.name==='Custom'),'checked'),false);
+});
+
 function roleFixture() {
   const password = element('input', '', { type: 'password', value: 'PASSWORD_VALUE_SECRET', attributes: { 'aria-label': 'Password' } });
   const opaque = element('textarea', 'OPAQUE_PASSWORD_SECRET', { type: 'text', value: 'OPAQUE_PASSWORD_SECRET', attributes: { 'aria-label': 'Protected field' } });
