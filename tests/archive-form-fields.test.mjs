@@ -60,6 +60,30 @@ test('native dense form pages preserve ordered field identity, encoded states, c
   assert.deepEqual(branch.required,['action','reference']);
 });
 
+test('initial native form observations page completely without a mutation receipt',async t=>{
+  const s=await fixture(t),raw=observation();
+  delete raw.observationReceipt;
+  const inline=decode(await s.archiveResult(origin,result(raw)));
+  assert.equal(inline.externalContext,true);
+  assert.ok(inline.formFieldsCallTemplate,'Initial observations expose the same field continuation.');
+  assert.equal(Object.hasOwn(inline,'observationReceipt'),false);
+  const restored=new TaskExternalContextStore({dataDir:path.dirname(path.dirname(s.root)),taskId:s.taskId});
+  const collected=[];
+  let args={action:'form_fields',reference:inline.reference,startField:0};
+  while(args){
+    const r=await request(restored,args);assert.equal(r.success,true);
+    const page=decode(r);
+    assert.equal(Object.hasOwn(page,'observationReceipt'),false,'Reading an archive cannot mint mutation capability.');
+    assert.equal(page.tabId,raw.tabId);assert.equal(page.documentId,raw.documentId);
+    assert.ok(page.fields.length>0);assert.ok(page.fields.length<=32);
+    collected.push(...page.fields);
+    assert.ok(collected.length<=123,'The continuation must advance.');
+    args=page.complete?null:page.nextFieldsCallTemplate.arguments;
+  }
+  assert.deepEqual(collected,browserFormFields(raw));
+  assert.equal((await form(s,(await s.archiveResult(origin,result(raw,false))).failureArchive.reference)).success,false);
+});
+
 test('archived native and custom fields retain distinct roles, states and a bounded cursor for observed options',async t=>{
   const s=await fixture(t),raw=observation();
   const widgets=[

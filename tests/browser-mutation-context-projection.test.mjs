@@ -184,15 +184,19 @@ test('partial page, navigation error, pending interaction and frame diagnostics 
   assert.equal(Object.hasOwn(value,'observationReceipt'),false);
 });
 
-test('failed wrappers retain their exact delivery while unknown outcomes remain unchanged',async t=>{
+test('failed wrappers retain exact full archives with bounded delivery while unknown outcomes remain unchanged',async t=>{
   const store=await fixture(t);
   for(const success of [false,null,undefined]){
     const original=result(page(),{success,code:'BROWSER_TARGET_COVERED',inputDispatched:false});
     const returned=await store.archiveResult({name:'relay_browser',arguments:{action:'click'}},original);
     if(success===false){
-      assert.strictEqual(returned.contentItems,original.contentItems);
+      assert(Buffer.byteLength(returned.contentItems[0].text)<=12000);
       assert.equal(returned.failureArchive.status,'retained');
       assert.equal(returned.success,false);
+      assert.equal(returned.inputDispatched,false);
+      const projected=parse(returned);
+      assert.equal(projected.reference,returned.failureArchive.reference);
+      assert.equal(await completeArchive(store,projected.reference),original.contentItems[0].text);
     }else assert.strictEqual(returned,original);
     assert.equal(returned.code,'BROWSER_TARGET_COVERED');
   }
