@@ -2,7 +2,16 @@
 
 This file summarizes meaningful changes. Older source notes remain recoverable through Git history rather than as hundreds of permanent files in the current tree.
 
-## BLACKICE 2.40.87 — reliable continuation and current Goal evidence
+## BLACKICE 2.40.88 — accurate browser and bridge outcomes
+
+- Preserves confirmed browser input when a later page observation or result projection fails. The result identifies the failed observation separately and directs the agent to inspect the current page before continuing.
+- Keeps completed connected-browser operations visible when saving a requested image fails, and exposes host-owned dispatch facts in saved direct-job results.
+- Reports acknowledged native key input when a page changes during an unfinished key sequence, and preserves completed click/key input across later observation failures.
+- Prevents an obsolete tab-attachment failure from remaining visible after a newer page has attached, including transitions between browser workspaces.
+- Allows explicit navigation to a supplied destination without requiring an observation of the old page. Invalid click targets are validated before consuming an otherwise usable observation.
+- Uses current host snapshots to recognize valid short-form fill/select recovery after stale-reference refusals, while retaining exact reference, document, ownership, and unresolved-effect checks.
+
+## Previous published Windows release: 2.40.87 — reliable continuation and current Goal evidence
 
 - Keeps compact, attributed tool-result projections when resumed history still requires automatic compaction. The original transcript remains available for exact recovery.
 - Records tool activity that occurs after a saved Goal progress checkpoint, so continuations revalidate older next-action proposals against later results. Progress counters are not treated as proof that no useful work or completed outcome exists.

@@ -321,7 +321,7 @@ export function createBrowserWorkspace(options) {
         applyStatus(data);
       }
       if(active){ui.status.dataset.error='false';notice(action==='read'?'Page text updated.':'Browser action completed. Refreshing the contained view…');}
-    }catch(error){if(opening&&openIntent===opening)opening.failed=true;if(action==='tab_select')preferredSelection=null;if(active&&!destroyed){paintAddress();notice(error.message,true);}}
+    }catch(error){if(opening&&openIntent===opening)opening.failed=true;if(action==='tab_select')preferredSelection=null;if(active&&!destroyed&&session===lifecycle){paintAddress();notice(error.message,true);}}
     finally{
       if(!succeeded)needCapture=false;
       busy=false;if(active&&!destroyed){showFrame(frame);render();

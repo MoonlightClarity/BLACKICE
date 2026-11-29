@@ -4264,6 +4264,123 @@ test('diagnostic producer keeps original pointer failure and separate covered re
   assert.equal(f.tab.window.protocol.some(x=>x.method.startsWith('Input.')),false);
 });
 
+test('native Enter retains acknowledged keyDown when the observed control becomes stale before char', async t => {
+  for (const phase of ['before-keydown','after-keydown']) await t.test(phase, async t => {
+    let connected=true;
+    const native=[];
+    const {driver}=await fixture(t,{command:async(method,params)=>{
+      if(method==='Input.dispatchKeyEvent'){
+        native.push(params.type);
+        if(params.type==='keyDown')connected=false;
+      }
+      return {};
+    }});
+    const tab=driver.newTab('https://key-sequence.test/');await tab.loading;
+    const frame=tab.window.webContents.mainFrame;
+    rememberFixtureRef(driver,tab,'field');
+    frame.executeJavaScript=async script=>{
+      if(script.includes(',"focus",')){
+        if(phase==='before-keydown')connected=false;
+        return {focused:true};
+      }
+      if(!connected)return {__blackiceElementError:{message:'The observed control was replaced.',
+        code:'BROWSER_REF_STALE',inputDispatched:false,controlBindingCause:'control-disconnected'}};
+      return {focused:true,documentFocused:true};
+    };
+    await assert.rejects(driver.perform({action:'press',tabId:tab.id,ref:'field',key:'Enter',
+      expectedUrl:tab.url,expectedDocumentId:tab.id+':'+tab.revision}),cause=>{
+      assert.equal(cause.code,'BROWSER_REF_STALE','the genuine later control refusal remains visible');
+      assert.match(cause.message,/observed control was replaced/);
+      if(phase==='after-keydown'){
+        assert.equal(cause.actionDispatched,true);
+        assert.equal(cause.inputDispatched,true);
+        assert.deepEqual(cause.confirmedInputEvents,['keyDown']);
+        assert.equal(cause.keyboardStage,'post-keydown');
+      }else{
+        assert.equal(cause.actionDispatched,false);
+        assert.notEqual(cause.inputDispatched,true);
+        assert.equal(cause.confirmedInputEvents,undefined);
+      }
+      return true;
+    });
+    assert.deepEqual(native,phase==='after-keydown'?['keyDown','keyUp']:[],
+      'a refused char is never sent and no original key is replayed');
+  });
+});
+
+for(const action of ['click','press'])for(const failure of ['none','snapshot','router-status']) {
+  test('actual native '+action+' facts survive '+failure+' through the browser handler',async t=>{
+    const native=[];
+    const {driver}=await fixture(t,{command:async(method,params)=>{
+      if(method.startsWith('Input.'))native.push({method,type:params.type});
+      return {};
+    }});
+    const tab=driver.newTab('https://native-completion.test/');await tab.loading;
+    let returnedNative, statusFailure=false;
+    if(failure==='snapshot')driver.snapshot=async()=>{
+      throw Object.assign(Error('PRIVATE_NATIVE_SNAPSHOT_FAILURE'),{code:'BROWSER_CAPTURE_TIMEOUT'});
+    };
+    if(failure==='router-status'){
+      const perform=driver.perform.bind(driver),status=driver.status.bind(driver);
+      driver.perform=async(...call)=>{returnedNative=await perform(...call);statusFailure=true;return returnedNative;};
+      driver.status=()=>{if(statusFailure)throw Object.assign(Error('PRIVATE_NATIVE_STATUS_FAILURE'),{code:'BROWSER_STATUS_UNAVAILABLE'});return status();};
+    }
+    const browser=new BrowserWorkspace({driver:new BrowserRouter({independent:driver})});t.after(()=>browser.close());
+    const handler=createBrowserToolHandler({browser});
+    const target={action,browser:'relay',tabId:tab.id,...(action==='click'
+      ?{x:10,y:20,expectedUrl:tab.url,expectedDocumentId:tab.id+':'+tab.revision}:{key:'Enter'})};
+    let result;
+    try {result=await handler({name:'relay_browser',arguments:target});}
+    finally {statusFailure=false;}
+    assert.equal(result.success,true);
+    assert.equal(result.actionDispatched,true);
+    assert.equal(result.inputDispatched,true);
+    const body=JSON.parse(result.contentItems[0].text);
+    const inputTypes=native.filter(event=>event.method===(action==='click'?'Input.dispatchMouseEvent':'Input.dispatchKeyEvent')).map(event=>event.type);
+    assert.deepEqual(inputTypes,action==='click'?['mouseMoved','mousePressed','mouseReleased']:['keyDown','char','keyUp']);
+    if(failure==='none'){
+      assert.equal(body.receipt[action==='click'?'clicked':'pressed'],action==='click'?true:'Enter');
+      assert.equal(result.observation,undefined);
+    }else{
+      assert.equal(result.observation.status,'failed');
+      assert.equal(result.observation.stage,'post-action');
+      assert.equal(result.observation.code,failure==='snapshot'?'BROWSER_CAPTURE_TIMEOUT':'BROWSER_STATUS_UNAVAILABLE');
+      assert.equal(body.observationReceipt,undefined);
+      assert.equal(body.frames,undefined);
+      assert.equal(body.recovery.replayOriginal,false);
+      assert.doesNotMatch(JSON.stringify(result),/PRIVATE_NATIVE/);
+      if(returnedNative){
+        assert.equal(returnedNative.actionDispatched,true);
+        assert.equal(returnedNative.inputDispatched,true);
+        assert.equal(returnedNative.receipt[action==='click'?'clicked':'pressed'],action==='click'?true:'Enter');
+      }
+    }
+  });
+}
+
+test('acknowledged native click keeps a genuine external handoff failure failed',async t=>{
+  let tab;
+  const native=[];
+  const {driver}=await fixture(t,{command:async(method,params)=>{
+    if(method==='Input.dispatchMouseEvent'){
+      native.push(params.type);
+      if(params.type==='mouseReleased')tab.externalHandoff={status:'failed',error:'fixture handoff refusal',promise:Promise.resolve()};
+    }
+    return {};
+  }});
+  tab=driver.newTab('https://native-handoff.test/');await tab.loading;
+  const browser=new BrowserWorkspace({driver:new BrowserRouter({independent:driver})});t.after(()=>browser.close());
+  const handler=createBrowserToolHandler({browser});
+  const result=await handler({name:'relay_browser',arguments:{action:'click',browser:'relay',tabId:tab.id,
+    x:10,y:20,expectedUrl:tab.url,expectedDocumentId:tab.id+':'+tab.revision}});
+  assert.equal(result.success,false);
+  assert.equal(result.actionDispatched,true);
+  assert.equal(result.inputDispatched,true);
+  assert.equal(result.observation,undefined);
+  assert.match(JSON.parse(result.contentItems[0].text).error,/operating system could not open/);
+  assert.deepEqual(native,['mouseMoved','mousePressed','mouseReleased']);
+});
+
 test('diagnostic producer distinguishes native focus loss after keydown from an undispatched key', async t => {
   let focused=true;
   const {driver}=await fixture(t,{command:async(method,params)=>{
@@ -4279,7 +4396,8 @@ test('diagnostic producer distinguishes native focus loss after keydown from an 
     expectedUrl:tab.url,expectedDocumentId:tab.id+':'+tab.revision}),cause=>{
     assert.equal(cause.code,'BROWSER_INPUT_FOCUS_CHANGED');
     assert.equal(cause.keyboardStage,'post-keydown');assert.equal(cause.keyboardCheck,'native-input');
-    assert.equal(cause.inputDispatched,undefined);assert.equal(cause.actionDispatched,undefined);
+    assert.equal(cause.inputDispatched,true);assert.equal(cause.actionDispatched,true);
+    assert.deepEqual(cause.confirmedInputEvents,['keyDown']);
     assert.deepEqual(cause.keyboardFocus,{targetConnected:true,targetFocused:false,documentFocused:true,mainFrame:true,offscreenMain:true});
     return true;
   });

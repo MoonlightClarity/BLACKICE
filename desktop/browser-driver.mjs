@@ -12,7 +12,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { browserURL, browserCredentialTarget, browserOwner, browserOwnerKey, browserWheelScroll, validateBrowserWheelScroll, validateBrowserPreview, validateBrowserUploadRequest, validateBrowserFillRequest, normalizeBrowserFillRequest } from '../lib/browser.mjs';
+import { browserURL, browserCredentialTarget, browserOwner, browserOwnerKey, browserWheelScroll, validateBrowserWheelScroll, validateBrowserPreview, validateBrowserUploadRequest, validateBrowserFillRequest, normalizeBrowserFillRequest, preserveBrowserCompletion } from '../lib/browser.mjs';
 import { captureHiddenPage } from './browser-capture.mjs';
 import { browserActionDiagnostics } from './browser-action-diagnostics.mjs';
 import { NativePasswordManager, passwordManagerURL, passwordManagerPreload } from './native-password-manager.mjs';
@@ -2725,7 +2725,8 @@ export class ElectronBrowserDriver extends EventEmitter {
         await this.releaseNativeInput(tab, 'Input.dispatchMouseEvent', {type:'mouseReleased', ...point, button:'left', clickCount:1},
           primaryError ? [] : ['mousePressed'], primaryError, sessionId);
     }
-    cancel(signal);
+    try { cancel(signal); }
+    catch (reason) { throw Object.assign(reason, {actionDispatched:true,inputDispatched:true}); }
   }
   async pointerTarget(tab, point, signal, expected) {
     const wc = tab.window.webContents, guard = expected?.expectedDocumentId === undefined
@@ -3073,6 +3074,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (tab.suspendedWork.size && !cancelledAuthentication) throw Object.assign(error('The previous dialog action has not settled. Wait for its completion and inspect before continuing.'), { code: 'BROWSER_INTERACTION_SETTLING' });
     if (args.chooserId !== undefined) this.currentInteraction(tab, args);
     let activationMayAffectPage = false, fillPreparationCompleted = false;
+    let inputCompleted = false, postInputObservation = false, observationFailure = null;
     try {
     if (!tab.window && source === 'agent' && owner && sameWorkerOwner(tab.owner,owner)) {
       try { this.assertLiveCapacity(tab); }
@@ -3264,6 +3266,7 @@ export class ElectronBrowserDriver extends EventEmitter {
             throw retryError;
           }
         }
+        inputCompleted = true;
         receipt = { [args.action === 'click' ? 'clicked' : 'hovered']: args.ref, input: 'browser protocol' };
       } else {
         const viewport = await bounded(tab.window.webContents.executeJavaScript('({width:innerWidth,height:innerHeight})'), signal);
@@ -3274,13 +3277,14 @@ export class ElectronBrowserDriver extends EventEmitter {
           if (current.width !== viewport.width || current.height !== viewport.height) throw error('The browser viewport changed while preparing input. Take a fresh screenshot before acting.');
         }
         await this.pointerInput(tab, { x: args.x, y: args.y }, args.action, signal, args, onClickPopup);
+        inputCompleted = true;
         receipt = { [args.action === 'click' ? 'clicked' : 'hovered']: true };
         // Human preview input shares a queue with typing. A completed guarded
         // click must not hold that queue for navigation settling or a DOM scan;
         // the preview refresh observes its result, as it does for typing/keys.
         if (args.action === 'click' && source === 'user' && args.expectedDocumentId !== undefined) {
           cancel(signal);
-          return { ...this.interactionReceipt(tab), receipt: { ...receipt, input: 'browser protocol', ...(tab.externalHandoff !== externalBefore ? { externalHandoff: { status: tab.externalHandoff.status } } : {}) } };
+          return { ...this.interactionReceipt(tab), actionDispatched:true, inputDispatched:true, receipt: { ...receipt, input: 'browser protocol', ...(tab.externalHandoff !== externalBefore ? { externalHandoff: { status: tab.externalHandoff.status } } : {}) } };
         }
       }
     }
@@ -3316,14 +3320,20 @@ export class ElectronBrowserDriver extends EventEmitter {
       } catch (reason) {
         primaryError = reason;
         release = pressed || reason?.[commandDispatched] !== false;
-        if(pressed&&reason?.keyboardStage==='pre-key-input'){reason.keyboardStage='post-keydown';delete reason.inputDispatched;}
+        if (pressed) {
+          // A later char/ref/focus refusal cannot erase the acknowledged keyDown.
+          // The key sequence remains failed; these are only its completed events.
+          Object.assign(reason, {actionDispatched:true,inputDispatched:true,
+            keyboardStage:'post-keydown',confirmedInputEvents:[...confirmedInputEvents]});
+        }
         if (!release && unpreparedKeyboard && !releaseInputFocus && !tab.popupViewport) reason.actionDispatched = false;
         throw reason;
       } finally {
         if (release) await this.releaseNativeInput(tab, 'Input.dispatchKeyEvent', {type:'keyUp', ...up}, confirmedInputEvents, primaryError);
       }
+      inputCompleted = true;
       cancel(signal); receipt = { pressed: printable && rawKey !== 'Space' ? printable.key : key };
-      if (args.expectedDocumentId !== undefined) return { ...this.interactionReceipt(tab), receipt: { ...receipt, ...(args.modifiers?.length ? { modifiers: [...args.modifiers] } : {}), input: 'browser protocol', ...(tab.externalHandoff !== externalBefore ? { externalHandoff: { status: tab.externalHandoff.status } } : {}) } };
+      if (args.expectedDocumentId !== undefined) return { ...this.interactionReceipt(tab), actionDispatched:true, inputDispatched:true, receipt: { ...receipt, ...(args.modifiers?.length ? { modifiers: [...args.modifiers] } : {}), input: 'browser protocol', ...(tab.externalHandoff !== externalBefore ? { externalHandoff: { status: tab.externalHandoff.status } } : {}) } };
     }
     if (args.action === 'scroll') {
       if (wheel) {
@@ -3461,13 +3471,16 @@ export class ElectronBrowserDriver extends EventEmitter {
     const fieldEdit = ['fill', 'select'].includes(args.action) && receipt
       ? { ref: args.ref, expected: args.action === 'select' ? args.value : fillText } : null;
     const quietRecovery = settleRecoveryRead && args.action === 'snapshot';
+    postInputObservation = true;
     cancel(signal); await navigation?.wait();
     if (!quietRecovery) await this.settle(tab, signal);
+    postInputObservation = false;
     if (tab.externalHandoff && tab.externalHandoff !== externalBefore) {
       const handoff = tab.externalHandoff; await bounded(handoff.promise, signal);
       if (handoff.status === 'failed') throw Object.assign(error(`The operating system could not open the external link: ${handoff.error}`), { actionDispatched: true });
       receipt = { ...(receipt || {}), externalHandoff: { status: handoff.status } };
     }
+    postInputObservation = true;
     if (tab.loadError) throw navigationFailure(tab);
     if (suppressResultSnapshot === true) return { tabId: tab.id, documentId: inputDocumentId(tab), actionDispatched: true, protectedContent: true };
     const quietRequired = (quietRecovery || ['open', 'navigate'].includes(args.action)) && !tab.providerKeyProtected
@@ -3517,17 +3530,29 @@ export class ElectronBrowserDriver extends EventEmitter {
     }
     const editOutcome = fieldEdit && !result.protectedContent
       ? browserFieldEditOutcome(args.action, fieldEdit.expected, fieldEdit.observed, receipt) : {};
-    return { ...result, ...(receipt ? { receipt } : {}), ...editOutcome, ...(capacityReclamation ? {capacityReclamation} : {}), tabs: this.status().tabs };
+    return { ...result, ...(receipt ? { receipt } : {}), ...editOutcome,
+      ...(inputCompleted ? {actionDispatched:true,inputDispatched:true} : {}),
+      ...(capacityReclamation ? {capacityReclamation} : {}), tabs: this.status().tabs };
+    } catch (reason) {
+      if (inputCompleted && postInputObservation) observationFailure = reason;
+      throw reason;
     } finally { navigation?.dispose(); await releaseInputFocus?.(); }
     } catch (reason) {
       // A leaf helper may prove its input was not sent. That cannot erase an
       // earlier navigation, surface synchronization or popup preparation.
       const activationNotStarted = reason?.[capacityAdmissionRejected] === true && !tab.window && !cancelledAuthentication;
       if ((fillPreparationCompleted || activationMayAffectPage && !activationNotStarted) && reason?.actionDispatched === false) delete reason.actionDispatched;
+      const inputFacts = inputCompleted ? {actionDispatched:true,inputDispatched:true} : null;
+      if (inputFacts) Object.assign(reason, inputFacts);
+      const completedObservationFailed = inputFacts && reason === observationFailure;
       if (recoveringRenderer && !tab.window && !tab.rendererFailure) { tab.rendererFailure = recoveringRenderer; throw reason; }
       if (reason.code === 'BROWSER_INPUT_RELEASE_UNCONFIRMED') throw reason;
-      if (tab.rendererFailure) throw rendererFailure(tab, true);
-      if (reason.code === 'BROWSER_INTERACTION_PENDING' && tab.pendingInteraction) return this.interactionReceipt(tab, { actionDispatched: true, inspectBeforeContinuing: true });
+      if (tab.rendererFailure) {
+        const failure = Object.assign(rendererFailure(tab, true), inputFacts);
+        throw completedObservationFailed ? preserveBrowserCompletion(failure, inputFacts) : failure;
+      }
+      if (reason.code === 'BROWSER_INTERACTION_PENDING' && tab.pendingInteraction) return this.interactionReceipt(tab, { actionDispatched: true, ...inputFacts, inspectBeforeContinuing: true });
+      if (completedObservationFailed) throw preserveBrowserCompletion(reason, inputFacts);
       throw reason;
     }
   }

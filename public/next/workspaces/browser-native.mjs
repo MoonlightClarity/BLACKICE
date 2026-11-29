@@ -406,6 +406,9 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     if(authKey&&!liveChallenges.has(authKey)){authKey=null;ui.authUser.value='';ui.authPassword.value='';}
     downloads=(Array.isArray(data.downloads)?data.downloads:[]).filter(item=>item&&(!item.browser||item.browser==='relay'));
     selected=[preferred,popup,opener,pendingSelection,scopeChanged?usage.selection():null,preferBackendSelection?nativeBrowserSelection(scoped):null,selected,usage.selection()].find(id=>visible.some(tab=>tab.tabId===id))||nativeBrowserSelection(scoped,selected);
+    // Status can hand off to a popup or replace a closed page before the next
+    // geometry paint. Revoke its old attachment now, including late errors.
+    if(selected!==previous){surface.hide();ui.page.dataset.attached='false';}
     usage.rememberSelection(selected);
     if((popup&&selected===popup)||(opener&&selected===opener)){selectionRevision++;pendingSelection=selected;}
     preferBackendSelection=false;surfaceReady=true;

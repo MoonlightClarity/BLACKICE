@@ -142,7 +142,12 @@ export class BrowserSurfaceHost {
       if (generation !== this.generation) return this.status();
       if (host.isDestroyed() || tab.window.isDestroyed()) return this.hide();
       return this.status();
-    } catch (error) { if (generation === this.generation) this.hide(); throw error; }
+    } catch (error) {
+      // A later selection or hide owns the surface now. Match the superseded
+      // success path; an obsolete activation cannot fail the current page.
+      if (generation !== this.generation) return this.status();
+      this.hide(); throw error;
+    }
   }
 }
 

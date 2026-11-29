@@ -31,9 +31,9 @@ function undispatched(result,code='BROWSER_VALIDATION'){
   assert.equal(result.actionDispatched,false);assert.equal(result.inputDispatched,false);
 }
 
-test('canonical schema rejects the actual missing-receipt navigation shape and closed lifecycle contradictions',()=>{
+test('canonical schema accepts explicit destination navigation and rejects closed lifecycle contradictions',()=>{
   const navigation={action:'navigate',browser:'relay',tabId:'one',url};
-  assert.equal(validate(navigation),false);
+  assert.equal(validate(navigation),true);
   for(const fields of [{observationReceipt:token},{observationReceipt:token,observationMode:'observed'},
     {observationMode:'initial'},{observationMode:'failed-navigation-recovery'}])
     assert.equal(validate({...navigation,...fields}),true,JSON.stringify(validate.errors));
@@ -73,10 +73,10 @@ test('explicit initial navigation succeeds once and current receipts remain sing
   const before=f.calls.length;
   undispatched(await f.handler(call('navigate',{url,observationMode:'initial'})));
   assert.equal(f.calls.length,before);
-  undispatched(await f.handler(call('navigate',{url})), 'BROWSER_REOBSERVE_REQUIRED');
   const next=await f.handler(call('navigate',{url,observationReceipt:observed,observationMode:'observed'}));
   assert.equal(next.success,true);
   undispatched(await f.handler(call('navigate',{url,observationReceipt:observed})), 'BROWSER_REOBSERVE_REQUIRED');
+  assert.equal((await f.handler(call('navigate',{url}))).success,true,'A new explicit destination needs no old-page receipt.');
   assert(f.calls.every(args=>args.observationMode===undefined&&args.observationReceipt===undefined));
 });
 
@@ -145,7 +145,7 @@ test('receipt-free legacy initial and failed-navigation recovery keep their orig
   });
   assert.equal((await f.handler(call('navigate',{url:'https://example.test/fail'}))).code,'BROWSER_NAVIGATION_FAILED');
   assert.equal((await f.handler(call('navigate',{url}))).success,true);
-  undispatched(await f.handler(call('navigate',{url})), 'BROWSER_REOBSERVE_REQUIRED');
+  assert.equal((await f.handler(call('navigate',{url}))).success,true);
 });
 
 test('pre-issued initial actions cannot pass a same-tab reservation while independent tabs remain available',async t=>{

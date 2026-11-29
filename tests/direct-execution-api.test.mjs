@@ -617,6 +617,143 @@ test('direct private thrown errors preserve explicit dispatch certainty and boun
   });
 });
 
+test('saved browser jobs expose host dispatch facts after one actual input without replay', async t => {
+  for (const action of ['click', 'fill']) await t.test(action, async t => {
+    const dispatched = [], nativeReturns = [];
+    const page = { tabId: 'one', url: 'https://example.test/form', documentId: 'one:1' };
+    const browser = new BrowserWorkspace({ driver: {
+      status: () => ({ available: true, contained: true, activeTab: 'one', tabs: [page] }),
+      perform: async args => {
+        dispatched.push({ action: args.action, ...(args.action === 'fill' ? { text: args.text } : {}) });
+        const value = { ...page, frames: [{ elements: [] }], actionDispatched: true, inputDispatched: true,
+          receipt: action === 'fill' ? { filled: true } : { clicked: true } };
+        nativeReturns.push(value); return value;
+      },
+      close: async () => {},
+    } }); t.after(() => browser.close());
+    const { api } = await harness(t, { browser });
+    const request = { requestId: 'host-dispatch-' + action, action, tabId: 'one', ref: 'control',
+      ...(action === 'fill' ? { text: 'private fixture input' } : {}) };
+    const pending = await api.call('blackice_browser_action', request, client), done = await waitJob(api, pending.jobId);
+    assert.equal(dispatched.length, 1); assert.equal(nativeReturns.length, 1);
+    assert.equal(dispatched[0].action, action); assert.equal(done.status, 'succeeded');
+    assert.equal(done.result.actionDispatched, true); assert.equal(done.result.inputDispatched, true);
+    assert.equal(nativeReturns[0].receipt[action === 'fill' ? 'filled' : 'clicked'], true);
+    const replay = await api.call('blackice_browser_action', request, client);
+    assert.equal(replay.jobId, pending.jobId); assert.equal(replay.existing, true);
+    assert.deepEqual((await api.getJob(pending.jobId, client)).result, done.result);
+    assert.equal(dispatched.length, 1, 'Reading or recovering the job never resends the input.');
+  });
+});
+
+test('private browser completion keeps only safe host observation facts in the durable receipt', async t => {
+  const browser = new BrowserWorkspace({ driver: {
+    status: () => ({ available: true, contained: true, activeTab: 'one', tabs: [{ tabId: 'one' }] }),
+    perform: async () => { throw Error('This projection fixture uses the prepared adapter boundary.'); }, close: async () => {},
+  } }); t.after(() => browser.close());
+  const { api, dataDir } = await harness(t, { browser });
+  const field = { value: null }, dispatched = [], returned = [], privateValue = 'private-observation-payload';
+  api.prepare = async () => async () => {
+    dispatched.push('fill'); field.value = privateValue;
+    const result = { success: true, actionDispatched: true, inputDispatched: true,
+      observation: { stage: 'post-action', status: 'failed', code: 'BROWSER_ACTION_FAILED', message: privateValue, page: privateValue },
+      contentItems: [{ type: 'inputText', text: JSON.stringify({ value: privateValue, observation: { status: 'completed' } }) }] };
+    returned.push(result); return result;
+  };
+  const request = { requestId: 'private-post-action-facts', action: 'fill', tabId: 'one', ref: 'field', text: privateValue };
+  const pending = await api.call('blackice_browser_action', request, client), done = await waitJob(api, pending.jobId);
+  assert.equal(field.value, privateValue); assert.deepEqual(dispatched, ['fill']); assert.equal(returned.length, 1);
+  assert.equal(done.status, 'succeeded'); assert.equal(done.result.inputDispatched, true);
+  const observation = { stage: 'post-action', status: 'failed', code: 'BROWSER_ACTION_FAILED' };
+  assert.deepEqual(done.result.observation, observation);
+  assert.deepEqual(JSON.parse(done.result.text.text).observation, observation);
+  assert.doesNotMatch(JSON.stringify(done), new RegExp(privateValue)); assert.doesNotMatch(stored(dataDir, pending.jobId), new RegExp(privateValue));
+  assert.equal((await api.call('blackice_browser_action', request, client)).jobId, pending.jobId);
+  assert.deepEqual(dispatched, ['fill']);
+});
+
+test('saved connected browser job retains completed operation after required image-save failure', async t => {
+  const { createDirectConnectedBrowserTools } = await import('../lib/connected-browser-tools.mjs');
+  const config = { id: 'fixture', name: 'BrowserOS Neo', enabled: true }, nativeClient = { tools: [{ name: 'click' }] };
+  const dispatched = [], nativeReturns = [];
+  const manager = {
+    configs: new Map([[config.id, config]]), clients: new Map([[config.id, nativeClient]]),
+    list: () => [config], connect: async () => nativeClient, redact: String,
+    async call(id, name, args, context) {
+      context.onDispatch?.(); dispatched.push({ id, name, args });
+      const value = { content: [{ type: 'text', text: 'Fixture button was clicked once.' }] };
+      nativeReturns.push(value); return value;
+    },
+  };
+  const { api, cwd } = await harness(t, { additionalTools: createDirectConnectedBrowserTools({ manager }) });
+  const listing = await api.call('blackice_connected_browser_read', { requestId: 'connected-inventory', action: 'connections' }, client);
+  const observed = await waitJob(api, listing.jobId);
+  assert.equal(observed.status, 'succeeded'); assert.equal(observed.result.actionDispatched, false);
+  assert.equal(observed.result.operationOutcome, 'observed'); assert.deepEqual(observed.effects, { possible: false, confirmed: false });
+  const request = { requestId: 'completed-click-missing-image', action: 'call', connectionId: config.id,
+    name: 'click', arguments: { button: 'fixture' }, imageOutputPath: path.join(cwd, 'missing-image.png') };
+  const rejected = await api.call('blackice_connected_browser_action', { ...request, requestId: 'unknown-connected-control', name: 'missing' }, client);
+  const refused = await waitJob(api, rejected.jobId);
+  assert.equal(refused.status, 'failed'); assert.equal(refused.result.actionDispatched, false);
+  assert.equal(refused.result.operationOutcome, 'not-dispatched'); assert.deepEqual(refused.effects, { possible: false, confirmed: false });
+  assert.equal(dispatched.length, 0);
+  const pending = await api.call('blackice_connected_browser_action', request, client), done = await waitJob(api, pending.jobId);
+  assert.equal(dispatched.length, 1); assert.equal(nativeReturns.length, 1);
+  assert.deepEqual(dispatched[0], { id: config.id, name: 'click', args: request.arguments });
+  assert.equal(done.status, 'failed'); assert.equal(done.result.success, false);
+  assert.equal(done.error.code, 'DIRECT_ARTIFACT_FAILED');
+  assert.deepEqual(done.effects, { possible: true, confirmed: true });
+  assert.equal(done.result.actionDispatched, true); assert.equal(done.result.operationOutcome, 'completed');
+  assert.deepEqual(done.result.artifact, { stage: 'image-save', status: 'failed', code: 'MCP_ERROR' });
+  assert.match(done.result.text.text, /Fixture button was clicked once/);
+  assert.match(done.result.text.text, /connectedBrowser/);
+  assert.match(done.result.text.text, /No image was saved/);
+  assert.deepEqual(await readdir(cwd), []);
+  const replay = await api.call('blackice_connected_browser_action', request, client);
+  assert.equal(replay.existing, true); assert.equal(replay.jobId, pending.jobId);
+  assert.deepEqual((await api.getJob(pending.jobId, client)).result, done.result);
+  assert.equal(dispatched.length, 1, 'Artifact recovery must not repeat the completed browser operation.');
+});
+
+test('cancelled connected jobs retain received native outcomes and never replay the action', async t => {
+  const { createDirectConnectedBrowserTools } = await import('../lib/connected-browser-tools.mjs');
+  for (const outcome of ['completed', 'tool-error', 'unknown']) await t.test(outcome, async t => {
+    const started = held(), release = held(), dispatched = [], returned = [];
+    const config = { id: 'fixture', name: 'BrowserOS Neo', enabled: true }, nativeClient = { tools: [{ name: 'click' }] };
+    let api, pending;
+    const manager = {
+      configs: new Map([[config.id, config]]), clients: new Map([[config.id, nativeClient]]),
+      list: () => [config], connect: async () => nativeClient, redact: String,
+      async call(id, name, args, context) {
+        context.onDispatch?.(); dispatched.push({ id, name, args }); started.resolve(); await release.promise;
+        const value = outcome === 'unknown' ? null : { ...(outcome === 'tool-error' ? { isError: true } : {}),
+          content: [{ type: 'text', text: 'Observed native outcome: ' + outcome }] };
+        if (value) returned.push(value);
+        await api.call('blackice_cancel_job', { jobId: pending.jobId }, client);
+        if (!value) throw Object.assign(new Error('Native response was not received.'), { name: 'AbortError' });
+        return value;
+      },
+    };
+    ({ api } = await harness(t, { additionalTools: createDirectConnectedBrowserTools({ manager }) }));
+    const request = { requestId: 'cancel-after-response-' + outcome, action: 'call', connectionId: config.id, name: 'click', arguments: {} };
+    pending = await api.call('blackice_connected_browser_action', request, client);
+    await started.promise; release.resolve();
+    const done = await waitJob(api, pending.jobId);
+    assert.equal(dispatched.length, 1); assert.equal(returned.length, outcome === 'unknown' ? 0 : 1);
+    assert.equal(done.status, 'cancelled'); assert.equal(done.error.code, 'DIRECT_CANCELLED');
+    assert.equal(done.error.actionDispatched, true); assert.equal(done.error.operationOutcome, outcome);
+    assert.deepEqual(done.effects, { possible: true, confirmed: outcome === 'completed' });
+    if (outcome === 'unknown') assert.equal(done.resultAvailable, false);
+    else {
+      assert.equal(done.result.success, outcome === 'completed'); assert.equal(done.result.operationOutcome, outcome);
+      assert.equal(done.result.actionDispatched, true); assert.match(done.result.text.text, /Observed native outcome/);
+    }
+    const replay = await api.call('blackice_connected_browser_action', request, client);
+    assert.equal(replay.existing, true); assert.equal(replay.jobId, pending.jobId); assert.equal(replay.status, 'cancelled');
+    assert.equal(dispatched.length, 1); assert.deepEqual((await api.getJob(pending.jobId, client)).effects, done.effects);
+  });
+});
+
 test('browser direct jobs use host dispatch facts even when returned content disagrees', async t => {
   for (const action of ['fill', 'click']) for (const flag of [undefined, false, true]) await t.test(action + '-' + String(flag), async t => {
     const browser = new BrowserWorkspace({ driver: {
@@ -635,6 +772,8 @@ test('browser direct jobs use host dispatch facts even when returned content dis
       action, tabId: 'one', ref: 'field', ...(action === 'fill' ? { text: 'fixture' } : {}) }, client);
     const done = await waitJob(api, pending.jobId);
     assert.equal(done.status, 'failed');
+    assert.equal(done.result.actionDispatched, flag); assert.equal(done.result.inputDispatched, flag);
+    assert.equal(Object.hasOwn(done.result, 'actionDispatched'), flag !== undefined);
     assert.deepEqual(done.effects, { possible: flag !== false, confirmed: false }, 'Content is not host dispatch proof.');
     if (action === 'fill') {
       const receipt = JSON.parse(done.result.text.text);

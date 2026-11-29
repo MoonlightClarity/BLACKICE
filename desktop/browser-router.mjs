@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { preserveBrowserCompletion } from '../lib/browser.mjs';
 
 const fail = (message, code = 'BROWSER_VALIDATION') => Object.assign(new Error(message), { code });
 const externalId = (_browser, id) => String(id);
@@ -123,6 +124,7 @@ export class BrowserRouter extends EventEmitter {
     if (selected.nativeId != null) nativeArgs.tabId = selected.nativeId;
     const knownTabs = new Set(status.tabs.map(tab => tab.tabId));
     const result = await driver.perform(nativeArgs, options);
+    try {
     // An adapter can complete after cancellation or while shutdown is draining
     // it. Do not publish an old success or resurrect the selected tab then.
     if (this.closed) throw fail('The browser workspace closed before the action finished. Inspect before repeating the action.', 'BROWSER_CLOSED');
@@ -135,6 +137,11 @@ export class BrowserRouter extends EventEmitter {
     const popupHandoff = !knownTabs.has(this.activeTab) && descendsFrom(this.owners, this.activeTab, tabId);
     if (!options.owner && !popupHandoff && tabId && this.owners.has(tabId) && this.activeTab !== tabId) { this.activeTab = tabId; this.emit('changed'); }
     return { ...result, browser: selected.browser, ...(tabId ? { tabId } : {}), ...(result?.tabs ? { tabs: merged.tabs } : {}), ...(result?.activeTab !== undefined ? { activeTab: this.activeTab } : {}) };
+    } catch (reason) {
+      if (result?.actionDispatched === true && result?.inputDispatched === true)
+        throw preserveBrowserCompletion(reason, result);
+      throw reason;
+    }
   }
   async show(tabId) {
     if (this.closed) throw fail('The browser workspace has closed.', 'BROWSER_CLOSED');
