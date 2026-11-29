@@ -48,5 +48,9 @@ test('lazy hydration rejects internally rehashed request that disagrees with dur
  const f=await fixture(t),s=await f.open(),job=(await s.admit(input('indexed-request'))).job;
  const changed={...job,arguments:{value:'different'}};changed.requestDigest=changed.storedRequestDigest=directRequestDigest({tool:changed.tool,arguments:changed.arguments});
  s.db.prepare('UPDATE payloads SET body=? WHERE id=?').run(JSON.stringify(changed),job.id);
- await assert.rejects(s.get(job.id),{code:'DIRECT_JOB_STORAGE'});assert.ok(s.storageError);
+ await assert.rejects(s.get(job.id), {code:'DIRECT_JOB_STORAGE',invalidReceiptPayload:true});
+ await assert.rejects(s.admit(input('indexed-request')), {code:'DIRECT_JOB_STORAGE'});
+ await assert.rejects(s.admit({...input('indexed-request'),arguments:changed.arguments}), {code:'DIRECT_REQUEST_CONFLICT'});
+ assert.equal((await s.admit(input('healthy-after-damaged-request'))).created, true);
+ assert.equal(s.db.prepare('SELECT body FROM payloads WHERE id=?').get(job.id).body, JSON.stringify(changed));
 });

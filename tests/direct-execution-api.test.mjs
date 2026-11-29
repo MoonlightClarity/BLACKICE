@@ -663,25 +663,39 @@ test('commands require their separate scope and do not borrow files write author
   assert.equal(done.status, 'succeeded'); assert.equal(await readFile(path.join(cwd, 'command-receipt.txt'), 'utf8'), 'Actual shell result'); assert.match(done.result.text.text, /actual-command-proof/); assert.equal((await api.status(client)).capabilities.shellIsSandboxed, false);
 });
 
-test('a corrupt optional job ledger preserves all receipts and exposes unavailable status without blocking app initialization', async t => {
+test('restart interrupts unreadable pending receipts without losing request identity or unrelated jobs', async t => {
   const { api, cwd, dataDir } = await harness(t);
   const kept = await pendingBrowser(api, 'keep-pending', 'keep.txt');
   const damaged = await pendingBrowser(api, 'damage-pending', 'damage.txt');
+  const original = api.jobs.db.prepare('SELECT metadata FROM jobs WHERE id=?').get(damaged.jobId).metadata;
   await api.close();
-  const keptPath=kept.jobId,damagedPath=damaged.jobId;
-  const keptBytes=stored(dataDir,keptPath),corruptBytes='{"broken":';corrupt(dataDir,damagedPath,corruptBytes);
-  const reopened = new DirectExecutionAPI({ dataDir, allowedRoot: cwd }); t.after(() => reopened.close());
-  assert.equal(await reopened.init(), reopened);
-  const status = await reopened.call('blackice_direct_status', { nonce: 'health-only' }, client);
-  assert.equal(status.available, false); assert.equal(status.jobs.available, false); assert.equal(status.jobs.total, null); assert.equal(status.storageError.code, 'DIRECT_JOB_STORAGE');
-  assert.equal(status.nonce, 'health-only'); assert.equal((await reopened.pendingInteractions()).available, false);
-  for (const [tool, args] of [
-    ['blackice_list_jobs', {}], ['blackice_get_job', { jobId: kept.jobId }], ['blackice_cancel_job', { jobId: kept.jobId }],
-    ['blackice_workspace_write', { requestId: 'cannot-bypass', action: 'write', path: 'bypass.txt', text: 'Forbidden.' }],
-  ]) await assert.rejects(reopened.call(tool, args, client), { code: 'DIRECT_JOB_STORAGE' });
-  await assert.rejects(reopened.reject(kept.jobId, kept.interaction.id), { code: 'DIRECT_JOB_STORAGE' });
-  await reopened.revokeClient(client.id); await reopened.close();
-  assert.deepEqual(stored(dataDir,keptPath), keptBytes); assert.deepEqual(stored(dataDir,damagedPath), corruptBytes); assert.deepEqual(await readdir(cwd), []);
+  const damagedBytes = '{"broken":';
+  corrupt(dataDir, damaged.jobId, damagedBytes);
+  const reopened = new DirectExecutionAPI({dataDir, allowedRoot:cwd});
+  try {
+    await reopened.init();
+    const status = await reopened.call('blackice_direct_status', {nonce:'health-only'}, client);
+    assert.equal(status.available, true);
+    assert.equal(status.jobs.total, 2);
+    assert.equal(status.nonce, 'health-only');
+    const listed = await reopened.listJobs(client, {status:'interrupted'});
+    assert.equal(listed.total, 2);
+    const archived = listed.jobs.find(job => job.jobId === damaged.jobId);
+    assert.equal(archived.error.code, 'DIRECT_JOB_RECEIPT_DAMAGED');
+    assert.deepEqual(archived.effects, {possible:true, confirmed:false});
+    assert.equal(archived.resultAvailable, false);
+    assert.equal(reopened.jobs.db.prepare('SELECT metadata FROM damaged_job_metadata WHERE id=?').get(damaged.jobId).metadata, original);
+    assert.equal((await reopened.getJob(kept.jobId, client)).error.code, 'DIRECT_JOB_RESTARTED');
+    const originalRequest = {requestId:'damage-pending', action:'write', path:'damage.txt', text:'Legacy action must not run.'};
+    await assert.rejects(reopened.getJob(damaged.jobId, client), {code:'DIRECT_JOB_STORAGE'});
+    await assert.rejects(reopened.call('blackice_workspace_write', originalRequest, client), {code:'DIRECT_JOB_STORAGE'});
+    await assert.rejects(reopened.call('blackice_workspace_write', {...originalRequest,text:'changed'}, client), {code:'DIRECT_REQUEST_CONFLICT'});
+    assert.equal((await reopened.pendingInteractions()).total, 0);
+    const healthy = await reopened.call('blackice_workspace_read', {requestId:'after-recovery',action:'list',path:'.'}, client);
+    assert.equal((await waitJob(reopened, healthy.jobId)).status, 'succeeded');
+    assert.equal(stored(dataDir,damaged.jobId), damagedBytes);
+    assert.deepEqual(await readdir(cwd), []);
+  } finally { await reopened.close(); }
 });
 
 test('fresh attenuated grants cannot retrieve or enumerate saved results and errors outside their current scopes', async t => {
@@ -721,8 +735,10 @@ test('uploads admit exactly one observed ref or chooser with both document guard
   const base = { requestId: 'chooser-upload', tabId: 'one', chooserId: 'browser_input_11111111-1111-4111-8111-111111111111', expectedUrl: 'https://example.test/', expectedDocumentId: 'one:7', paths: ['chosen.txt'] };
   for (const extra of [{ chooserId: undefined }, { ref: 'observed-file' }, { chooserId: 'guessed' }, { expectedUrl: undefined }, { expectedDocumentId: undefined }, { paths: [] }, { approved: true }]) {
     const args = { ...base, ...extra }; for (const key of Object.keys(args)) if (args[key] === undefined) delete args[key];
-    await assert.rejects(api.call('blackice_browser_upload', args, client), /declared arguments/);
+    await assert.rejects(api.call('blackice_browser_upload', args, client), {code:'DIRECT_REQUEST_INVALID'});
   }
+  assert.equal((await api.listJobs(client)).total, 0);
+  assert.deepEqual(calls, []);
   await assert.rejects(api.call('blackice_browser_upload', base, { ...client, scopes: ['read', 'browser:write'] }), { scope: 'files:read' });
   const chosen = await api.call('blackice_browser_upload', base, client); assert.equal((await waitJob(api, chosen.jobId)).status, 'succeeded');
   const ref = { ...base, requestId: 'ref-upload', ref: 'observed-file' }; delete ref.chooserId;
@@ -840,40 +856,103 @@ test('status, public history, and revocation do not hydrate completed result pay
   assert.equal((await api.jobs.get(pending.id)).status, 'cancelled'); assert.equal((await api.jobs.get(other.id)).status, 'queued');
 });
 
-test('public history uses one metadata snapshot when a concurrent admission changes more than one page', async t => {
-  const { api } = await harness(t);
+test('public history uses one post-reconciliation metadata snapshot for a page and count during concurrent admission', async t => {
+  const tab = {tabId:'observed',documentId:'observed:1',contained:true,suspended:false,interactionSettling:false,loading:false};
+  const browser = {status:()=>({available:true,lifecycle:'ready',tabs:[tab]})};
+  const {api} = await harness(t, {browser});
   const admission = requestId => ({ ownerId: client.id, requestId, tool: 'blackice_workspace_read', arguments: { action: 'read', path: 'receipt.txt' }, requiredScopes: ['files:read'], client, mutating: false });
-  for (let index = 0; index < 101; index++) { const job = (await api.jobs.admit(admission(`snapshot-${index}`))).job; await api.jobs.update(job.id, () => ({ status: 'succeeded', finishedAt: new Date().toISOString() })); }
-  const snapshot = api.jobs.snapshot.bind(api.jobs); let captured, calls = 0;
+  for (let index = 0; index < 100; index++) {
+    const {job} = await api.jobs.admit(admission('snapshot-'+index));
+    await api.jobs.update(job.id, () => ({status:'succeeded',finishedAt:new Date().toISOString()}));
+  }
+  const {job:waiter} = await api.jobs.admit({...admission('cleared-dialog'), tool:'blackice_browser_action',
+    arguments:{action:'click',tabId:tab.tabId,ref:'dialog-button'}, requiredScopes:['browser:write'],
+    interaction:{id:'dialog-wait',kind:'javascript_dialog',browserInteractionId:'observed-dialog',tabId:tab.tabId,documentId:tab.documentId}});
+
+  const snapshot = api.jobs.snapshot.bind(api.jobs);
+  const scopes = [];
+  let captured;
   api.jobs.snapshot = async options => {
-    const values = await snapshot(options); calls++;
-    if (!captured) { captured = values; await api.jobs.admit(admission('snapshot-late-admission')); }
+    const values = await snapshot(options);
+    scopes.push(options);
+    // Reconciliation may take its own pending-only view. Admit new work after
+    // capturing the public listing, while the caller's grants are still checked.
+    if (options.status === undefined && !captured) {
+      captured = values;
+      await api.jobs.admit(admission('snapshot-late-admission'));
+    }
     return values;
   };
-  const listed = await api.listJobs(client, { offset: 50, limit: 100 });
-  assert.equal(calls, 1); assert.equal(listed.total, 101); assert.equal(listed.jobs.length, 51); assert.equal(new Set(listed.jobs.map(value => value.jobId)).size, 51);
-  assert.deepEqual(listed.jobs.map(value => value.jobId), captured.slice(50).map(value => value.id)); assert.equal((await api.jobs.counts()).total, 102);
-  assert.equal((await api.listJobs(client, { limit: 100 })).total, 102);
+  const listed = await api.listJobs(client, {offset:50,limit:100});
+  assert.deepEqual(scopes, [{ownerId:client.id,status:'awaiting_input'},{ownerId:client.id,status:undefined}]);
+  assert.equal(captured.find(job=>job.id===waiter.id).error.code, 'DIRECT_DIALOG_NO_LONGER_PENDING');
+  assert.equal(listed.total, 101);
+  assert.equal(listed.jobs.length, 51);
+  assert.deepEqual(listed.jobs.map(job=>job.jobId), captured.slice(50).map(job=>job.id));
+  assert.equal(new Set(listed.jobs.map(job=>job.jobId)).size, 51);
+  assert.equal((await api.listJobs(client, {limit:100})).total, 102);
 });
 
-test('terminal hydration corruption makes direct execution unavailable and never replays or admits around the damaged receipt', async t => {
+test('a damaged terminal receipt refuses reads, cancellation and replay without blocking unrelated jobs', async t => {
   let executions = 0;
-  const { api, dataDir } = await harness(t, { additionalTools: [customTool(async () => { executions++; return toolReceipt({ kept: true }); })] });
-  const args = { requestId: 'hydrate-original', text: 'Original input' }, job = await api.call('blackice_test_action', args, client); await waitJob(api, job.jobId);
-  const file = job.jobId, damaged = '{broken-terminal-receipt'; corrupt(dataDir,file,damaged);
-  await assert.rejects(api.getJob(job.jobId, client), { code: 'DIRECT_JOB_STORAGE' });
-  const status = await api.status(client); assert.equal(status.available, false); assert.equal(status.jobs.available, false); assert.equal(status.jobs.total, null);
-  await assert.rejects(api.call('blackice_test_action', args, client), { code: 'DIRECT_JOB_STORAGE' });
-  await assert.rejects(api.call('blackice_test_action', { requestId: 'hydrate-no-bypass', text: 'New input' }, client), { code: 'DIRECT_JOB_STORAGE' });
-  assert.equal(executions, 1); assert.equal(stored(dataDir,file), damaged);
+  const { api, dataDir } = await harness(t, {additionalTools:[customTool(async () => {
+    executions++;
+    return toolReceipt({kept:true});
+  })]});
+  const args = {requestId:'hydrate-original',text:'Original input'};
+  const job = await api.call('blackice_test_action', args, client);
+  await waitJob(api, job.jobId);
+  const damaged = '{broken-terminal-receipt';
+  corrupt(dataDir, job.jobId, damaged);
+  await assert.rejects(api.getJob(job.jobId, client), {code:'DIRECT_JOB_STORAGE'});
+  await assert.rejects(api.call('blackice_cancel_job', {jobId:job.jobId}, client), {code:'DIRECT_JOB_STORAGE'});
+  assert.equal((await api.status(client)).available, true);
+  await assert.rejects(api.call('blackice_test_action', args, client), {code:'DIRECT_JOB_STORAGE'});
+  await assert.rejects(api.call('blackice_test_action', {...args,text:'Changed operation'}, client), {code:'DIRECT_REQUEST_CONFLICT'});
+  const fresh = await api.call('blackice_test_action', {...args,requestId:'healthy-admission'}, client);
+  assert.equal((await waitJob(api, fresh.jobId)).status, 'succeeded');
+  assert.equal(executions, 2);
+  assert.equal(stored(dataDir, job.jobId), damaged);
 });
 
-async function damagedHistory(api, dataDir) {
-  const job = (await api.jobs.admit({ ownerId: client.id, requestId: 'damaged-history-for-cancellation', tool: 'blackice_workspace_read', arguments: { action: 'read', path: 'private-history.txt' }, requiredScopes: ['files:read'], client, mutating: false })).job;
-  await api.jobs.update(job.id, () => ({ status: 'succeeded', finishedAt: new Date().toISOString(), result: toolReceipt({ private: 'historic detail' }) }));
-  const file = job.id, bytes = '{damaged-history'; corrupt(dataDir,file,bytes);
-  await assert.rejects(api.jobs.get(job.id), { code: 'DIRECT_JOB_STORAGE' });
-  return { file, bytes };
+test('isolated damage on active and queued receipts preserves owner cancellation and dispatch of healthy work', async t => {
+  const started = held(), release = held(), executions = [];
+  let activeSignal;
+  const {api,dataDir} = await harness(t, {maxConcurrent:1,additionalTools:[customTool(async (args, {signal}) => {
+    executions.push(args.requestId);
+    if (args.requestId === 'active') {
+      activeSignal = signal;
+      started.resolve();
+      await release.promise;
+    }
+    return toolReceipt({done:true});
+  })]});
+  try {
+    const active = await api.call('blackice_test_action', {requestId:'active'}, client);
+    await started.promise;
+    const queued = await api.call('blackice_test_action', {requestId:'queued'}, client);
+    const healthy = await api.call('blackice_test_action', {requestId:'healthy'}, client);
+    corrupt(dataDir,active.jobId,'{broken-active');
+    corrupt(dataDir,queued.jobId,'{broken-queued');
+    await assert.rejects(api.call('blackice_cancel_job', {jobId:active.jobId}, {...client,id:'other-owner'}), {code:'DIRECT_JOB_NOT_FOUND'});
+    assert.equal(activeSignal.aborted, false);
+    const acknowledgement = await api.call('blackice_cancel_job', {jobId:active.jobId}, client);
+    assert.equal(acknowledgement.cancellationRequested, true);
+    assert.equal(acknowledgement.durable, false);
+    assert.equal(activeSignal.aborted, true);
+    release.resolve();
+    assert.equal((await waitJob(api, healthy.jobId)).status, 'succeeded');
+    assert.deepEqual(executions, ['active','healthy']);
+    assert.equal((await api.status(client)).jobs.available, true);
+    assert.equal(stored(dataDir,active.jobId), '{broken-active');
+    assert.equal(stored(dataDir,queued.jobId), '{broken-queued');
+  } finally { release.resolve(); }
+});
+
+async function failDatabaseTransaction(api) {
+  api.jobs.db.exec("CREATE TEMP TRIGGER refuse_write BEFORE INSERT ON jobs BEGIN SELECT RAISE(ABORT,'simulated database failure'); END");
+  await assert.rejects(api.call('blackice_workspace_read', {requestId:'latch-database',action:'list',path:'.'}, client), {code:'DIRECT_JOB_STORAGE'});
+  assert.equal(api.jobs.storageError?.code, 'DIRECT_JOB_STORAGE');
 }
 
 test('authenticated owners can signal active cancellation after storage failure without leaking or claiming a saved receipt', async t => {
@@ -885,7 +964,8 @@ test('authenticated owners can signal active cancellation after storage failure 
   });
   const admitted = await api.call('blackice_test_action', { requestId: 'private-active-request', text: 'private input' }, client); await started.promise;
   const execution = api.active.get(admitted.jobId).settled, file = admitted.jobId, before = stored(dataDir,file);
-  const damaged = await damagedHistory(api, dataDir), read = { ...client, scopes: ['read'] };
+  await failDatabaseTransaction(api);
+  const read = {...client,scopes:['read']};
   await assert.rejects(api.call('blackice_cancel_job', { jobId: admitted.jobId }, undefined), { code: 'DIRECT_AUTH_REQUIRED' });
   await assert.rejects(api.call('blackice_cancel_job', { jobId: admitted.jobId }, { ...read, id: 'unrelated-owner' }), { code: 'DIRECT_JOB_STORAGE' });
   await assert.rejects(api.call('blackice_cancel_job', { jobId: `direct_${'0'.repeat(64)}` }, read), { code: 'DIRECT_JOB_STORAGE' });
@@ -900,17 +980,16 @@ test('authenticated owners can signal active cancellation after storage failure 
   await assert.rejects(api.call('blackice_test_action', { requestId: 'no-storage-bypass' }, client), { code: 'DIRECT_JOB_STORAGE' });
   assert.equal((await api.revokeClient(client.id)).available, false);
   release.resolve(); await execution;
-  assert.deepEqual(stored(dataDir,file), before); assert.equal(stored(dataDir,damaged.file), damaged.bytes);
+  assert.deepEqual(stored(dataDir,file), before);
 });
 
 test('shutdown signals and drains active work after storage failure, retaining the lease until physical settlement', async t => {
-  for (const failure of ['existing hydration latch', 'SQLite commit acknowledgment failure during cancellation']) await t.test(failure, async t => {
+  for (const failure of ['existing SQLite transaction failure', 'SQLite commit acknowledgment failure during cancellation']) await t.test(failure, async t => {
     const release = held(), started = held(), signals = []; t.after(() => release.resolve());
     const { api, dataDir } = await harness(t, { additionalTools: [customTool(async (_args, { signal }) => { signals.push(signal); if (signals.length === 2) started.resolve(); await release.promise; return toolReceipt({ complete: true }); })] });
     const first = await api.call('blackice_test_action', { requestId: 'shutdown-one' }, client), second = await api.call('blackice_test_action', { requestId: 'shutdown-two' }, client); await started.promise;
     const work = [...api.active.values()].map(value => value.settled), files = [first, second].map(value => value.jobId);
-    let damaged;
-    if (failure === 'existing hydration latch') damaged = await damagedHistory(api, dataDir);
+    if (failure === 'existing SQLite transaction failure') await failDatabaseTransaction(api);
     else { const exec=api.jobs.db.exec.bind(api.jobs.db);api.jobs.db.exec=sql=>{const result=exec(sql);if(sql==='COMMIT')throw Object.assign(Error('Commit acknowledged uncertainly'),{code:'ERR_SQLITE_ERROR'});return result;}; }
     await assert.rejects(api.close({ timeoutMs: 30 }), { code: 'DIRECT_SHUTDOWN_UNCONFIRMED' });
     assert.equal(signals.every(signal => signal.aborted), true); assert.ok(api.jobs.storageError);
@@ -922,7 +1001,6 @@ test('shutdown signals and drains active work after storage failure, retaining t
       assert.deepEqual(stored(dataDir,files[index]), evidence[index]);
       const record = JSON.parse(evidence[index]); assert.equal(record.finishedAt, null); assert.equal(record.effects.possible, true);
     }
-    if (damaged) assert.equal(stored(dataDir,damaged.file), damaged.bytes);
   });
 });
 
