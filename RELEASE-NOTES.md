@@ -2,7 +2,16 @@
 
 This file summarizes meaningful changes. Older source notes remain recoverable through Git history rather than as hundreds of permanent files in the current tree.
 
-## BLACKICE 2.40.85 — recovered development and browser freshness
+## BLACKICE 2.40.86 — reliable direct execution and continuity
+
+- Integrates the complete accepted development line, including browser interaction and recovery, Goal continuation, durable action receipts, conversation archives, and past-chat recall repairs.
+- Retires automatic Chat Planning and Action Directory from ordinary chats and Goals. Saved controller preferences no longer reactivate them. Existing plans, conversation history, checkpoints, and explicit development experiments remain available.
+- Removes the retired automatic controller controls from Chat and Settings while preserving historical receipts where they exist.
+- Allows an initial read of browser forms without requiring a prior mutation receipt. Failed browser observations retain concise diagnostic context and their complete archived error; uncertain or failed effects remain visible.
+- Preserves negative diagnostic evidence so an expected failing baseline does not need to be disguised as a successful command.
+- Uses the existing Windows installer and profile-preserving upgrade process. Exact source qualification, installer checksums, and hosted installation evidence accompany the published release.
+
+## Previous published Windows release: 2.40.85 — recovered development and browser freshness
 
 - Restores the accepted Runtime workspace and editable native tool contracts, and integrates the published 2.40.84 source, overnight development, all thirteen morning repair commits, and recovered work in progress. Original histories and recovery copies remain intact.
 - Retains Self-driving in Goal Mode and the browser, provider-loop, and action-receipt repairs from the separate development lines.
