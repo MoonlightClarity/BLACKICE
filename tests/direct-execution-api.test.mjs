@@ -285,6 +285,127 @@ test('browser failures keep actionable durable messages, uncertainty and exact r
   await reopened.close();
 });
 
+test('browser preflight stale failures return fresh recovery without input and replay identically across reload', async t => {
+  for (const code of ['BROWSER_REF_STALE', 'BROWSER_INPUT_DOCUMENT_CHANGED']) await t.test(code, async t => {
+    const calls = [], diagnostic = { reason: 'document-changed', bindingEvent: 'in-page-navigation',
+      observedRevision: 4, retiredAtRevision: 5, currentRevision: 18, topUrlChanged: true };
+    let observations = 0;
+    const browser = new BrowserWorkspace({ driver: {
+      status: () => ({ available: true, contained: true, activeTab: 'one',
+        tabs: [{ tabId: 'one', url: 'https://example.test/jobs', documentId: 'one:18' }] }),
+      observeOperation: async args => {
+        observations++; assert.equal(args.action, 'click');
+        throw Object.assign(new Error('The observed job control was retired.'), { code, browserReferenceDiagnostic: diagnostic });
+      },
+      perform: async args => {
+        calls.push(args.action); assert.equal(args.action, 'snapshot', 'Rejected input must never reach the driver.');
+        return { tabId: 'one', url: 'https://example.test/jobs', documentId: 'one:18',
+          frames: [{ elements: [{ ref: 'current-job', role: 'link', name: 'Current job details' }] }] };
+      }, close: async () => {},
+    } }); t.after(() => browser.close());
+    const { api, dataDir, cwd } = await harness(t, { browser });
+    const request = { requestId: 'preflight-' + code, action: 'click', tabId: 'one', ref: 'retired-job',
+      expectedUrl: 'https://example.test/jobs', expectedDocumentId: 'one:4' };
+    const pending = await api.call('blackice_browser_action', request, client), done = await waitJob(api, pending.jobId);
+    assert.equal(done.status, 'failed'); assert.deepEqual(done.effects, { possible: false, confirmed: false });
+    assert.ok(done.result, 'A preflight rejection must return a durable failure result with fresh recovery evidence.');
+    const receipt = JSON.parse(done.result.text.text);
+    assert.equal(receipt.code, code); assert.equal(receipt.actionDispatched, false); assert.equal(receipt.inputDispatched, false);
+    assert.deepEqual(receipt.browserReferenceDiagnostic, diagnostic);
+    assert.match(receipt.error, /^The observed job control was retired\./);
+    assert.equal(receipt.recovery.observation.documentId, 'one:18');
+    assert.equal(receipt.recovery.observation.frames[0].elements[0].ref, 'current-job');
+    assert.deepEqual(calls, ['snapshot']); assert.equal(observations, 1);
+    const replay = await api.call('blackice_browser_action', request, client);
+    assert.equal(replay.existing, true); assert.equal(replay.jobId, pending.jobId);
+    assert.deepEqual(calls, ['snapshot']); assert.equal(observations, 1);
+    await api.close();
+    const reopened = new DirectExecutionAPI({ dataDir, allowedRoot: cwd, browser }); await reopened.init();
+    try {
+      const saved = await reopened.getJob(pending.jobId, client);
+      assert.equal(saved.result.text.text, done.result.text.text); assert.deepEqual(saved.effects, done.effects);
+      const repeated = await reopened.call('blackice_browser_action', request, client);
+      assert.equal(repeated.existing, true); assert.equal(repeated.jobId, pending.jobId);
+      assert.deepEqual(calls, ['snapshot'], 'Saved receipt recovery must neither reread the page nor replay input.');
+      assert.equal(observations, 1);
+    } finally { await reopened.close(); }
+  });
+});
+
+test('browser preflight non-stale errors and unavailable recovery preserve failures without input', async t => {
+  for (const mode of ['non-stale', 'owner-changed', 'snapshot-failed']) await t.test(mode, async t => {
+    const calls = [], code = mode === 'non-stale' ? 'BROWSER_CAPTURE_TIMEOUT' : 'BROWSER_INPUT_DOCUMENT_CHANGED';
+    const message = 'Original descriptor failure.', foreign = { taskId: 'another-task', nodeId: 'agent', runId: 'another-run' };
+    let changedOwner = false, observations = 0;
+    const browser = new BrowserWorkspace({ driver: {
+      status: () => ({ available: true, contained: true, activeTab: 'one', tabs: [{
+        tabId: 'one', url: 'https://example.test/jobs', documentId: 'one:18', ...(changedOwner ? { owner: foreign } : {}),
+      }] }),
+      observeOperation: async () => {
+        observations++; changedOwner = mode === 'owner-changed';
+        throw Object.assign(new Error(message), { code });
+      },
+      perform: async args => {
+        calls.push(args.action); assert.equal(args.action, 'snapshot', 'Recovery must never dispatch the rejected click.');
+        throw Object.assign(new Error('Recovery observation failed.'), { code: 'BROWSER_SNAPSHOT_TIMEOUT' });
+      }, close: async () => {},
+    } }); t.after(() => browser.close());
+    const { api } = await harness(t, { browser });
+    const request = { requestId: 'preflight-' + mode, action: 'click', tabId: 'one', ref: 'retired-job' };
+    const pending = await api.call('blackice_browser_action', request, client), done = await waitJob(api, pending.jobId);
+    assert.equal(done.status, 'failed'); assert.deepEqual(done.effects, { possible: false, confirmed: false });
+    if (mode === 'non-stale') {
+      assert.equal(done.error.code, code); assert.equal(done.error.message, message);
+    } else {
+      assert.ok(done.result, 'Unavailable recovery must still preserve the original stale failure result.');
+      const receipt = JSON.parse(done.result.text.text);
+      assert.equal(receipt.code, code); assert.equal(receipt.actionDispatched, false); assert.equal(receipt.inputDispatched, false);
+      assert.ok(receipt.error.startsWith(message)); assert.equal(receipt.recovery.observation, undefined);
+      assert.equal(receipt.recovery.nextCall.action, mode === 'owner-changed' ? 'tabs' : 'snapshot');
+    }
+    const expected = mode === 'snapshot-failed' ? ['snapshot'] : [];
+    assert.deepEqual(calls, expected); assert.equal(observations, 1);
+    const repeated = await api.call('blackice_browser_action', request, client);
+    assert.equal(repeated.existing, true); assert.equal(repeated.jobId, pending.jobId);
+    assert.deepEqual(calls, expected); assert.equal(observations, 1);
+  });
+});
+
+test('browser preflight private fill recovery preserves facts while sanitizing durable content', async t => {
+  const secret = 'private-preflight-recovery-marker', calls = [];
+  const diagnostic = { reason: 'document-changed', bindingEvent: 'in-page-navigation',
+    observedRevision: 4, retiredAtRevision: 5, currentRevision: 18, topUrlChanged: true };
+  let observations = 0;
+  const browser = new BrowserWorkspace({ driver: {
+    status: () => ({ available: true, contained: true, activeTab: 'one',
+      tabs: [{ tabId: 'one', url: 'https://example.test/form', documentId: 'one:18' }] }),
+    observeOperation: async () => {
+      observations++;
+      throw Object.assign(new Error(secret), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED', browserReferenceDiagnostic: diagnostic });
+    },
+    perform: async args => {
+      calls.push(args.action); assert.equal(args.action, 'snapshot', 'The rejected fill must never dispatch.');
+      return { tabId: 'one', url: 'https://example.test/form', documentId: 'one:18', title: secret,
+        frames: [{ text: secret, elements: [{ ref: 'fresh-field', role: 'textbox', value: secret, name: secret }] }] };
+    }, close: async () => {},
+  } }); t.after(() => browser.close());
+  const { api, dataDir } = await harness(t, { browser });
+  const request = { requestId: 'preflight-private-fill', action: 'fill', tabId: 'one', ref: 'retired-field', text: secret };
+  const pending = await api.call('blackice_browser_action', request, client), done = await waitJob(api, pending.jobId);
+  assert.equal(done.status, 'failed'); assert.deepEqual(done.effects, { possible: false, confirmed: false });
+  assert.ok(done.result, 'The recovered private input failure must pass through durable result sanitization.');
+  const receipt = JSON.parse(done.result.text.text);
+  assert.equal(receipt.code, 'BROWSER_INPUT_DOCUMENT_CHANGED'); assert.equal(receipt.actionDispatched, false); assert.equal(receipt.inputDispatched, false);
+  assert.deepEqual(receipt.browserReferenceDiagnostic, diagnostic);
+  assert.equal(receipt.pageContentOmitted, true); assert.equal(receipt.inspectBeforeContinuing, true);
+  assert.equal(receipt.recovery, undefined); assert.equal(receipt.frames, undefined);
+  assert.doesNotMatch(stored(dataDir, pending.jobId), new RegExp(secret)); assert.doesNotMatch(JSON.stringify(done), new RegExp(secret));
+  assert.deepEqual(calls, ['snapshot']); assert.equal(observations, 1);
+  const repeated = await api.call('blackice_browser_action', request, client);
+  assert.equal(repeated.existing, true); assert.equal(repeated.jobId, pending.jobId);
+  assert.deepEqual(calls, ['snapshot']); assert.equal(observations, 1);
+});
+
 test('a concrete pending browser interaction blocks without dispatch and local resolution never replays it', async t => {
   let performed = 0;
   const browser = new BrowserWorkspace({ driver: { status: () => ({ contained: true, available: true, tabs: [{ tabId: 'one' }], activeTab: 'one' }), perform: async () => { performed++; return {}; }, close: async () => {} } }); t.after(() => browser.close());
