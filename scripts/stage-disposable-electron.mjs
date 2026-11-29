@@ -18,8 +18,10 @@ if (process.platform !== 'win32') throw Error('Disposable Electron staging requi
 const root=fileURLToPath(new URL('../',import.meta.url));
 const base=process.env.LOCALAPPDATA;
 if(!base)throw Error('LOCALAPPDATA is unavailable.');
+const exists=async value=>{try{await fs.access(value);return true;}catch{return false;}};
+const currentInstall=path.join(base,'Programs','BLACKICE');
 const installed=process.env.BLACKICE_INSTALLED_DIR ||
-  path.join(base,'Programs','Agent Desk');
+  (await exists(path.join(currentInstall,'BLACKICE.exe')) ? currentInstall : path.join(base,'Programs','Agent Desk'));
 const stage=process.env.BLACKICE_DISPOSABLE_STAGE ||
   path.join(root,'.build','electron-breakpoint-generated');
 const sourceApp=path.join(installed,'resources','app');
@@ -29,7 +31,6 @@ if(!path.resolve(stage).startsWith(allowedRoot))
   throw Error('Disposable stage must remain under the repository build directory.');
 try{await fs.access(stage);throw Error('The selected disposable stage already exists; choose a new stage path.');}
 catch(error){if(error.code!=='ENOENT')throw error;}
-const exists=async value=>{try{await fs.access(value);return true;}catch{return false;}};
 if(!await exists(path.join(installed,'BLACKICE.exe')) ||
     !await exists(path.join(sourceApp,'desktop','main.mjs')))
   throw Error('The installed BLACKICE Electron runtime is unavailable.');
@@ -57,8 +58,9 @@ try {
     await fs.copyFile(path.join(root,file),path.join(targetApp,file));
   const main=path.join(targetApp,'desktop','main.mjs');
   const source=await fs.readFile(main,'utf8');
-  const needle='    harness = local.instance;\n';
-  if(!source.includes(needle))throw Error('Disposable hook anchor changed; do not run an unverified test.');
+  const anchors=[...source.matchAll(/^    harness = local\.instance;\r?\n/gm)];
+  if(anchors.length!==1)throw Error('Expected one disposable hook anchor in the staged desktop entry.');
+  const needle=anchors[0][0];
   const hook=await fs.readFile(new URL('../tests/fixtures/disposable-native-cleanup-hook.inc',import.meta.url),'utf8');
   if(!hook.includes("process.env.BLACKICE_NATIVE_EVENT_TEST === '1'") ||
       !hook.includes('launch.headless && launch.profileDir'))

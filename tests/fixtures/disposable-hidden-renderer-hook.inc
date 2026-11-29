@@ -61,25 +61,24 @@
           }
           await new Promise(resolve => setTimeout(resolve, 350));
           const sections = [
-            ['planning','#next-planning-list'],
-            ['tasks','#next-tasks-form'],
+            ['cronjobs','#next-tasks-form'],
             ['browser','#next-browser-url'],
+            ['runtime','.next-runtime-root'],
             ['settings','#next-settings-model'],
-            ['activity','#next-activity-runtime'],
           ];
           const visited = [];
           let browserNavigationMinimum = false;
           for (const [space, selector] of sections) {
             await evaluate('document.querySelector(".next-tab[data-space=' + "'" + space + "'" + ']").click(); true');
-            await ready('Boolean(document.querySelector("' + selector + '"))',space);
+            await ready('document.querySelector(".next-tab[aria-selected=true]")?.dataset.space === '+JSON.stringify(space)+' && Boolean(document.querySelector("' + selector + '"))',space);
             visited.push(space);
             if(space === 'browser') {
               uiWindow.setSize(780,560,false);
               await new Promise(resolve => setTimeout(resolve, 180));
-              const geometry = await evaluate('(()=>{const nav=document.querySelector("#next-browser-navigation"),address=document.querySelector("#next-browser-url"),tabs=document.querySelector("#next-browser-tabs");if(!nav||!address||!tabs)return null;const b=nav.getBoundingClientRect(),r=address.getBoundingClientRect(),t=tabs.getBoundingClientRect();return {navTop:b.top,navBottom:b.bottom,addressWidth:r.width,addressBottom:r.bottom,tabBottom:t.bottom,hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===address};})()');
-              await evaluate('document.querySelector("[data-workspace=browser] .next-panel").scrollTop=10000;true');
+              const geometry = await evaluate('(()=>{const nav=document.querySelector(".next-browser-navigation"),address=document.querySelector("#next-browser-url"),tabs=document.querySelector("#next-browser-tabs");if(!nav||!address||!tabs)return null;const b=nav.getBoundingClientRect(),r=address.getBoundingClientRect(),t=tabs.getBoundingClientRect();return {navTop:b.top,navBottom:b.bottom,addressWidth:r.width,addressBottom:r.bottom,tabBottom:t.bottom,hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===address};})()');
+              await evaluate('document.querySelector("[data-workspace=browser] :is(.next-native-browser-sidebar,.next-panel)").scrollTop=10000;true');
               await new Promise(resolve => setTimeout(resolve, 110));
-              const scrolled = await evaluate('(()=>{const nav=document.querySelector("#next-browser-navigation"),address=document.querySelector("#next-browser-url");const b=nav.getBoundingClientRect(),r=address.getBoundingClientRect();return {navTop:b.top,addressBottom:r.bottom,hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===address};})()');
+              const scrolled = await evaluate('(()=>{const nav=document.querySelector(".next-browser-navigation"),address=document.querySelector("#next-browser-url");const b=nav.getBoundingClientRect(),r=address.getBoundingClientRect();return {navTop:b.top,addressBottom:r.bottom,hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===address};})()');
               browserNavigationMinimum = Boolean(geometry&&scrolled&&geometry.navTop>=0&&
                 geometry.navBottom<=560&&geometry.addressWidth>=150&&geometry.addressBottom<=560&&
                 geometry.tabBottom<=560&&geometry.hit&&scrolled.navTop>=0&&

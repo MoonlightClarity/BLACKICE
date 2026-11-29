@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const project=fileURLToPath(new URL('../', import.meta.url));
-const candidate=path.join(process.env.BLACKICE_DISPOSABLE_STAGE || path.join(project,'.build','electron-breakpoint-disposable'),'BLACKICE.exe');
+const candidate=path.join(process.env.BLACKICE_DISPOSABLE_STAGE || path.join(project,'.build','electron-breakpoint-generated'),'BLACKICE.exe');
 const profile=await mkdtemp(path.join(project,'.build','electron-smoke-profile-'));
 let electron=null;
 let stopped=false;
@@ -154,7 +154,7 @@ try{
   assert.equal(actualUI.bootstrapGone,true);
   assert.equal(actualUI.readerMode,'worker');
   assert.ok(actualUI.chatHeight>=300,'Actual Chromium Chat viewport should fill its hidden window.');
-  assert.deepEqual(actualUI.visited,['planning','tasks','browser','settings','activity']);
+  assert.deepEqual(actualUI.visited,['cronjobs','browser','runtime','settings']);
   assert.equal(actualUI.selectedSpace,'chat');
   assert.equal(actualUI.draftRetained,true,'Actual Electron workspace must retain drafts across tabs.');
   if (heavyHistory) {
