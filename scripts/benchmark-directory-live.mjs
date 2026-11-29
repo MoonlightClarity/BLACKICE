@@ -14,30 +14,43 @@ const candidateRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'.
 const baselineRoot=process.env.BLACKICE_BENCH_CONTROL_ROOT||path.join(path.dirname(candidateRoot),'BLACKICE-context-control-20261123');
 const providerDir=process.env.BLACKICE_BENCH_PROVIDER_DIR||path.join(process.env.APPDATA||path.join(homedir(),'AppData','Roaming'),'Relay','data');
 const variant=process.argv.find(x=>x.startsWith('--variant='))?.slice(10)||'candidate';
-const arm=process.argv.find(x=>x.startsWith('--arm='))?.slice(6)||'directory-only';
+const requestedArm=process.argv.find(x=>x.startsWith('--arm='))?.slice(6);
+const requestedDirectory=process.argv.find(x=>x.startsWith('--directory='))?.slice(12);
+if(requestedDirectory!==undefined&&!['on','off'].includes(requestedDirectory))throw Error('Use --directory=on or --directory=off.');
+const arm=requestedArm||(requestedDirectory==='off'?'neither':'directory-only');
 const arms=new Set(['planning-directory','planning-only','directory-only','neither']);
 if(!arms.has(arm))throw Error('Choose planning-directory, planning-only, directory-only or neither.');
 const usePlanning=arm==='planning-directory'||arm==='planning-only';
 const useDirectory=arm==='planning-directory'||arm==='directory-only';
+if(requestedArm&&requestedDirectory!==undefined&&(requestedDirectory==='on')!==useDirectory)
+  throw Error('--directory conflicts with the selected --arm. Choose one consistent execution mode.');
+const effort=process.argv.find(x=>x.startsWith('--effort='))?.slice(9);
+if(effort!==undefined&&!['low','medium','high','xhigh','max'].includes(effort))throw Error('Choose a supported --effort.');
+const executionOptions={directoryActions:useDirectory?'on':'off',chatPlanning:usePlanning?'on':'off',directoryDiagnostics:'off'};
 const model=process.argv.find(x=>x.startsWith('--model='))?.slice(8)||'kilo_free::cohere/north-mini-code:free';
 const testId=process.argv.find(x=>x.startsWith('--case='))?.slice(7)||'async-cache';
 const longEvidenceCase=testId==='event-replay-long';
 const workflowKind=process.argv.find(arg=>arg.startsWith('--workflow='))?.slice(11)||'ordinary-chat';
 if(!['ordinary-chat','generic'].includes(workflowKind))throw Error('Use --workflow=ordinary-chat or --workflow=generic.');
-const directoryMode=process.argv.find(x=>x.startsWith('--directory='))?.slice(12)||'on';
+const directoryMode=executionOptions.directoryActions;
 const pagingMode=process.argv.find(x=>x.startsWith('--paging='))?.slice(9)||'adaptive';
 if(!['on','off','eager','adaptive'].includes(pagingMode))throw Error('Use --paging=adaptive, eager, on (eager alias), or off.');
-const reportSuffix=(directoryMode==='off'?'-no-dir':'')+(pagingMode==='off'?'-no-paging':pagingMode==='adaptive'?'-adaptive':'')+'-'+workflowKind;
+const reportSuffix='-'+arm+(effort?'-'+effort:'')+(pagingMode==='off'?'-no-paging':pagingMode==='adaptive'?'-adaptive':'')+'-'+workflowKind;
 if(!['on','off'].includes(directoryMode))throw Error('Use --directory=on or --directory=off.');
 const reportRoot=process.env.BLACKICE_BENCH_REPORT_DIR||path.join(path.dirname(candidateRoot),'BLACKICE-context-benchmark-results-20261123');
 const sourceRoot=variant==='control'?baselineRoot:candidateRoot;
 if(!['control','candidate'].includes(variant)||!['async-cache','stream-scheduler','event-replay','event-replay-long'].includes(testId))throw Error('Unsupported variant/case');
 const nativeModel=/^gpt-[a-z0-9.-]{2,80}$/.test(model);
 if(!nativeModel&&(!model.startsWith('kilo_free::')||!model.endsWith(':free')))throw Error('Use a native ChatGPT-subscription model or a configured free Kilo model; paid API providers are not permitted.');
+// Inspect the same options object passed to startRun, without provider admission.
+if(process.argv.includes('--verify-config')){
+ console.log(JSON.stringify({arm,model,effort:effort??null,executionOptions}));
+ process.exit(0);
+}
 const moduleImport=async file=>import(pathToFileURL(path.join(sourceRoot,'lib',file)).href);
 const [{HarnessEngine},{ProviderRuntime},{ProviderStore},{CodexRuntime},{ACTION_DIRECTORY_TOOL}]=await Promise.all([
  moduleImport('engine.mjs'),moduleImport('providers.mjs'),moduleImport('provider-store.mjs'),moduleImport('codex.mjs'),moduleImport('task-action-directory.mjs')]);
-const results={variant,testId,model,directoryMode,pagingMode,workflowKind,effectivePaging:variant==='candidate'&&pagingMode!=='off',sourceRoot,startedAt:new Date().toISOString(),toolCalls:[],trialValid:null,
+const results={variant,testId,arm,model,effort:effort??null,requestedModes:{...executionOptions},directoryMode,pagingMode,workflowKind,effectivePaging:variant==='candidate'&&pagingMode!=='off',sourceRoot,startedAt:new Date().toISOString(),toolCalls:[],trialValid:null,
   directoryRecursionAdvertised:ACTION_DIRECTORY_TOOL.inputSchema.properties.action.enum.includes('decompose'),
   directoryImplementationSha256:createHash('sha256').update(await readFile(path.join(sourceRoot,'lib','task-action-directory.mjs'))).digest('hex'),
   harnessEngineSha256:createHash('sha256').update(await readFile(path.join(sourceRoot,'lib','engine.mjs'))).digest('hex'),
@@ -277,16 +290,22 @@ try{
   }});
   engine=await new HarnessEngine({runtime,dataDir:path.join(root,'engine'),defaultCwd:taskRoot,contextPagingEnabled:pagingMode!=='off',contextPagingPolicy:pagingMode==='adaptive'?'adaptive':'eager'}).init();
   const graph=createBenchmarkChatWorkflow(model,{workflowKind});
+  if(effort)for(const node of graph.nodes)if(node.type==='agent')node.effort=effort;
   const {ordinaryChatWorkflow:recognizedAsChat}=await import(pathToFileURL(path.join(sourceRoot,'public','chat-turn-defaults.mjs')).href);
   if(workflowKind==='ordinary-chat'&&!recognizedAsChat(graph))throw Error('The benchmark graph did not activate BLACKICE ordinary Chat Mode.');
   results.graphIdentity={id:graph.id||null,description:graph.description||null,recognizedAsOrdinaryChat:recognizedAsChat(graph)};
   const task=longEvidenceCase
     ? 'In this isolated coding project ('+taskRoot+'), repair the event-replay implementation. Read README.md and diagnostics/INDEX.md first, then audit all eight distinct diagnostics/trace-*.log evidence shards. Each contains a different relevant failure class and conflicting early hypotheses. Use the available planning tools to organize investigation, implementation and verification into executable workstreams; if a workstream remains complex, subdivide it further using the planning facilities actually available, then synthesize the evidence before concluding. Use any efficient read/search/programmatic strategy; do not skip the evidence audit or assume a first-page fragment contains the final conclusion. Implement and test both modules, including invalid inputs and failed-apply side effects. Preserve the public API and the provided tests. Run node --test on your final source and report what was actually verified. You have authorized workspace read/write tools. Avoid unnecessary repeated work and do not request routine approval.'
     : 'In this isolated coding project ('+taskRoot+'), read README.md, incident.log and source files, fix the implementation until node --test passes. Preserve the public API, test files and user instructions. Be careful with false or stale outputs. Run tests to confirm. You may use the given workspace tools. This is a real coding benchmark; do not merely describe a fix.';
-  const started=engine.startRun({workflow:graph,input:{task,directoryActions:directoryMode,directoryDiagnostics:'off'}});
+  const started=engine.startRun({workflow:graph,input:{task,...executionOptions}});
   results.runId=started.id;
   await engine.executions.get(started.id);
-  const run=engine.getRun(started.id); results.runStatus=run.status;results.runError=run.error||null;results.agentOutput=String(run.nodes?.a?.output||'').slice(0,1500);
+  const run=engine.getRun(started.id);
+  results.actualModes={directoryActions:run.directoryActions,chatPlanning:run.chatPlanning,directoryDiagnostics:run.directoryDiagnostics};
+  for(const key of Object.keys(executionOptions))if(results.actualModes[key]!==executionOptions[key])
+    throw Error('Benchmark admission changed '+key+': requested '+executionOptions[key]+', received '+results.actualModes[key]);
+  results.planningEvents=(run.events||[]).filter(event=>/planning/i.test(event.type)).map(({type,nodeId,data})=>({type,nodeId,data}));
+  results.runStatus=run.status;results.runError=run.error||null;results.agentOutput=String(run.nodes?.a?.output||'').slice(0,1500);
   if(directoryMode==='on'){
     const directorySnapshot=(await engine.actionDirectories.get(started.id,task)).read();
     results.directoryRecords=directorySnapshot.actions.map(a=>({id:a.id,state:a.state,parentId:a.parentId||null,replaces:a.replaces||[],decompositions:a.decompositions?.length||0,objective:a.objective,notes:a.notes?.length||0,observation:a.observation?.claim||null}));
@@ -350,6 +369,6 @@ finally{
   results.finishedAt=new Date().toISOString();
   const reportPath=path.join(reportRoot,testId+'-'+variant+reportSuffix+'-'+randomUUID().slice(0,8)+'.json');
   await writeFile(reportPath,JSON.stringify(results,null,2));
-  console.log(JSON.stringify({reportPath,variant,testId,model,directoryMode,pagingMode,workflowKind,ordinaryReviewCalls:results.finalReviewCalls.length,contextPolicy:results.contextPolicy,runStatus:results.runStatus,trialValid:results.trialValid,codingCorrect:results.codingCorrect,workflowCompleted:results.workflowCompleted,codingSuccess:results.codingSuccess,toolCalls:results.toolCalls.length,externalArtifactCount:results.externalArtifactCount,infraError:results.infraError,runError:results.runError}));
+  console.log(JSON.stringify({reportPath,variant,testId,arm,model,effort:effort??null,actualModes:results.actualModes,directoryMode,pagingMode,workflowKind,ordinaryReviewCalls:results.finalReviewCalls.length,contextPolicy:results.contextPolicy,runStatus:results.runStatus,trialValid:results.trialValid,codingCorrect:results.codingCorrect,workflowCompleted:results.workflowCompleted,codingSuccess:results.codingSuccess,toolCalls:results.toolCalls.length,externalArtifactCount:results.externalArtifactCount,infraError:results.infraError,runError:results.runError}));
   await rm(root,{recursive:true,force:true}).catch(()=>{});
 }

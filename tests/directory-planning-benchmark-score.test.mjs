@@ -46,3 +46,27 @@ test('unknown benchmark arm fails fast instead of silently testing the wrong mod
  assert.notEqual(out.status,0);
  assert.match(out.stderr,/Choose planning-directory/);
 });
+
+test('benchmark arm options reach the execution input and contradictory legacy options are rejected',()=>{
+ const scriptPath=fileURLToPath(new URL('../scripts/benchmark-directory-live.mjs',import.meta.url));
+ const expected={
+  'planning-directory':{directoryActions:'on',chatPlanning:'on'},
+  'planning-only':{directoryActions:'off',chatPlanning:'on'},
+  'directory-only':{directoryActions:'on',chatPlanning:'off'},
+  'neither':{directoryActions:'off',chatPlanning:'off'},
+ };
+ for(const [arm,modes]of Object.entries(expected)){
+  const out=spawnSync(process.execPath,[scriptPath,'--verify-config','--arm='+arm,'--model=gpt-6-luna','--effort=max'],{encoding:'utf8',timeout:10000});
+  assert.equal(out.status,0,out.stderr);
+  const result=JSON.parse(out.stdout);
+  assert.equal(result.arm,arm);
+  assert.equal(result.effort,'max');
+  assert.deepEqual(result.executionOptions,{...modes,directoryDiagnostics:'off'});
+ }
+ const legacy=spawnSync(process.execPath,[scriptPath,'--verify-config','--directory=off'],{encoding:'utf8',timeout:10000});
+ assert.equal(legacy.status,0,legacy.stderr);
+ assert.equal(JSON.parse(legacy.stdout).arm,'neither');
+ const conflict=spawnSync(process.execPath,[scriptPath,'--verify-config','--arm=planning-directory','--directory=off'],{encoding:'utf8',timeout:10000});
+ assert.notEqual(conflict.status,0);
+ assert.match(conflict.stderr,/conflicts with the selected --arm/);
+});
