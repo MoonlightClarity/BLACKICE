@@ -21,30 +21,13 @@ const receipt=(body,id)=>body.messages.findLast(item=>item.role==='tool'&&item.t
 const available=(body,name)=>body.tools.some(tool=>tool.function?.name===name);
 
 const outcomeMarker='BLACKICE ORDINARY TASK OUTCOME REVIEW';
-function syntheticOutcomeAssessment(request,turn){
-  const prompt=request.messages?.find(message=>typeof message.content==='string'&&message.content.includes(outcomeMarker))?.content;
-  if(!prompt)return null;
-  assert.ok(turn.workers.length,'assessment follows a worker request on this provider');
-  const {snapshot}=JSON.parse(prompt.split('\nREVIEW DATA (JSON):\n').at(-1));
-  assert.equal(snapshot.request,turn.task,'assessment retains the unchanged current request');
-  assert.equal(request.model,turn.workers[0].model,'assessment uses the worker model');
-  assert.equal(request.reasoning_effort,turn.workers[0].reasoning_effort,'assessment preserves worker effort');
-  assert.equal(request.service_tier,turn.workers[0].service_tier,'assessment preserves worker service tier');
-  assert.deepEqual(request.tools||[],[],'inline-evidence assessment has no action tools');
-  turn.assessors.push(request);
-  // This mock disposition tests transport, not model judgment or an external outcome.
-  return {decision:'respond',summary:'Synthetic transport assessment; no real external outcome is verified.',
-    remaining:[],nextAction:'',evidenceRefs:snapshot.evidence.records.length?[snapshot.evidence.records.at(-1).citationRef]:['user-request'],blockers:[]};
-}
-function assertTransport(turn,workers,assessors){
-  assert.equal(turn.workers.length,workers,'exact scripted worker and completion-check requests');
-  assert.equal(turn.assessors.length,assessors,'exact read-only outcome assessment requests');
-  assert.equal(turn.all.length,workers+assessors,'every provider request is accounted for');
-  if(assessors){
-    const prompt=turn.workers.at(-1).messages.findLast(message=>message.role==='user').content;
-    const parts=prompt.split('\n\nCURRENT USER REQUEST (unchanged JSON string):\n');
-    assert.equal(parts.length,2,'the extra worker request is the completion evidence check');
-    assert.equal(JSON.parse(parts[1]),turn.task,'completion check retains the current request');
+function assertTransport(turn,workers){
+  assert.equal(turn.workers.length,workers,'exact scripted worker requests');
+  assert.equal(turn.all.length,workers,'ordinary Chat adds no hidden review requests');
+  assert.ok(turn.workers[0].messages.some(message=>message.role==='user'&&typeof message.content==='string'&&message.content.includes(turn.task)),'the worker retains the current user request');
+  for(const request of turn.all){
+    assert.ok(!request.messages.some(message=>typeof message.content==='string'&&message.content.includes(outcomeMarker)));
+    assert.ok(!(request.tools||[]).some(tool=>['relay_outcome_review','relay_outcome_feedback'].includes(tool.function?.name)));
   }
 }
 
@@ -56,8 +39,8 @@ test('Past Chats Off denies unrelated local history/model output; On demand enab
   const titleMarker='Prior title marker 20581';
   let phase='old',step=0,oldRun,activeRun,app,runtime,currentTurn;
   const requests=new Map();
-  const beginTurn=task=>(currentTurn={task,workers:[],assessors:[],all:[]});
-  const counts={old:[2,1],off:[3,1],on:[2,0],post:[1,0],'legacy-off':[2,0],'legacy-retry':[2,0],'legacy-on':[2,0]};
+  const beginTurn=task=>(currentTurn={task,workers:[],all:[]});
+  const counts={old:1,off:2,on:2,post:1,'legacy-off':2,'legacy-retry':2,'legacy-on':2};
   const provider=http.createServer(async(req,res)=>{
     const send=value=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value));};
     try {
@@ -67,8 +50,6 @@ test('Past Chats Off denies unrelated local history/model output; On demand enab
       if(!requests.has(phase))requests.set(phase,[]);
       requests.get(phase).push(body);
       currentTurn.all.push(body);
-      const assessment=syntheticOutcomeAssessment(body,currentTurn);
-      if(assessment)return send({choices:[{index:0,finish_reason:'stop',message:{role:'assistant',content:JSON.stringify(assessment)}}]});
       currentTurn.workers.push(body);
       const calls=['off','on','legacy-off','legacy-retry','legacy-on'].includes(phase)&&step++===0?[
         toolCall('relay_history',{action:'read',scope:'global',id:oldRun.id},phase+'-history'),
@@ -98,7 +79,7 @@ test('Past Chats Off denies unrelated local history/model output; On demand enab
   await runtime.saveProvider({id:'fixture',type:'compatible',baseUrl:'http://127.0.0.1:'+provider.address().port+'/v1',models:[{id:'fixture',contextWindowTokens:196608,maxOutputTokens:4096}]},{preserveDefault:true});
   const runAgent=runtime.runAgent.bind(runtime);
   runtime.runAgent=async options=>{
-    if(phase==='off'&&!String(options.prompt||'').includes(outcomeMarker)){
+    if(phase==='off'){
       const result=await options.onToolCall({name:'relay_history',arguments:{action:'read',scope:'global',id:oldRun.id},callId:'fixture-native-dispatch'});
       assert.equal(result.success,false);
       assert.equal(result.code,'PAST_CHATS_OFF');
@@ -116,8 +97,8 @@ test('Past Chats Off denies unrelated local history/model output; On demand enab
       const done=app.engine.getRun(started.run.id);
       if(done.settled){
         assert.equal(done.status,'completed',done.error);
-        assertTransport(turn,...(phase==='warm'?(runs.length?[1,0]:[2,1]):counts[phase]));
-        t.diagnostic(JSON.stringify({phase,workers:turn.workers.length,assessors:turn.assessors.length,total:turn.all.length}));
+        assertTransport(turn,phase==='warm'?1:counts[phase]);
+        t.diagnostic(JSON.stringify({phase,workers:turn.workers.length,total:turn.all.length}));
         return done;
       }
       await delay(10);
@@ -196,8 +177,8 @@ test('Past Chats Off denies unrelated local history/model output; On demand enab
   await app.engine.executions.get(retried.id);
   const retriedDone=app.engine.getRun(retried.id);
   assert.equal(retriedDone.status,'completed',retriedDone.error);
-  assertTransport(retryTurn,...counts['legacy-retry']);
-  t.diagnostic(JSON.stringify({phase,workers:retryTurn.workers.length,assessors:retryTurn.assessors.length,total:retryTurn.all.length}));
+  assertTransport(retryTurn,counts['legacy-retry']);
+  t.diagnostic(JSON.stringify({phase,workers:retryTurn.workers.length,total:retryTurn.all.length}));
   assert.equal(retriedDone.pastChats,'off');assert.equal(retriedDone.nodeHandoffs.agent.reason,'past-chats-scope');
   assert.notEqual(retriedDone.nodes.agent.threadId,failed.nodes.agent.threadId);assert.equal(failed.pastChats,undefined);
   assertBlockedWire('legacy-retry');

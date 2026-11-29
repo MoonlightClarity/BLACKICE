@@ -37,25 +37,12 @@ async function exercise(t,{workerRetrieves=false}={}){
       const body=JSON.parse(raw);
       const prompt=JSON.stringify(body.messages);
       if(prompt.includes('BLACKICE LOCAL OUTCOME REVIEW')){
-        const user=body.messages.find(m=>String(m.content).includes('BLACKICE LOCAL OUTCOME REVIEW'));
-        const data=JSON.parse(user.content.split('\nREVIEW DATA (JSON):\n').at(-1));
-        const rowText=JSON.stringify(data.snapshot.evidence.records);
-        const hasMiddle=rowText.includes(marker);
-        const containsArchived= /externalContext/.test(rowText);
-        trace.reviews.push({hasMiddle,containsArchived,records:data.snapshot.evidence.records.length,
-          bytes:rowText.length,evidenceExcerpts:rowText.slice(0,280)});
-        const value=hasMiddle?{
-          decision:'respond',summary:'The decoded middle source contains the diagnosis.',
-          remaining:[],nextAction:'',evidenceRefs:['evidence-0001'],blockers:[]
-        }:{
-          decision:'continue',summary:'The middle source was not inspected in available evidence.',
-          remaining:['Verify exact middle source content'],nextAction:'Retrieve the archived source page.',
-          evidenceRefs:['candidate'],blockers:[]
-        };
-        res.end(JSON.stringify(jsonResponse({role:'assistant',content:JSON.stringify(value)})));return;
+        trace.reviews.push({invoked:true});
+        throw Error('Retired automatic ordinary Chat reviewer was invoked.');
       }
       const stage=trace.worker.length, message=body.messages.at(-1);
-      trace.worker.push({stage,tools:body.tools?.map(t=>t.function?.name),lastRole:message?.role});
+      trace.worker.push({stage,tools:body.tools?.map(t=>t.function?.name),lastRole:message?.role,
+        deliveries:body.messages.filter(row=>row.role==='tool').map(row=>({toolCallId:row.tool_call_id,text:String(row.content)}))});
       if(stage===0){res.end(JSON.stringify(jsonResponse({role:'assistant',content:null,
         tool_calls:[tool('large-read','relay_workspace',{action:'read',path:source,startLine:1,lineCount:300})]},true)));return;}
       if(workerRetrieves&&stage===1){
@@ -101,7 +88,7 @@ async function exercise(t,{workerRetrieves=false}={}){
     baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',
     models:[{id:'fixture-mini',contextWindowTokens:65536,maxOutputTokens:2048}],maxSteps:workerRetrieves?4:2},
     {preserveDefault:true});
-  engine=await new HarnessEngine({experimentalChatControllers:true,runtime,dataDir:path.join(root,'engine'),defaultCwd:cwd,contextPagingEnabled:true,contextPagingPolicy:'eager'}).init();
+  engine=await new HarnessEngine({runtime,dataDir:path.join(root,'engine'),defaultCwd:cwd,contextPagingEnabled:true,contextPagingPolicy:'eager'}).init();
   const task='Read incident.log and report the exact diagnosis from the middle, supported by actual source evidence.';
   const workflow=createMissionWorkflow({task,model:'local_llamacpp::fixture-mini',
     cwd,id:'chatgpt_mission_'+randomUUID().replaceAll('-',''),planningMode:'off'});
@@ -111,17 +98,26 @@ async function exercise(t,{workerRetrieves=false}={}){
   const final=engine.getRun(run.id);
   return {trace,run:final};
 }
-test('archived middle source is not falsely established by a model-facing preview',{timeout:30000},async t=>{
+test('archived source preview preserves retrieval without inventing middle evidence or an automatic assessment',{timeout:30000},async t=>{
   const {trace,run}=await exercise(t);
-  assert.equal(trace.reviews.length,1,'The last step must trigger read-only review.');
-  assert.equal(trace.reviews[0].containsArchived,true);
-  assert.equal(trace.reviews[0].hasMiddle,false,'The preview excludes the middle evidence.');
-  assert.equal(run.status,'failed','A candidate-only assertion must not establish completion.');
-  assert.equal(run.nodes.agent.errorCode,'CHAT_OUTCOME_STEP_BUDGET');
-});
-test('model-retrieved exact archive page can ground a final review',{timeout:30000},async t=>{
-  const {trace,run}=await exercise(t,{workerRetrieves:true});
-  assert.equal(trace.reviews.length,1);
-  assert.equal(trace.reviews[0].hasMiddle,true,'The actual retrieved result must reach the reviewer.');
+  assert.equal(trace.reviews.length,0,'Ordinary Chat does not invoke the retired automatic reviewer.');
+  assert.equal(trace.worker.length,2,'One source read and one final response use the scripted provider.');
+  const delivered=trace.worker[1].deliveries.find(row=>row.toolCallId==='large-read');
+  assert.ok(delivered,'The actual archived source result reached the worker.');
+  const pointer=JSON.parse(delivered.text);
+  assert.ok(pointer.externalContext);
+  assert.equal(typeof pointer.reference,'string');
+  assert.equal(delivered.text.includes(trace.marker),false,'The bounded source preview contains no uninspected middle diagnosis.');
   assert.equal(run.status,'completed',run.error);
+  assert.equal(run.nodes.agent.outcomeAssessment,undefined,'A finished provider turn does not manufacture independent verification of its claim.');
+});
+test('worker-retrieved exact archive page reaches the provider without automatic outcome review',{timeout:30000},async t=>{
+  const {trace,run}=await exercise(t,{workerRetrieves:true});
+  assert.equal(trace.reviews.length,0);
+  assert.equal(trace.worker.length,4);
+  const delivery=trace.worker.at(-1).deliveries.find(row=>row.toolCallId==='read-middle');
+  assert.ok(delivery,'The exact archive read must be delivered before the final response.');
+  assert.ok(delivery.text.includes(trace.marker),'The worker receives the actual retrieved middle evidence.');
+  assert.equal(run.status,'completed',run.error);
+  assert.equal(run.nodes.agent.outcomeAssessment,undefined);
 });

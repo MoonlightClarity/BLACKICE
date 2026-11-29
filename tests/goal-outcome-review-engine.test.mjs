@@ -15,29 +15,19 @@ const waitFor=async(fn,label='condition')=>{
  while(Date.now()<until){const v=await fn();if(v)return v;await new Promise(r=>setTimeout(r,5));}
  assert.fail('Timed out: '+label);
 };
-const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve};};
-const reviewData=options=>JSON.parse(options.prompt.split('\nREVIEW DATA (JSON):\n').at(-1));
-const verdict=(snapshot,decision,{summary='Current admitted evidence was assessed.',nextAction='Read result.txt.',remaining=['Read the requested source.']}={})=>({
- decision,summary,remaining:decision==='continue'?remaining:[],nextAction:decision==='continue'?nextAction:'',
- evidenceRefs:snapshot.evidence.records.filter(r=>r.tool==='relay_workspace').map(r=>r.citationRef).concat(
-  snapshot.evidence.records.some(r=>r.tool==='relay_workspace')?[]:['user-request']),
- blockers:[],verificationMethod:{methods:['direct-result'],reason:'Inspect the exact admitted file result.',triggers:['before-final-report']}
-});
-async function fixture(t,{worker,review,goalOptions={}}={}){
+async function fixture(t,{worker,goalOptions={}}={}){
  const root=await mkdtemp(path.join(os.tmpdir(),'blackice-goal-outcome-')),cwd=path.join(root,'work'),dataDir=path.join(root,'data');
  await mkdir(cwd);await writeFile(path.join(cwd,'result.txt'),'READY');
- const state={workers:0,reviews:0,snapshots:[],calls:[],errors:[]};let engine,goals,conversations;
+ const state={workers:0,calls:[],errors:[],toolResults:[]};let engine,goals,conversations;
  class Runtime extends EventEmitter{
   defaultModel='fixture';
   status(){return{connected:true,authenticated:true,defaultModel:'fixture',models:[{id:'fixture',supportsTools:true,contextWindowTokens:128000,maxOutputTokens:4096}]};}
   async savedThreadModel(){return 'fixture';}
   async runAgent(options){
    try{
-    if(options.hostOnlyTools===true){
-     state.reviews++;const data=reviewData(options);state.snapshots.push(data.snapshot);
-     const value=await review(options,data,state);
-     return typeof value==='string'?{output:value}:{output:JSON.stringify(value)};
-    }
+    assert.notEqual(options.hostOnlyTools,true,'Ordinary Chat and Goals do not start automatic outcome-assessment turns.');
+    assert.equal(options.onBeforeFinal,undefined,'These ordinary workers have no retired final-review callback.');
+    assert.ok(!options.dynamicTools.some(tool=>[OUTCOME_FEEDBACK_TOOL.name,'relay_outcome_review'].includes(tool.name)));
     state.workers++;state.calls.push(options);options.onPromptAccepted?.(options.prompt);
     options.onEvent?.({type:'thread',threadId:'fixture-thread-'+state.workers});
     return await worker(options,state,{engine,goals,conversations,cwd});
@@ -57,6 +47,7 @@ async function fixture(t,{worker,review,goalOptions={}}={}){
   const c={name,arguments:args,callId:'fixture-call-'+(++sequence)};
   const result=await options.onToolCall(c);
   await options.onToolResultDelivered?.({call:c,result});
+  state.toolResults.push({call:c,result});
   return result;
  };
  const complete=async(options)=>{
@@ -64,47 +55,38 @@ async function fixture(t,{worker,review,goalOptions={}}={}){
   const id=JSON.parse(r.contentItems[0].text).goal.id;
   return call(options,'relay_goal',{action:'complete',goalId:id,summary:'The requested exact read was completed.',evidence:'The admitted workspace receipt contains the requested source text.'});
  };
- const start=(task,goal=true,extra={})=>engine.startRun({workflow,input:{task,cwd,planningMode:'off',directoryMode:'off',directoryActions:'off',chatPlanning:'off',pastChats:'off',outcomeReviewFeedback:'gate-only',...(goal?{goal:{objective:task,...extra}}:{})}});
- return {root,cwd,engine,goals,conversations,state,call,complete,start};
+ const start=(task,goal=true,extra={})=>engine.startRun({workflow,input:{task,cwd,planningMode:'off',directoryMode:'off',directoryActions:'off',chatPlanning:'off',pastChats:'off',...(goal?{goal:{objective:task,...extra}}:{})}});
+ return {root,cwd,dataDir,engine,goals,conversations,state,call,complete,start};
 }
 
-for(const goal of [false,true])for(const candidate of ['That route is handled.','The next search should use another source.']){
- test('independent request-and-receipt review handles '+(goal?'Goal':'ordinary Chat')+' candidate '+candidate,async t=>{
+for(const goal of [false,true])for(const answer of ['READY','The current contents are READY.']){
+ test((goal?'Goal':'ordinary Chat')+' completes its exact read and archives '+answer+' without an automatic review turn',async t=>{
   const task='Read result.txt and report its exact current contents.';
   let f;
-  f=await fixture(t,{
-   review:async(_options,{snapshot})=>{
-    assert.equal(snapshot.request,task,'Review uses the user objective, not a keyword-specific checkpoint.');
-    const actualRead=snapshot.evidence.records.some(r=>r.tool==='relay_workspace'&&r.action==='read'&&JSON.stringify(r.result).includes('READY'));
-    return verdict(snapshot,actualRead?'respond':'continue');
-   },
-   worker:async(options,state,{cwd})=>{
-    assert.equal(state.workers,1);
-    assert.ok(options.dynamicTools.some(t=>t.name===OUTCOME_FEEDBACK_TOOL.name));
-    if(goal)assert.equal((await f.complete(options)).success,true,'An authored completion is only a proposal.');
-    if(!goal){
-     assert.equal((await options.onBeforeFinal({output:candidate,remainingSteps:10})).continue,true);
-     assert.equal(state.reviews,0,'Ordinary Chat retains its existing first self-review pass.');
-    }
-    const first=await options.onBeforeFinal({output:candidate,remainingSteps:10});
-    assert.equal(first?.continue,true);assert.equal(state.reviews,1,'Persistent Goals receive independent assessment on their first candidate.');
-    const feedback=await f.call(options,OUTCOME_FEEDBACK_TOOL.name,{action:'read'});
-    assert.equal(feedback.success,true);assert.equal(JSON.parse(feedback.contentItems[0].text).decision,'continue');
-    const read=await f.call(options,'relay_workspace',{action:'read',path:path.join(cwd,'result.txt')});assert.equal(read.success,true);
-    if(goal)assert.equal((await f.complete(options)).success,true);
-    if(!goal)assert.equal((await options.onBeforeFinal({output:'READY',remainingSteps:8})).continue,true);
-    assert.equal(await options.onBeforeFinal({output:'READY',remainingSteps:8}),null);
-    assert.equal(state.reviews,2,'Fresh operational receipts receive substantive review too.');
-    return{output:'READY',threadId:'fixture-thread'};
-   }
-  });
+  f=await fixture(t,{worker:async(options,state,{cwd})=>{
+   assert.equal(state.workers,1);
+   const read=await f.call(options,'relay_workspace',{action:'read',path:path.join(cwd,'result.txt')});
+   assert.equal(read.success,true);assert.match(read.contentItems[0].text,/READY/);
+   if(goal)assert.equal((await f.complete(options)).success,true);
+   return{output:answer,threadId:'fixture-read'};
+  }});
   const run=f.start(task,goal);await f.engine.executions.get(run.id);
   const done=f.engine.getRun(run.id);assert.equal(done.status,'completed',done.error);
-  if(goal)await waitFor(()=>f.goals.raw(run.id)?.status==='completed','reviewed read-only Goal completion');
-  assert.equal(f.state.workers,1);assert.equal(f.state.reviews,2);
-  assert.ok(f.state.snapshots.at(-1).evidence.records.every(r=>r.tool!=='relay_goal'||['read','effects'].includes(r.action)),'Authored Goal claims are not operational outcomes.');
+  assert.equal(done.nodes.agent.output,answer);assert.equal(done.nodes.agent.goalOutcomeReview,undefined);
+  if(goal){
+   await waitFor(()=>f.goals.raw(run.id)?.status==='completed','read-only Goal completion');
+   const savedGoal=f.goals.raw(run.id);
+   assert.equal(savedGoal.completionEvidence.goalId,savedGoal.id);
+   assert.equal(savedGoal.completionEvidence.outcomeReview,undefined);
+  }else assert.equal(Boolean(f.goals.raw(run.id)),false);
+  assert.equal(f.state.workers,1);assert.deepEqual(f.state.errors,[]);
+  const actualRead=f.state.toolResults.find(row=>row.call.name==='relay_workspace');
+  assert.equal(actualRead.result.success,true);assert.match(actualRead.result.contentItems[0].text,/READY/);
+  await f.conversations.capture(done);
+  const archived=await f.conversations.get(run.id);
+  assert.equal(archived.status,'completed');assert.equal(archived.output,done.output);assert.equal(archived.nodes.agent.output,answer);
+  assert.equal(archived.nodes.agent.goalOutcomeReview,undefined);
   assert.equal(await readFile(path.join(f.cwd,'result.txt'),'utf8'),'READY');
-  assert.ok(done.events.some(e=>e.data?.type==='chat.execution-review'&&e.data.reason==='task-outcome-supported')||!goal);
  });
 }
 
@@ -135,96 +117,113 @@ test('failed Goal coordination remains visible to independent assessment',async(
 });
 
 
-test('a supported blocked report cannot complete an earlier unsupported Goal claim',async t=>{
+test('an honest missing-source report preserves its failed receipt and leaves the Goal incomplete',async t=>{
+ const output='The exact requested source is absent; its contents could not be read.';
  let f;
- f=await fixture(t,{
-  review:async(_options,{snapshot})=>{
-   const missing=snapshot.evidence.records.find(r=>r.tool==='relay_workspace'&&r.action==='read'&&r.success===false);
-   assert.ok(missing,'The blocked report has an actual missing-source receipt.');
-   return {decision:'blocked',summary:'The exact requested source is absent.',remaining:['Read the exact missing source.'],
-    nextAction:'',evidenceRefs:[missing.citationRef],blockers:[{scope:'The requested source',evidenceRefs:[missing.citationRef],whyNotRepairable:'The user limited this task to the exact source; it is absent.'}],
-    verificationMethod:{methods:['direct-result'],reason:'Inspect the returned source read.',triggers:['before-final-report']}};
-  },
-  worker:async(options,_state,{cwd})=>{
-   const read=await f.call(options,'relay_workspace',{action:'read',path:path.join(cwd,'absent.txt')});assert.equal(read.success,false);
-   assert.equal((await f.complete(options)).success,true,'An agent can propose completion despite a contradictory observation.');
-   assert.equal(await options.onBeforeFinal({output:'The exact requested source is absent; its contents could not be read.',remainingSteps:5}),null);
-   return {output:'The exact requested source is absent; its contents could not be read.',threadId:'fixture-blocked'};
-  }
- });
+ f=await fixture(t,{worker:async(options,_state,{cwd})=>{
+  const read=await f.call(options,'relay_workspace',{action:'read',path:path.join(cwd,'absent.txt')});
+  assert.equal(read.success,false);
+  return {output,threadId:'fixture-blocked'};
+ }});
  const run=f.start('Read only absent.txt and report its exact contents; do not substitute another file.',true,{maxTurns:1});
+ await f.engine.executions.get(run.id);
  await waitFor(()=>f.goals.raw(run.id)?.status==='budget_exhausted','incomplete Goal settlement');
  const ended=f.engine.getRun(run.id);
- assert.equal(ended.status,'completed','An honest final report is permitted.');
- assert.equal(f.engine.runs.get(run.id).goalCompletion.outcomeReview.reason,'task-outcome-blocked');
- assert.notEqual(f.goals.raw(run.id).status,'completed','The report is not the requested completed outcome.');
- assert.equal(f.state.reviews,1);
+ assert.equal(ended.status,'completed','An honest work-period report is permitted.');
+ assert.equal(ended.nodes.agent.output,output);assert.equal(ended.nodes.agent.goalOutcomeReview,undefined);
+ assert.equal(Boolean(f.engine.runs.get(run.id).goalCompletion),false,'No completion claim was authored.');
+ assert.equal(f.goals.raw(run.id).completionEvidence,null);
+ assert.equal(f.state.workers,1);
+ assert.equal(f.state.toolResults.length,1);assert.equal(f.state.toolResults[0].result.success,false);
+ assert.equal(f.state.toolResults[0].call.arguments.path,path.join(f.cwd,'absent.txt'));
+ await f.conversations.capture(ended);
+ const archived=await f.conversations.get(run.id);
+ assert.equal(archived.status,'completed');assert.equal(archived.output,ended.output);assert.equal(archived.nodes.agent.output,output);
 });
 
 for(const maxTurns of [1,2]){
- test('provider-step boundary stays incomplete and respects Goal turn budget '+maxTurns,async t=>{
+ test('unfinished ordinary work respects Goal turn budget '+maxTurns+' and preserves the objective on continuation',async t=>{
   const task='Read result.txt and report its exact current contents.';let f;
-  f=await fixture(t,{
-   review:async(_options,{snapshot})=>verdict(snapshot,snapshot.evidence.records.some(r=>r.tool==='relay_workspace'&&r.action==='read')?'respond':'continue'),
-   worker:async(options,state,{cwd})=>{
-    if(state.workers===1)return options.onBeforeFinal({output:'The report is done.',remainingSteps:0});
-    assert.equal(state.workers,2);assert.equal(typeof options.onBeforeFinal,'function');
-    assert.equal((await f.call(options,'relay_workspace',{action:'read',path:path.join(cwd,'result.txt')})).success,true);
-    assert.equal((await f.complete(options)).success,true);
-    assert.equal(await options.onBeforeFinal({output:'READY',remainingSteps:5}),null);
-    return{output:'READY',threadId:'fixture-successor'};
-   }
-  });
+  f=await fixture(t,{worker:async(options,state,{cwd})=>{
+   if(state.workers===1)return {output:'The requested source read remains to be done.',threadId:'fixture-incomplete'};
+   assert.equal(state.workers,2);
+   const read=await f.call(options,'relay_workspace',{action:'read',path:path.join(cwd,'result.txt')});
+   assert.equal(read.success,true);assert.match(read.contentItems[0].text,/READY/);
+   assert.equal((await f.complete(options)).success,true);
+   return{output:'READY',threadId:'fixture-successor'};
+  }});
   const first=f.start(task,true,{maxTurns});
   await waitFor(()=>f.goals.raw(first.id)?.status===(maxTurns===1?'budget_exhausted':'completed'),'explicit Goal budget or completion');
-  const run=f.engine.getRun(first.id);assert.equal(run.status,'failed');assert.equal(run.errorCode,'CHAT_OUTCOME_STEP_BUDGET');
-  assert.equal(f.state.workers,maxTurns);assert.equal(f.goals.raw(first.id).repeatedFailures,0,'A visible incomplete boundary is not an execution-service outage.');
-  assert.ok(f.state.snapshots.every(s=>s.request===task),'Successor review receives the unchanged Goal objective.');
+  const run=f.engine.getRun(first.id);assert.equal(run.status,'completed');
+  assert.equal(run.nodes.agent.output,'The requested source read remains to be done.');
+  const goal=f.goals.raw(first.id);
+  assert.equal(goal.objective,task);assert.equal(goal.repeatedFailures,0);
+  assert.equal(f.state.workers,maxTurns);
+  assert.ok(f.state.calls.every(options=>options.prompt.includes(task)),'Every admitted worker retains the unchanged Goal objective.');
+  const runs=[...f.engine.runs.values()].filter(row=>(row.taskId||row.id)===(first.taskId||first.id));
+  assert.equal(runs.length,maxTurns);
+  for(const row of runs)await f.conversations.capture(f.engine.getRun(row.id));
+  const family=await f.conversations.family(first.id);
+  assert.equal(family.runs.length,maxTurns);
   if(maxTurns===2){
-   const successor=[...f.engine.runs.values()].find(r=>r.id!==first.id&&r.goalDispatch);
-   assert.ok(successor);assert.equal(successor.status,'completed');assert.equal(f.goals.raw(first.id).lastSettledRunId,successor.id);
+   const successor=runs.find(row=>row.id!==first.id&&row.goalDispatch);
+   assert.ok(successor);assert.equal(successor.status,'completed');assert.equal(successor.nodes.agent.output,'READY');
+   assert.equal(goal.lastSettledRunId,successor.id);
+   assert.equal(goal.completionEvidence.goalId,goal.id);
+  }else{
+   assert.equal(goal.completionEvidence,null);
+   assert.equal(f.state.toolResults.length,0,'A final report alone is not a completed Goal claim.');
   }
  });
 }
 
-
-test('a modern Goal cannot complete when its provider omits the final-review callback',async t=>{
+test('completed Goal evidence and archive survive reload without a retired final-review requirement or provider dispatch',async t=>{
  let f;
- f=await fixture(t,{
-  review:async()=>assert.fail('The omitted callback must not synthesize a review.'),
-  worker:async options=>{
-   assert.equal((await f.complete(options)).success,true);
-   return{output:'The requested result is complete.',threadId:'fixture-skipped-review'};
-  }
- });
+ f=await fixture(t,{worker:async(options,_state,{cwd})=>{
+  const read=await f.call(options,'relay_workspace',{action:'read',path:path.join(cwd,'result.txt')});
+  assert.equal(read.success,true);assert.match(read.contentItems[0].text,/READY/);
+  assert.equal((await f.complete(options)).success,true);
+  return{output:'READY',threadId:'fixture-completed'};
+ }});
  const first=f.start('Read result.txt and report its exact current contents.',true,{maxTurns:1});
  await f.engine.executions.get(first.id);
- await waitFor(()=>f.goals.raw(first.id)?.status==='budget_exhausted','unreviewed Goal remains incomplete');
- const saved=f.engine.getRun(first.id);
- assert.equal(saved.status,'failed');assert.equal(saved.errorCode,'CHAT_OUTCOME_UNREVIEWED');
- assert.equal(saved.nodes.agent.goalOutcomeReview.required,true,'Run-view settlement preserves the required-review marker.');
- assert.equal(saved.nodes.agent.goalOutcomeReview.reviewDecision,'pending');
- assert.equal(f.state.reviews,0);assert.notEqual(f.goals.raw(first.id).status,'completed');
- assert.ok(f.engine.runs.get(first.id).goalCompletion,'The unverified claim remains available as a claim.');
- await f.engine.persist();await f.goals.close();await f.engine.close();
- const reopened=await new HarnessEngine({runtime:{status:()=>({connected:true,authenticated:true,defaultModel:'fixture'}),runAgent:async()=>assert.fail('Reopen must not dispatch a provider.')},
-  dataDir:path.join(f.root,'data'),defaultCwd:f.cwd}).init();
+ await waitFor(()=>f.goals.raw(first.id)?.status==='completed','completed Goal settlement');
+ const saved=f.engine.getRun(first.id),goal=f.goals.raw(first.id);
+ assert.equal(saved.status,'completed');assert.equal(saved.nodes.agent.goalOutcomeReview,undefined);
+ assert.equal(f.engine.runs.get(first.id).goalCompletion.goalId,goal.id);
+ assert.equal(goal.completionEvidence.outcomeReview,undefined);
+ await f.conversations.capture(saved);await f.engine.persist();
+ await f.goals.close();await f.engine.close();await f.conversations.close();
+ let restoredCalls=0,restoredArchive,restoredGoals;
+ const reopened=await new HarnessEngine({runtime:{status:()=>({connected:true,authenticated:true,defaultModel:'fixture'}),
+  runAgent:async()=>{restoredCalls++;assert.fail('Reopen must not dispatch a provider.');}},dataDir:f.dataDir,defaultCwd:f.cwd}).init();
  try{
-  const restored=reopened.getRun(first.id);
-  assert.equal(restored.nodes.agent.goalOutcomeReview.required,true,'Durable reload preserves modern review requirements.');
-  assert.equal(restored.errorCode,'CHAT_OUTCOME_UNREVIEWED');
- }finally{await reopened.close();}
+  restoredArchive=await new ConversationArchive({dataDir:f.dataDir,engine:reopened}).init();
+  restoredGoals=await new ConversationGoals({engine:reopened,conversations:restoredArchive,autoStart:false}).init();
+  const restored=await restoredGoals.get(first.id),archived=await restoredArchive.get(first.id);
+  assert.equal(restored.status,'completed');assert.equal(restored.completionEvidence.goalId,goal.id);
+  assert.equal(archived.status,'completed');assert.equal(archived.output,saved.output);assert.equal(archived.nodes.agent.output,'READY');
+  assert.equal(archived.nodes.agent.goalOutcomeReview,undefined);
+  assert.equal(restoredCalls,0);
+ }finally{await restoredGoals?.close();await reopened.close();await restoredArchive?.close();}
 });
 
-test('independent reviewer errors are not accepted as a Goal result',async t=>{
- let f;f=await fixture(t,{
-  review:async()=>{throw Object.assign(Error('Fixture independent reviewer unavailable.'),{code:'FIXTURE_REVIEW_UNAVAILABLE'});},
-  worker:options=>options.onBeforeFinal({output:'Everything is done.',remainingSteps:5})
- });
+test('worker execution errors remain failed Goal evidence without an independent reviewer',async t=>{
+ let f;f=await fixture(t,{worker:async()=>{throw Object.assign(Error('Fixture worker unavailable.'),{code:'FIXTURE_WORKER_UNAVAILABLE'});}});
  const run=f.start('Read result.txt and report its exact current contents.',true,{maxTurns:1});
  await f.engine.executions.get(run.id);
- const ended=f.engine.getRun(run.id);assert.equal(ended.status,'failed');assert.notEqual(f.goals.raw(run.id)?.status,'completed');
- assert.ok(ended.errorCode||ended.nodes.agent.errorCode);assert.equal(f.state.workers,1);assert.ok(f.state.reviews>0);
+ await waitFor(()=>f.goals.raw(run.id)?.status==='budget_exhausted','failed work period respects its explicit Goal budget');
+ const ended=f.engine.getRun(run.id);
+ assert.equal(ended.status,'failed');assert.match(ended.error,/Fixture worker unavailable/);
+ assert.equal(ended.nodes.agent.errorCode,'FIXTURE_WORKER_UNAVAILABLE');
+ assert.equal(ended.nodes.agent.goalOutcomeReview,undefined);
+ assert.equal(f.goals.raw(run.id).completionEvidence,null);
+ assert.equal(f.state.workers,1);assert.equal(f.state.errors.length,1);
+ assert.equal(f.state.errors[0].code,'FIXTURE_WORKER_UNAVAILABLE');
+ await f.conversations.capture(ended);
+ const archived=await f.conversations.get(run.id);
+ assert.equal(archived.status,'failed');assert.match(archived.error,/Fixture worker unavailable/);
+ assert.equal(archived.nodes.agent.errorCode,'FIXTURE_WORKER_UNAVAILABLE');
 });
 
 test('uncertain effects remain distinct while a reviewer can request independent useful work',async()=>{
@@ -239,22 +238,30 @@ test('uncertain effects remain distinct while a reviewer can request independent
 });
 
 for(const stop of ['pause','deadline']){
- test('Goal '+stop+' cancels an in-flight independent review without new worker admission',async t=>{
-  const entered=deferred();let f;
-  f=await fixture(t,{
-   review:async(options)=>{entered.resolve();await new Promise((_,reject)=>{
+ test('Goal '+stop+' cancels its in-flight ordinary worker without new admission',async t=>{
+  let entered=false,timeOffset=0,f;
+  f=await fixture(t,{goalOptions:{now:()=>Date.now()+timeOffset},worker:async options=>{
+   entered=true;
+   await new Promise((_,reject)=>{
     const abort=()=>reject(options.signal.reason||Object.assign(Error('Stopped.'),{code:'ABORT_ERR'}));
     if(options.signal.aborted)abort();else options.signal.addEventListener('abort',abort,{once:true});
-   });},
-   worker:options=>options.onBeforeFinal({output:'The work is complete.',remainingSteps:5})
-  });
-  const first=f.start('Read result.txt and report its exact current contents.',true,stop==='deadline'?{deadlineAt:new Date(Date.now()+1000).toISOString(),deadlineTimeZone:'UTC'}:{});
-  await entered.promise;
+   });
+  }});
+  const first=f.start('Read result.txt and report its exact current contents.',true,stop==='deadline'?{
+   deadlineAt:new Date(Date.now()+60_000).toISOString(),deadlineTimeZone:'UTC'
+  }:{});
+  await waitFor(()=>entered||f.engine.getRun(first.id).settled,'ordinary worker admission');
+  assert.equal(entered,true,f.engine.getRun(first.id).error);
   if(stop==='pause')await f.goals.control(first.id,{action:'pause',pauseRunId:first.id});
-  await waitFor(()=>f.engine.getRun(first.id).settled,'review cancellation');
+  else{timeOffset=60_001;await f.goals.enqueue(first.id,()=>f.goals.expireIfDue(first.id));}
+  await waitFor(()=>f.engine.getRun(first.id).settled,'worker cancellation');
   await waitFor(()=>f.goals.raw(first.id)?.status==='paused','paused Goal after '+stop);
-  assert.equal(f.engine.getRun(first.id).status,'cancelled');assert.equal(f.state.workers,1);
-  assert.notEqual(f.goals.raw(first.id).completionEvidence?.summary,'The work is complete.');
+  const ended=f.engine.getRun(first.id);
+  assert.equal(ended.status,'cancelled');assert.equal(f.state.workers,1);
+  assert.equal(f.goals.raw(first.id).completionEvidence,null);
+  assert.equal(ended.nodes.agent.goalOutcomeReview,undefined);
   if(stop==='deadline')assert.ok(f.goals.raw(first.id).deadlineExpiredAt);
+  await f.conversations.capture(ended);
+  assert.equal((await f.conversations.get(first.id)).status,'cancelled');
  });
 }

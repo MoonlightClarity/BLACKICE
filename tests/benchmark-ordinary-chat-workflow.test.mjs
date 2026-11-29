@@ -24,26 +24,29 @@ class Runtime extends EventEmitter{
  status(){return{connected:true,authenticated:true,models:[{id:'fixture',supportsTools:true}]};}
  async runAgent(options){return this.execute(options);}
 }
-test('real ordinary Chat Engine activates its existing outcome-review continuation on a draft reporting incomplete work',{timeout:45000},async t=>{
+test('ordinary Chat benchmark preserves the worker report without automatic outcome-review turns',{timeout:45000},async t=>{
  const root=await mkdtemp(path.join(tmpdir(),'benchmark-ordinary-review-'));
  const runtime=new Runtime();
  const engine=await new HarnessEngine({runtime,dataDir:path.join(root,'engine'),defaultCwd:root}).init();
  t.after(async()=>{await engine.close();await rm(root,{recursive:true,force:true});});
- let reviewed=false;
+ let workers=0;
+ const output='I inspected the source but did not complete the requested repair or tests.';
  runtime.execute=async options=>{
-  assert.equal(typeof options.onBeforeFinal,'function','Ordinary Chat must expose the outcome review hook.');
-  const response=await options.onBeforeFinal({
-   output:'I inspected the source but did not complete the requested repair or tests.',
-   signal:options.signal,remainingSteps:20,
-  });
-  assert.equal(response?.continue,true);
-  assert.match(response.prompt,/CURRENT USER REQUEST/);
-  reviewed=true;
-  return{output:'Fixture checked existing ordinary-chat outcome review activation.'};
+  workers++;
+  assert.notEqual(options.hostOnlyTools,true,'The benchmark uses the ordinary worker path.');
+  assert.equal(options.onBeforeFinal,undefined,'The retired automatic outcome-review hook stays absent.');
+  assert.ok(!options.dynamicTools.some(tool=>['relay_outcome_review','relay_outcome_feedback'].includes(tool.name)));
+  assert.match(options.prompt,/Repair the local code, then run node --test/);
+  return{output};
  };
  const workflow=createBenchmarkChatWorkflow('fixture',{workflowKind:'ordinary-chat'});
  const started=engine.startRun({workflow,input:{task:'Repair the local code, then run node --test.',directoryActions:'off'}});
  await engine.executions.get(started.id);
- assert(reviewed,'The ordinary Chat finalization reviewer must not be bypassed by the benchmark graph.');
- assert.equal(engine.getRun(started.id).status,'completed',engine.getRun(started.id).error);
+ const ended=engine.getRun(started.id);
+ assert.equal(workers,1,'A final report does not trigger an implicit reviewer or another worker.');
+ assert.equal(ended.status,'completed',ended.error);
+ const agent=workflow.nodes.find(node=>node.type==='agent');
+ assert.equal(ended.nodes[agent.id].output,output);
+ assert.equal(ended.output,'['+agent.name+']\n'+output,'Execution settlement preserves the report that the task remains incomplete.');
+ assert.equal(ended.nodes[agent.id].goalOutcomeReview,undefined);
 });

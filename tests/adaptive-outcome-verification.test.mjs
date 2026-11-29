@@ -10,8 +10,6 @@ import {createChatOutcomeReviewer} from '../lib/chat-outcome-review.mjs';
 
 const record=(id,tool='relay_workspace')=>({id,callId:id,source:'admitted-tool-delivery',tool,action:'read',success:true,result:{success:true,contentItems:[{type:'inputText',text:'Observed exact result.'}]}});
 const receipt=(id,extra={})=>({id,taskId:'task',runId:'run',nodeId:'a',actionId:'verify',tool:'relay_workspace',state:'returned',success:true,...extra});
-const boundary='\nREVIEW DATA (JSON):\n';
-const view=options=>JSON.parse(options.prompt.split(boundary).at(-1));
 const response=(evidenceRefs,extra={})=>({decision:'respond',summary:'The current evidence supports the result.',remaining:[],nextAction:'',evidenceRefs,blockers:[],...extra});
 
 test('review outline uses only exact current host call bindings; claims and unknown effects remain distinct',()=>{
@@ -67,32 +65,19 @@ test('method selection is advisory and supports combinations, not a new completi
  assert.equal(normalizeVerificationMethod({methods:[],reason:'x'}),undefined);
 });
 
-test('ordinary Chat reviewer receives actual Directory outline and result aliases after an operational write and read',async t=>{
+test('experimental Directory preserves actual operation receipts without automatic ordinary Chat review',async t=>{
  const cwd=await mkdtemp(path.join(os.tmpdir(),'adaptive-directory-review-'));
- let engine,reviewed=0,callCount=0;
+ let engine,providerCalls=0,callCount=0;
  class Runtime extends EventEmitter{
   status(){return {connected:true,authenticated:true,defaultModel:'fixture',models:[{id:'fixture',supportsTools:true,contextWindowTokens:128000,maxOutputTokens:4096}]};}
   async runAgent(options){
-   if(options.prompt.includes('BLACKICE ORDINARY TASK OUTCOME REVIEW')){
-    reviewed++;
-    const {snapshot}=view(options),outline=snapshot.scope.directoryOutline;
-    assert.equal(outline.source,'host-directory-outline');
-    assert.equal(outline.actions.length,1);
-    assert.equal(outline.actions[0].state,'observed');
-    assert.equal(outline.actions[0].observation.authority,'agent');
-    assert.match(options.prompt,/observed state is not independent outcome proof/);
-    const read=snapshot.evidence.records.find(r=>r.tool==='relay_workspace'&&r.action==='read');
-    const write=snapshot.evidence.records.find(r=>r.tool==='relay_workspace'&&r.action==='write');
-    assert.ok(read&&write);
-    assert.ok(outline.receiptLinks.some(l=>l.evidenceId===read.id&&l.citationRef===read.citationRef));
-    assert.ok(outline.receiptLinks.some(l=>l.evidenceId===write.id&&l.citationRef===write.citationRef));
-    for(const link of outline.receiptLinks){assert.equal(typeof link.reservedAt,'string');assert.equal(typeof link.returnedAt,'string');assert.ok(Date.parse(link.returnedAt)>=Date.parse(link.reservedAt));}
-    return {output:JSON.stringify(response([read.citationRef,write.citationRef],{verificationMethod:{methods:['direct-result'],reason:'One bounded saved file and read-back.'}}))};
-   }
+   providerCalls++;
+   assert.equal(options.responseOnly===true,false,'The task owner is the only provider invocation.');
+   assert.doesNotMatch(options.prompt,/BLACKICE ORDINARY TASK OUTCOME REVIEW/);
    const workerInstructions=String(options.developerInstructions??'')+'\n'+String(options.prompt??'');
    assert.match(workerInstructions,/ADAPTIVE OUTCOME VERIFICATION/);
    assert.match(workerInstructions,/Perform needed checks at their relevant event boundaries during execution/);
-   assert.match(workerInstructions,/do not postpone consequential prerequisite checks/);
+   assert.match(workerInstructions,/observe each required outcome before its dependent effect/);
    const call=async(name,args)=>{
     const c={name,arguments:args,callId:'actual-call-'+(++callCount)};
     const result=await options.onToolCall(c);
@@ -106,11 +91,11 @@ test('ordinary Chat reviewer receives actual Directory outline and result aliase
    const p=path.join(cwd,'result.txt');
    const w=await call('relay_workspace',{action:'write',path:p,text:'verified value\n'});
    const r=await call('relay_workspace',{action:'read',path:p});
+   assert.match(JSON.stringify(r),/verified value/);
    const receiptOf=result=>result.contentItems.at(-1).text.match(/receipt-[0-9]+/)[0];
    await dir({action:'observe',id:'save',outcome:'objective-met',claim:'Saved and read back the exact file.',receipts:[receiptOf(w),receiptOf(r)]});
    const final={output:'Saved and verified result.txt.',signal:options.signal};
-   assert.equal((await options.onBeforeFinal(final))?.continue,true);
-   assert.equal(await options.onBeforeFinal(final),null);
+   assert.equal(Boolean(await options.onBeforeFinal(final)),false,'A completed experimental outline does not attach an automatic reviewer.');
    return{output:final.output};
   }
  }
@@ -124,7 +109,17 @@ test('ordinary Chat reviewer receives actual Directory outline and result aliase
  await engine.executions.get(started.id);
  const run=engine.getRun(started.id);
  assert.equal(run.status,'completed',String(run.error));
- assert.equal(reviewed,1);
+ assert.equal(providerCalls,1);
  assert.equal(await readFile(path.join(cwd,'result.txt'),'utf8'),'verified value\n');
- assert.deepEqual(engine.runs.get(started.id).nodes.a.outcomeAssessment.verificationMethod.methods,['direct-result']);
+ const directory=(await engine.actionDirectories.get(started.id,task)).read();
+ const operations=directory.receipts.filter(r=>r.tool==='relay_workspace');
+ assert.deepEqual(operations.map(r=>r.observationOnly===true),[false,true],'The ledger preserves the actual write and read observation.');
+ for(const r of operations){
+  assert.equal(r.runId,started.id);assert.equal(r.nodeId,'a');assert.equal(r.success,true);
+  assert.equal(r.state,'returned');assert.equal(typeof r.at,'string');assert.equal(typeof r.returnedAt,'string');
+  assert.ok(Date.parse(r.returnedAt)>=Date.parse(r.at));
+ }
+ assert.equal(directory.actions[0].state,'observed');
+ assert.equal(directory.actions[0].observation.authority,'agent','An authored observation is not an independent outcome assessment.');
+ assert.equal(engine.runs.get(started.id).nodes.a.outcomeAssessment,undefined);
 });

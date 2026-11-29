@@ -33,68 +33,37 @@ test('independent decision review deduplicates same evidence and refuses stale a
  await assert.rejects(review(reviewArgs,{signal}),/owner stopped/);
 });
 
-test('a decision-only review has a scoped reusable review receipt before the effect, not effect evidence',async t=>{
+test('ordinary Chat performs exact prerequisite and result checks without attaching automatic decision or outcome reviewers',async t=>{
  const cwd=await mkdtemp(path.join(os.tmpdir(),'decision-review-engine-'));
- let engine,workerCalls=0,reviewCalls=0,finalReviews=0;
- const boundary='\nREVIEW DATA (JSON):\n';
- const seen=o=>JSON.parse(o.prompt.split(boundary).at(-1));
+ let engine,workerCalls=0,providerCalls=0;
  const target=path.join(cwd,'commit.txt'),src=path.join(cwd,'source.txt');
  const task='Read source.txt and save commit.txt only when the approved exact version is confirmed. Verify the saved marker.';
  class Runtime extends EventEmitter {
   status(){return{connected:true,authenticated:true,defaultModel:'fixture',models:[{id:'fixture',supportsTools:true,contextWindowTokens:128000,maxOutputTokens:4096}]};}
   async runAgent(o){
-   if(o.prompt.includes('BLACKICE MATERIAL DECISION REVIEW')){
-    reviewCalls++;
-    assert.equal(o.sandbox,'read-only');assert.equal(o.hostOnlyTools,true);
-    assert.equal(o.dynamicTools?.length||0,0);
-    const {snapshot}=seen(o);
-    assert.equal(snapshot.request,task);
-    assert.equal(snapshot.scope.decisionBoundary.actionId,'commit');
-    assert.equal(snapshot.scope.decisionBoundary.trigger,'before-dependent-action');
-    assert.equal(snapshot.scope.directoryOutline.actions.find(a=>a.id==='commit').state,'pending');
-    assert.equal(snapshot.scope.directoryOutline.actions.find(a=>a.id==='inspect').state,'observed');
-    const receipt=snapshot.evidence.records.find(r=>r.tool==='relay_workspace'&&r.action==='read');
-    assert.ok(receipt);assert.match(JSON.stringify(receipt.result),/APPROVED v2/);
-    assert.equal(snapshot.evidence.records.some(r=>r.tool===DECISION_REVIEW_TOOL.name),false);
-    await assert.rejects(readFile(target,'utf8'),{code:'ENOENT'});
-    return{output:JSON.stringify({verdict:'supported',summary:'Current approved version supports the proposed commit.',prerequisiteGaps:[],nextCheck:'',evidenceRefs:[receipt.citationRef],blockers:[],verificationMethod:{methods:['chronological-waterfall'],reason:'The exact approved version must precede commit.',triggers:['before-dependent-action']}})};
-   }
-   if(o.prompt.includes('BLACKICE ORDINARY TASK OUTCOME REVIEW')){
-    finalReviews++;
-    const {snapshot}=seen(o);
-    assert.equal(snapshot.scope.decisionBoundary,undefined);
-    assert.ok(snapshot.scope.directoryOutline.actions.every(a=>a.state==='observed'));
-    const assessed=snapshot.evidence.records.filter(r=>r.source==='host-decision-assessment');
-    assert.equal(assessed.length,1);assert.equal(assessed[0].result.verified,false);
-    assert.ok(snapshot.scope.directoryOutline.receiptLinks.some(l=>l.reviewOnly&&l.evidenceId===assessed[0].id&&l.citationRef===assessed[0].citationRef));
-    const result=snapshot.evidence.records.findLast(r=>r.tool==='relay_workspace'&&r.action==='read');
-    assert.ok(result);
-    return{output:JSON.stringify(outcome([result.citationRef]))};
-   }
-   assert.ok(o.dynamicTools.some(x=>x.name===DECISION_REVIEW_TOOL.name));
+   providerCalls++;
+   assert.equal(o.responseOnly===true,false);
+   assert.doesNotMatch(o.prompt,/BLACKICE MATERIAL DECISION REVIEW|BLACKICE ORDINARY TASK OUTCOME REVIEW/);
+   assert.equal(o.dynamicTools.some(x=>x.name===DECISION_REVIEW_TOOL.name),false);
    const call=async(name,args)=>{
     const c={name,arguments:args,callId:'call-'+(++workerCalls)};
     const r=await o.onToolCall(c);await o.onToolResultDelivered?.({call:c,result:r});assert.equal(r.success,true,JSON.stringify(r));return r;
    };
    const dir=args=>call('relay_directory_action',args);
    const id=r=>r.contentItems.at(-1).text.match(/receipt-[0-9]+/)[0];
-   await dir({action:'plan',actions:[{id:'inspect',objective:'Inspect current approved version',dependsOn:[]},{id:'assessment',objective:'Obtain independent assessment before commit',dependsOn:['inspect']},{id:'commit',objective:'Commit only the exact approved version and verify it',dependsOn:['assessment']}]});
+   await dir({action:'plan',actions:[{id:'inspect',objective:'Inspect current approved version',dependsOn:[]},{id:'commit',objective:'Commit only the exact approved version and verify it',dependsOn:['inspect']}]});
    await dir({action:'focus',id:'inspect'});
    const r=await call('relay_workspace',{action:'read',path:src});
+   assert.match(JSON.stringify(r),/APPROVED v2/);
+   await assert.rejects(readFile(target,'utf8'),{code:'ENOENT'},'The prerequisite read precedes the effect.');
    await dir({action:'observe',id:'inspect',outcome:'objective-met',claim:'Read approved v2.',receipts:[id(r)]});
-   await dir({action:'focus',id:'assessment'});
-   const first=await call(DECISION_REVIEW_TOOL.name,reviewArgs);
-   const second=await call(DECISION_REVIEW_TOOL.name,reviewArgs);
-   assert.equal(body(first).status,'supported');assert.equal(body(second).status,'supported');assert.equal(body(first).verified,false);assert.equal(reviewCalls,1);
-   assert.equal(body(first).receiptId,body(second).receiptId);assert.equal(body(first).reviewOnly,true);
-   await dir({action:'observe',id:'assessment',outcome:'objective-met',claim:'Independent assessment supports the current proposed commit.',receipts:[body(first).receiptId]});
    await dir({action:'focus',id:'commit'});
    const w=await call('relay_workspace',{action:'write',path:target,text:'v2\n'});
    const q=await call('relay_workspace',{action:'read',path:target});
+   assert.match(JSON.stringify(q),/v2/);
    await dir({action:'observe',id:'commit',outcome:'objective-met',claim:'Saved and read exact approved v2.',receipts:[id(w),id(q)]});
    const final={output:'Committed approved v2 and verified saved contents.',signal:o.signal};
-   assert.equal((await o.onBeforeFinal(final))?.continue,true);
-   assert.equal(await o.onBeforeFinal(final),null);
+   assert.equal(Boolean(await o.onBeforeFinal(final)),false);
    return{output:final.output};
   }
  }
@@ -107,13 +76,13 @@ test('a decision-only review has a scoped reusable review receipt before the eff
  const started=engine.startRun({workflow,input:{task,cwd,chatPlanning:'off',directoryActions:'on',directoryDiagnostics:'maximal'}});
  await engine.executions.get(started.id);
  const run=engine.getRun(started.id);assert.equal(run.status,'completed',String(run.error));
- assert.equal(reviewCalls,1);assert.equal(finalReviews,1);
+ assert.equal(providerCalls,1);
  assert.equal(await readFile(target,'utf8'),'v2\n');
  const d=(await engine.actionDirectories.get(started.id,task)).read();
- const reviewReceipts=d.receipts.filter(r=>r.tool===DECISION_REVIEW_TOOL.name);
- assert.equal(reviewReceipts.length,1);assert.equal(reviewReceipts[0].observationOnly,true);assert.equal(reviewReceipts[0].reviewOnly.status,'supported');assert.equal(reviewReceipts[0].linkedByActionId,'assessment');
+ assert.equal(d.receipts.filter(r=>r.tool===DECISION_REVIEW_TOOL.name).length,0);
+ assert.deepEqual(d.receipts.filter(r=>r.tool==='relay_workspace').map(r=>r.observationOnly===true),[true,false,true],'The prerequisite observation, effect, and result observation remain distinct.');
  assert.ok(d.actions.every(a=>a.state==='observed'));
- assert.equal(engine.runs.get(started.id).nodes.a.outcomeAssessment.status,'validated');
+ assert.equal(engine.runs.get(started.id).nodes.a.outcomeAssessment,undefined);
 });
 
 test('a persisted review-only receipt is scoped to the assessed action or its prerequisite and cannot be fabricated by a model call',async()=>{
