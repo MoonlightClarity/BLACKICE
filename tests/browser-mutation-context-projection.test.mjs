@@ -62,6 +62,32 @@ test('large navigation observation is bounded while exact outcome and full archi
   assert.deepEqual(original,before);
 });
 
+test('paged snapshots and navigation expose exact bounded primary-frame text',async t=>{
+  for(const action of ['snapshot','navigate']){
+    const store=await fixture(t),observed=page();
+    const text='Remote job, $95,000. Applied today.\n'+'世界😀"\\'.repeat(11000);
+    observed.frames[0].text=text;
+    const response=parse(await store.archiveResult({name:'relay_browser',arguments:{action}},result(observed)));
+    assert.equal(response.externalContext,true);
+    const excerpt=response.visibleTextExcerpt;
+    assert.equal(excerpt.frame,'main');
+    assert.equal(excerpt.truncated,true);
+    assert(text.startsWith(excerpt.text));
+    assert(excerpt.text.includes('$95,000. Applied today.'));
+    assert(Buffer.byteLength(JSON.stringify(excerpt.text))-2<=1800);
+    assert.equal(JSON.parse(await completeArchive(store,response.reference)).frames[0].text,text);
+  }
+});
+
+test('pending and unsettled browser results omit visible text excerpts',async t=>{
+  const store=await fixture(t);
+  for(const flags of [{pendingInteraction:{kind:'file_chooser'}},{navigationUnsettled:true}]){
+    const response=parse(await store.archiveResult({name:'relay_browser',arguments:{action:'navigate'}},result(page(flags))));
+    assert.equal(response.externalContext,true);
+    assert.equal(response.visibleTextExcerpt,undefined);
+  }
+});
+
 test('click and other page-producing actions share semantic projection without an action allowlist',async t=>{
   const store=await fixture(t);
   for(const action of ['click','press','scroll','fill','select','future-page-result']){
