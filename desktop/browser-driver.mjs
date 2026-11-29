@@ -734,6 +734,15 @@ export class ElectronBrowserDriver extends EventEmitter {
     this.session.cookies.on('changed', this.cookieListener);
     const recordNetwork = (stage, details) => {
       const tab = [...this.tabs.values()].find(item => item.window && !item.window.isDestroyed() && item.window.webContents.id === details.webContentsId);
+      if (details.resourceType === 'subFrame' && tab?.pendingChildNavigations?.size && Number.isSafeInteger(details.id)) {
+        const node = details.frame?.frameTreeNodeId;
+        const pending = tab.pendingChildNavigations.get(node);
+        if (pending && stage === 'started' && pending.url === details.url) pending.requestId = details.id;
+        // A cancelled navigation may never commit or emit Electron's load failure.
+        // Match its exact request; a superseded request cannot release its successor.
+        if (pending?.requestId === details.id && (stage === 'failed' && details.error === 'net::ERR_ABORTED' ||
+            stage === 'completed' && [204,205].includes(details.statusCode))) tab.pendingChildNavigations.delete(node);
+      }
       if (tab && tab.purpose !== 'chat-mode' && !tab.providerKeyProtected) (tab.debugEvidence ||= new BrowserTabDiagnostics()).network(stage, details);
     };
     this.recordNetwork = recordNetwork;
@@ -1134,9 +1143,33 @@ export class ElectronBrowserDriver extends EventEmitter {
       else try { this.recordClickPopup(tab, this.newTab(details.url || 'about:blank', { window: child, owner: tab.owner, humanCreated, providerKeyProtected: tab.providerKeyProtected === true, folderId: tab.folderId, parentTabId: tab.id })); } catch { if (!child.isDestroyed()) child.destroy(); }
     });
     wc.on('will-attach-webview', event => event.preventDefault());
-    if (this.liveSurface) wc.on('did-start-navigation', (_event, _url, _inPlace, isMainFrame) => { if (currentWindow() && isMainFrame === true) this.cancelAuthentication(tab); });
+    // Chromium keeps the outgoing child document executable during a provisional
+    // navigation. The event's renderer can already be the incoming renderer.
+    // The browser-owned frameTreeNodeId identifies their shared embedding slot.
+    const pendingChildNavigations = tab.pendingChildNavigations = new Map();
+    wc.on('did-start-navigation', (event, _url, inPlace, isMainFrame, processId, routingId) => {
+      if (!currentWindow()) return;
+      const main = isMainFrame ?? event?.isMainFrame;
+      if (main === true && this.liveSurface) this.cancelAuthentication(tab);
+      if (main !== false || (inPlace ?? event?.isSameDocument) !== false) return;
+      const frame = event?.frame;
+      if (!frame || !Number.isInteger(frame.frameTreeNodeId)) return;
+      pendingChildNavigations.set(frame.frameTreeNodeId, { incoming: `${processId ?? frame.processId}-${routingId ?? frame.routingId}`, url: event.url ?? _url });
+    });
+    // Includes cancellations, downloads and 204 responses with no document commit.
+    wc.on('did-stop-loading', () => {
+      if (currentWindow() && !wc.isLoading()) pendingChildNavigations.clear();
+    });
+    const finishChildNavigation = (processId, routingId) => {
+      if (!pendingChildNavigations.size) return;
+      const terminal = `${processId}-${routingId}`;
+      for (const [node, pending] of pendingChildNavigations)
+        if (pending.incoming === terminal) pendingChildNavigations.delete(node);
+    };
     wc.on('did-frame-navigate', (_event, _url, _responseCode, _statusText, isMainFrame, frameProcessId, frameRoutingId) => {
       if (!currentWindow()) return;
+      if (isMainFrame === true) pendingChildNavigations.clear();
+      else if (isMainFrame === false) finishChildNavigation(frameProcessId, frameRoutingId);
       // Only a successful new top-level HTTP document can supersede an aborted
       // load. Neither an iframe nor an in-page URL change proves this.
       if (isMainFrame === true && /^https?:\/\//i.test(_url) && _responseCode >= 200 && _responseCode < 400) {
@@ -1147,7 +1180,11 @@ export class ElectronBrowserDriver extends EventEmitter {
       this.navigationChanged(tab, isMainFrame, frameProcessId, frameRoutingId, _url, 'frame-navigation');
     });
     wc.on('did-navigate-in-page', (_event, _url, isMainFrame, frameProcessId, frameRoutingId) => { if (currentWindow()) this.navigationChanged(tab, isMainFrame, frameProcessId, frameRoutingId, _url, 'in-page-navigation'); });
-    wc.on('did-fail-load', (_event, code, description, _url, isMainFrame) => { if (currentWindow() && isMainFrame !== false && code !== -3) { tab.abortedPageLoad = null; tab.loadError = String(description || `Navigation failed (${code}).`); this.emit('changed'); } });
+    wc.on('did-fail-load', (_event, code, description, _url, isMainFrame, processId, routingId) => {
+      if (!currentWindow()) return;
+      if (isMainFrame === false) { if (code !== -3) finishChildNavigation(processId, routingId); }
+      else if (code !== -3) { tab.abortedPageLoad = null; tab.loadError = String(description || `Navigation failed (${code}).`); this.emit('changed'); }
+    });
     wc.on('page-title-updated', (_event, value) => { if (!currentWindow()) return; tab.title = value; this.persist(); this.emit('changed'); });
     const handoffExternal = (event, target) => {
       if (!currentWindow()) return;
@@ -1796,6 +1833,10 @@ export class ElectronBrowserDriver extends EventEmitter {
         let frameLabel = frame === mainFrame ? 'main' : 'subframe';
         try {
           frameLabel = `${frame.processId}-${frame.routingId}`;
+          if (this.frameNavigationPending(tab, frame)) {
+            errors.push({ frame: frameLabel, navigationUnsettled: true, error: 'An embedded document navigation is pending. Observe this frame again after it settles.' });
+            continue;
+          }
           const stamp = this.frameStamp(tab, frame, { mainFrame, throwDisposed: true });
           if (!stamp) {
             if (frame === mainFrame) { changedRead = true; break; }
@@ -1805,7 +1846,7 @@ export class ElectronBrowserDriver extends EventEmitter {
             : await this.frameEmbeddingVisibility(tab, frame, signal, embeddingCache, deadline);
           if (embeddingVisibility?.state === 'hidden') {
             if (!this.frameStampCurrent(tab, stamp)) {
-              frameDisposed = true; errors.push({ frame: frameLabel, error: 'Child frame changed during embedding inspection.' }); continue;
+              frameDisposed = true; errors.push({ frame: frameLabel, ...(this.frameNavigationPending(tab, frame) ? { navigationUnsettled: true } : {}), error: 'Child frame changed during embedding inspection.' }); continue;
             }
             // A child document can report itself visible while its embedding
             // iframe (or an ancestor iframe) is hidden. Do not publish its
@@ -1821,7 +1862,7 @@ export class ElectronBrowserDriver extends EventEmitter {
           const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()})`), signal, Math.max(1, Math.min(deadline - Date.now(), frame === mainFrame ? 5000 : 500)));
           if (!this.frameStampCurrent(tab, stamp)) {
             if (frame === mainFrame) { changedRead = true; break; }
-            frameDisposed = true; errors.push({ frame: frameLabel, error: 'Child frame changed during inspection.' }); continue;
+            frameDisposed = true; errors.push({ frame: frameLabel, ...(this.frameNavigationPending(tab, frame) ? { navigationUnsettled: true } : {}), error: 'Child frame changed during inspection.' }); continue;
           }
           if (value.elements.length > remainingElements || value.text.length > remainingText) value.truncated = true;
           value.elements = value.elements.slice(0, remainingElements); value.text = value.text.slice(0, remainingText);
@@ -1854,7 +1895,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         if (this.frameStampCurrent(tab, captured[i].stamp)) continue;
         if (captured[i].stamp.frame === mainFrame) { changedRead = true; break; }
         frameDisposed = true;
-        errors.push({ frame: frames[i].frame, error: 'Child frame changed before publication.' });
+        errors.push({ frame: frames[i].frame, ...(this.frameNavigationPending(tab, captured[i].stamp.frame) ? { navigationUnsettled: true } : {}), error: 'Child frame changed before publication.' });
         captured.splice(i, 1); frames.splice(i, 1);
       }
       if (changedRead) {
@@ -2230,8 +2271,16 @@ export class ElectronBrowserDriver extends EventEmitter {
     } catch (reason) { if (throwDisposed && disposedFrame(reason)) throw reason; }
     return null;
   }
+  frameNavigationPending(tab, frame) {
+    if (!tab.pendingChildNavigations?.size) return false;
+    try {
+      for (let cursor = frame; cursor; cursor = cursor.parent)
+        if (tab.pendingChildNavigations.has(cursor.frameTreeNodeId)) return true;
+    } catch (reason) { if (!disposedFrame(reason)) throw reason; }
+    return false;
+  }
   frameStampCurrent(tab, stamp) {
-    if (!stamp || stamp.window !== tab.window) return false;
+    if (!stamp || stamp.window !== tab.window || this.frameNavigationPending(tab, stamp.frame)) return false;
     const current = this.frameStamp(tab, stamp.frame);
     return Boolean(current && current.mainRevision === stamp.mainRevision && current.url === stamp.url && current.topUrl === stamp.topUrl && JSON.stringify(current.lineage) === JSON.stringify(stamp.lineage));
   }
@@ -3012,6 +3061,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       }
     }
     if (args.action === 'type' && (typeof args.text !== 'string' || !args.text.length || args.text.length > 16384 || typeof args.expectedDocumentId !== 'string' || typeof args.expectedUrl !== 'string')) throw error('Type 1–16384 characters into a field on the current observed page.');
+    const inputFrameKey = args.ref && tab.refContexts?.get(args.ref)?.stamp.lineage[0]?.key;
     const navigation = ['click','press','reload','back','forward'].includes(args.action) ? this.watchNavigation(tab, signal) : null;
     let releaseInputFocus;
     // Derive a reference-bound guard from actual observation provenance, not
@@ -3397,6 +3447,10 @@ export class ElectronBrowserDriver extends EventEmitter {
           result={tabId:tab.id,url:this.tabURL(tab),documentId:inputDocumentId(tab),title:this.tabTitle(tab),frames:[],actionDispatched:true,observationUnavailable:true,navigationUnsettled:true,hint:'Input returned, but the resulting document changed during inspection. Observe the current destination; do not repeat the input to obtain a receipt.'};
         }else throw cause;
       }
+    }
+    if (receipt && result.frameErrors?.some(frame => frame.navigationUnsettled && (!inputFrameKey || frame.frame === inputFrameKey))) {
+      result = { ...result, actionDispatched: true, navigationUnsettled: true,
+        hint: 'Input returned while an embedded document was navigating. Observe the destination before deciding the outcome. Do not repeat the input for a receipt.' };
     }
     if (['open', 'navigate', 'reload', 'back', 'forward'].includes(args.action)) { this.persist(); await this.savedStatus(); }
     if (quietRequired && !result.navigationUnsettled && !result.pendingInteraction

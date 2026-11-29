@@ -79,6 +79,42 @@ const assertContained = window => {
   assert.equal(window.options.webPreferences.nodeIntegrationInSubFrames, undefined); assert.equal(window.options.webPreferences.preload, undefined);
 };
 
+test('provisional child document fences outgoing controls until its own terminal event',async t=>{
+  const {driver}=await fixture(t),tab=driver.newTab('https://fixture.test/');await tab.loading;
+  const wc=tab.window.webContents, main=wc.mainFrame;
+  const frame=(node,parent,name)=>({frameTreeNodeId:node,processId:7,routingId:node,parent,url:'https://child.test/'+name,
+    executeJavaScript:async()=>({url:'https://child.test/'+name,text:name,title:name,readyState:'complete',elements:[{name,ref:name,tag:'button',role:'button'}]})});
+  const child=frame(2,main,'submit'), grandchild=frame(3,child,'nested'), sibling=frame(4,main,'sibling');
+  main.framesInSubtree=[main,child,grandchild,sibling];driver.frameEmbeddingVisibility=async()=>({state:'visible'});
+  const read=async()=>driver.perform({action:'snapshot',tabId:tab.id});
+  const controls=p=>p.frames.flatMap(f=>f.elements.map(e=>e.ref));
+  assert.deepEqual(controls(await read()),['submit','nested','sibling']);
+  const start=(frame,process,routing,url)=>wc.emit('did-start-navigation',{frame:{frameTreeNodeId:frame.frameTreeNodeId,processId:process,routingId:routing},url,isMainFrame:false,isSameDocument:false},url,false,false,process,routing);
+  const network=(stage,ref,id,url,details={})=>driver.recordNetwork(stage,{resourceType:'subFrame',webContentsId:wc.id,frame:ref,id,url,...details});
+  const url='https://new.test/done';start(child,13,21,url);network('started',child,15,url);
+  const pending=await read();
+  assert.deepEqual(controls(pending),['sibling']);
+  assert.ok(pending.frames.some(f=>f.frame==='1-1'));
+  assert.equal(pending.frameErrors.filter(f=>f.navigationUnsettled).length,2);
+  assert.equal(driver.referenceCurrent(tab,'submit'),false);
+  assert.equal(driver.referenceCurrent(tab,'nested'),false);
+  assert.equal(driver.referenceCurrent(tab,'sibling'),true);
+  await assert.rejects(driver.perform({action:'click',tabId:tab.id,ref:'submit',expectedUrl:pending.url,expectedDocumentId:pending.documentId}),
+    e=>e.code==='BROWSER_INPUT_DOCUMENT_CHANGED'&&e.inputDispatched===false);
+  start(sibling,17,35,'https://pending.test/');network('started',sibling,16,'https://pending.test/');
+  start(child,13,22,url);network('started',child,17,url);
+  network('failed',child,15,url,{error:'net::ERR_ABORTED'});
+  assert.equal(driver.referenceCurrent(tab,'submit'),false,'an older cancelled request cannot release its replacement');
+  network('failed',child,17,url,{error:'net::ERR_ABORTED'});
+  assert.deepEqual(controls(await read()),['submit','nested'],'cancellation releases only the matching child');
+  wc.emit('did-frame-navigate',{},'https://pending.test/',200,'OK',false,17,35);
+  assert.deepEqual(controls(await read()),['submit','nested','sibling']);
+  start(child,12,81,url);wc.emit('did-fail-load',{},-102,'ERR_CONNECTION_REFUSED',url,false,12,81);
+  assert.deepEqual(controls(await read()),['submit','nested','sibling']);
+  start(sibling,19,20,url);wc.emit('did-stop-loading');
+  assert.deepEqual(controls(await read()),['submit','nested','sibling']);
+});
+
 test('debug trace retains nested commit inspection without changing refusal',async t=>{
  const f=await fixture(t),opened=await f.driver.perform({action:'open',url:'https://trace.example.test/form'}),events=[];
  const inputCount=()=>f.windows.flatMap(window=>window.protocol).filter(row=>row.method.startsWith('Input.')).length;
@@ -1545,6 +1581,7 @@ test('agent, unguarded, and reference clicks retain their post-action page inspe
 
 test('guarded human clicks reject a stale document before input and after capture', async t => {
   const { driver, windows } = await fixture(t), tab = driver.newTab('https://signin.example.test/'); await tab.loading;
+  const permanentNavigationListeners = windows[0].webContents.listenerCount('did-start-navigation');
   windows[0].webContents.executeJavaScript = async () => ({ width: 1280, height: 900 });
   const args = { action: 'click', tabId: tab.id, expectedUrl: 'https://signin.example.test/', expectedDocumentId: `${tab.id}:${tab.revision}`, x: 100, y: 120 };
   tab.revision++;
@@ -1555,7 +1592,7 @@ test('guarded human clicks reject a stale document before input and after captur
   driver.capture = async (...values) => { const result = await capture(...values); tab.window.webContents.emit('did-frame-navigate', {}, args.expectedUrl, 200, 'OK', true, 1, 1); return result; };
   await assert.rejects(driver.perform(args, { source: 'user' }), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED' });
   assert.equal(windows[0].protocol.some(call => call.method.startsWith('Input.')), false);
-  assert.equal(windows[0].webContents.listenerCount('did-start-navigation'), 0);
+  assert.equal(windows[0].webContents.listenerCount('did-start-navigation'), permanentNavigationListeners);
 });
 
 test('a modal-paused human click releases its button and reports the interaction without replay', async t => {
@@ -1572,13 +1609,14 @@ test('a modal-paused human click releases its button and reports the interaction
   const tab = driver.newTab('https://example.test/'); await tab.loading;
   windows[0].webContents.executeJavaScript = async () => ({ width: 1280, height: 900 });
   const args = { action: 'click', tabId: tab.id, expectedUrl: 'https://example.test/', expectedDocumentId: `${tab.id}:${tab.revision}`, x: 100, y: 120 };
+  const permanentNavigationListeners = windows[0].webContents.listenerCount('did-start-navigation');
   driver.settle = async () => assert.fail('A pending dialog must not settle the page.');
   driver.snapshot = async () => assert.fail('A pending dialog must not scan the page.');
   const result = await driver.perform(args, { source: 'user' });
   assert.equal(result.pendingInteraction.status, 'pending'); assert.equal(result.actionDispatched, true); assert.equal(result.inspectBeforeContinuing, true);
   assert.equal(tab.suspendedWork.size, 1); assert.equal(presses, 1);
   assert.deepEqual(windows[0].protocol.filter(call => call.method === 'Input.dispatchMouseEvent').map(call => call.params.type), ['mouseMoved', 'mousePressed', 'mouseReleased']);
-  assert.equal(windows[0].webContents.listenerCount('did-start-navigation'), 0);
+  assert.equal(windows[0].webContents.listenerCount('did-start-navigation'), permanentNavigationListeners);
   const blocked = await driver.perform(args, { source: 'user' });
   assert.equal(blocked.actionDispatched, false); assert.equal(presses, 1);
   release({}); await tick(); assert.equal(tab.suspendedWork.size, 0);
