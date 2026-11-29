@@ -49,6 +49,10 @@ test('archived child-frame observations retain fields and observed state for sna
 });
 test('dense unicode inventories are bounded and excluded when the page state prevents observation',async t=>{
   const store=await fixture(t),dense=structuredClone(page);
+  dense.browser='relay';
+  dense.tabId='a9bf61dd-3e1f-40f8-89eb-f02db129edc1';
+  dense.documentId=dense.tabId+':24';
+  dense.observationReceipt='obs-ef170b66-fbee-4182-876d-ca7e54e63861';
   dense.frames[1].elements=Array.from({length:280},(_,i)=>({...child[2],ref:'ref-'+i,name:'字段😀'.repeat(36),required:i>260}));
   const result=await issue(store,dense,'snapshot');
   assert(result.formFields.included>0);assert(result.formFields.included<result.formFields.total);
