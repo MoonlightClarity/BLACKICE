@@ -1609,7 +1609,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     this.emit('changed');
     return this.interactionReceipt(tab, { receipt: { interactionId: current.id, decision: args.decision, replayed: false, inspectBeforeContinuing: true } });
   }
-  async activate(tab, signal, { forHumanSurface = false } = {}) {
+  async activate(tab, signal, { forHumanSurface = false, observeCurrentPopup = false } = {}) {
     if (tab.rendererFailure) throw rendererFailure(tab);
     if (!tab.window) this.materialize(tab);
     if (tab.authenticationChallenge) return;
@@ -1625,7 +1625,21 @@ export class ElectronBrowserDriver extends EventEmitter {
         .finally(() => { if (tab.window === window) tab.preparingURL = null; });
     }
     await this.pageWork(tab, tab.loading, signal, 20000);
-    if (tab.popupViewport) await this.ensurePopupViewport(tab, signal, { forHumanSurface });
+    const popupViewport = tab.popupViewport;
+    if (popupViewport) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          await this.ensurePopupViewport(tab, signal, { forHumanSurface });
+          break;
+        } catch (cause) {
+          // A current-page observation can reacquire the viewport on the same popup
+          // after a redirect. Never restart activation, navigation or page input.
+          if (!observeCurrentPopup || !cause?.[pointerIdentityGuard] || tab.popupViewport !== popupViewport || popupViewport.resetRequired) throw cause;
+          cancel(signal);
+          if (attempt === 1) throw capacityError('The popup kept changing during viewport setup. Take a fresh snapshot after the redirect settles.', 'BROWSER_SNAPSHOT_DOCUMENT_CHANGED');
+        }
+      }
+    }
   }
   async show() { throw Object.assign(error('Browser pages stay contained inside BLACKICE. Use the Observe view to inspect and control them.'), { code: 'BROWSER_CONTAINED' }); }
   async download(item, contents) {
@@ -3040,7 +3054,10 @@ export class ElectronBrowserDriver extends EventEmitter {
     }
     const resumed = !!tab.pendingURL && args.action !== 'navigate';
     activationMayAffectPage = resumed || Boolean(tab.popupViewport || tab.surfaceNeedsSync) || !tab.window;
-    if (args.action !== 'navigate') await this.activate(tab, signal);
+    const explicitIdentity = args.expectedUrl !== undefined || args.expectedDocumentId !== undefined;
+    const guardedRead = args.action === 'read' && explicitIdentity;
+    const observeCurrentPopup = !explicitIdentity && ['read', 'snapshot'].includes(args.action);
+    if (args.action !== 'navigate') await this.activate(tab, signal, { observeCurrentPopup });
     else { if (!tab.window) this.materialize(tab); await this.ensureContained(tab, signal); }
     if (tab.authenticationChallenge) return this.interactionReceipt(tab, { frames: [], actionDispatched: args.action === 'open', inspectBeforeContinuing: true });
     // Reloading a saved page already dispatches its one navigation in activate.
@@ -3048,8 +3065,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (tab.loadError && (resumed && args.action === 'reload' || !['navigate', 'reload', 'back', 'forward'].includes(args.action))) throw navigationFailure(tab);
     // A guarded read is observational but must honor the caller's current
     // page identity instead of silently reading a new destination.
-    if (args.action==='read' && (args.expectedUrl!==undefined||args.expectedDocumentId!==undefined))
-      this.assertInputDocument(tab,args);
+    if (guardedRead) this.assertInputDocument(tab, args);
     if (['type', 'press', 'click', 'hover', 'fill', 'select', 'upload'].includes(args.action)||args.action==='scroll'&&!wheel) {
       try { this.assertInputDocument(tab, args); }
       catch (cause) {
@@ -3437,7 +3453,10 @@ export class ElectronBrowserDriver extends EventEmitter {
     } else {
       if (tab.loadError) throw navigationFailure(tab);
       observedMainRevision = tab.mainRevision;
-      try { result = await this.snapshot(tab, args.query, signal, { readContext: args.action === 'read' }); }
+      try {
+        result = await this.snapshot(tab, args.query, signal, { readContext: args.action === 'read' });
+        if (guardedRead) this.assertInputDocument(tab, args);
+      }
       catch (cause) {
         if(cause?.code!=='BROWSER_SNAPSHOT_DOCUMENT_CHANGED')throw cause;
         if(quietRequired)result=navigationUnsettled();

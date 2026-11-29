@@ -2013,6 +2013,62 @@ test('ordinary windows and already-sized adopted popups do not receive device em
   assert.equal(f.windows.some(window => window.protocol.some(call => call.method.startsWith('Emulation.'))), false);
 });
 
+test('current popup observations recover once from a redirect during viewport setup', async t => {
+  for (const action of ['snapshot', 'read']) await t.test(action, async t => {
+    const destination = 'https://destination.example.test/form';
+    const f = await popupViewportFixture(t, { readViewport: async state => {
+      if (state.reads === 1) {
+        state.window.url = destination;
+        state.tab.revision++;
+      }
+    } });
+    const result = await f.driver.perform({ action, tabId: f.tab.id });
+    assert.equal(result.url, destination);
+    assert.equal(result.documentId, `${f.tab.id}:${f.tab.revision}`);
+    assert.equal(result.frames[0].elements[0].ref, 'complete');
+    assert.equal(f.reads, 3);
+    assert.equal(f.snapshots, 1);
+    assert.equal(f.emulated, false);
+    assert.deepEqual(f.window.loads, []);
+    assert.equal(f.window.protocol.some(call => call.method.startsWith('Input.')), false);
+  });
+});
+
+test('a repeatedly redirecting popup stops the current observation after one retry', async t => {
+  const f = await popupViewportFixture(t, { readViewport: async state => {
+    state.window.url = 'https://destination.example.test/redirect-' + state.reads;
+    state.tab.revision++;
+  } });
+  await assert.rejects(f.driver.perform({ action: 'snapshot', tabId: f.tab.id }), { code: 'BROWSER_SNAPSHOT_DOCUMENT_CHANGED' });
+  assert.equal(f.reads, 2);
+  assert.equal(f.snapshots, 0);
+  assert.equal(f.emulated, false);
+  assert.equal(f.window.protocol.some(call => call.method.startsWith('Input.')), false);
+});
+
+test('a caller-bound popup read rejects a redirect during setup or capture', async t => {
+  for (const stage of ['setup', 'capture']) await t.test(stage, async t => {
+    const redirect = state => {
+      state.window.url = 'https://destination.example.test/form';
+      state.tab.revision++;
+    };
+    const f = await popupViewportFixture(t, { readViewport: async state => {
+      if (stage === 'setup' && state.reads === 1) redirect(state);
+    } });
+    if (stage === 'capture') {
+      const frame = f.wc.mainFrame;
+      const capture = frame.executeJavaScript.bind(frame);
+      frame.executeJavaScript = async code => {
+        if (!f.snapshots) redirect(f);
+        return capture(code);
+      };
+    }
+    await assert.rejects(f.driver.perform({ action: 'read', ...f.guard }), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED' });
+    if (stage === 'setup') assert.equal(f.reads, 1);
+    assert.equal(f.window.protocol.some(call => call.method.startsWith('Input.')), false);
+  });
+});
+
 test('an explicit popup navigation initializes before its first resulting snapshot', async t => {
   const f = await popupViewportFixture(t);
   const result = await f.driver.perform({ action: 'navigate', tabId: f.tab.id, url: 'https://identity.example.test/next' });
