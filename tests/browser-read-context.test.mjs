@@ -240,6 +240,39 @@ test('repeated disposal stays bounded, ordinary frame errors are not retried, an
   singleAdmission(partial); assert.equal(mainExecutions, 1); assert.equal(executions, 1, 'A successful partial observation is not replayed.');
 });
 
+test('queried child reads share one post-match allowance and expose exact uninspected frame counts', async t => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  const main = readableFrame(domFixture([element('button', 'Email')]));
+  const children = Array.from({length:32}, (_, index) => ({
+    processId:10, routingId:index, parent:main, url:'https://jobs.example.test/child-' + index,
+    executeJavaScript:async () => { executed.push(index); return {elements:[], text:'', readyState:'complete'}; }
+  }));
+  main.framesInSubtree = [main, ...children];
+  const f = frameFixture(() => main), executed = [], deadlines = [];
+  f.driver.frameEmbeddingVisibility = async (_tab, _frame, _signal, _cache, deadline) => {
+    deadlines.push(deadline); now += Math.min(400, deadline - now); return {state:'visible'};
+  };
+  const observed = await f.driver.perform({action:'snapshot', tabId:f.tab.id, query:'Email'});
+  assert.deepEqual(deadlines, [1000,1000,1000], 'All child embedding and renderer probes share one absolute deadline.');
+  assert.equal(now, 1000);
+  assert.deepEqual(executed, [0,1], 'No renderer code starts after the remaining budget is spent on its embedding check.');
+  assert.deepEqual(f.timeouts, [5000,500,200]);
+  assert.deepEqual(observed.frameCoverage, {totalFrames:33, skippedByTimeLimit:27, skippedByFrameLimit:3});
+  assert.equal(observed.frames.length, 3);
+  assert.equal(observed.frames[0].elements[0].name, 'Email');
+
+  // Without a main match the longer existing search budget remains available.
+  now = 0; deadlines.length = 0; executed.length = 0;
+  f.driver.frameEmbeddingVisibility = async (_tab, _frame, _signal, _cache, deadline) => {
+    deadlines.push(deadline); return {state:'visible'};
+  };
+  const missing = await f.driver.perform({action:'read', tabId:f.tab.id, query:'No such label'});
+  assert.equal(executed.length, 29);
+  assert.ok(deadlines.every(limit => limit === 7000));
+  assert.deepEqual(missing.frameCoverage, {totalFrames:33, skippedByTimeLimit:0, skippedByFrameLimit:3});
+});
+
 test('frame reacquisition shares the original read deadline and cancellation forbids its retry', async t => {
   let now = 0; t.mock.method(Date, 'now', () => now);
   const dom = roleFixture(), fresh = readableFrame(dom); let current;

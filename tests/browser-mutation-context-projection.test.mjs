@@ -52,6 +52,28 @@ test('filtered observations keep all frames when only the tab inventory exceeds 
   assert(Buffer.byteLength(JSON.stringify(response))<=12000);
 });
 
+test('worker retains intentional query frame omissions in both filtered archive paths even with a matching control', async t => {
+  for (const largeFrames of [false,true]) {
+    const store = await fixture(t);
+    const frameCoverage = {totalFrames:33, skippedByTimeLimit:27, skippedByFrameLimit:3};
+    const original = page({frameCoverage,
+      tabs:[{tabId:'owned-tab',title:'x'.repeat(16000)}]});
+    if (!largeFrames) original.frames[0].text = 'Email';
+    original.frames[0].elements = [{name:'Email',ref:'outer',role:'textbox',tag:'input'}];
+    const args = {action:'snapshot',tabId:original.tabId,query:'Email'};
+    const response = parse(await store.archiveResult({name:'relay_browser',arguments:args},result(original)));
+    assert.deepEqual(response.filterRecovery.frameCoverage, frameCoverage);
+    assert.equal(response.filterRecovery.reason, 'partial-frame-coverage');
+    assert.equal(response.filterRecovery.nextCall.tabId, original.tabId);
+    assert.equal(response.filterRecovery.nextCall.query, undefined);
+    const frames = response.frames || response.browserObservation.frames;
+    assert.equal(frames[0].elements[0].ref, 'outer');
+    assert.equal(Boolean(response.observationProjection), !largeFrames);
+    assert.deepEqual(JSON.parse(await completeArchive(store,response.reference)), original);
+    assert(Buffer.byteLength(JSON.stringify(response)) <= 12000);
+  }
+});
+
 test('oversize filtered frames still deliver the bounded observed passage on the first response',async t=>{
   const store=await fixture(t);
   const original=page();

@@ -1816,11 +1816,12 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (tab.popupViewport) await this.ensurePopupViewport(tab, signal);
     cancel(signal);
     const deadline = Date.now() + 7000;
+    let matchedMainDeadline;
     for (let attempt = 0; attempt < 2; attempt++) {
       cancel(signal);
       const frames = [], errors = [], captured = [], embeddingCache = { frames: new Map() }; let remainingElements = 400, remainingText = 24000, frameDisposed = false, mainFrame, allFrames;
       const observedDocumentId = inputDocumentId(tab), observedUrl = tab.window.webContents.getURL();
-      let mainStamp, changedRead = false;
+      let mainStamp, changedRead = false, captureDeadline = deadline, totalFrames = 0, skippedByTimeLimit = 0;
       try {
         mainFrame = tab.window.webContents.mainFrame;
         mainStamp = this.frameStamp(tab, mainFrame, { mainFrame, throwDisposed: true });
@@ -1828,6 +1829,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         // Electron does not promise subtree traversal order. Ad-heavy pages can
         // have more descendants than the cap; always inspect their main document.
         const orderedFrames = [mainFrame, ...mainFrame.framesInSubtree.filter(frame => frame !== mainFrame)];
+        totalFrames = orderedFrames.length;
         allFrames = orderedFrames.slice(0, 30);
         const currentFrames = new Set(allFrames), actualFrames = new Set(orderedFrames);
         for (const [ref, frame] of tab.refs) if (!currentFrames.has(frame)) this.retireReference(tab, ref, { reason: actualFrames.has(frame) ? 'reference-evicted' : 'frame-changed' });
@@ -1841,9 +1843,9 @@ export class ElectronBrowserDriver extends EventEmitter {
         frameDisposed = true; allFrames = [];
         errors.push({ frame: 'main', error: String(reason?.message || reason) });
       }
-      for (const frame of allFrames) {
+      for (const [index, frame] of allFrames.entries()) {
         cancel(signal);
-        if (Date.now() >= deadline) { errors.push({ error: 'Snapshot time budget reached. Narrow the query to the controls you need.' }); break; }
+        if (Date.now() >= captureDeadline) { skippedByTimeLimit = allFrames.length - index; break; }
         let frameLabel = frame === mainFrame ? 'main' : 'subframe';
         try {
           frameLabel = `${frame.processId}-${frame.routingId}`;
@@ -1857,7 +1859,7 @@ export class ElectronBrowserDriver extends EventEmitter {
             frameDisposed = true; errors.push({ frame: frameLabel, error: 'Child frame changed before inspection.' }); continue;
           }
           const embeddingVisibility = frame === mainFrame ? undefined
-            : await this.frameEmbeddingVisibility(tab, frame, signal, embeddingCache, deadline);
+            : await this.frameEmbeddingVisibility(tab, frame, signal, embeddingCache, captureDeadline);
           if (embeddingVisibility?.state === 'hidden') {
             if (!this.frameStampCurrent(tab, stamp)) {
               frameDisposed = true; errors.push({ frame: frameLabel, ...(this.frameNavigationPending(tab, frame) ? { navigationUnsettled: true } : {}), error: 'Child frame changed during embedding inspection.' }); continue;
@@ -1872,8 +1874,11 @@ export class ElectronBrowserDriver extends EventEmitter {
               truncated: false, observation: 'not-rendered', embeddingVisibility });
             continue;
           }
+          // Embedding visibility can use the last of the shared allowance. Do
+          // not start a renderer inspection after that deadline has expired.
+          if (Date.now() >= captureDeadline) { skippedByTimeLimit = allFrames.length - index; break; }
           const prefix = `${stamp.mainRevision}-${stamp.lineage.map(value => value.revision).join('_')}-${frameLabel}`;
-          const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()})`), signal, Math.max(1, Math.min(deadline - Date.now(), frame === mainFrame ? 5000 : 500)));
+          const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()})`), signal, Math.max(1, Math.min(captureDeadline - Date.now(), frame === mainFrame ? 5000 : 500)));
           if (!this.frameStampCurrent(tab, stamp)) {
             if (frame === mainFrame) { changedRead = true; break; }
             frameDisposed = true; errors.push({ frame: frameLabel, ...(this.frameNavigationPending(tab, frame) ? { navigationUnsettled: true } : {}), error: 'Child frame changed during inspection.' }); continue;
@@ -1887,7 +1892,13 @@ export class ElectronBrowserDriver extends EventEmitter {
           const observation = query || value.truncated || value.readyState !== 'complete' ? 'unknown'
             : value.elements.length || value.text.trim() ? 'content-observed' : 'no-content-observed';
           frames.push({ frame: frameLabel, ...value, observation, ...(embeddingVisibility ? { embeddingVisibility } : {}) });
-          if (query && frame === mainFrame && value.elements.length) break;
+          if (query && frame === mainFrame && value.elements.length) {
+            // Duplicate labels can belong to different documents. Give fast
+            // child reads the same chance to publish their own refs without
+            // spending the whole seven-second budget on an ad-heavy page.
+            matchedMainDeadline ??= Math.min(deadline, Date.now() + 1000);
+            captureDeadline = matchedMainDeadline;
+          }
         } catch (reason) {
           cancel(signal);
           if (['BROWSER_INTERACTION_PENDING', 'BROWSER_RENDERER_GONE'].includes(reason?.code)) throw reason;
@@ -1897,6 +1908,10 @@ export class ElectronBrowserDriver extends EventEmitter {
           errors.push({ frame: frameLabel, error: String(reason?.message || reason) });
         }
       }
+      if (skippedByTimeLimit && captureDeadline === deadline) errors.push({ error: 'Snapshot time budget reached. Narrow the query to the controls you need.' });
+      const skippedByFrameLimit = totalFrames - allFrames.length;
+      const frameCoverage = skippedByTimeLimit || skippedByFrameLimit
+        ? { totalFrames, skippedByTimeLimit, skippedByFrameLimit } : null;
       // Only the read is repeated, never the action that preceded it. Reacquire
       // current frames once, inside the original deadline, if none were readable.
       if (attempt === 0 && !frames.length && frameDisposed && Date.now() < deadline) continue;
@@ -1933,7 +1948,7 @@ export class ElectronBrowserDriver extends EventEmitter {
             passage.match.length + passage.followingText.length <= remainingText) publishPassage = false;
         else delete frame.matchedPassage;
       }
-      return { tabId: tab.id, url: observedUrl, documentId: observedDocumentId, title: this.tabTitle(tab), frames, ...(tab.siteNotices?.length ? { siteNotices: structuredClone(tab.siteNotices) } : {}), ...(frames.some(f => f.truncated) ? { hint: 'Large page: supply query to narrow the controls/text, or scroll a virtualized region and inspect again.' } : {}), ...(errors.length ? { frameErrors: errors } : {}), ...(tab.loadError ? { navigationError: tab.loadError } : {}), ...(tab.inputWarning ? { inputWarning: tab.inputWarning } : {}), ...(tab.pendingInteraction ? { pendingInteraction: structuredClone(tab.pendingInteraction) } : {}) };
+      return { tabId: tab.id, url: observedUrl, documentId: observedDocumentId, title: this.tabTitle(tab), frames, ...(frameCoverage ? { frameCoverage } : {}), ...(tab.siteNotices?.length ? { siteNotices: structuredClone(tab.siteNotices) } : {}), ...(frames.some(f => f.truncated) ? { hint: 'Large page: supply query to narrow the controls/text, or scroll a virtualized region and inspect again.' } : {}), ...(errors.length ? { frameErrors: errors } : {}), ...(tab.loadError ? { navigationError: tab.loadError } : {}), ...(tab.inputWarning ? { inputWarning: tab.inputWarning } : {}), ...(tab.pendingInteraction ? { pendingInteraction: structuredClone(tab.pendingInteraction) } : {}) };
     }
   }
   async element(tab, args, action, signal, extra = {}) {
