@@ -1633,6 +1633,68 @@ test('native input releases emulated focus on cancellation, document change, and
   });
 });
 
+test('unconfirmed input release preserves prior events and blocks automatic replay through the tool handler', async t => {
+  let failures=new Set(), native=[];
+  const {driver}=await fixture(t,{command:async (method,params)=>{
+    if(method.startsWith('Input.')){
+      native.push(params.type);
+      if(failures.has(params.type))throw Object.assign(new Error('fixture rejected protocol event'),{code:'BROWSER_FIXTURE_INPUT_ERROR'});
+    }
+    return {};
+  }});
+  const browser=new BrowserWorkspace({driver});t.after(()=>browser.close());
+  const handler=createBrowserToolHandler({browser});
+  const tab=driver.newTab('https://release.example/form');await tab.loading;
+  const target={tabId:tab.id,expectedUrl:tab.url,expectedDocumentId:tab.id+':'+tab.revision};
+  async function press(failed,confirmed,attempted){
+    failures=new Set(failed);native=[];
+    const call={name:'relay_browser',arguments:{action:'press',...target,key:'Enter'}};
+    const result=await handler(call);
+    assert.deepEqual(native,attempted);
+    const receipt=JSON.parse(result.contentItems[0].text);
+    if(!failed.length){assert.equal(result.success,true);assert.equal(receipt.receipt.pressed,'Enter');return;}
+    assert.equal(result.success,false);
+    assert.equal(result.code,'BROWSER_INPUT_RELEASE_UNCONFIRMED');
+    assert.equal(result.failedRelease,'keyUp');
+    assert.deepEqual(result.confirmedInputEvents,confirmed);
+    assert.deepEqual(receipt.confirmedInputEvents,confirmed);
+    assert.equal(result.inputDispatched,confirmed.length?true:undefined);
+    assert.equal(result.actionDispatched,result.inputDispatched);
+    const event=toolResultEvent(call,result);
+    assert.deepEqual(event.evidence.confirmedInputEvents,confirmed);
+    assert.equal(event.evidence.failedRelease,'keyUp');
+    const goal=observeGoalToolOutcome(call,result);
+    assert.equal(goal.kind,'uncertain_external_effect');
+    assert.equal(detectUnknownEffectReplay([goal],call).code,'GOAL_EFFECT_UNRESOLVED');
+  }
+  await press([],[],['keyDown','char','keyUp']);
+  await press(['keyUp'],['keyDown','char'],['keyDown','char','keyUp']);
+  await press(['char','keyUp'],['keyDown'],['keyDown','char','keyUp']);
+  await press(['keyDown','keyUp'],[],['keyDown','keyUp']);
+});
+
+test('full snapshot, empty fill and coordinate click never claim completion when input release is unconfirmed', async t => {
+  let release='never';
+  const {driver}=await fixture(t,{command:async (_method,params)=>{
+    if(params?.type===release)throw new Error('fixture release failure');
+    return {};
+  }});
+  const tab=driver.newTab('https://release.example/form');await tab.loading;
+  const frame=tab.window.webContents.mainFrame;
+  const target={tabId:tab.id,expectedUrl:tab.url,expectedDocumentId:tab.id+':'+tab.revision};
+  release='keyUp';
+  await assert.rejects(driver.perform({action:'press',tabId:tab.id,key:'Tab'}),{code:'BROWSER_INPUT_RELEASE_UNCONFIRMED',confirmedInputEvents:['keyDown']});
+  rememberFixtureRef(driver,tab,'field');
+  driver.element=async(_tab,_args,action)=>({frame,result:action==='fill'?{needsTrustedTextInput:true}:{focused:true,documentFocused:true}});
+  await assert.rejects(driver.perform({action:'fill',...target,ref:'field',text:''}),{code:'BROWSER_INPUT_RELEASE_UNCONFIRMED',confirmedInputEvents:['keyDown']});
+  release='mouseReleased';
+  driver.pointerTarget=async (_tab,point,_signal,guard)=>({point,guard,close:async()=>{}});
+  await assert.rejects(driver.perform({action:'click',...target,x:5,y:7}),{code:'BROWSER_INPUT_RELEASE_UNCONFIRMED',inputDispatched:true,failedRelease:'mouseReleased',confirmedInputEvents:['mousePressed']});
+  release='never';
+  const click=await driver.perform({action:'click',...target,x:5,y:7});
+  assert.equal(click.receipt.clicked,true);
+});
+
 test('printable press maps letters, shifted symbols, and Space to trusted keyboard text without repeating text on release', async t => {
   const { driver, windows } = await fixture(t), tab = driver.newTab('https://input.example.test/'); await tab.loading;
   const expected = { expectedUrl: 'https://input.example.test/', expectedDocumentId: `${tab.id}:${tab.revision}` };

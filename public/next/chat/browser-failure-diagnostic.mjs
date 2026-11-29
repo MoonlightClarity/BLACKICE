@@ -112,8 +112,19 @@ function projectReference(input,recovery=true){
   return safe;
 }
 export function projectBrowserReferenceDiagnostic(input){return projectReference(input);}
+// Record protocol event names only. Keys, typed text, coordinates and raw
+// transport errors never enter the bounded receipt.
+function releaseEvidence(input) {
+  const failedRelease = read(input,'failedRelease'), events = read(input,'confirmedInputEvents');
+  if (!Array.isArray(events) || events.length > 2) return {};
+  const expected = failedRelease === 'keyUp' ? ['keyDown','char'] : failedRelease === 'mouseReleased' ? ['mousePressed'] : null;
+  if (!expected || events.length > expected.length || !events.every((event,i)=>event===expected[i])) return {};
+  const priorInputCode = browserCode(read(input,'priorInputCode'));
+  return {failedRelease,confirmedInputEvents:[...events],...(priorInputCode ? {priorInputCode} : {})};
+}
 export function projectBrowserFailureFacts(input){
   const safe={},code=read(input,'code'),stage=read(input,'keyboardStage');
+  if(code==='BROWSER_INPUT_RELEASE_UNCONFIRMED')Object.assign(safe,releaseEvidence(input));
   if(code==='BROWSER_INPUT_FOCUS_CHANGED'&&browserDiagnosticChoices.keyboardStage.includes(stage)){
     const focus=projectKeyboardFocus(read(input,'keyboardFocus'));
     if(Object.keys(focus).length)Object.assign(safe,{keyboardStage:stage,keyboardFocus:focus});
@@ -130,7 +141,7 @@ export function projectBrowserFailureFacts(input){
 }
 /** Reproject already bounded evidence for durable history/UI, where code lives on the receipt. */
 export function projectBrowserEvidence(input){
-  const safe=pickChoices(input,browserDiagnosticChoices);
+  const safe={...pickChoices(input,browserDiagnosticChoices),...releaseEvidence(input)};
   if(safe.pointerCheck)Object.assign(safe,projectPointerEvidence(input));
   if(safe.keyboardStage){const focus=projectKeyboardFocus(read(input,'keyboardFocus'));if(Object.keys(focus).length)safe.keyboardFocus=focus;}
   if(safe.pointerStage==='pre-pointer-identity'){const reveal=projectRevealDiagnostic(read(input,'revealDiagnostic'));if(reveal)safe.revealDiagnostic=reveal;}

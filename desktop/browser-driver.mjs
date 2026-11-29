@@ -2594,16 +2594,33 @@ export class ElectronBrowserDriver extends EventEmitter {
       throw reason;
     });
   }
+  async releaseNativeInput(tab, method, params, confirmedInputEvents, primaryError, sessionId) {
+    try {
+      await this.cdp(tab, method, params, AbortSignal.timeout(1500), undefined, sessionId);
+    } catch (releaseError) {
+      const release = params.type;
+      const eventList = confirmedInputEvents.length ? confirmedInputEvents.join(', ') + ' acknowledged.' : 'Initial input dispatch is unconfirmed.';
+      const warning = eventList + ' ' + release + ' could not be confirmed. Inspect the current page before any further input. Do not replay the original input to release it.';
+      tab.inputWarning = warning;
+      throw Object.assign(new Error(warning, {cause:primaryError || releaseError}), {
+        code:'BROWSER_INPUT_RELEASE_UNCONFIRMED', failedRelease:release, confirmedInputEvents,
+        ...(primaryError?.code ? {priorInputCode:primaryError.code} : {}),
+        ...(confirmedInputEvents.length ? {actionDispatched:true,inputDispatched:true} : {})
+      });
+    }
+  }
   async clickPoint(tab, point, signal, expected, sessionId) {
     cancel(signal);
-    let release = true;
+    let primaryError;
     try { await this.cdp(tab, 'Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 }, signal, expected, sessionId); }
-    catch (reason) { release = reason?.[commandDispatched] !== false; throw release?reason:preservePrePointerRefusal(reason); }
+    catch (reason) {
+      primaryError = reason;
+      throw reason?.[commandDispatched] === false ? preservePrePointerRefusal(reason) : reason;
+    }
     finally {
-      if (release) {
-      try { await this.cdp(tab, 'Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 }, AbortSignal.timeout(1500), undefined, sessionId); }
-      catch { tab.inputWarning = 'Browser button release could not be confirmed. Inspect or reload before continuing.'; }
-      }
+      if (primaryError?.[commandDispatched] !== false)
+        await this.releaseNativeInput(tab, 'Input.dispatchMouseEvent', {type:'mouseReleased', ...point, button:'left', clickCount:1},
+          primaryError ? [] : ['mousePressed'], primaryError, sessionId);
     }
     cancel(signal);
   }
@@ -3042,12 +3059,13 @@ export class ElectronBrowserDriver extends EventEmitter {
         if (recoveryInput) await recoveryInput({ signal, prepared: true });
         if (text) await this.cdp(tab, 'Input.insertText', { text }, signal, guard);
         else {
-          let release=true;
+          let primaryError;
           try { await this.cdp(tab, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 }, signal, guard); }
-          catch(cause){release=cause?.[commandDispatched]!==false;throw cause;}
+          catch(cause){primaryError=cause;throw cause;}
           finally {
-            try { if(release)await this.cdp(tab, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 }, AbortSignal.timeout(1500)); }
-            catch { tab.inputWarning = 'Browser key release could not be confirmed. Inspect or reload before continuing.'; }
+            if (primaryError?.[commandDispatched] !== false)
+              await this.releaseNativeInput(tab, 'Input.dispatchKeyEvent', {type:'keyUp',key:'Backspace',code:'Backspace',windowsVirtualKeyCode:8},
+                primaryError ? [] : ['keyDown'], primaryError);
           }
         }
         receipt = { filled: true, characters: text.length, input: 'browser' };
@@ -3179,21 +3197,24 @@ export class ElectronBrowserDriver extends EventEmitter {
       const eventKey = key === 'Space' ? ' ' : key === 'A' && !(modifiers & 8) ? 'a' : key;
       const down = printable || { key: eventKey, ...keys[key], modifiers };
       const { text: _text, unmodifiedText: _unmodifiedText, ...up } = down;
-      let pressed = false, release = true;
+      let pressed = false, release = true, primaryError;
+      const confirmedInputEvents = [];
       try {
         await this.cdp(tab, 'Input.dispatchKeyEvent', { type: 'keyDown', ...down }, signal, keyboardGuard);
         pressed = true;
-        if (key === 'Enter') await this.cdp(tab, 'Input.dispatchKeyEvent', { type: 'char', text: '\r', key: 'Enter', ...keys[key], modifiers }, signal, keyboardGuard);
+        confirmedInputEvents.push('keyDown');
+        if (key === 'Enter') {
+          await this.cdp(tab, 'Input.dispatchKeyEvent', { type: 'char', text: '\r', key: 'Enter', ...keys[key], modifiers }, signal, keyboardGuard);
+          confirmedInputEvents.push('char');
+        }
       } catch (reason) {
+        primaryError = reason;
         release = pressed || reason?.[commandDispatched] !== false;
         if(pressed&&reason?.keyboardStage==='pre-key-input'){reason.keyboardStage='post-keydown';delete reason.inputDispatched;}
         if (!release && unpreparedKeyboard && !releaseInputFocus && !tab.popupViewport) reason.actionDispatched = false;
         throw reason;
       } finally {
-        if (release) {
-        try { await this.cdp(tab, 'Input.dispatchKeyEvent', { type: 'keyUp', ...up }, AbortSignal.timeout(1500)); }
-        catch { tab.inputWarning = 'Browser key release could not be confirmed. Inspect or reload before continuing.'; }
-        }
+        if (release) await this.releaseNativeInput(tab, 'Input.dispatchKeyEvent', {type:'keyUp', ...up}, confirmedInputEvents, primaryError);
       }
       cancel(signal); receipt = { pressed: printable && rawKey !== 'Space' ? printable.key : key };
       if (args.expectedDocumentId !== undefined) return { ...this.interactionReceipt(tab), receipt: { ...receipt, ...(args.modifiers?.length ? { modifiers: [...args.modifiers] } : {}), input: 'browser protocol', ...(tab.externalHandoff !== externalBefore ? { externalHandoff: { status: tab.externalHandoff.status } } : {}) } };
@@ -3387,6 +3408,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       const activationNotStarted = reason?.[capacityAdmissionRejected] === true && !tab.window && !cancelledAuthentication;
       if ((fillPreparationCompleted || activationMayAffectPage && !activationNotStarted) && reason?.actionDispatched === false) delete reason.actionDispatched;
       if (recoveringRenderer && !tab.window && !tab.rendererFailure) { tab.rendererFailure = recoveringRenderer; throw reason; }
+      if (reason.code === 'BROWSER_INPUT_RELEASE_UNCONFIRMED') throw reason;
       if (tab.rendererFailure) throw rendererFailure(tab, true);
       if (reason.code === 'BROWSER_INTERACTION_PENDING' && tab.pendingInteraction) return this.interactionReceipt(tab, { actionDispatched: true, inspectBeforeContinuing: true });
       throw reason;
