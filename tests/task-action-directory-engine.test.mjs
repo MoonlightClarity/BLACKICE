@@ -912,3 +912,30 @@ test('a diagnostic correction cannot resume a pending Directory task and a named
  assert.equal(calls,6);
  assert.equal(engine.getRun(resume.id).nodes.agent.errorCode,'DIRECTORY_ACTION_UNFINISHED');
 });
+
+test('a follow-up requesting a repair and an explanation can use the workspace after a historical report',async t=>{
+ const {createMissionWorkflow}=await import('../public/mission-model.mjs');
+ const {readFile}=await import('node:fs/promises');
+ let turn=0;
+ const {engine,root}=await setup(t,async options=>{
+  turn++;
+  if(turn===2)assert.deepEqual(options.dynamicTools??[],[]);
+  if(turn===3){
+   assert.ok(options.dynamicTools?.some(tool=>tool.name==='relay_workspace'));
+   const saved=await options.onToolCall({name:'relay_workspace',arguments:{action:'write',path:path.join(root,'fixed.txt'),text:'corrected'},callId:'actual-repair'});
+   assert.equal(saved.success,true);
+  }
+  return {output:turn===3?'Repaired the fixture.':'Reported.'};
+ });
+ const workflow=createMissionWorkflow({id:'mission_chat_mixed_followup',task:'Inspect a fixture.',cwd:root,model:'fixture-model',planningMode:'off'});
+ const first=engine.startRun({workflow,input:{task:'Inspect a fixture.',directoryActions:'off'}});
+ await engine.executions.get(first.id);
+ const report=engine.continueRun(first.id,{nodeId:'agent',message:'Tell me what failed.'});
+ await engine.executions.get(report.id);
+ assert.equal(engine.getRun(report.id).chatCorrectionScope,'diagnose');
+ const repair=engine.continueRun(report.id,{nodeId:'agent',message:'Fix the tool errors in the fixture and tell me what failed.'});
+ await engine.executions.get(repair.id);
+ assert.equal(engine.getRun(repair.id).status,'completed',engine.getRun(repair.id).error);
+ assert.equal(engine.getRun(repair.id).chatCorrectionScope,undefined);
+ assert.equal(await readFile(path.join(root,'fixed.txt'),'utf8'),'corrected');
+});
