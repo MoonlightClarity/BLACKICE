@@ -5,6 +5,9 @@ import {createHash} from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import {HarnessEngine} from '../lib/engine.mjs';
+import {createWorkspaceToolHandler} from '../lib/workspace-tools.mjs';
+import {prepareDirectoryContext} from '../lib/directory-context-receipt.mjs';
+import {projectTurnReceipts} from '../lib/turn-receipts.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const source = 'USER: retain the source\n' + 'past tool observation\n'.repeat(5000);
@@ -69,4 +72,100 @@ test('explicit manual and oversized handoffs retain native compaction',async t=>
     assert.equal(value.continuity.method,'automatic-compaction');
     assert.equal(value.runtimeContinuity.text,source);
   }
+});
+
+function historicalRun(index,uncertain=false) {
+  const id='turn-'+index, nodeId='agent';
+  const records=Array.from({length:8},(_,j)=>({
+    runId:id,taskId:'conversation',nodeId,callId:id+'-call-'+j,
+    source:'delivered-text',delivery:'local-stream-write-not-provider-consumption',
+    tool:'relay_workspace',action:'read',kind:'observation',success:true,
+    text:'fact-'+index+'-'+j+' '+('observed data '.repeat(425)),resultTextSha256:hash(id+':'+j),
+    ...(j===0&&uncertain?{action:'run',actionDispatched:true,kind:'uncertain_external_effect',effectStatus:'UNKNOWN',success:false}:{}),
+  }));
+  return {id,taskId:'conversation',input:'Owner supplied '+index,events:[
+    {nodeId,data:{type:'steer',accepted:true,text:'Owner correction '+index}},
+    {nodeId,data:{type:'message',text:'Assistant report '+index}},
+  ],toolContinuity:{version:1,records,omittedRecords:1}};
+}
+
+test('all-turn checkpoint retains authored content and prioritizes uncertain and recent rows with exact archive retrieval',async t=>{
+  const {dataDir}=await fixture(t);
+  const engine=Object.assign(Object.create(HarnessEngine.prototype),{dataDir,runtime:{supportsContinuityCompaction:true},
+    confirmedHandoffWindow:()=>({}),isolatedNativeHistory:()=>true,
+    handoffLimits:()=>({effectiveWindowTokens:400000,inputBudgetTokens:350000,compactAtTokens:300000,autoCompact:true})});
+  const runs=Array.from({length:16},(_,i)=>historicalRun(i,i===0));
+  const legacy={id:'legacy',taskId:'conversation',input:'Legacy request',events:[{nodeId:'agent',at:'2020-01-01',
+    data:{type:'item',stage:'completed',item:{id:'legacy-effect',type:'dynamicToolCall',tool:'relay_browser',
+      action:'click',success:false,actionDispatched:true,status:'completed',resultExcerpt:'Old uncertain click'}}}]};
+  Object.assign(runs[2].toolContinuity.records[1],{action:'click',effectStatus:'UNVERIFIED',kind:'tool_executed_unverified'});
+  runs.unshift(legacy);
+  runs.push({id:'unavailable',input:'Last instruction',events:[],toolContinuity:{version:2}});
+  const node={id:'agent',model:'test'},save=()=>({...engine.savedHandoff(runs,node,{}),to:node.model,sourceRunId:'turn-15'});
+  const handoff=save(), original=handoff.context, unchanged=JSON.stringify(runs);
+  const fit=(h,tools)=>engine.fitHandoff(h,node,{},'Current request','',tools);
+  const full=await fit(save(),[]);
+  assert.equal(full.continuity.method,'saved-messages');
+  assert(full.prompt.includes(original));
+  const value=await fit(handoff,workspace);
+  assert.equal(value.continuity.method,'archived-tool-projection');
+  assert.equal(await readFile(handoff.archivePath,'utf8'),original);
+  const checkpoint=await readFile(handoff.checkpointPath,'utf8');
+  const section=checkpoint.slice(checkpoint.indexOf('HISTORICAL TOOL OBSERVATIONS'));
+  assert(section.length<=33000 && checkpoint.length<original.length/5);
+  for(let i=0;i<16;i++) {
+    assert(checkpoint.includes('USER: Owner supplied '+i+'\n'));
+    assert(checkpoint.includes('USER DIRECTION: Owner correction '+i+'\n'));
+    assert(checkpoint.includes('ASSISTANT REPORT: Assistant report '+i));
+  }
+  assert(checkpoint.includes('USER: Legacy request')&&checkpoint.includes('USER: Last instruction'));
+  for(const identity of ['turn-0-call-0','turn-2-call-1','legacy-effect','turn-15-call-7'])assert(checkpoint.includes(identity));
+  assert(checkpoint.includes('"effectStatus":"UNKNOWN"')&&checkpoint.includes('"actionDispatched":true'));
+  assert(checkpoint.includes('"unavailableRuns":1')&&checkpoint.includes('"omittedBeforeArchiving":16'));
+  const rows=section.split('\n').slice(1).filter(Boolean).map(line=>JSON.parse(line));
+  const missingCall=runs[2].toolContinuity.records.find(row=>!rows.some(shown=>shown.callId===row.callId));
+  assert(missingCall);
+  const idx=original.split('\n').findIndex(line=>line.includes('"callId":"'+missingCall.callId+'"'));
+  const handler=createWorkspaceToolHandler({cwd:dataDir});
+  const result=await handler({name:'relay_workspace',arguments:{action:'read',path:handoff.archivePath,startLine:idx+1,lineCount:1}});
+  assert.equal(result.success,true);
+  assert(JSON.parse(result.contentItems[0].text).content.includes(missingCall.resultTextSha256));
+  assert.equal((await fit(handoff,workspace)).prompt,value.prompt);
+  assert.equal(JSON.stringify(runs),unchanged);
+});
+
+test('over-budget uncertain history advertises unresolved rows available only in the archive',()=>{
+  const runs=Array.from({length:80},(_,i)=>historicalRun(i,true));
+  const engine=Object.assign(Object.create(HarnessEngine.prototype),{runtime:{supportsContinuityCompaction:true},
+    confirmedHandoffWindow:()=>({}),isolatedNativeHistory:()=>true,handoffLimits:()=>({inputBudgetTokens:350000})});
+  const {projectedContext,context}=engine.savedHandoff(runs,{id:'agent',model:'test'},{});
+  const heading=projectedContext.split('\n').find(line=>line.startsWith('HISTORICAL TOOL OBSERVATIONS'));
+  const counts=JSON.parse(heading.slice(heading.lastIndexOf('{')));
+  assert(counts.unresolvedOrDispatchedInTranscriptOnly>0);
+  assert.equal(counts.shown+counts.inTranscriptOnly,640);
+  assert(projectedContext.includes('turn-79-call-7'));
+  assert(context.includes('turn-0-call-0')&&context.includes('turn-79-call-7'));
+});
+
+test('public receipt names an archived projection and repairs only corroborated historical receipts',()=>{
+  const run={id:'current',taskId:'conversation',nodes:{}},continuity={method:'archived-tool-projection',
+    sourceRunId:'prior',retainedChars:2412,truncated:true,checkpointPath:'private-checkpoint'};
+  const prepared=prepareDirectoryContext({run,nodeId:'agent',continuity});
+  run.nodes.agent={directoryContext:prepared,continuity};
+  const normalized={method:'archived-tool-projection',sourceRunId:'prior',retainedChars:2412,truncated:true};
+  const projected=()=>projectTurnReceipts(run).receipts[0].context.continuity;
+  assert.deepEqual(prepared.continuity,normalized);
+  assert.deepEqual(projected(),normalized);
+  prepared.continuity={method:'none',sourceRunId:null,retainedChars:null,truncated:false};
+  assert.equal(projected().method,'none');
+  run.modelHandoff={sourceRunId:'other',checkpointPath:'private-checkpoint'};
+  assert.equal(projected().method,'none');
+  run.modelHandoff.sourceRunId='prior';
+  assert.deepEqual(projected(),normalized);
+  assert.equal(prepared.continuity.method,'none');
+  run.modelHandoff.checkpointPath='other';
+  assert.equal(projected().method,'none');
+  run.nodes.agent.reused=true;
+  run.modelHandoff.checkpointPath='private-checkpoint';
+  assert.equal(projected().method,'none');
 });
