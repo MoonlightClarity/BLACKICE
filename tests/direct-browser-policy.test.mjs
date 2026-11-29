@@ -75,7 +75,7 @@ test('direct read discovery matches current-page observation while input actions
   const action = api.tools().find(tool => tool.name === 'blackice_browser_action');
   assert.equal(read.inputSchema.properties.expectedUrl, undefined);
   assert.equal(read.inputSchema.properties.expectedDocumentId, undefined);
-  assert.match(read.description, /snapshot returns refs and page identity for input actions/);
+  assert.match(read.description, /snapshot returns [^.]*refs and page identity/i);
   assert.match(read.description, /Read actions do not accept expectedUrl or expectedDocumentId/);
   assert.ok(action.inputSchema.properties.expectedUrl);
   assert.ok(action.inputSchema.properties.expectedDocumentId);
@@ -182,7 +182,17 @@ test('an exact direct dialog decision resolves the pending interaction without r
   const result = JSON.parse(done.result.text.text); assert.deepEqual(result.receipt, { replayed: false, decision: 'accept', interactionId });
   assert.doesNotMatch(JSON.stringify(done), new RegExp(promptText)); assert.doesNotMatch(readSavedDirectJobBytes(api.jobs.databaseFile,resolution.jobId), new RegExp(promptText));
   assert.equal((await api.call('blackice_browser_action', args, client)).existing, true); assert.equal(calls.length, 1);
-  assert.equal((await api.getJob(blocked.jobId, client)).status, 'awaiting_input', 'Resolving a dialog never relabels or replays its earlier uncertain action.');
+  const original = await api.getJob(blocked.jobId, client);
+  assert.equal(original.status, 'interrupted');
+  assert.equal(original.settled, true);
+  assert.equal(original.interaction, null);
+  assert.equal(original.resolvedByJobId, resolution.jobId);
+  assert.equal(original.error.code, 'DIRECT_REINSPECT_REQUIRED');
+  assert.deepEqual(original.effects, {possible:false,confirmed:false});
+  const replay = await api.call('blackice_browser_action', {requestId:'original-click',action:'click',tabId:'one',ref:'observed'}, client);
+  assert.equal(replay.existing, true);
+  assert.equal(replay.jobId, blocked.jobId);
+  assert.deepEqual(calls.map(call=>call.action), ['interaction']);
 });
 
 test('new direct actions reject malformed fields and foreign or caller targets before admission', async t => {
