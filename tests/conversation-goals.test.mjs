@@ -1536,3 +1536,69 @@ for(const code of ['FIXTURE_EXECUTION_OUTAGE','DIRECTORY_ACTION_UNFINISHED'])tes
   assert.equal(runs.length,3);
   assert.ok(runs.every(run=>run.status==='failed'&&run.errorCode===code&&!run.nodes.agent.directoryFinalReview));
 });
+
+test('replayed and rejected controls preserve a successor waiting for goal admission', async t=>{
+  const waiting=deferred(), release=deferred();
+  const {engine,goals,runtime,conversations}=await fixture(t,async(_,n)=>output(n));
+  const admit=goals.admitRun.bind(goals);
+  goals.admitRun=async run=>{
+    if(run.goalDispatch){waiting.resolve(run);await release.promise;}
+    return admit(run);
+  };
+  const root=engine.startRun({workflow:graph(),input:'Ordinary first turn'});
+  await waitFor(()=>engine.getRun(root.id).settled);
+  const body={action:'set',objective:'Complete the bounded successor',maxTurns:1,requestId:'same-control'};
+  const accepted=await goals.control(root.id,body);
+  const successor=await waiting.promise;
+  try {
+    assert.equal(accepted.run.id,successor.id);
+    assert.equal((await goals.control(root.id,body)).replayed,true);
+    await assert.rejects(goals.control(root.id,{action:'pause',expectedRevision:0}),{code:'GOAL_REVISION_CONFLICT'});
+    await assert.rejects(goals.control(root.id,{...body,objective:'Other intent'}),{code:'GOAL_REQUEST_CONFLICT'});
+  } finally { release.resolve(); }
+  await waitFor(()=>engine.getRun(successor.id).settled);
+  assert.equal(engine.getRun(successor.id).status,'completed',engine.getRun(successor.id).error);
+  await waitFor(()=>goals.raw(root.id).status==='budget_exhausted');
+  assert.equal((await conversations.family(root.id)).runs.length,2);
+  assert.equal(runtime.calls.length,2);
+});
+
+test('invalid pause targets and failed saves retain an admitted successor skill objective',async t=>{
+  const entered=deferred(),release=deferred();
+  const {engine,goals,conversations}=await fixture(t,async(_,n)=>{if(n===2){entered.resolve();await release.promise;}return output(n);});
+  const root=engine.startRun({workflow:graph(),input:'Ordinary first turn'});
+  await waitFor(()=>engine.getRun(root.id).settled);
+  const accepted=await goals.control(root.id,{action:'set',objective:'Retain the bound method',maxTurns:1});
+  await entered.promise;
+  const live=engine.runs.get(accepted.run.id);
+  const change=conversations.changeState.bind(conversations);
+  try {
+    assert.equal(goals.skillObjectiveForDispatch(live),'Retain the bound method');
+    await assert.rejects(goals.control(root.id,{action:'pause',pauseRunId:'stale-run'}),{code:'GOAL_PAUSE_TARGET'});
+    assert.equal(goals.skillObjectiveForDispatch(live),'Retain the bound method');
+    conversations.changeState=async()=>{throw Error('controlled persistence failure')};
+    await assert.rejects(goals.control(root.id,{action:'pause',pauseRunId:live.id}),/controlled persistence failure/);
+    assert.equal(goals.skillObjectiveForDispatch(live),'Retain the bound method');
+  } finally {conversations.changeState=change;release.resolve();}
+  await waitFor(()=>engine.getRun(live.id).settled);
+});
+
+test('a known control replay leaves an in-flight successor lookup intact',async t=>{
+  const lookup=deferred(),resume=deferred();let looks=0,started=0;
+  const {engine,goals,conversations}=await fixture(t,async(_,n)=>output(n),{goals:{continuationDelayMs:80}});
+  const root=engine.startRun({workflow:graph(),input:'Single root turn'});
+  await waitFor(()=>engine.getRun(root.id).settled);
+  const body={action:'set',objective:'Continue twice',maxTurns:2,requestId:'lookup-replay'};
+  const set=await goals.control(root.id,body);
+  await waitFor(()=>engine.getRun(set.run.id).settled);
+  const family=conversations.family.bind(conversations);
+  const start=engine.continueRun.bind(engine);
+  engine.continueRun=(...args)=>{started++;return start(...args);};
+  conversations.family=async id=>{if(++looks===1){lookup.resolve();await resume.promise;}return family(id);};
+  await lookup.promise;
+  const replay=goals.control(root.id,body);
+  await new Promise(done=>setImmediate(done));resume.resolve();
+  assert.equal((await replay).replayed,true);
+  assert.equal(started,1,'the current dispatch starts before the queued replay returns');
+  await waitFor(()=>goals.raw(root.id).status==='budget_exhausted');
+});
