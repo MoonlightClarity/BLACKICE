@@ -1,25 +1,50 @@
 // Shared renderer-only identity and hit-test functions. Their source is injected
 // into the exact observed frame; do not close over host state.
-export function browserControlDescriptor(el, role) {
+export function browserControlRole(el) {
+  const explicit = el.getAttribute('role');
+  if (explicit) return explicit;
+  if (el.tagName === 'INPUT') {
+    switch (el.type) {
+      case 'submit': case 'reset': case 'button': case 'image': return 'button';
+      case 'number': return 'spinbutton';
+      case 'range': return 'slider';
+      case 'checkbox': case 'radio': return el.type;
+      case 'search': return 'searchbox';
+      default: return 'textbox';
+    }
+  }
+  if (el.tagName === 'SELECT') return el.multiple || el.size > 1 ? 'listbox' : 'combobox';
+  return ({ A: 'link', BUTTON: 'button', TEXTAREA: 'textbox', SUMMARY: 'button' })[el.tagName]
+    || (/^H[1-6]$/.test(el.tagName) ? 'heading' : '');
+}
+
+export function browserControlDescriptor(el, role = browserControlRole(el)) {
   const normalized = value => String(value || '').replace(/\s+/g, ' ').trim();
-  if (role === undefined) role = el.getAttribute('role') || ({ A: 'link', BUTTON: 'button', INPUT: el.type === 'checkbox' ? 'checkbox' : el.type === 'radio' ? 'radio' : 'textbox', TEXTAREA: 'textbox', SELECT: 'combobox', SUMMARY: 'button' }[el.tagName]) || (/^H[1-6]$/.test(el.tagName) ? 'heading' : '');
   const root = el.getRootNode?.(), doc = el.ownerDocument || document;
   const textOf = node => {
     // textContent omits assigned slot nodes. Use the rendered slot assignment
     // only when the name actually contains a slot; retain the ordinary path.
-    if (!node?.querySelector?.('slot') && node?.tagName !== 'SLOT') return node?.textContent || '';
+    if (!node?.querySelector?.('slot, input, select, textarea, button, [contenteditable]') && node?.tagName !== 'SLOT') return node?.textContent || '';
     const parts = []; let count = 0, chars = 0;
     const visit = current => {
       if (!current || ++count > 512 || chars >= 1200) return;
       if (current.nodeType === 3) { const text = String(current.textContent || '').slice(0, 1200 - chars); parts.push(text); chars += text.length; return; }
       if (['SCRIPT', 'STYLE', 'TEMPLATE'].includes(current.tagName)) return;
+      if (current !== node && (['INPUT','SELECT','TEXTAREA','BUTTON'].includes(current.tagName) || current.isContentEditable)) return;
       const assigned = current.tagName === 'SLOT' ? current.assignedNodes?.({ flatten: true }) : null;
       for (const child of assigned?.length ? assigned : current.childNodes || []) visit(child);
     };
     visit(node); return parts.join(' ');
   };
   const labelled = (el.getAttribute('aria-labelledby') || '').trim().split(/\s+/).filter(Boolean).map(id => textOf(root?.getElementById?.(id) || doc?.getElementById?.(id))).join(' ');
-  const label = [el.getAttribute('aria-label'), labelled, el.labels ? [...el.labels].map(textOf).join(' ') : '', el.getAttribute('placeholder'), el.getAttribute('aria-placeholder'), el.getAttribute('data-placeholder'), textOf(el), el.getAttribute('title'), el.getAttribute('alt'), el.tagName === 'INPUT' && el.type === 'file' ? (el.name || el.id) : ''].map(normalized).find(Boolean) || '';
+  const buttonInput = el.tagName === 'INPUT' && ['button','submit','reset','image'].includes(el.type);
+  const caption = buttonInput ? (el.type === 'image' ? el.alt : el.value)
+    || ({submit:'Submit',reset:'Reset',image:'Submit'})[el.type] : '';
+  const field = el.isContentEditable || ['INPUT','TEXTAREA','SELECT'].includes(el.tagName);
+  const label = [labelled, el.getAttribute('aria-label'), el.labels ? [...el.labels].map(textOf).join(' ') : '',
+    caption, el.getAttribute('placeholder'), el.getAttribute('aria-placeholder'), el.getAttribute('data-placeholder'),
+    field ? '' : textOf(el), el.getAttribute('title'), el.getAttribute('alt'),
+    el.tagName === 'INPUT' && el.type === 'file' ? (el.name || el.id) : ''].map(normalized).find(Boolean) || '';
   return [el.tagName, el.type || '', role || (el.isContentEditable ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : 'element'), label.slice(0, 300)];
 }
 

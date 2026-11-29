@@ -3,6 +3,7 @@ import {restoreBrowserCollections,organizeBrowserCollection} from '../lib/browse
 import { credentialAuthenticationForm } from './browser-credential-authentication.mjs';
 import { preparePressRequest } from '../lib/browser-key-contract.mjs';
 import { BrowserWindow, session } from 'electron';
+import {routeContainedDialogs} from './browser-dialog-routing.mjs';
 import { ownershipAction, ownershipChange } from '../lib/browser-ownership.mjs';
 import { sameBrowserOwner, conversationBrowserNode } from '../lib/browser-conversations.mjs';
 import { returnTerminalBrowserTab } from '../lib/browser-owner-recovery.mjs';
@@ -21,13 +22,15 @@ import { BrowserDiagnostics } from '../lib/browser-diagnostics.mjs';
 import { BrowserTabDiagnostics, diagnosticText } from '../lib/browser-tab-diagnostics.mjs';
 import { BrowserProtection, protectionOrigin } from '../lib/browser-protection.mjs';
 import { BrowserSurfaceHost } from './browser-surface.mjs';
-import { browserControlDescriptor, browserPointerHitMatches, browserAssociatedFileInput } from './browser-control-identity.mjs';
+import { browserControlRole, browserControlDescriptor, browserPointerHitMatches, browserAssociatedFileInput } from './browser-control-identity.mjs';
 import { performProviderKeySource } from './provider-key-source.mjs';
 import { inspectObservedFormControl, observePageReceiptRecords } from './browser-operation-observation.mjs';
 import { decorateStoppedTabAdoption } from '../lib/browser-stopped-adoption.mjs';
 import { BrowserSubmissionObservations } from './browser-submission-observation.mjs';
 import { inspectCleanupDOM } from './browser-cleanup-dom.mjs';
 import { browserReceiptBindingKey, describeHostOperation } from '../lib/operation-descriptors.mjs';
+
+const rendererControlDescriptor = `((el, role = (${browserControlRole})(el)) => (${browserControlDescriptor})(el, role))`;
 
 const error = message => new Error(message);
 // Evidence for one protocol command, never a claim about an entire operation.
@@ -150,7 +153,7 @@ const bounded = (promise, signal, ms = 12000) => new Promise((resolve, reject) =
 
 // The same function executes inside each frame, including cross-origin frames.
 // No Node APIs, keys or local application handles are exposed to the page.
-function pageSnapshot(key, prefix, query, readContext = false, describeControl, associatedFileInput, pointerHitMatches) {
+function pageSnapshot(key, prefix, query, readContext = false, describeControl, associatedFileInput, pointerHitMatches, controlRole) {
   let state = globalThis[key];
   if (!state || state.document !== document || state.prefix !== prefix) state = globalThis[key] = { document, prefix, documentId: Math.random().toString(36).slice(2), elements: new Map(), identities: new Map(), descriptors: new WeakMap(), ids: new WeakMap(), next: 0 };
   const items = [], text = []; let scanned = 0, truncated = false, visibleControlsUnderHiddenAncestor = 0;
@@ -283,7 +286,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
         walk(el, true);
         continue;
       }
-      const role = el.getAttribute('role') || ({ A: 'link', BUTTON: 'button', INPUT: el.type === 'checkbox' ? 'checkbox' : el.type === 'radio' ? 'radio' : 'textbox', TEXTAREA: 'textbox', SELECT: 'combobox', SUMMARY: 'button' }[el.tagName]) || (/^H[1-6]$/.test(el.tagName) ? 'heading' : '');
+      const role = controlRole(el);
       const namedContainer = !!(el.getAttribute('aria-label') || el.getAttribute('aria-labelledby'));
       const control = (!!role && (namedContainer || !/^(main|navigation|region|list|listitem|article|group|presentation|none|rowgroup|table|grid)$/.test(role))) || el.isContentEditable || el.tabIndex >= 0 || el.tagName === 'CANVAS';
       // Reading every ancestor's innerText/geometry can repeatedly lay out a
@@ -299,7 +302,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
           ref = `${prefix}:${state.documentId}:${++state.next}`; state.ids.set(el, ref); state.descriptors.set(el, descriptor);
         }
         // An unlabeled control can still be found by its actual input type.
-        const value = 'value' in el ? String(el.value) : undefined;
+        const value = 'value' in el ? String(el.value) : el.isContentEditable ? el.textContent : undefined;
         const matches = !query || `${label} ${value ?? ''}`.toLowerCase().includes(needle)
           || (typeof el.type === 'string' && el.type.toLowerCase().includes(needle));
         if (matches) {
@@ -1009,6 +1012,8 @@ export class ElectronBrowserDriver extends EventEmitter {
     tab.window = window; tab.suspending = false; tab.closing = false;
     tab.popupViewport = suppliedWindow ? { ready: false, resetRequired: false, pending: null } : null;
     const wc = window.webContents;
+    const dialogs = routeContainedDialogs(wc, () => tab.humanSurface === true && window.isVisible() && wc.isFocused() && Boolean(BrowserWindow.getFocusedWindow()),
+      () => tab.dialogGeneration === tab.debuggerGeneration);
     // Every native lifetime owns its events and protocol readiness.
     const currentWindow = () => !this.closed && this.tabs.get(tab.id) === tab && tab.window === window && !tab.suspending && !tab.closing;
     tab.debuggerGeneration = (tab.debuggerGeneration || 0) + 1;
@@ -1042,7 +1047,9 @@ export class ElectronBrowserDriver extends EventEmitter {
     wc.debugger.on('message', (_event, method, params) => {
       if (!currentWindow()) return;
       if (!tab.providerKeyProtected) tab.submissionObservations?.observe(method, params);
-      if (tab.humanSurface && ['Page.fileChooserOpened', 'Page.javascriptDialogOpening', 'Page.javascriptDialogClosed'].includes(method)) return;
+      if (method === 'Page.fileChooserOpened' && tab.humanSurface) return;
+      if (method === 'Page.javascriptDialogOpening' && dialogs.opensInForeground()) return;
+      if (method === 'Page.javascriptDialogClosed' && dialogs.closed()) return;
       if (method === 'Page.fileChooserOpened') {
         const supported = Number.isSafeInteger(params?.backendNodeId) && params.backendNodeId > 0;
         tab.inputWarning = supported ? 'This page requested files. Choose explicit file paths in BLACKICE, or cancel this selection.' : 'This file request does not expose a contained input. No native file picker was opened.';
@@ -1774,7 +1781,7 @@ export class ElectronBrowserDriver extends EventEmitter {
             continue;
           }
           const prefix = `${stamp.mainRevision}-${stamp.lineage.map(value => value.revision).join('_')}-${frameLabel}`;
-          const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${browserControlDescriptor.toString()},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()})`), signal, Math.max(1, Math.min(deadline - Date.now(), frame === mainFrame ? 5000 : 500)));
+          const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()})`), signal, Math.max(1, Math.min(deadline - Date.now(), frame === mainFrame ? 5000 : 500)));
           if (!this.frameStampCurrent(tab, stamp)) {
             if (frame === mainFrame) { changedRead = true; break; }
             frameDisposed = true; errors.push({ frame: frameLabel, error: 'Child frame changed during inspection.' }); continue;
@@ -1838,7 +1845,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     try {
       const main = tab.window.webContents.mainFrame;
       if (frame !== main && !main.framesInSubtree.includes(frame)) throw Object.assign(error('The observed frame was replaced. Take a fresh snapshot and choose an element ref.'), { code: 'BROWSER_REF_STALE', actionDispatched: false, browserReferenceDiagnostic: this.referenceDiagnostic(tab, args.ref, 'frame-changed') });
-      result = await this.pageWork(tab, frame.executeJavaScript(`(${elementActionResult.toString()})(${elementAction.toString()},${smoothPageScroll.toString()},${JSON.stringify(this.key)},${JSON.stringify(args.ref)},${JSON.stringify(action)},${JSON.stringify({ ...args, ...extra })},${inspectObservedFormControl.toString()},${browserControlDescriptor.toString()},${browserPointerHitMatches.toString()},${browserAssociatedFileInput.toString()},${browserActionDiagnostics.toString()})`), signal);
+      result = await this.pageWork(tab, frame.executeJavaScript(`(${elementActionResult.toString()})(${elementAction.toString()},${smoothPageScroll.toString()},${JSON.stringify(this.key)},${JSON.stringify(args.ref)},${JSON.stringify(action)},${JSON.stringify({ ...args, ...extra })},${inspectObservedFormControl.toString()},${rendererControlDescriptor},${browserPointerHitMatches.toString()},${browserAssociatedFileInput.toString()},${browserActionDiagnostics.toString()})`), signal);
     } catch (reason) {
       if (disposedFrame(reason)) {
         const diagnostic = this.referenceDiagnostic(tab, args.ref, 'frame-changed');
@@ -2116,6 +2123,18 @@ export class ElectronBrowserDriver extends EventEmitter {
   }
   navigationChanged(tab, isMainFrame, frameProcessId, frameRoutingId, url, bindingEvent) {
     tab.revision++;
+    if (isMainFrame === true && typeof url === 'string') {
+      const previous = tab.lastTopNavigation;
+      tab.lastTopNavigation = { window: tab.window, url };
+      // A same-document History API update can keep the URL and controls.
+      // Raw page input still sees the new revision. Named controls must
+      // pass the existing frame, node, focus and pointer checks at dispatch.
+      if (bindingEvent === 'in-page-navigation' && previous?.window === tab.window && previous.url === url) {
+        this.clearInteraction(tab);
+        this.emit('changed');
+        return;
+      }
+    } else if (isMainFrame !== false) tab.lastTopNavigation = null;
     if (isMainFrame !== false || !Number.isInteger(frameProcessId) || frameProcessId < 0 || !Number.isInteger(frameRoutingId) || frameRoutingId < 0) this.retireAllReferences(tab, isMainFrame === false ? 'frame-changed' : 'document-changed', isMainFrame === true ? url : undefined, bindingEvent);
     else {
       const key = `${frameProcessId}-${frameRoutingId}`, revisions = tab.frameRevisions ||= new Map();
@@ -2207,7 +2226,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     else if (expected.ref && ['click', 'hover', 'fill', 'select', 'upload', 'press', 'scroll'].includes(expected.action) && !this.referenceCurrent(tab, expected.ref)) reason = 'input-reference-mismatch';
     if (!reason) return;
     // Report the first actual failed check, preserving the existing ordering and dispatch guard.
-    const browserReferenceDiagnostic = { reason, currentRevision: tab.revision };
+    const browserReferenceDiagnostic = { ...(expected.ref ? this.referenceDiagnostic(tab, expected.ref) : {}), reason, currentRevision: tab.revision };
     const prefix = tab.id + ':';
     const suffix = typeof expected.expectedDocumentId === 'string' && expected.expectedDocumentId.startsWith(prefix)
       ? expected.expectedDocumentId.slice(prefix.length) : '';
@@ -2327,7 +2346,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         // an EventTarget without Node.isConnected or Node.ownerDocument. Only
         // a native CDP-classified pseudo hit may use its branded origin getter;
         // that exact originating node still passes every normal identity check.
-        functionDeclaration: `function(key,ref,point,nativePseudo){let hit=this;if(nativePseudo){const getOrigin=typeof CSSPseudoElement==='function'&&Object.getOwnPropertyDescriptor(CSSPseudoElement.prototype,'element')?.get;if(typeof getOrigin!=='function')return {verified:false};hit=Reflect.apply(getOrigin,this,[]);}return (${elementAction.toString()})(key,ref,'pointer-verify',{hit,point},undefined,undefined,${browserControlDescriptor.toString()},${browserPointerHitMatches.toString()},undefined,${browserActionDiagnostics.toString()});}`,
+        functionDeclaration: `function(key,ref,point,nativePseudo){let hit=this;if(nativePseudo){const getOrigin=typeof CSSPseudoElement==='function'&&Object.getOwnPropertyDescriptor(CSSPseudoElement.prototype,'element')?.get;if(typeof getOrigin!=='function')return {verified:false};hit=Reflect.apply(getOrigin,this,[]);}return (${elementAction.toString()})(key,ref,'pointer-verify',{hit,point},undefined,undefined,${rendererControlDescriptor},${browserPointerHitMatches.toString()},undefined,${browserActionDiagnostics.toString()});}`,
         arguments: [{ value: this.key }, { value: expected.ref }, { value: expected.pointerLocalPoint || { x: point.x, y: point.y } },
           { value: nativePseudo }], returnByValue: true }, signal, undefined, sessionId);
       if (checked.exceptionDetails || checked.result?.value?.verified !== true) {
@@ -2409,6 +2428,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       let ready;
       ready = bounded((async () => {
         await wc.debugger.sendCommand('Page.enable'); currentConnection();
+        tab.dialogGeneration = generation;
         await wc.debugger.sendCommand('Page.setInterceptFileChooserDialog', { enabled: tab.humanSurface !== true }); currentConnection();
       })(), undefined, 8000).catch(cause => {
         // A rejected handshake from a retired lifetime must not erase the
