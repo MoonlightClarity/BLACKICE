@@ -11,6 +11,8 @@ On a supported Windows host with Node.js 22.23.5 or newer:
     npm run docs:check
     npm run package:public
 
+For unattended Windows source qualification, launch the actual long-lived Node worker through WMI with `Win32_ProcessStartup` fields `CreateFlags=16` (`CREATE_NEW_CONSOLE`) and `ShowWindow=0` (`SW_HIDE`). Run the suite in that process so ordinary isolated test children inherit its hidden console; do not re-detach the worker or replace it with a no-console launcher. Preserve the suite’s process isolation and file logs.
+
 The package command builds a local candidate. The package:desktop command is an alias. Build output normally appears in dist/Blackice-Public-Windows with a manifest identifying the installer and its checksum.
 
 The installer includes the current RELEASE-NOTES.md summary, not hundreds of old individual source notes. Versioned historical details can be recovered from the relevant Git tag.
