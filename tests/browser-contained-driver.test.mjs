@@ -3838,19 +3838,20 @@ test('input binding diagnostics distinguish bad shape, URL, obsolete document an
   rememberFixtureRef(driver,tab,'known');
   let elementCalls=0;
   driver.element=async()=>{elementCalls++;assert.fail('must not touch the page');};
-  const check=async (args,reason,requestedRevision,currentRevision)=>{
+  const check=async (args,reason,requestedRevision,currentRevision,binding={})=>{
     await assert.rejects(driver.perform(args), cause=>{
       assert.equal(cause.code,'BROWSER_INPUT_DOCUMENT_CHANGED');
       assert.equal(cause.actionDispatched,false);
-      assert.deepEqual(cause.browserReferenceDiagnostic,{reason,requestedRevision,currentRevision});
+      assert.deepEqual(JSON.parse(JSON.stringify(cause.browserReferenceDiagnostic)),{...binding,reason,requestedRevision,currentRevision});
       return true;
     });
   };
-  await check({...observed,expectedUrl:undefined},'input-identity-invalid',before,before);
-  await check({...observed,expectedUrl:'https://other.example.test/application'},'input-url-mismatch',before,before);
+  const stillBound={observedRevision:before,topUrlChanged:false,frameUrlChanged:false,frameLineageChanged:false};
+  await check({...observed,expectedUrl:undefined},'input-identity-invalid',before,before,stillBound);
+  await check({...observed,expectedUrl:'https://other.example.test/application'},'input-url-mismatch',before,before,stillBound);
   await check({...observed,ref:'not-in-the-current-snapshot'},'input-reference-mismatch',before,before);
   driver.navigationChanged(tab,true);
-  await check(observed,'input-document-mismatch',before,tab.revision);
+  await check(observed,'input-document-mismatch',before,tab.revision,{observedRevision:before,retiredAtRevision:tab.revision});
   assert.ok(tab.revision>before);
   assert.equal(elementCalls,0);
   assert.equal(windows[0].protocol.filter(call=>call.method.startsWith('Input.')).length,0);
