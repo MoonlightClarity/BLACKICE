@@ -48,6 +48,20 @@ test('native snapshot distinguishes unchecked, selected and unknown controls in 
   assert.equal(Object.hasOwn(records.find(e=>e.name==='Custom'),'checked'),false);
 });
 
+test('custom widget state comes from explicit ARIA and native checkbox remains authoritative', () => {
+  const control=(tag,role,name,attrs={},extra={})=>element(tag,'',{...extra,attributes:{role,'aria-label':name,...attrs}});
+  const nodes=[
+    control('div','checkbox','Mixed',{'aria-checked':'mixed'}),control('div','checkbox','Unknown',{'aria-checked':'other'},{checked:true}),
+    control('div','switch','Off',{'aria-checked':'false'}),control('li','option','Blue',{'aria-selected':'false'}),
+    control('div','option','Absent'),control('a','combobox','Country',{'aria-expanded':'true','aria-readonly':'true'}),
+    control('input','checkbox','Native',{'aria-checked':'true'},{type:'checkbox',checked:false})];
+  const fields=new Map(domFixture(nodes).run().elements.map(e=>[e.name,e]));
+  assert.equal(fields.get('Mixed').checked,'mixed');assert.equal(fields.get('Unknown').checked,undefined);
+  assert.equal(fields.get('Off').checked,false);assert.equal(fields.get('Blue').selected,false);
+  assert.equal(fields.get('Absent').selected,undefined);assert.equal(fields.get('Country').readOnly,true);
+  assert.equal(fields.get('Country').expanded,'true');assert.equal(fields.get('Native').checked,false);
+});
+
 function roleFixture() {
   const password = element('input', '', { type: 'password', value: 'PASSWORD_VALUE_SECRET', attributes: { 'aria-label': 'Password' } });
   const opaque = element('textarea', 'OPAQUE_PASSWORD_SECRET', { type: 'text', value: 'OPAQUE_PASSWORD_SECRET', attributes: { 'aria-label': 'Protected field' } });

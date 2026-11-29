@@ -60,6 +60,37 @@ test('native dense form pages preserve ordered field identity, encoded states, c
   assert.deepEqual(branch.required,['action','reference']);
 });
 
+test('archived native and custom fields retain distinct roles, states and a bounded cursor for observed options',async t=>{
+  const s=await fixture(t),raw=observation();
+  const widgets=[
+    {ref:'combo-a',tag:'a',role:'combobox',name:'Country',required:true,expanded:'true'},
+    {ref:'combo-input',tag:'input',type:'text',role:'combobox',name:'State',expanded:'false',value:'private answer'},
+    {ref:'native-select',tag:'select',type:'select-one',role:'combobox',name:'Month',selectedIndex:1},
+    {ref:'choice',tag:'div',role:'checkbox',name:'Consent',checked:'mixed',readOnly:true},
+    {ref:'switch',tag:'div',role:'switch',name:'Verified',checked:false},
+    {ref:'list',tag:'ul',role:'listbox',name:'States'},
+    {ref:'opt1',tag:'li',role:'option',name:'One',selected:false,value:'private option payload'},
+    {ref:'unrelated',tag:'a',role:'link',name:'Navigation'},
+  ];
+  raw.frames[0].elements.push(...widgets);
+  raw.frames[1].elements.push({ref:'opt2',tag:'div',role:'option',name:'Two',disabled:true});
+  const inline=decode(await s.archiveResult(origin,result(raw))),fields=browserFormFields(raw);
+  assert.equal(inline.formFields.total,131);assert.equal(inline.formFields.optionCount,2);
+  assert.equal(inline.formFields.optionStartField,129);
+  const byRef=new Map(fields.map(row=>[row.field.ref,row.field]));
+  assert.equal(byRef.get('combo-a').tag,'a');assert.equal(byRef.get('combo-a').expanded,'true');
+  assert.equal(byRef.get('combo-input').role,'combobox');assert.equal(byRef.get('combo-input').populated,true);
+  assert.equal(byRef.get('native-select').tag,'select');assert.equal(byRef.get('native-select').selectedIndex,1);
+  assert.equal(byRef.get('choice').checked,'mixed');assert.equal(byRef.get('choice').readOnly,true);
+  assert.equal(byRef.get('switch').checked,false);assert.equal(byRef.has('unrelated'),false);
+  const choices=decode(await form(s,inline.reference,{startField:inline.formFields.optionStartField}));
+  assert.equal(choices.complete,true);
+  assert.deepEqual(choices.fields,[{frame:'16-4',field:{ref:'opt1',name:'One',tag:'li',role:'option',selected:false}},
+    {frame:'16-26',field:{ref:'opt2',name:'Two',tag:'div',role:'option',disabled:true}}]);
+  assert.doesNotMatch(JSON.stringify(fields),/private answer|private option payload/);
+  assert.match(EXTERNAL_CONTEXT_TOOL.description,/Only tag select accepts native select/);
+});
+
 test('successful and failed copies stay separate even with identical text; failure archive remains readable',async t=>{
   const s=await fixture(t),raw=observation();
   const failure=await s.archiveResult(origin,result(raw,false));
