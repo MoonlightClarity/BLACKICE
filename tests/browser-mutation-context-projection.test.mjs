@@ -37,6 +37,34 @@ async function completeArchive(store,reference) {
   assert.fail('archive did not finish');
 }
 
+test('filtered observations keep all frames when only the tab inventory exceeds the result budget',async t=>{
+  const store=await fixture(t);
+  const original=page({frames:[{frame:'main',text:'Salary Description',elements:[],readyState:'complete',
+    matchedPassage:{match:'Salary Description',followingText:'74,500 - 111,000',truncated:false}}],
+    tabs:Array.from({length:60},(_,i)=>({tabId:'tab-'+i,title:'Tab '.repeat(80)}))});
+  const args={action:'snapshot',tabId:'owned-tab',query:'Salary'};
+  const response=parse(await store.archiveResult({name:'relay_browser',arguments:args},result(original)));
+  assert.deepEqual(response.frames,original.frames);
+  assert.equal(response.contextRead,undefined);
+  assert.deepEqual(response.observationProjection.archivedFields,['tabs']);
+  assert.equal(response.observationProjection.archivedTabCount,60);
+  assert.deepEqual(JSON.parse(await completeArchive(store,response.reference)),original);
+  assert(Buffer.byteLength(JSON.stringify(response))<=12000);
+});
+
+test('archiving a filtered snapshot preserves its same-tab follow-up when the value is missing',async t=>{
+  const store=await fixture(t);
+  for(const [text,key,action] of [['Salary Description','contextRead','read'],['','filterRecovery','snapshot']]){
+    const original=page({frames:[{frame:'main',text,elements:[],readyState:'complete'}],
+      tabs:[{tabId:'long',title:'x'.repeat(16000)}]});
+    const args={action:'snapshot',tabId:original.tabId,query:'Salary'};
+    const response=parse(await store.archiveResult({name:'relay_browser',arguments:args},result(original)));
+    assert.equal(response[key].nextCall.action,action);
+    assert.equal(response[key].nextCall.tabId,original.tabId);
+    assert.equal(response[key].nextCall.query,action==='read'?'Salary':undefined);
+  }
+});
+
 test('large navigation observation is bounded while exact outcome and full archive survive',async t=>{
   const store=await fixture(t),originalPage=page({receipt:{navigated:true,url:'https://example.test/result'},
     actionDispatched:true,code:'BROWSER_NAVIGATION_COMPLETED',navigationDiagnostic:{redirects:2}});

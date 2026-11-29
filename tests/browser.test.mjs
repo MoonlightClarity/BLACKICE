@@ -548,6 +548,25 @@ test('automatic browser refresh never follows an ambiguous failure or uses a pag
   }
 });
 
+test('a text-only snapshot gives a contextual read only when following text is unavailable',async()=>{
+  const tab={tabId:'one',documentId:'doc',url:'https://example.test/job'};
+  const frame={frame:'main',text:'Salary Description',elements:[],readyState:'complete'};
+  for(const [action,extra,expected] of [
+    ['snapshot',{},true],['read',{},false],
+    ['snapshot',{matchedPassage:{match:'Salary Description',followingText:'74,500 - 111,000',truncated:false}},false],
+  ]){
+    let count=0;
+    const handler=createBrowserToolHandler({browser:{status:()=>({available:true,contained:true,tabs:[tab]}),
+      perform:async()=>{count++;return {...tab,frames:[{...frame,...extra}]};}}});
+    const response=await handler({name:'relay_browser',arguments:{action,tabId:tab.tabId,query:'Salary'}});
+    assert.equal(response.success,true);
+    const page=JSON.parse(response.contentItems[0].text);
+    assert.equal(Boolean(page.contextRead),expected);
+    if(expected)assert.deepEqual(page.contextRead.nextCall,{action:'read',browser:'relay',tabId:'one',query:'Salary'});
+    assert.equal(count,1);
+  }
+});
+
 test('filtered browser inspection tells the model to take an unfiltered same-tab snapshot only when nothing matches', async () => {
   const tab={tabId:'fixture-tab',documentId:'fixture-document',url:'https://example.test/form'};
   const options=[
