@@ -242,6 +242,48 @@ test('PF1 compacted handoff preparation preserves the current body and the compl
   assert.equal(runtime.calls.length, 0, 'Preparing preserved continuity must not call a model.');
 });
 
+test('projected native continuity reaches the runtime with the current task and exact archived evidence still readable', {timeout:20000}, async t => {
+  const oldFact='EXACT_EARLY_UNCERTAIN_EFFECT_雪',current='Inspect the original evidence before deciding whether to repeat the operation.';
+  let sourceText,selectedText,readback;
+  const {engine,runtime}=await setup(t,{execute:async(options,index)=>{
+    if(index===1)return{output:'The earlier outcome remains unknown.'};
+    assert.equal(userBlock(options.prompt),current);
+    assert(options.continuity.text.startsWith(selectedText));
+    assert(options.continuity.text.includes('"effectStatus":"UNKNOWN"'));
+    assert(options.continuity.text.includes(options.continuity.transcriptPath));
+    assert(!options.continuity.text.includes(oldFact),'The full original evidence is recovered on demand.');
+    const line=sourceText.split('\n').findIndex(row=>row.includes(oldFact));
+    readback=await options.onToolCall({name:'relay_workspace',callId:'read-original-evidence',arguments:{
+      action:'read',path:options.continuity.transcriptPath,startLine:line+1,lineCount:1}});
+    assert.equal(readback.success,true);
+    assert(JSON.parse(readback.contentItems[0].text).content.includes(oldFact));
+    return{output:'Original evidence inspected; the external outcome is still unknown.'};
+  }});
+  runtime.supportsContinuityCompaction=true;
+  const first=await finish(engine,engine.startRun({workflow:flow(),input:taskInput('Preserve the authorized scope and the uncertain earlier result.')}));
+  complete(first);
+  const saved=engine.runs.get(first.id);
+  saved.toolContinuity={version:1,omittedRecords:0,records:Array.from({length:10},(_,index)=>({
+    runId:first.id,taskId:first.id,nodeId:'agent',callId:'earlier-'+index,tool:'relay_workspace',action:'run',
+    source:'delivered-text',delivery:'local-stream-write-not-provider-consumption',success:index!==0,
+    kind:index===0?'uncertain_external_effect':'observation',effectStatus:index===0?'UNKNOWN':null,
+    actionDispatched:index===0?true:false,
+    text:'Earlier observed details '.repeat(100)+(index===0?oldFact:'Observed detail '+index)+' more observed details'.repeat(100),
+  }))};
+  const original=engine.savedHandoff([saved],saved.workflow.nodes.find(node=>node.id==='agent'),saved.workflow);
+  sourceText=original.context;selectedText=original.projectedContext;
+  assert(selectedText&&selectedText.length<sourceText.length);
+  const handoffLimits=engine.handoffLimits.bind(engine);
+  engine.handoffLimits=(...args)=>({...handoffLimits(...args),compactAtTokens:256});
+  const continued=await finish(engine,engine.continueRun(first.id,{nodeId:'agent',message:current}));
+  complete(continued);
+  assert.equal(runtime.calls.length,2);
+  assert.equal(await readFile(runtime.calls[1].continuity.transcriptPath,'utf8'),sourceText);
+  assert.equal(continued.nodes.agent.continuity.retainedChars,selectedText.length);
+  assert.equal(continued.nodes.agent.continuity.sourceChars,sourceText.length);
+  assert.equal(continued.nodes.agent.output,'Original evidence inspected; the external outcome is still unknown.');
+});
+
 test('PF1 workflow nodes retain their own assignment and upstream evidence with the current task ahead of identity', {timeout:20000}, async t => {
   const evidence = 'PF1_COMPLETED_UPSTREAM_EVIDENCE';
   const {engine, runtime, identity} = await setup(t, {execute:async (_options, index) => ({

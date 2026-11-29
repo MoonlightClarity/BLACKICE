@@ -147,6 +147,77 @@ test('over-budget uncertain history advertises unresolved rows available only in
   assert(context.includes('turn-0-call-0')&&context.includes('turn-79-call-7'));
 });
 
+test('an archive projection crossing the prompt threshold is itself compacted without reimporting old payloads',async t=>{
+  const {dataDir}=await fixture(t);
+  const limits={effectiveWindowTokens:400000,inputBudgetTokens:350000,compactAtTokens:300000,autoCompact:true};
+  const engine=Object.assign(Object.create(HarnessEngine.prototype),{dataDir,runtime:{supportsContinuityCompaction:true},
+    confirmedHandoffWindow:()=>({}),isolatedNativeHistory:()=>true,handoffLimits:()=>limits});
+  const runs=Array.from({length:32},(_,i)=>historicalRun(i,i===0));
+  runs[0].toolContinuity.records[0].text='EARLY_UNCERTAIN_EFFECT_DETAILS '+runs[0].toolContinuity.records[0].text;
+  const unchanged=JSON.stringify(runs),node={id:'agent',model:'test'};
+  const save=()=>({...engine.savedHandoff(runs,node,{}),to:node.model,sourceRunId:runs.at(-1).id});
+  const original=save(),sourceText=original.context,selectedText=original.projectedContext;
+  const fit=handoff=>engine.fitHandoff(handoff,node,{},'Continue the authorized task; inspect uncertainty before retry.','',workspace);
+  const admitted=await fit(save());
+  assert.equal(admitted.continuity.method,'archived-tool-projection');
+  const projectionTokens=admitted.continuity.estimatedInputTokens;
+  for(const boundary of ['projection-headroom','input-budget']){
+    limits.compactAtTokens=Math.floor(projectionTokens/.9);
+    limits.inputBudgetTokens=boundary==='input-budget'?projectionTokens-1:350000;
+    if(boundary==='input-budget')limits.compactAtTokens=Math.floor(limits.inputBudgetTokens*.8);
+    const handoff=save(),value=await fit(handoff),imported=value.runtimeContinuity?.text;
+    assert.equal(value.continuity.method,'automatic-compaction',boundary);
+    assert.equal(value.prompt,'Continue the authorized task; inspect uncertainty before retry.');
+    assert(imported?.startsWith(selectedText),boundary+': native compaction must receive the selected attributed checkpoint');
+    assert(imported.includes(handoff.archivePath),boundary+': the complete original remains discoverable');
+    assert(imported.length<sourceText.length/5,boundary+': crossing a budget must not reintroduce all archived payloads');
+    for(let i=0;i<runs.length;i++){
+      assert(imported.includes('USER: Owner supplied '+i+'\n'));
+      assert(imported.includes('USER DIRECTION: Owner correction '+i+'\n'));
+      assert(imported.includes('ASSISTANT REPORT: Assistant report '+i));
+    }
+    assert(imported.includes('turn-0-call-0')&&imported.includes('"effectStatus":"UNKNOWN"'));
+    assert.equal(await readFile(handoff.archivePath,'utf8'),sourceText);
+    assert.equal(await readFile(handoff.checkpointPath,'utf8'),selectedText);
+    assert.equal(path.basename(handoff.archivePath),hash(sourceText)+'.txt');
+    assert.equal(value.continuity.sourceChars,sourceText.length);
+    assert.equal(value.continuity.retainedChars,selectedText.length);
+    assert.equal(value.continuity.omittedChars,sourceText.length-selectedText.length);
+    assert.equal(value.continuity.truncated,true);
+    assert.equal(value.continuity.estimatedInputTokens,projectionTokens);
+    assert.equal(value.continuity.originalEstimatedInputTokens,admitted.continuity.originalEstimatedInputTokens);
+    assert.equal(value.continuity.importedChars,imported.length);
+    assert.equal(value.runtimeContinuity.inputBudgetTokens,limits.inputBudgetTokens);
+    assert.equal((await fit(handoff)).runtimeContinuity.text,imported,'retry reads the verified checkpoint');
+    const line=sourceText.split('\n').findIndex(row=>row.includes('EARLY_UNCERTAIN_EFFECT_DETAILS'));
+    const read=await createWorkspaceToolHandler({cwd:dataDir})({name:'relay_workspace',arguments:{
+      action:'read',path:handoff.archivePath,startLine:line+1,lineCount:1}});
+    assert.equal(read.success,true);
+    assert(JSON.parse(read.contentItems[0].text).content.includes('EARLY_UNCERTAIN_EFFECT_DETAILS'));
+  }
+  assert.equal(JSON.stringify(runs),unchanged,'projection must not rewrite saved source evidence');
+});
+
+test('compaction keeps the complete original when projection is absent, invalid, unwritable, or manually bypassed',async t=>{
+  for(const scenario of ['missing','no-retrieval','invalid-checkpoint','checkpoint-write','manual']){
+    const {dataDir,handoff,fit}=await fixture(t,{inputBudgetTokens:2000,compactAtTokens:800});
+    if(scenario==='missing')delete handoff.projectedContext;
+    if(scenario==='invalid-checkpoint'){
+      const directory=path.join(dataDir,'context-archives');await mkdir(directory);
+      handoff.checkpointPath=path.join(directory,hash(projected)+'.txt');
+      await writeFile(handoff.checkpointPath,'Changed checkpoint');delete handoff.projectedContext;
+    }
+    if(scenario==='checkpoint-write')await mkdir(path.join(dataDir,'context-archives',hash(projected)+'.txt'),{recursive:true});
+    const value=await fit(scenario==='no-retrieval'?[]:workspace,{manual:scenario==='manual'});
+    assert.equal(value.runtimeContinuity.text,source,scenario);
+    assert.equal(await readFile(value.runtimeContinuity.transcriptPath,'utf8'),source,scenario);
+    assert.equal(value.continuity.sourceChars,source.length,scenario);
+    assert.equal(value.continuity.retainedChars,source.length,scenario);
+    assert.equal(value.continuity.truncated,false,scenario);
+    if(scenario==='checkpoint-write')assert.equal(value.continuity.projectionFallback,'projection-archive-unavailable');
+  }
+});
+
 test('public receipt names an archived projection and repairs only corroborated historical receipts',()=>{
   const run={id:'current',taskId:'conversation',nodes:{}},continuity={method:'archived-tool-projection',
     sourceRunId:'prior',retainedChars:2412,truncated:true,checkpointPath:'private-checkpoint'};
