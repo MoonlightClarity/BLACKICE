@@ -1,0 +1,139 @@
+{
+  "format": 1,
+  "product": "BLACKICE",
+  "scope": "source-publication",
+  "sourceCommit": "6ef49b066dc7cbf0d61c41a0e0a53ae02e573a6d",
+  "workflowControllerCommit": null,
+  "sourceCommitOrigin": "git-rev-parse-HEAD",
+  "checkoutUnchanged": true,
+  "version": "2.40.87",
+  "startedAt": "2026-11-29T17:00:04.591Z",
+  "checkedAt": "2026-11-29T17:32:24.944Z",
+  "node": "v24.22.2",
+  "platform": "win32",
+  "appFingerprint": "6ea8b5764102409e65edeb9f436f6e4c3468d6b017542f76b544485e80ceb077",
+  "sourceIndexSha256": "a72a59cb1e2839a8c0004f1af317a095959705e3955acd37be940ac33222b7c0",
+  "sourceFilesVerified": 2369,
+  "testFiles": 1124,
+  "testInventorySha256": "53606e2651a01e72d6c36f40fdd9b4e29882ca477b2818b94a79d106e7db2e21",
+  "state": "passed",
+  "passed": true,
+  "fullSuite": true,
+  "countsComplete": true,
+  "sourceUnchanged": true,
+  "fingerprintUnchanged": true,
+  "tests": {
+    "total": 11358,
+    "passed": 11343,
+    "failed": 0,
+    "requiredSkipped": 0,
+    "optionalSkipped": 15,
+    "cancelled": 0,
+    "todo": 0,
+    "exitCode": 0,
+    "signal": null
+  },
+  "testLogSha256": "9f0b11cb1185c32ddb4dc449b7288dc83cc680d31a2529d67232e5e684a23a72",
+  "execution": {
+    "kind": "node-test-explicit-inventory",
+    "concurrency": 1,
+    "uniqueCoverageVerified": true
+  },
+  "optionalSkips": [
+    "native live informational alert releases without focus or effect replay",
+    "native offscreen informational alert releases without focus or effect replay",
+    "Relay-owned sign-in and local storage survive a full process restart without foregrounding",
+    "native Chromium capture observes fresh compositor state across parked, resized and offscreen views",
+    "live contained input updates application state and delivers editing keys without OS focus",
+    "offscreen contained input updates application state and delivers editing keys without OS focus",
+    "restored hidden browser tabs defer requests until used and never load closed or replaced pages",
+    "native renderer lifetimes and exact control input survive unrelated frame churn",
+    "native popups preserve OAuth routing and remain independent when their opener closes",
+    "isolated native browser recovers same-control drift and preserves input/observation boundaries across action types",
+    "actual hidden Chromium fill commits trusted form state across replacement empty Unicode and iframe cases",
+    "real packaged desktop main reaches ready with UIA retired and no launcher window",
+    "Historical MiniCPM execution-delivery benchmark requires original pinned 2026-11-20 snapshot",
+    "Historical MiniCPM execution-evidence benchmark requires original pinned 2026-11-20 snapshot",
+    "Historical MiniCPM native-control benchmark requires original pinned 2026-11-20 snapshot"
+  ],
+  "fileSymlinkCapabilitySkips": [],
+  "skipDetails": [
+    {
+      "name": "native live informational alert releases without focus or effect replay",
+      "reason": null,
+      "assertionsRan": false
+    },
+    {
+      "name": "native offscreen informational alert releases without focus or effect replay",
+      "reason": null,
+      "assertionsRan": false
+    },
+    {
+      "name": "Relay-owned sign-in and local storage survive a full process restart without foregrounding",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 to run disposable hidden Electron browsers.",
+      "assertionsRan": false
+    },
+    {
+      "name": "native Chromium capture observes fresh compositor state across parked, resized and offscreen views",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for isolated native browser stress testing.",
+      "assertionsRan": false
+    },
+    {
+      "name": "live contained input updates application state and delivers editing keys without OS focus",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for the isolated native fixture.",
+      "assertionsRan": false
+    },
+    {
+      "name": "offscreen contained input updates application state and delivers editing keys without OS focus",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for the isolated native fixture.",
+      "assertionsRan": false
+    },
+    {
+      "name": "restored hidden browser tabs defer requests until used and never load closed or replaced pages",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for disposable Electron restoration.",
+      "assertionsRan": false
+    },
+    {
+      "name": "native renderer lifetimes and exact control input survive unrelated frame churn",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for isolated native browser stress testing.",
+      "assertionsRan": false
+    },
+    {
+      "name": "native popups preserve OAuth routing and remain independent when their opener closes",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 to run disposable hidden Electron browsers.",
+      "assertionsRan": false
+    },
+    {
+      "name": "isolated native browser recovers same-control drift and preserves input/observation boundaries across action types",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for the isolated native fixture.",
+      "assertionsRan": false
+    },
+    {
+      "name": "actual hidden Chromium fill commits trusted form state across replacement empty Unicode and iframe cases",
+      "reason": "Set RELAY_TRUSTED_FILL_QA=1 for the isolated native fixture.",
+      "assertionsRan": false
+    },
+    {
+      "name": "real packaged desktop main reaches ready with UIA retired and no launcher window",
+      "reason": null,
+      "assertionsRan": false
+    },
+    {
+      "name": "Historical MiniCPM execution-delivery benchmark requires original pinned 2026-11-20 snapshot",
+      "reason": "Historical frozen source absent; no benchmark assertions executed or credited.",
+      "assertionsRan": false
+    },
+    {
+      "name": "Historical MiniCPM execution-evidence benchmark requires original pinned 2026-11-20 snapshot",
+      "reason": "Historical frozen source absent; no benchmark assertions executed or credited.",
+      "assertionsRan": false
+    },
+    {
+      "name": "Historical MiniCPM native-control benchmark requires original pinned 2026-11-20 snapshot",
+      "reason": "Historical frozen source absent; no benchmark assertions executed or credited.",
+      "assertionsRan": false
+    }
+  ],
+  "unexpectedSkips": [],
+  "validationScope": "Windows source suite only. Named skipped assertions were not exercised. Live model and installed runtime require separate verification."
+}

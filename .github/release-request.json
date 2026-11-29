@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.86",
+  "version": "2.40.87",
   "publish": true,
-  "appFingerprint": "5f51d6aa907144d177c3a5f1438f64ebd83c1c3baf00116a3c547685fe8b76fb",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.86.json",
+  "appFingerprint": "6ea8b5764102409e65edeb9f436f6e4c3468d6b017542f76b544485e80ceb077",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.87.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.86",
-    "reviewedAppFingerprint": "5f51d6aa907144d177c3a5f1438f64ebd83c1c3baf00116a3c547685fe8b76fb",
-    "reviewedAcceptedTip": "68e14e92ee98f2084901ebdc32c78207b618d472",
+    "reviewedVersion": "2.40.87",
+    "reviewedAppFingerprint": "6ea8b5764102409e65edeb9f436f6e4c3468d6b017542f76b544485e80ceb077",
+    "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Reviewed the independent accepted-development tip and included its complete history, the published main ancestry, and the final source qualification repairs. The older canonical checkout retains 82 uncommitted entries: 26 exactly match accepted content, 47 differ from subsequent accepted development, and 9 are one-off scripts absent from the accepted tree. All production paths and new modules from that work are represented in the accepted lineage; historical exploratory work remains preserved in its original checkout rather than overlaid onto the release. This acknowledgement records observed inclusion and the preserved-worktree warning; publication still requires the unchanged full Windows source receipt and fresh hosted installer qualification."
+    "note": "Reviewed the independently accepted six-file G1/G3 commit 15d9927ae98d03f992bb0bf6dd68179a12c9629a and its 18 + 98 focused assertions. The candidate includes its complete ancestry and published main 65a9886de819789768eef086f8759559c0d5b362, the 2.40.87 version/notes, the reviewed deadline-fixture synchronization, and hidden-console qualification guidance. The older canonical 74372062 checkout retains 82 uncommitted entries. Its prior 26 exact / 47 different / 9 absent classification is retained, but no prior per-file hash snapshot was found; current dirty bytes have not been established unchanged or newly accepted. That work remains separate and preserved. This acknowledgement binds observed accepted ancestry and the canonical warning to this version/fingerprint; the full source receipt and hosted installer qualification are separate evidence."
   }
 }
