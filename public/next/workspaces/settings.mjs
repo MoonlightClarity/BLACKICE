@@ -38,8 +38,6 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     '<label class="next-label">Stop waiting after no model activity (minutes)<input class="next-field" type="number" id="next-runtime-idle" min="1" max="1440"></label>',
     '<label class="next-label">Maximum task runtime (minutes)<input class="next-field" type="number" id="next-runtime-timeout" min="1" max="1440" placeholder="No limit"></label>',
     '</div>',
-    '<label class="next-row"><input type="checkbox" id="next-runtime-gmail" aria-describedby="next-runtime-gmail-help"> Use connected Gmail</label>',
-    '<p class="next-help" id="next-runtime-gmail-help">Use the existing Gmail connection for authorized tasks.</p>',
     '<div id="next-runtime-context"></div></details>',
     '<div class="next-row"><button type="submit" class="next-primary">Save runtime settings</button>',
     '<span class="next-help" id="next-runtime-feedback" role="status"></span></div>',
@@ -77,7 +75,6 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     refresh:$('next-settings-refresh'),reconnect:$('next-settings-reconnect'),
     restartCard:$('next-settings-restart-card'),forceRestart:$('next-settings-force-restart'),checkRestart:$('next-settings-check-restart'),restartFeedback:$('next-settings-restart-feedback'),
     runtime:$('next-runtime-settings-form'),idle:$('next-runtime-idle'),timeout:$('next-runtime-timeout'),
-    gmail:$('next-runtime-gmail'),
     runtimeFeedback:$('next-runtime-feedback'),
   };
   let active=false,destroyed=false,generation=0,status=getStatus?.()||{},section='general',sectionRevision=0,
@@ -229,7 +226,6 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     contextDefaults.load(config.defaultContext);
     f.idle.value=Number.isFinite(config.providerIdleTimeoutMs)?String(config.providerIdleTimeoutMs/60000):'5';
     f.timeout.value=Number.isFinite(config.runTimeoutMs)?String(config.runTimeoutMs/60000):'';
-    f.gmail.checked=config.connectedGmail===true;
     f.runtimeFeedback.textContent='';
   }
   async function load(){
@@ -321,7 +317,6 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     const value={
       providerIdleTimeoutMs:Math.round(idle*60000),
       runTimeoutMs:timeout===null?null:Math.round(timeout*60000),
-      connectedGmail:f.gmail.checked,
       defaultContext,
     };
     const revision=runtimeRevision;

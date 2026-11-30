@@ -127,7 +127,7 @@ export async function createHarnessServer(options = {}) {
   const runtimeSettings = options.runtimeSettings || await new RuntimeSettingsStore({ dataDir,
     nativeHistoryOwner:!options.runtime||options.runtime.status().isolatedHistory===true?'relay':'codex' }).init();
   const showBrowserOS = options.showBrowserOS || revealBrowserOS;
-  const runtime = options.runtime || new ProviderRuntime({ codex: new CodexRuntime({ isolatedHistory: true, getConnectedGmail: () => runtimeSettings.get().connectedGmail }), dataDir, ...options.secretStorage });
+  const runtime = options.runtime || new ProviderRuntime({ codex: new CodexRuntime({ isolatedHistory: true }), dataDir, ...options.secretStorage });
   await runtime.init?.();
   const localModels = options.localModels || new LocalModelManager({dataDir});
   await localModels.init?.();

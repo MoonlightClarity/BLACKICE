@@ -456,7 +456,8 @@ test('saved default context round-trips only on explicit runtime Save and keeps 
   await dom.$('#next-runtime-settings-form').dispatch('submit');await until(()=>dom.$('#next-runtime-feedback').textContent==='Saved.');
   const writes=calls.filter(call=>call.method==='POST');assert.equal(writes.length,1);
   assert.deepEqual(writes[0].body.defaultContext,{preset:'extended',windowTokens:null,autoCompact:false,headroomTokens:2048,compactAtTokens:null,keepRecentTokens:null,outputReserveTokens:null});
-  assert.equal(writes[0].body.connectedGmail,true);
+  assert.equal(Object.hasOwn(writes[0].body,'connectedGmail'),false,'Settings does not submit the retired Gmail preference.');
+  assert.equal(runtime.connectedGmail,true,'Saving current settings preserves a legacy stored preference.');
   for(const key of ['defaultEffort','defaultServiceTier','verbosity'])assert.equal(Object.hasOwn(writes[0].body,key),false,'Config omits response choice '+key);
   assert.equal(runtime.defaultEffort,'high');assert.equal(runtime.defaultServiceTier,'default');assert.equal(Object.hasOwn(runtime,'verbosity'),false);
   assert.equal(runtime.maxSubagents,3);assert.equal(runtime.subagentsEnabled,false);
