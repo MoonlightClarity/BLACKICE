@@ -26,7 +26,7 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "browser-jobsearch-hardening-20261127"
+        "revision": "overnight-tool-guidance-20261130"
       },
       "bodyFile": "browser-navigation.md"
     },
@@ -340,7 +340,7 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "clarity-20261121"
+        "revision": "overnight-tool-guidance-20261130"
       },
       "bodyFile": "project-handoff.md"
     },
@@ -546,7 +546,7 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "clarity-20261121"
+        "revision": "overnight-tool-guidance-20261130"
       },
       "bodyFile": "personal-context.md"
     },
@@ -733,7 +733,7 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "code-artifacts-20261122"
+        "revision": "overnight-tool-guidance-20261130"
       },
       "bodyFile": "modular-development.md"
     },
@@ -2662,6 +2662,34 @@
         "revision": "first-principles-20261127"
       },
       "bodyFile": "fp-legal-rule-application.md"
+    },
+    {
+      "id": "library-github-contribution",
+      "title": "Contribute through GitHub CLI",
+      "description": "Use GitHub CLI for repository discovery, authentication, forks, branches, commits, pushes and pull requests. Resume prepared contributions after sign-in and verify publication instead of repeating handoffs.",
+      "tags": [
+        "github",
+        "git",
+        "pull-requests",
+        "contribution",
+        "authentication",
+        "publishing"
+      ],
+      "aliases": [
+        "github contribution",
+        "github cli",
+        "pull request",
+        "publish prepared pr",
+        "push branch",
+        "github sign in",
+        "github authentication",
+        "submit a pr"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "github-contribution-20261130"
+      },
+      "bodyFile": "github-contribution.md"
     }
   ]
 }

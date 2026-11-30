@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,rm,readFile,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {TaskExternalContextStore,browserFormFields,EXTERNAL_CONTEXT_TOOL} from '../lib/task-external-context.mjs';
+import {TaskExternalContextStore,browserFormFields,compactBrowserFieldReceipt,EXTERNAL_CONTEXT_TOOL} from '../lib/task-external-context.mjs';
 
 const tabId='a9bf61dd-3e1f-40f8-89eb-f02db129edc1';
 const fields=()=>Array.from({length:123},(_,i)=>({ref:'7-0-16-4:r832pmcw5s:'+i,tag:'input',
@@ -16,9 +16,9 @@ function observation(extra={}) {
       {frame:'16-4',elements:elements.slice(0,28),text:'A'.repeat(16000)},
       {frame:'16-26',elements:elements.slice(28),text:'B'.repeat(16000)}],...extra};
 }
-async function fixture(t){
+async function fixture(t,options={}){
   const dataDir=await mkdtemp(path.join(os.tmpdir(),'form-fields-'));t.after(()=>rm(dataDir,{recursive:true,force:true}));
-  return new TaskExternalContextStore({dataDir,taskId:'form-task'});
+  return new TaskExternalContextStore({dataDir,taskId:'form-task',...options});
 }
 const decode=r=>JSON.parse(r.contentItems[0].text);
 const request=(s,args)=>s.handle({name:'relay_context_page',arguments:args});
@@ -88,7 +88,7 @@ test('archived native and custom fields retain distinct roles, states and a boun
   const s=await fixture(t),raw=observation();
   const widgets=[
     {ref:'combo-a',tag:'a',role:'combobox',name:'Country',required:true,expanded:'true'},
-    {ref:'combo-input',tag:'input',type:'text',role:'combobox',name:'State',expanded:'false',value:'private answer'},
+    {ref:'combo-input',tag:'input',type:'text',role:'combobox',name:'State',expanded:'false',value:'private answer',maxLength:255},
     {ref:'native-select',tag:'select',type:'select-one',role:'combobox',name:'Month',selectedIndex:1},
     {ref:'choice',tag:'div',role:'checkbox',name:'Consent',checked:'mixed',readOnly:true},
     {ref:'switch',tag:'div',role:'switch',name:'Verified',checked:false},
@@ -104,6 +104,7 @@ test('archived native and custom fields retain distinct roles, states and a boun
   const byRef=new Map(fields.map(row=>[row.field.ref,row.field]));
   assert.equal(byRef.get('combo-a').tag,'a');assert.equal(byRef.get('combo-a').expanded,'true');
   assert.equal(byRef.get('combo-input').role,'combobox');assert.equal(byRef.get('combo-input').populated,true);
+  assert.equal(byRef.get('combo-input').maxLength,255);
   assert.equal(byRef.get('native-select').tag,'select');assert.equal(byRef.get('native-select').selectedIndex,1);
   assert.equal(byRef.get('choice').checked,'mixed');assert.equal(byRef.get('choice').readOnly,true);
   assert.equal(byRef.get('switch').checked,false);assert.equal(byRef.has('unrelated'),false);
@@ -150,4 +151,110 @@ test('legacy successful page verifies using content-addressed ref after reopen; 
   const file=s.file(reference,'.txt'),source=await readFile(file,'utf8');
   await writeFile(file,source.replace('Field 0','FieLd 0'));
   assert.equal((await form(s,reference)).code,'CONTEXT_ARCHIVE_CORRUPT');
+});
+
+test('unavailable sibling frames preserve usable archived form fields and explicit partial coverage',async t=>{
+  const s=await fixture(t),raw=observation({frameErrors:[{frame:'16-27',error:'Script not run'}]});
+  const inline=decode(await s.archiveResult(origin,result(raw)));
+  assert.equal(inline.externalContext,true);
+  assert.equal(inline.formFields.observationCoverage.complete,false);
+  assert.equal(inline.formFields.observationCoverage.unavailableFrameCount,1);
+  assert.ok(inline.formFieldsCallTemplate,'Observed fields remain pageable despite an unavailable sibling frame.');
+  const rows=[];
+  let args={action:'form_fields',reference:inline.reference};
+  while(args){
+    const r=await request(s,args);assert.equal(r.success,true);
+    const page=decode(r);
+    assert.ok(Buffer.byteLength(r.contentItems[0].text)<=8192);
+    assert.deepEqual(page.observationCoverage,{
+      complete:false,observedFrameCount:2,unavailableFrameCount:1,
+      frameErrors:[{frame:'16-27',error:'Script not run'}],
+      notice:'Only successfully observed frames are indexed. Complete marks the end of retained fields; unavailable frames may contain additional fields.'
+    });
+    rows.push(...page.fields);
+    assert.equal(page.observationReceipt,raw.observationReceipt);
+    assert.doesNotMatch(r.contentItems[0].text,/private answer/);
+    args=page.complete?null:page.nextFieldsCallTemplate.arguments;
+  }
+  assert.deepEqual(rows,browserFormFields(raw));
+});
+
+test('partial coverage does not admit failed observed frames or conflicting and malformed frame identities',async t=>{
+  const s=await fixture(t);
+  for(const raw of [
+    observation({frameErrors:[{frame:'16-4',error:'The observed frame also failed'}]}),
+    observation({frameErrors:[{frame:'16-27',error:'Failed'},{frame:'16-27',error:'Duplicate identity'}]}),
+    observation({frameErrors:[{error:'No frame identity'}]}),
+    observation({frameErrors:'Failed'}),
+    observation({frames:[{frame:'16-4',elements:fields(),error:'Failed observed frame'}],frameErrors:[{frame:'16-27',error:'Sibling failed'}]}),
+  ]){
+    const archive=await s.save(JSON.stringify(raw),'relay_browser');
+    assert.equal((await form(s,archive.reference)).success,false);
+  }
+});
+
+test('malformed frame containers return an invalid archive result without throwing',async t=>{
+  const s=await fixture(t);
+  for(const frames of [{},'not an array',true,null]){
+    const archive=await s.save(JSON.stringify(observation({frames,frameErrors:[]})),'relay_browser');
+    const response=await form(s,archive.reference);
+    assert.equal(response.success,false);
+    assert.equal(response.code,'CONTEXT_ARCHIVE_INVALID');
+  }
+});
+
+test('partial frame diagnostics remain bounded while reporting all unavailable frames',async t=>{
+  const s=await fixture(t),raw=observation({
+    frameErrors:Array.from({length:20},(_,i)=>({frame:'missing-'+i,error:'failure detail '.repeat(100)}))
+  });
+  const {reference}=await s.save(JSON.stringify(raw),'relay_browser');
+  const response=await form(s,reference);assert.equal(response.success,true);
+  const page=decode(response);
+  assert.ok(Buffer.byteLength(response.contentItems[0].text)<=8192);
+  assert.equal(page.observationCoverage.unavailableFrameCount,20);
+  assert.equal(page.observationCoverage.frameErrors.length,8);
+  assert.equal(page.observationCoverage.omittedFrameErrors,12);
+  assert.equal(page.observationCoverage.truncatedErrorText,true);
+  assert.ok(page.fields.length>0);
+});
+
+test('observed field length limits survive archival paging without inventing malformed limits',async t=>{
+  const s=await fixture(t),raw=observation();
+  const limits=[0,255,-1,2.5,Number.MAX_SAFE_INTEGER+1];
+  for(let i=0;i<limits.length;i++)raw.frames[0].elements[i].maxLength=limits[i];
+  const {reference}=await s.save(JSON.stringify(raw),'relay_browser');
+  const rows=browserFormFields(raw),byRef=new Map(rows.map(row=>[row.field.ref,row.field]));
+  assert.equal(byRef.get(raw.frames[0].elements[0].ref).maxLength,0);
+  assert.equal(byRef.get(raw.frames[0].elements[1].ref).maxLength,255);
+  for(let i=2;i<limits.length;i++)assert.equal(Object.hasOwn(byRef.get(raw.frames[0].elements[i].ref),'maxLength'),false);
+  const first=decode(await form(s,reference));
+  assert.equal(first.fields.find(row=>row.field.ref===raw.frames[0].elements[0].ref).field.maxLength,0);
+  const passwordOffset=rows.findIndex(row=>row.field.ref===raw.frames[0].elements[1].ref);
+  const passwordPage=decode(await form(s,reference,{startField:passwordOffset}));
+  assert.equal(passwordPage.fields[0].field.maxLength,255);
+  assert.doesNotMatch(JSON.stringify(passwordPage),/private answer/);
+});
+
+test('compact field receipts retain explicit normalization and the observed length limit',async t=>{
+  const s=await fixture(t,{compactFieldEdits:true});
+  for(const [kind,text,value,type,role] of [
+    ['telephone-formatting','2025550100','(202) 555-0100','tel','textbox'],
+    ['spinbutton-integer-formatting','03','3','text','spinbutton'],
+  ]){
+    const page=observation(),ref=page.frames[0].elements[0].ref;
+    page.frames[0].elements[0]={ref,name:'Observed field',tag:'input',type,role,value,maxLength:255};
+    page.receipt={filled:true,characters:text.length,input:'browser'};
+    page.fieldNormalization={kind,requestedCharacters:text.length,observedCharacters:value.length};
+    const call={name:'relay_browser',arguments:{action:'fill',tabId,ref,text,expectedUrl:page.url,expectedDocumentId:page.documentId}};
+    const compact=decode(await s.archiveResult(call,result(page)));
+    assert.equal(compact.externalContext,true);
+    assert.deepEqual(compact.fieldNormalization,page.fieldNormalization);
+    assert.equal(compact.frames[0].elements[0].maxLength,255);
+    assert.equal(compact.frames[0].elements[0].value,value);
+    assert.equal(compact.receipt.filled,true);
+    assert.doesNotMatch(JSON.stringify(compact),/private answer/);
+    for(const bad of [{...page.fieldNormalization,kind:'unknown'},{...page.fieldNormalization,requestedCharacters:-1},
+      {...page.fieldNormalization,observedCharacters:1.5},{...page.fieldNormalization,unboundedValue:'unexpected'}])
+      assert.equal(compactBrowserFieldReceipt(call,JSON.stringify({...page,fieldNormalization:bad})),null);
+  }
 });

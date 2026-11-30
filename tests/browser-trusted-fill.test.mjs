@@ -26,6 +26,78 @@ test('native value normalization is distinct from a page changing an exact field
   assert.equal(browserFieldEditOutcome('select','a',undefined,{selected:'a'}).fieldValueState,'unobserved');
 });
 
+
+test('telephone formatting preserves digits and leading plus only for telephone controls', () => {
+  const outcome = (expected, value, type='tel') => browserFieldEditOutcome('fill', expected, {type,value,length:value.length}, {filled:true});
+  for(const [expected,value] of [['2125550123','(212) 555-0123'],['+12125550123','+1 (212) 555-0123'],['212.555.0123','212-555-0123']]){
+    const result=outcome(expected,value);
+    assert.deepEqual(result.fieldNormalization,{kind:'telephone-formatting',requestedCharacters:expected.length,observedCharacters:value.length});
+    assert.notEqual(result.success,false);
+  }
+  for(const [expected,value,type] of [
+    ['2125550123','(212) 555-0124','tel'], ['+12125550123','1 (212) 555-0123','tel'],
+    ['2125550123','1 (212) 555-0123','tel'], ['2125550123 ext 7','(212) 555-0123','tel'],
+    ['2125550123','(212) 555-0123','text'], ['2125550123','(212) 555-0123','password'],
+  ]){
+    const result=outcome(expected,value,type);
+    assert.equal(result.code,'BROWSER_FIELD_VALUE_DIFFERENT');
+    assert.equal(result.receipt.filled,false);assert.equal(result.inputDispatched,true);
+    assert.equal(result.fieldNormalization,undefined);
+  }
+});
+
+test('text spinbutton normalization accepts exact integer value without number rounding or fuzzy text', () => {
+  const outcome=(expected,value,type='text',role='spinbutton')=>browserFieldEditOutcome('fill',expected,{type,role,value,length:value.length},{filled:true});
+  for(const [expected,value] of [['01','1'],['000','0'],['-02','-2'],['09007199254740993','9007199254740993']]){
+    const result=outcome(expected,value);
+    assert.equal(result.fieldNormalization.kind,'spinbutton-integer-formatting');
+    assert.notEqual(result.success,false);
+  }
+  for(const [expected,value,type,role] of [
+    ['01','2','text','spinbutton'],['9007199254740992','9007199254740993','text','spinbutton'],
+    ['1.0','1','text','spinbutton'],['01','1','text','textbox'],['01','1','password','spinbutton'],
+  ])assert.equal(outcome(expected,value,type,role).fieldValueState,'different');
+});
+
+test('partial telephone and spinbutton readbacks remain unverified', () => {
+  for(const observed of [
+    {type:'tel',value:'(212)',length:14},
+    {type:'text',role:'spinbutton',value:'1',length:4},
+  ]){
+    const result=browserFieldEditOutcome('fill','0001',observed,{filled:true});
+    assert.equal(result.fieldValueState,'unobserved');
+    assert.equal(result.fieldNormalization,undefined);
+    assert.equal(result.inputDispatched,true);
+  }
+});
+
+test('exact native maxlength truncation preserves failed fill and gives the actionable limit', () => {
+  for(const [type,maxLength,requestedCharacters] of [['text',255,555],['textarea',255,263],['text',0,2],['password',3,9]]){
+    const expected='x'.repeat(requestedCharacters),value=expected.slice(0,maxLength);
+    const result=browserFieldEditOutcome('fill',expected,{type,maxLength,value,length:value.length},{filled:true,characters:expected.length});
+    assert.equal(result.code,'BROWSER_FIELD_VALUE_DIFFERENT');assert.equal(result.fieldValueState,'different');
+    assert.equal(result.actionDispatched,true);assert.equal(result.inputDispatched,true);assert.equal(result.receipt.filled,false);
+    assert.deepEqual(result.fieldLengthLimit,{maxLength,requestedCharacters,observedCharacters:maxLength});
+    assert.match(result.fieldEditHint,/Rewrite the value within this limit/);
+    assert.match(result.fieldEditHint,/do not repeat the unchanged input/);
+    assert.equal(JSON.stringify(result).includes('xxxxxxxxx'),false);
+  }
+});
+
+test('maxlength diagnostics do not infer limits or hide unrelated field changes', () => {
+  for(const observed of [
+    {type:'text',maxLength:-1,value:'abc',length:3},
+    {type:'text',maxLength:3.5,value:'abc',length:3},
+    {type:'text',value:'abc',length:3},
+    {type:'number',maxLength:3,value:'123',length:3},
+    {type:'contenteditable',maxLength:3,value:'abc',length:3},
+    {type:'text',maxLength:3,value:'xyz',length:3},
+  ]){
+    const result=browserFieldEditOutcome('fill','abcdef',observed,{filled:true});
+    assert.equal(result.fieldValueState,'different');assert.equal(result.fieldLengthLimit,undefined);
+  }
+});
+
 test('renderer fill and replacement preparation reject missing or non-string text without touching existing input', () => {
   for (const action of ['fill', 'fill-ready']) for (const payload of [{}, { value: 'Sample Operator' }, { text: '', value: 'Sample Operator' }, { text: 'Intended Operator', value: 'Different Operator' }, { text: null }, { text: 0 }, { text: false }, { text: [] }, { text: {} }]) {
     const calls = [], field = { isConnected: true, value: 'Existing Operator', focus() { calls.push('focus'); }, select() { calls.push('select'); }, dispatchEvent() { calls.push('event'); } };

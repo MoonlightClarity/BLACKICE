@@ -22,7 +22,7 @@ Start LM Studio's local server at `http://127.0.0.1:1234`, refresh the Local mod
 
 BLACKICE connects directly to the official `llama-server` OpenAI-compatible API. Neither Ollama nor LM Studio is required.
 
-1. The Windows x64 installer includes a pinned **llama.cpp** runtime; no separate runtime installation is needed. The published 2.40.75 bundled runtime includes the MiniCPM QX4 tool-schema repair. See [bundled runtime provenance](BUNDLED-LLAMA.md) for the exact upstream and repair revisions. Custom setups can use a compatible `llama-server` from the [upstream release](https://github.com/ggml-org/llama.cpp/releases/tag/v1.0.0), but an upstream binary is not proof that it contains BLACKICE's qualified repair. Model weights remain separate.
+1. The Windows x64 installer includes a pinned **llama.cpp** runtime; no separate runtime installation is needed. The pinned bundle includes the QX4 tool-schema repair. See [bundled runtime provenance](BUNDLED-LLAMA.md) for the exact upstream and repair revisions. Custom setups can use a compatible `llama-server` from the [upstream release](https://github.com/ggml-org/llama.cpp/releases/tag/v1.0.0), but an upstream binary is not proof that it contains BLACKICE's qualified repair. Model weights remain separate.
 2. Under **Models → Local models**, click **Load GGUF file…** and confirm the file to load it immediately. To return to a saved model, select it and click **Load**. Switching does not require deleting the previous model or its weights.
 3. **More options** contains folder discovery, runtime setup, and tuning. Discovery starts or refreshes the owned idle router without loading a model. The router may unload cached weights when it restarts. BLACKICE does not create a missing custom folder. Unavailable saved files are skipped when launching other models; their entries are retained if the files return.
 
@@ -107,9 +107,9 @@ Under **Config → Models → Local models → llama.cpp → Advanced runtime & 
 The requested target is not a measured usable context. Use only a model that documents YaRN compatibility, and allow for additional memory use and potential quality loss. Verify the model's actual runtime context after loading before relying on the extension.
 ### Validation scope
 
-The adapter is covered by controlled HTTP and UI fixtures, including single-server mode, router lifecycle, context admission, image capabilities, and per-slot context metadata. A bounded MiniCPM-V 4.7 check also verified real managed-router startup and image-tool delivery with a full 262,144-token allocation in a bounded test. This does not establish maximum-window recall or general coding quality. Sleeping processes are shown as sleeping rather than resident in memory; inference can wake them.
+Controlled HTTP and UI fixtures cover single-server mode, router lifecycle, context admission, image capabilities, and per-slot context metadata. Earlier MiniCPM-V checks exercised managed-router startup and image-tool delivery on one configuration; they do not establish current model availability, maximum-window recall, general coding quality, or reliability on another host. Sleeping processes are shown as sleeping rather than resident in memory; inference can wake them.
 
-Bundled-runtime implementation and provenance: [Bundled llama.cpp](BUNDLED-LLAMA.md). The published 2.40.75 installer passed packaging and native installation checks; that does not establish a reproducible MiniCPM benchmark or model performance on another host.
+Bundled-runtime implementation and provenance: [Bundled llama.cpp](BUNDLED-LLAMA.md). Packaging and native installation evidence belongs to the exact release and runtime hashes checked; an older installer check does not qualify a current build or establish model performance.
 
 ### Read-only prerequisite check
 
@@ -143,7 +143,9 @@ Chat displays the selected model as **Local · model name**. Choosing it saves t
 The preference records a saved registration, not proof that weights exist or a model is loaded. Missing or disabled models remain visibly unavailable; use the existing **Add GGUF** setup to restore a model, choose another, or clear the preference. Saving or clearing the preference does not load a model, download weights, or initialize a MiniCPM calibration profile.
 
 The local-session-only `POST /api/local-models/default` accepts `{ "model": "local_llamacpp::model-id", "expectedLocalDefaultModel": null }`; `model: null` clears the preference. Supply the current nullable preference as `expectedLocalDefaultModel`. A stale value returns `409` without changing it. `GET /api/local-models` includes `localDefaultModelStatus` (`model`, `eligible`, `reason`) and minimal `localDefaultChoices` for registered eligible models. `eligible` describes registration and routing; it is separate from runtime/file availability. The ordinary app status includes the same preference status.
-## MiniCPM setup for Local
+## Optional MiniCPM setup for Local
+
+The Local models panel retains this optional setup path. The earlier MiniCPM-focused reliability experiment is retired; keeping model setup available does not make it the default workflow or an active benchmark program. Choose a model for its observed capabilities and the hardware available.
 
 When the bundled MiniCPM setup is available, **Set up MiniCPM for Local** opens the existing Local models settings and prepares its pinned model and vision projector. The two original assets total 1,756,723,456 bytes (about 1.64 GiB). Setup verifies existing configured files at their actual locations, including model and projector files stored in different folders. Correct renamed files are reusable because verification checks their size and SHA-256, not their basename. A configured missing or mismatched file is reported; it is never silently replaced or repointed.
 

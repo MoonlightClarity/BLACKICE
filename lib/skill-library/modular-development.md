@@ -10,6 +10,10 @@ When relay_skills is attached, search and read other methods needed for this tas
 
 The tool definition attached to this run is the call contract. Source files, old transcripts, and skill examples may describe another version. Use current action names and argument fields, omit unsupported fields, and supply one path when a field accepts one path. After argument validation fails, read the error and correct the call before retrying.
 
+Use the shell reported by the command tool. On Windows PowerShell, use its syntax and executable invocation rules; do not send Bash heredocs or shell operators copied from another environment. Read a CLI's help when an option is unknown. A help command may return a nonzero code while printing usable help; inspect the actual output before treating it as a broken tool. Distinguish a missing runtime from an incorrectly launched program.
+
+Copy exact file paths returned by a directory listing, discovery result, or successful save. For extracted or generated trees, list the actual output before reading an expected filename. ENOENT describes the requested path, not the whole project. Change the search or path after a miss instead of repeatedly reading a guessed name. Use document-specific read fields only for that format: text line ranges for code, PDF page/character ranges for a PDF, and sheet/row/column ranges for spreadsheets. Omit unrelated optional fields.
+
 ## Define one small change
 
 Choose one behavior with a clear input and result. Keep related state together; split independent behavior when it can be changed and checked separately. A module can be a function in an existing file. Avoid new wrappers or folders that add no behavior.
@@ -23,11 +27,11 @@ For work spanning several steps, keep a short card in the current task record or
 
 Example: “Empty export names return a validation error before any file is written. Change options.mjs. Run the existing options test, including empty and valid names.”
 
-Use the current Directory action when Directory is active. Record observations there; do not enable another mode merely because this skill is loaded.
+Keep the next action and its observed result in the existing task record. Do not enable retired orchestration or create a parallel workflow merely because this method is loaded.
 
 ## Save, check, repair
 
-1. Read the target before editing. For a revision or hash conflict, reread and combine the current changes.
+1. Read the target before editing. For a revision or hash conflict, reread and combine the current changes. If an exact-text patch reports no match, inspect the actual saved range, line endings and surrounding text, then construct a new patch from that content. Check whether the desired edit is already present. Do not repeat the unchanged patch, guess new whitespace, drop its hash guard, or overwrite someone else's change.
 2. Save the implementation through the available file tool. When relay_code is attached, use save with language, path and code; keep explanatory prose outside code. Use the current source hash when replacing a file. Wait for its completed result and verified readback. A successful save proves saved bytes, not correctness.
 3. Run the recorded check from the same project directory. relay_code check uses only an available host checker; an unavailable check is not a pass. Use the project's actual public test or check command through the attached tool. Inspect the saved version; a syntax pass alone does not establish correct behavior.
 4. Inspect exit status and output. Confirm the intended cases executed. A skipped test, zero cases, timeout, missing result, or syntax check alone does not establish the changed behavior.

@@ -12,9 +12,15 @@ Use when a current task depends on the user's preferences, prior decisions, or e
 
 Build history calls from the attached tool schema; source-code declarations may belong to another runtime. A matching title or shared folder does not establish that two records are the same task.
 
+## Read this task's saved context
+
+A same-task context archive is different from a past-chat search. If a tool result or compaction points to an archive, use the attached context tool's `list` action when its reference is missing, then copy the exact returned archive UUID into `reference` for `read` or `search`. A filename, disk path, run ID, task ID, title, or guessed hash is not an archive reference. Use the returned nextOffset when paging; do not guess byte offsets. For search, supply the supported literal needle field. After an invalid-reference error, list the current task's archives and correct the call instead of repeating the filename. An invalid lookup is not evidence that the fact is absent.
+
+Keep these archives scoped to the current task. They can recover its compacted messages and tool results without searching other conversations. Reconcile old completion claims with the current artifact or destination before acting on them.
+
 ## Continue when history is unavailable
 
-When Past Chats is Off, use current materials and the available profile; do not retrieve old conversations through another route. This does not prevent ordinary file reads, current research, or using same-task messages already in view. State a missing prior decision only when it affects the result, and continue work that does not depend on it.
+When Past Chats is Off, use current materials and the available profile; do not retrieve old conversations through another route. This does not prevent ordinary file reads, current research, using same-task messages already in view, or reading that task's context archives. State a missing prior decision only when it affects the result, and continue work that does not depend on it.
 
 Examples:
 - “Find three analyst jobs” starts from that request. Yesterday's application quota and deadline do not carry over.

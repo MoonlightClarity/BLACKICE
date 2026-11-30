@@ -329,6 +329,8 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
         }
         // An unlabeled control can still be found by its actual input type.
         const value = 'value' in el ? String(el.value) : el.isContentEditable ? el.textContent : undefined;
+        const supportsMaxLength = el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' && ['text','search','tel','url','email','password'].includes(el.type);
+        const maxLength = supportsMaxLength && Number.isSafeInteger(el.maxLength) && el.maxLength >= 0 ? el.maxLength : undefined;
         const matches = !query || `${label} ${value ?? ''}`.toLowerCase().includes(needle)
           || (typeof el.type === 'string' && el.type.toLowerCase().includes(needle));
         if (matches) {
@@ -338,7 +340,8 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
             const observed = el.isContentEditable ? String(el.innerText ?? value) : value;
             editedField = { value: observed.slice(0, editRead.limit), length: observed.length,
               type: el.isContentEditable ? 'contenteditable' : el.tagName === 'TEXTAREA' ? 'textarea' : el.type,
-              multiple: el.multiple === true,
+              multiple: el.multiple === true, role,
+              ...(maxLength === undefined ? {} : { maxLength }),
               ...(el.isContentEditable && value !== observed ? { textContent: value.slice(0, editRead.limit), textLength: value.length } : {}) };
           }
           state.elements.delete(ref); state.elements.set(ref, el); state.identities.set(ref, descriptor);
@@ -354,6 +357,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
             ...(!(el.tagName==='INPUT' && ['checkbox','radio'].includes(el.type)) && ['true','false'].includes(ariaChecked) ? {checked:ariaChecked==='true'} : {}),
             ...(role==='checkbox' && ariaChecked==='mixed' && el.tagName!=='INPUT' ? {checked:'mixed'} : {}),
             ...(['true','false'].includes(ariaSelected) ? {selected:ariaSelected==='true'} : {}),
+            ...(maxLength === undefined ? {} : { maxLength }),
             ...((['INPUT','TEXTAREA'].includes(el.tagName) && el.readOnly===true) || ariaReadOnly==='true' ? {readOnly:true} : ariaReadOnly==='false' ? {readOnly:false} : {}),
             ...(el.tagName === 'SELECT' && el.type === 'select-one' && Number.isSafeInteger(el.selectedIndex) ? { selectedIndex: el.selectedIndex } : {}),
             ...(['INPUT','SELECT','TEXTAREA','BUTTON'].includes(el.tagName) && typeof el.form?.id === 'string' && el.form.id && el.form.id.length <= 200 ? { formId: el.form.id } : {}), ...(el.getAttribute('aria-expanded') ? { expanded: el.getAttribute('aria-expanded') } : {}), ...(el.tagName === 'A' ? { href: el.href } : {}), ...(el.tagName === 'SELECT' ? { options: [...el.options].slice(0, 80).map(o => ({ value: o.value, label: o.label })) } : {}) });

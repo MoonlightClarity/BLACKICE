@@ -81,6 +81,70 @@ async function main() {
   check('textarea replacement and Unicode newlines commit through trusted input', () => assert.equal(current.fields.notes.committed, 'Line1\n東京🚀'));
   await fill('Email', 'new@example.test'); await fill('Number', '456'); await commit(); current = await state();
   check('email and numeric text inputs replace existing values', () => { assert.equal(current.fields.email.committed, 'new@example.test'); assert.equal(current.fields.number.committed, '456'); });
+
+  await wc.executeJavaScript(`(()=>{
+    fixture.normalizationInputs={phone:0,month:0,limited:0,notes:0};
+    const add=(tag,id,label,type)=>{
+      const el=document.createElement(tag);el.id=id;el.setAttribute('aria-label',label);
+      if(type)el.type=type;el.dataset.normalizationFixture='true';document.body.prepend(el);return el;
+    };
+    const phone=add('input','normalized-phone','Phone formatting','tel');
+    phone.oninput=()=>{
+      fixture.normalizationInputs.phone++;
+      const digits=phone.value.replace(/[^0-9]/g,'');
+      if(digits.length===10)phone.value='('+digits.slice(0,3)+') '+digits.slice(3,6)+'-'+digits.slice(6);
+    };
+    const month=add('input','normalized-month','Numeric month','text');month.setAttribute('role','spinbutton');
+    month.oninput=()=>{fixture.normalizationInputs.month++;if(/^[0-9]+$/.test(month.value))month.value=month.value.replace(/^0+(?=[0-9])/,'');};
+    const limited=add('input','limited-text','Limited text','text');limited.maxLength=255;limited.oninput=()=>fixture.normalizationInputs.limited++;
+    const notes=add('textarea','limited-notes','Limited notes');notes.maxLength=255;notes.oninput=()=>fixture.normalizationInputs.notes++;
+    const numeric=add('input','ignored-number-limit','Numeric ignored limit','number');numeric.setAttribute('maxlength','1');
+    const empty=add('input','zero-limit','Zero length limit','text');empty.maxLength=0;
+  })()`);
+  await fresh();
+  const limitControls=snapshot.frames.flatMap(frame=>frame.elements);
+  check('native snapshot exposes operative maxlength including zero and omits inoperative or missing limits',()=>{
+    assert.equal(limitControls.find(item=>item.name==='Limited text').maxLength,255);
+    assert.equal(limitControls.find(item=>item.name==='Limited notes').maxLength,255);
+    assert.equal(limitControls.find(item=>item.name==='Zero length limit').maxLength,0);
+    assert.equal(limitControls.find(item=>item.name==='Numeric ignored limit').maxLength,undefined);
+    assert.equal(limitControls.find(item=>item.name==='Preferred Name').maxLength,undefined);
+  });
+  const telephone=await fill('Phone formatting','2125550123');
+  const integer=await fill('Numeric month','01');
+  const normalizedState=await wc.executeJavaScript("({phone:document.getElementById('normalized-phone').value,month:document.getElementById('normalized-month').value,inputs:{...fixture.normalizationInputs}})");
+  check('trusted phone formatting and text spinbutton normalization retain successful once-dispatched edits',()=>{
+    assert.deepEqual(normalizedState,{phone:'(212) 555-0123',month:'1',inputs:{phone:1,month:1,limited:0,notes:0}});
+    for(const [result,kind] of [[telephone,'telephone-formatting'],[integer,'spinbutton-integer-formatting']]){
+      assert.notEqual(result.success,false);assert.equal(result.receipt.filled,true);
+      assert.equal(result.fieldNormalization.kind,kind);
+      assert.equal(result.actionDispatched,true);assert.equal(result.inputDispatched,true);
+    }
+  });
+  const limitedResult=await fill('Limited text','x'.repeat(555));
+  const notesResult=await fill('Limited notes','y'.repeat(263));
+  const limitedState=await wc.executeJavaScript("({limited:document.getElementById('limited-text').value,notes:document.getElementById('limited-notes').value,inputs:{...fixture.normalizationInputs}})");
+  check('native maxlength truncation reports its exact cap and keeps failed fill plus original dispatch',()=>{
+    assert.equal(limitedState.limited,'x'.repeat(255));assert.equal(limitedState.notes,'y'.repeat(255));
+    assert.equal(limitedState.inputs.limited,1);assert.equal(limitedState.inputs.notes,1);
+    for(const [result,requestedCharacters] of [[limitedResult,555],[notesResult,263]]){
+      assert.equal(result.code,'BROWSER_FIELD_VALUE_DIFFERENT');assert.equal(result.receipt.filled,false);
+      assert.equal(result.actionDispatched,true);assert.equal(result.inputDispatched,true);
+      assert.deepEqual(result.fieldLengthLimit,{maxLength:255,requestedCharacters,observedCharacters:255});
+      assert.match(result.error,/declared 255-character limit/);assert.match(result.fieldEditHint,/do not repeat/);
+    }
+  });
+  await wc.executeJavaScript("document.getElementById('normalized-phone').oninput=e=>{fixture.normalizationInputs.phone++;e.target.value='(212) 555-0124';};true");
+  const wrongTelephone=await fill('Phone formatting','2125550123');
+  check('a changed telephone digit remains an explicit failed edit without replay',()=>{
+    assert.equal(wrongTelephone.code,'BROWSER_FIELD_VALUE_DIFFERENT');
+    assert.equal(wrongTelephone.receipt.filled,false);assert.equal(wrongTelephone.inputDispatched,true);
+    assert.equal(wrongTelephone.fieldNormalization,undefined);
+  });
+  const finalNormalizationInputs=await wc.executeJavaScript("({...fixture.normalizationInputs})");
+  check('native normalization checks dispatch each requested field edit exactly once',()=>assert.deepEqual(finalNormalizationInputs,{phone:2,month:1,limited:1,notes:1}));
+  await wc.executeJavaScript("document.querySelectorAll('[data-normalization-fixture]').forEach(el=>el.remove())");
+
   const nativeMonth = await fill('Start Month', '2021-09');
   const monthState = await wc.executeJavaScript("({value:document.getElementById('startmonth').value,change:fixture.nativeMonthChange})");
   check('native Chromium month fill dispatches the canonical date with synthetic change', () => {

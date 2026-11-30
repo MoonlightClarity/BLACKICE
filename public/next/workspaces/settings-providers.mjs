@@ -368,14 +368,21 @@ export function createProviderSettings({mount,api,events,notify=()=>{},onChanged
     draft.query='';draft.sort='name';draft.freeOnly=Boolean(getProviderPreset(draft.preset)?.freeOnly)||draft.preset==='openrouter'&&/\bfree\b/i.test(draft.name||'');draft.toolsOnly=draft.preset==='openrouter'&&/\bfree\b/i.test(draft.name||'');draft.visionOnly=false;draft.minContextTokens='';draft.catalog=null;draft.selection.setPage([]);draft.catalogOpen=true;
     paintEditor();if(focus)f['catalog-search'].focus();await catalog(0,{refresh:Boolean(draft.saved),automatic:true});
   }
-  async function catalog(offset=0,{refresh=false,preview=false,automatic=false}={}){
+  async function catalog(offset=0,{refresh=false,preview=false,automatic=false,pruneUnlisted=false}={}){
     if(catalogTimer!==null){clearTimeout(catalogTimer);catalogTimer=null;}
     const draft=current();if(!active||destroyed||busy||catalogBusy||!draft||draft.conflict)return;
-    const usePreview=preview||settingsChanged(draft);
+    const usePreview=preview||settingsChanged(draft),reconcile=Boolean(pruneUnlisted&&refresh&&!usePreview&&!userChanged(draft));
     let options,connection;try{options=catalogOptions(draft);if(usePreview)connection=payload(draft);}catch(error){draft.catalogPending=false;draft.error=safeError(error);paintModels();feedback();controls();return;}
     const fingerprint=JSON.stringify(options),key=selected,token=++catalogSequence,controller=new AbortController();catalogAbort=controller;catalogBusy=true;draft.catalogStarted=true;draft.catalogPending=true;draft.catalogOpen=true;f['catalog-panel'].open=true;draft.error='';draft.receipt=usePreview?'Checking connection and loading live models…':refresh?'Refreshing model list and limits…':'Loading model catalog…';paintModels();feedback();controls();
-    try{const result=await api(usePreview?'/api/providers/preview':path(draft.saved.id)+'/models','POST',{...options,offset,limit:PAGE,...(usePreview?{connection}:{}),...(refresh?{refresh:true}:{})},{signal:controller.signal});
+    try{const result=await api(usePreview?'/api/providers/preview':path(draft.saved.id)+'/models','POST',{...options,offset,limit:PAGE,...(usePreview?{connection}:{}),...(refresh?{refresh:true}:{}),...(reconcile?{pruneUnlisted:true}:{})},{signal:controller.signal});
       if(!active||destroyed||token!==catalogSequence||key!==selected||fingerprint!==JSON.stringify(catalogOptions(draft)))return;
+      if(result.reconciledProvider){
+        providers=providers.map(item=>item.id===draft.id?copy(result.reconciledProvider):item);
+        if(!userChanged(draft)){
+          const updated=makeDraft(result.reconciledProvider);
+          draft.saved=updated.saved;draft.selection=updated.selection;draft.capacities=updated.capacities;draft.originalCapacities=updated.originalCapacities;draft.originalModels=updated.originalModels;
+        }else{draft.conflict=true;stale=true;draft.error='Provider models changed while you edited this draft. Your edits are kept; reload the saved connection before saving.';}
+      }
       const page=(result.models||[]).slice(0,PAGE);draft.selection.setPage(page);if(Array.isArray(result.selectedModels))draft.selection.mergeMetadata(result.selectedModels);draft.catalog={available:result.catalogAvailable!==false,stale:result.catalogStale===true,offset:result.offset??offset,total:result.total??page.length,returned:page.length,hasMore:result.hasMore===true,groups:Array.isArray(result.groups)?result.groups:[]};
       draft.catalogPresence=draft.catalog.available&&Array.isArray(result.selectedPresence)?new Map(result.selectedPresence.map(item=>[item.id,item.listed===true])):null;draft.catalogFetchedAt=result.fetchedAt||null;
       const checked=[...draft.selection.selected(),...page];draft.limitsNeedRetry=!draft.catalog.available||checked.some(model=>['partial','unresolved','unavailable'].includes(model.modelLimitLookup?.status));
@@ -386,7 +393,8 @@ export function createProviderSettings({mount,api,events,notify=()=>{},onChanged
         draft.receipt=verification+' Model generation was not tested.'+checkedAt+' Select models and save when ready.';
         if(Array.isArray(result.warnings)&&result.warnings.length)draft.receipt+=' '+result.warnings.map(warning=>safeError(warning)).join(' ');
       }else draft.receipt=(refresh?'Model limits refreshed. Current selections and edits are kept.':'Catalog loaded using the saved connection. Existing selections are kept; Save selected models applies your changes.')+(draft.limitsNeedRetry?' Some limits were not found or lookup was unavailable. Use Retry model limits to try again.':'');
-      if(draft.catalogPresence){const notListed=[...draft.catalogPresence].filter(([,listed])=>listed===false).length;if(notListed)draft.receipt+=` ${notListed} saved ID${notListed===1?' is':'s are'} no longer listed by the provider. Nothing was removed.`;}
+      if(Array.isArray(result.prunedModels)&&result.prunedModels.length)draft.receipt=result.prunedModels.length+' obsolete model ID'+(result.prunedModels.length===1?' was':'s were')+' removed from this connection after a complete live catalog refresh. '+draft.receipt;
+      if(draft.catalogPresence){const notListed=[...draft.catalogPresence].filter(([,listed])=>listed===false).length;if(notListed)draft.receipt+=' '+notListed+' saved ID'+(notListed===1?' is':'s are')+' no longer listed by the provider. Use Refresh model list and limits to reconcile saved IDs.';}
       draft.catalogPending=false;if(!draft.catalog.available&&result.catalogError)draft.error=safeError(result.catalogError);paintModels();feedback();if(!usePreview&&!automatic&&(refresh||Array.isArray(result.selectedModels)))notifyChanged();
     }catch(error){if(active&&!destroyed&&token===catalogSequence&&key===selected){
       if(error?.code==='PROVIDER_CHANGED'||error?.status===409){draft.conflict=true;stale=true;draft.error='Saved settings changed elsewhere. Your draft is kept. Reload saved settings before saving.';}
@@ -459,7 +467,7 @@ export function createProviderSettings({mount,api,events,notify=()=>{},onChanged
   f['catalog-min-context'].addEventListener('input',()=>{const draft=current();if(draft){draft.minContextTokens=f['catalog-min-context'].value;filtersChanged();}});
   for(const [id,key]of [['catalog-free','freeOnly'],['catalog-tools','toolsOnly'],['catalog-vision','visionOnly']])f[id].addEventListener('change',()=>{const draft=current();if(draft){draft[key]=f[id].checked;filtersChanged({immediate:true});}});
   f['catalog-clear'].addEventListener('click',()=>{const draft=current();if(!draft||busy)return;draft.query='';draft.sort='name';draft.freeOnly=Boolean(getProviderPreset(draft.preset)?.freeOnly);draft.toolsOnly=false;draft.visionOnly=false;draft.minContextTokens='';filtersChanged({immediate:true});paintEditor();});
-  f['manage-models'].addEventListener('click',()=>void manageModels());f['limits-refresh'].addEventListener('click',()=>void catalog(0,{refresh:true}));f.hide.addEventListener('click',()=>{const draft=current();if(draft?.saved)void setProviderHidden(draft.id,!hiddenProviders().has(draft.id));});
+  f['manage-models'].addEventListener('click',()=>void manageModels());f['limits-refresh'].addEventListener('click',()=>void catalog(0,{refresh:true,pruneUnlisted:true}));f.hide.addEventListener('click',()=>{const draft=current();if(draft?.saved)void setProviderHidden(draft.id,!hiddenProviders().has(draft.id));});
   f['codex-hide'].addEventListener('click',()=>void setProviderHidden('codex',true));
   f['connection-details'].addEventListener('toggle',()=>{const draft=current();if(draft)draft.connectionDetailsOpen=f['connection-details'].open;});
   f['catalog-panel'].addEventListener('toggle',()=>{const draft=current();if(draft)draft.catalogOpen=f['catalog-panel'].open;});

@@ -1,10 +1,10 @@
 {
   "name": "relay-agent-harness",
-  "version": "2.40.88",
+  "version": "2.40.89",
   "author": "BLACKICE",
   "private": true,
   "type": "module",
-  "description": "BLACKICE: direct ChatGPT tools, scoped OAuth, durable actions, native browsing, conversation/project planning, and scheduled tasks.",
+  "description": "BLACKICE: a desktop agent with Chat, persistent Goals, native browsing, local and connected models, durable actions, and direct ChatGPT tools.",
   "engines": {
     "node": ">=22.23.5"
   },

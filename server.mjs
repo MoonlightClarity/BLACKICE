@@ -11,6 +11,7 @@ import {handleConversationActivityHttp} from './lib/conversation-activity-http.m
 import {createNativePlanningTools} from './lib/native-planning-tools.mjs';
 import {NativeTaskContextBridge,createNativeTaskContextTool} from './lib/native-task-context-bridge.mjs';
 import http from 'node:http';
+import { checkGitHubCli } from './lib/github-cli-status.mjs';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -826,6 +827,9 @@ export async function createHarnessServer(options = {}) {
         if (options.signedBrowser === true) await browserImport.status();
         const remote = req.headers['x-blackice-remote'] === '1';
         return json(res, 200, { ...status(req), remoteAccess: { ...(remoteAccess?.status() || { available: false, enabled: false }), client: remote ? 'remote' : 'local', localManagement: !remote }, desktopLifecycle: { ...(options.desktopLifecycle?.status?.() || { available: false }), localManagement: !remote } });
+      }
+      if (pathname === '/api/github-cli/status' && req.method === 'GET') {
+        return json(res, 200, await checkGitHubCli());
       }
       if (pathname === '/api/chat-mode' || pathname.startsWith('/api/chat-mode/')) return json(res, 410, { error: CHAT_MODE_RETIRED_MESSAGE, code: 'CHAT_MODE_RETIRED' });
       if (pathname === '/api/chatgpt-connector' || pathname.startsWith('/api/chatgpt-connector/')) {

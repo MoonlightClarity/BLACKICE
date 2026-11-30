@@ -234,7 +234,7 @@ test('picker hides and restores a provider directly without changing its selecte
   // The fixture DOM has limited compound selector support; match controls by dataset.
   const control=(id,name)=>Array.from(f.panel().querySelectorAll('[data-provider-action]')).find(node=>node.dataset.providerId===id&&node.dataset.providerAction===name);
   await control('alpha','refresh').dispatch('click',{},true);
-  assert.deepEqual(calls.at(-1),{route:'/api/providers/alpha/models',method:'POST',body:{refresh:true,limit:1}});
+  assert.deepEqual(calls.at(-1),{route:'/api/providers/alpha/models',method:'POST',body:{refresh:true,pruneUnlisted:true,limit:1}});
   await control('alpha','hide').dispatch('click',{},true);
   assert.equal(f.groups().some(g=>g.dataset.modelProvider==='alpha'),false);assert.equal(f.select.value,'alpha::free-low');assert.deepEqual(f.changes,[]);
   await control('alpha','restore').dispatch('click',{},true);

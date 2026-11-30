@@ -30,9 +30,9 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     if(!api||pendingAction||destroyed||activating||!opened||select.disabled)return;const visibilityAtStart=visibilityRevision;pendingAction=true;actionMessage=action==='refresh'?'Refreshing '+providerLabel(id)+' catalog…':'Updating provider visibility…';render();
     try{
       if(action==='refresh'){
-        const result=id==='codex'?await api('/api/codex/models?refresh=true','GET',undefined,{deadlineMs:120000}):await api('/api/providers/'+encodeURIComponent(id)+'/models','POST',{refresh:true,limit:1},{deadlineMs:120000});
+        const result=id==='codex'?await api('/api/codex/models?refresh=true','GET',undefined,{deadlineMs:120000}):await api('/api/providers/'+encodeURIComponent(id)+'/models','POST',{refresh:true,pruneUnlisted:true,limit:1},{deadlineMs:120000});
         if(result?.catalogAvailable===false||result?.modelCatalog?.stale){actionMessage=providerLabel(id)+' refresh incomplete. Previous catalog retained if available.';notify(actionMessage,true);}
-        else{actionMessage=providerLabel(id)+' catalog refreshed. Saved selections unchanged.';notify(actionMessage);}
+        else{const removed=result?.prunedModels?.length||0;actionMessage=providerLabel(id)+(removed?' catalog refreshed; '+removed+' obsolete model ID'+(removed===1?'':'s')+' removed.':' catalog refreshed. Saved selections are current.');notify(actionMessage);}
       }else{
         const saved=await api('/api/runtime/settings/model-provider-visibility','POST',{providerId:id,hidden:action==='hide'});
         // The live settings stream may already have delivered a later save

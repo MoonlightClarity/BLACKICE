@@ -1,6 +1,7 @@
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, writeFile, readFile, rename, symlink, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -483,6 +484,72 @@ test('controlled field outcomes retain dispatch and verification without storing
     if(mode==='different'){assert.equal(receipt.code,'BROWSER_FIELD_VALUE_DIFFERENT');assert.equal(receipt.receipt.filled,false);}
     assert.doesNotMatch(stored(dataDir,pending.jobId),new RegExp(marker));
     assert.equal((await api.call('blackice_browser_action',args,client)).jobId,pending.jobId);assert.equal(writes,1);
+  });
+});
+
+
+test('guarded direct writes accept the current hash and reject stale or missing preimages without changes', async t => {
+  const {api,cwd}=await harness(t),file=path.join(cwd,'guarded.txt');
+  const before='original guarded bytes',after='replacement guarded bytes';
+  await writeFile(file,before);
+  const expectedHash=createHash('sha256').update(before).digest('hex');
+  const request={requestId:'matching-write-hash',action:'write',path:'guarded.txt',text:after,expectedHash};
+  const job=await api.call('blackice_workspace_write',request,client),done=await waitJob(api,job.jobId);
+  assert.equal(done.status,'succeeded');assert.equal(await readFile(file,'utf8'),after);
+  const receipt=JSON.parse(done.result.text.text);
+  assert.equal(receipt.previousHash,expectedHash);assert.equal(receipt.sha256,createHash('sha256').update(after).digest('hex'));
+  const stale=await api.call('blackice_workspace_write',{...request,requestId:'stale-write-hash',text:'must not replace'},client);
+  const staleDone=await waitJob(api,stale.jobId);
+  assert.equal(staleDone.status,'failed');assert.equal(await readFile(file,'utf8'),after);
+  assert.match(staleDone.result.text.text,/WORKSPACE_WRITE_CONFLICT/);
+  const missing=await api.call('blackice_workspace_write',{...request,requestId:'missing-write-preimage',path:'missing-parent/file.txt'},client);
+  const missingDone=await waitJob(api,missing.jobId);
+  assert.equal(missingDone.status,'failed');assert.match(missingDone.result.text.text,/WORKSPACE_WRITE_CONFLICT/);
+  assert.equal((await readdir(cwd)).includes('missing-parent'),false);
+  assert.equal((await api.call('blackice_workspace_write',request,client)).jobId,job.jobId);
+  assert.equal(await readFile(file,'utf8'),after);
+});
+
+test('private direct fill receipts preserve bounded normalization and length facts without values or replay', async t => {
+  const cases=[
+    {name:'telephone',fieldNormalization:{kind:'telephone-formatting',requestedCharacters:10,observedCharacters:14},expectedNormalization:{kind:'telephone-formatting',requestedCharacters:10,observedCharacters:14}},
+    {name:'spinbutton',fieldNormalization:{kind:'spinbutton-integer-formatting',requestedCharacters:2,observedCharacters:1},expectedNormalization:{kind:'spinbutton-integer-formatting',requestedCharacters:2,observedCharacters:1}},
+    {name:'truncated',different:true,fieldLengthLimit:{maxLength:255,requestedCharacters:555,observedCharacters:255},expectedLimit:{maxLength:255,requestedCharacters:555,observedCharacters:255}},
+    {name:'zero-limit',different:true,fieldLengthLimit:{maxLength:0,requestedCharacters:2,observedCharacters:0},expectedLimit:{maxLength:0,requestedCharacters:2,observedCharacters:0}},
+    {name:'unknown-normalization',fieldNormalization:{kind:'arbitrary private value',requestedCharacters:10,observedCharacters:14}},
+    {name:'invalid-normalization-count',fieldNormalization:{kind:'telephone-formatting',requestedCharacters:'private marker',observedCharacters:14}},
+    {name:'invalid-limit',different:true,fieldLengthLimit:{maxLength:-1,requestedCharacters:555,observedCharacters:255}},
+    {name:'non-boundary-limit',different:true,fieldLengthLimit:{maxLength:255,requestedCharacters:555,observedCharacters:200}},
+  ];
+  for(const scenario of cases)await t.test(scenario.name,async t=>{
+    const marker='private-form-input-marker';let writes=0;
+    const browser=new BrowserWorkspace({driver:{
+      status:()=>({contained:true,available:true,tabs:[{tabId:'one',documentId:'one:1',url:'https://example.test/form'}],activeTab:'one'}),
+      perform:async args=>{
+        const page={tabId:'one',documentId:'one:1',url:'https://example.test/form',frames:[{frame:'main',elements:[{ref:'field',role:'textbox',value:marker}]}]};
+        if(args.action==='snapshot')return page;
+        writes++;
+        return {...page,inputDispatched:true,actionDispatched:true,
+          ...(scenario.different?{success:false,code:'BROWSER_FIELD_VALUE_DIFFERENT',fieldValueState:'different',error:marker}:{}),
+          ...(scenario.fieldNormalization?{fieldNormalization:{...scenario.fieldNormalization,rawValue:marker}}:{}),
+          ...(scenario.fieldLengthLimit?{fieldLengthLimit:{...scenario.fieldLengthLimit,rawValue:marker}}:{}),
+          receipt:{filled:!scenario.different,characters:args.text.length,input:'browser'}};
+      },close:async()=>{},
+    }});
+    t.after(()=>browser.close());
+    const {api,dataDir}=await harness(t,{browser});
+    const args={requestId:'bounded-fill-'+scenario.name,action:'fill',tabId:'one',ref:'field',text:marker};
+    const job=await api.call('blackice_browser_action',args,client),done=await waitJob(api,job.jobId);
+    assert.equal(done.status,scenario.different?'failed':'succeeded');
+    const receipt=JSON.parse(done.result.text.text);
+    assert.deepEqual(receipt.fieldNormalization,scenario.expectedNormalization);
+    assert.deepEqual(receipt.fieldLengthLimit,scenario.expectedLimit);
+    assert.equal(receipt.inputDispatched,true);assert.equal(receipt.pageContentOmitted,true);
+    if(scenario.expectedLimit)assert.match(receipt.error,new RegExp('declared '+scenario.expectedLimit.maxLength+'-character maximum'));
+    assert.doesNotMatch(stored(dataDir,job.jobId),new RegExp(marker));
+    assert.doesNotMatch(JSON.stringify(done),/private marker|arbitrary private value/);
+    assert.equal((await api.call('blackice_browser_action',args,client)).jobId,job.jobId);
+    assert.equal(writes,1);
   });
 });
 
