@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.88",
+  "version": "2.40.89",
   "publish": true,
-  "appFingerprint": "68ca9dfb5d1e87699f91cd43c760069101b27da4e60298b64eafabc8df5f1e4e",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.88.json",
+  "appFingerprint": "ccc31f7cdad73747b3baf63b2a3df0285e78e031857737bc6a13236b5a17a746",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.89.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.88",
-    "reviewedAppFingerprint": "68ca9dfb5d1e87699f91cd43c760069101b27da4e60298b64eafabc8df5f1e4e",
+    "reviewedVersion": "2.40.89",
+    "reviewedAppFingerprint": "ccc31f7cdad73747b3baf63b2a3df0285e78e031857737bc6a13236b5a17a746",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Reviewed the browser/bridge outcome repairs and final source candidate 35df2203842946597a415757ada5999022cad458, including the complete published main d5c85890e52ffe2436d0d57dca46d34ad05b332c and independently accepted 15d9927ae98d03f992bb0bf6dd68179a12c9629a ancestry. General action/observation/artifact outcomes, native dispatch evidence, superseded UI lifecycle errors, and fresh-reference recovery were reviewed with preserved genuine-failure controls. The canonical dirty-checkout warning from the previous release remains: that separate working copy has not been newly accepted, and its current bytes are not asserted equal to a missing historical per-file hash snapshot. This acknowledgement binds accepted ancestry and that warning to this version/fingerprint; full source qualification and hosted installer verification remain separate evidence."
+    "note": "Reviewed source 6f3162cc3b48b712f08098552bcf250b03cb5b3b, including published main 6c5d9c12a32f11fd821ed92f211254970325211c and independently accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a. Preserves installed provider catalog reconciliation, embedded-frame/corrected-call recovery and Gmail cleanup; adds verified overnight browser/archive/patch/write repairs, GitHub Config and skills, and Tasks UI removal. The separate canonical dirty checkout remains unaccepted working material, preserved on disk; its current bytes are not asserted equal to a missing historical per-file snapshot. This acknowledgement binds accepted ancestry and that warning to this exact version and fingerprint; full source qualification and hosted installer qualification remain separate evidence."
   }
 }
