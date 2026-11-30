@@ -33,7 +33,7 @@ Pollinations Classic is a retained legacy preset, not a current setup choice. Op
 
 In Config → Models → Add API, expand Find model API providers · keyed or keyless. Search provider names, model IDs, and API addresses, or filter by authentication, source and provider-reported free-model pricing.
 
-Reviewed BLACKICE adapters include their implemented request protocol and setup guidance. Keyless applies only to documented no-key operation (such as Kilo anonymous access or a local Ollama endpoint). It does not mean unlimited quota.
+Reviewed BLACKICE adapters include their implemented request protocol and setup guidance. Keyless applies only to documented no-key operation (such as Kilo anonymous access or a local Ollama endpoint). Kilo anonymous access is limited to free models and is rate limited; keyless does not mean unlimited quota.
 
 External provider listings come from https://models.dev/api.json with a ten-minute cache and an explicit fetch timestamp. A declared environment variable indicates keyed configuration. The absence of one does not prove keyless access. An externally reported OpenAI-compatible endpoint may open an unsaved custom connection draft; unsupported native protocols remain reference-only.
 
