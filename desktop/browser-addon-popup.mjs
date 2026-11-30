@@ -42,19 +42,26 @@ export function addonPopupBounds({ contentBounds, anchorRect, popupSize, workAre
 }
 
 /** Adapt the pinned popup's native geometry events before it is shown.
- * Intrinsic preferred size remains unchanged unless the display is smaller. */
+ * Preferred content minima are converted to outer native window bounds. */
 export function bindAddonPopupGeometry(popup, { screen } = {}) {
   const window = popup?.browserWindow, host = popup?.parent;
   if (!window || !host || !screen || typeof screen.getDisplayNearestPoint !== 'function')
     throw new TypeError('Add-on popup geometry needs its native host, window, and screen.');
   let disposed = false, preferredSize = null;
   const live = () => !disposed && !window.isDestroyed() && !host.isDestroyed();
-  const boundsFor = (size = preferredSize || window.getBounds()) => {
+  const boundsFor = (size = preferredSize) => {
+    const outer = window.getBounds(), client = size ? window.getContentBounds() : null;
+    // Chromium's preferred size is a content minimum and can truncate a
+    // fractional layout pixel. Native window borders consume additional space.
+    const popupSize = size ? {
+      width: size.width + Math.max(0, outer.width - client.width) + 1,
+      height: size.height + Math.max(0, outer.height - client.height) + 1,
+    } : outer;
     const contentBounds = host.getContentBounds(), anchorRect = popup.anchorRect;
     const point = { x: Math.round(contentBounds.x + anchorRect.x + anchorRect.width / 2),
       y: Math.round(contentBounds.y + anchorRect.y + anchorRect.height / 2) };
     const display = screen.getDisplayNearestPoint(point);
-    return addonPopupBounds({ contentBounds, anchorRect, popupSize: size, workArea: display.workArea, alignment: popup.alignment });
+    return addonPopupBounds({ contentBounds, anchorRect, popupSize, workArea: display.workArea, alignment: popup.alignment });
   };
   const reposition = () => {
     if (!live()) return;

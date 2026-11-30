@@ -123,12 +123,14 @@ export class BrowserSurfaceHost {
       return this.status();
     }
     if (typeof request.tabId !== 'string' || !request.tabId || request.tabId.length > 200) throw Error('Choose a current BLACKICE browser tab.');
-    this.hide(); const generation = this.generation, tab = this.driver.tab(request.tabId);
+    const tab = this.driver.tab(request.tabId);
+    this.hide(); const generation = this.generation;
     this.pending = tab;
     // Script/file dialogs can be retired before native interaction takes over.
     // HTTP authentication remains pending while its live view is attached.
     try {
       if (tab.window && !tab.window.isDestroyed() && tab.pendingInteraction) await this.driver.setHumanSurface(tab, true);
+      if (generation !== this.generation) return this.status();
       await this.driver.activate(tab, undefined, { forHumanSurface: true });
       if (generation !== this.generation) return this.status();
       if (host.isDestroyed()) return this.hide();
@@ -144,10 +146,10 @@ export class BrowserSurfaceHost {
       if (host.isDestroyed() || tab.window.isDestroyed()) return this.hide();
       return this.status();
     } catch (error) {
-      // A later selection or hide owns the surface now. Match the superseded
-      // success path; an obsolete activation cannot fail the current page.
-      if (generation !== this.generation) return this.status();
-      this.hide(); throw error;
+      // Preserve the original failure for IPC diagnostics without disturbing
+      // a newer selection or a deliberately hidden surface.
+      if (generation === this.generation) this.hide();
+      throw error;
     }
   }
 }

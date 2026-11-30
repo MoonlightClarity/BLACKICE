@@ -279,8 +279,10 @@
 .next-browser-personal-menu select{min-height:30px;padding:4px 24px 4px 7px;background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:4px}
 .next-browser-zoom-controls{display:flex;gap:3px;align-items:center}
 .next-browser-zoom-controls output{min-width:46px;text-align:center;font-size:12px}
-.next-browser-extension-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap;padding-top:6px}
-.next-browser-extension-actions button{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;min-height:28px}
+.next-browser-addons-toolbar{display:flex;flex:0 1 auto;align-items:center;gap:5px;min-width:0;max-width:min(44%,440px)}
+.next-browser-addons-toolbar>button{flex:none;min-height:32px;font-size:11px;white-space:nowrap}
+.next-browser-extension-actions{display:flex;flex:0 1 auto;gap:5px;align-items:center;flex-wrap:nowrap;min-width:0;max-width:330px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.next-browser-extension-actions button{flex:none;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;min-height:32px}
 .next-browser-personal-panel{flex:1;min-height:0;overflow:auto;padding:18px 22px;background:var(--next-workspace-background,var(--panel))}
 .next-browser-personal-panel[hidden],.next-browser-extension-actions[hidden],.next-browser-find[hidden],.next-native-browser-page[hidden]{display:none}
 .next-browser-personal-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1000px}

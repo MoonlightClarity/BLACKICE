@@ -1257,7 +1257,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   tab(id) { const tab = this.tabs.get(id || this.activeTab); if (!tab || tab.window?.isDestroyed()) throw error('Choose an existing browser tab, or open a URL first.'); return tab; }
   removeTab(tab) {
     this.cancelAuthentication(tab);
-    if (this.surface?.current === tab) this.surface.hide();
+    if (this.surface?.current === tab || this.surface?.pending === tab) this.surface.hide();
     this.tabs.delete(tab.id); this.protection.forgetTab(tab.id);
     for (const child of this.tabs.values()) if (child.parentTabId === tab.id) child.parentTabId = this.tabs.has(tab.parentTabId) ? tab.parentTabId : null;
     for (const [key, id] of this.ownerActiveTabs) if (id === tab.id) { const next = [...this.tabs.values()].find(item => browserOwnerKey(item.owner) === key); if (next) this.ownerActiveTabs.set(key, next.id); else this.ownerActiveTabs.delete(key); }
@@ -1323,6 +1323,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   }
   closeTab(tab) {
     this.cancelAuthentication(tab);
+    if (this.surface?.current === tab || this.surface?.pending === tab) this.surface.hide();
     tab.closing = true; tab.suspending = false;
     if (tab.window && !tab.window.isDestroyed()) tab.window.destroy(); else this.removeTab(tab);
     this.persist(); this.emit('changed');

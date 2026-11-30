@@ -20,8 +20,12 @@ export function createBrowserPersonal({ mount, bridge, getTab, openUrl, refresh 
   const star = button('☆', () => void bookmark(), 'next-browser-bookmark');
   star.className = 'next-browser-bookmark'; star.setAttribute('aria-label', 'Bookmark this page'); star.title = 'Bookmark this page (Ctrl+D)'; star.setAttribute('aria-pressed', 'false');
   address.insertBefore(star, mount.querySelector('#next-browser-tools-toggle'));
-  const actions = el('div', '', 'next-browser-extension-actions'); actions.id = 'next-browser-extension-actions'; actions.setAttribute('aria-label', 'Add-on actions'); actions.hidden = true;
-  address.parentElement.append(actions);
+  const addonsToolbar = el('div', '', 'next-browser-addons-toolbar'); addonsToolbar.id = 'next-browser-addons-toolbar';
+  const actionsToggle = button('Add-ons', () => void setActionsVisible(actions.hidden), 'next-browser-extension-actions-toggle');
+  actionsToggle.setAttribute('aria-controls', 'next-browser-extension-actions'); actionsToggle.setAttribute('aria-expanded', 'false');
+  const actions = el('div', '', 'next-browser-extension-actions'); actions.id = 'next-browser-extension-actions'; actions.setAttribute('role', 'group'); actions.setAttribute('aria-label', 'Add-on actions'); actions.hidden = true;
+  addonsToolbar.append(actionsToggle, actions); address.insertBefore(addonsToolbar, star);
+  addonsToolbar.addEventListener('keydown', event => { if (event.key === 'Escape' && !actions.hidden) { event.preventDefault(); event.stopPropagation(); void setActionsVisible(false, true); } });
   const menu = el('div', '', 'next-browser-personal-menu');
   for (const name of ['Bookmarks', 'Add-ons']) menu.append(button(name, event => void show(name, event.target), 'next-browser-' + labelKey(name)));
   menu.append(button('Find in page', () => showFind(), 'next-browser-find-toggle'));
@@ -85,6 +89,10 @@ export function createBrowserPersonal({ mount, bridge, getTab, openUrl, refresh 
     } catch (error) { fail(error); return false; }
     finally { if (!destroyed) setBusy(false); }
   }
+  async function setActionsVisible(visible, restoreFocus = false) {
+    const saved = await mutate({ action: 'preferences', patch: { extensionActionsVisible: visible } });
+    if (saved && restoreFocus && !destroyed) actionsToggle.focus({ preventScroll: true });
+  }
   async function pageAction(action, extra = {}) {
     const tab = availableTab(); if (!tab) return;
     await mutate({ action, tabId: tab.tabId, ...extra });
@@ -105,15 +113,27 @@ export function createBrowserPersonal({ mount, bridge, getTab, openUrl, refresh 
     const factor = state.current?.tabId === tab?.tabId ? state.current?.zoomFactor : 1;
     zoomLabel.textContent = Math.round((Number.isFinite(factor) ? factor : 1) * 100) + '%';
     const extensions = list(state.extensions).filter(item => item.enabled && item.loaded && item.hasAction);
-    const key = JSON.stringify([extensions.map(item => [item.id, item.name]), busy, tab?.tabId]);
-    if (key !== actionKey) {
-      actionKey = key; actions.replaceChildren(); actions.hidden = !extensions.length;
+    const key = JSON.stringify(extensions.map(item => [item.id, item.name]));
+    let actionsChanged = key !== actionKey;
+    if (actionsChanged) {
+      const focusedId = actions.contains(doc.activeElement) ? doc.activeElement.id : null;
+      actionKey = key; actions.replaceChildren();
       for (const extension of extensions) {
-        const control = button(extension.name || extension.id, event => void activateExtension(extension.id, event.currentTarget || event.target)); control.dataset.extensionAction = extension.id;
-        control.disabled = busy || !tab; control.title = 'Open ' + (extension.name || 'add-on'); actions.append(control);
+        const control = button(extension.name || extension.id, event => void activateExtension(extension.id, event.currentTarget || event.target), 'next-browser-extension-action-' + extension.id); control.dataset.extensionAction = extension.id;
+        control.title = 'Open ' + (extension.name || 'add-on'); actions.append(control);
       }
-      onGeometry();
+      actions.append(button('Manage', event => void show('Add-ons', event.currentTarget || event.target), 'next-browser-manage-addons'));
+      if (focusedId) ([...actions.querySelectorAll('button')].find(control => control.id === focusedId) || actionsToggle).focus({ preventScroll: true });
     }
+    // Keep action nodes and their geometry stable while a popup opens. Only an
+    // explicit, successfully saved preference changes toolbar visibility.
+    const hidden = state.preferences?.extensionActionsVisible !== true;
+    if (actions.hidden !== hidden) { actions.hidden = hidden; actionsChanged = true; }
+    actionsToggle.disabled = busy; actionsToggle.setAttribute('aria-expanded', String(!hidden));
+    actionsToggle.title = hidden ? 'Show add-on actions' : 'Hide add-on actions';
+    for (const control of actions.querySelectorAll('[data-extension-action]')) control.disabled = busy || !tab;
+    actions.querySelector('#next-browser-manage-addons').disabled = busy;
+    if (actionsChanged) onGeometry();
     if (tab?.tabId !== currentTabId) {
       currentTabId = tab?.tabId || null;
       if (!find.hidden) { findCount.textContent = ''; void searchPage(true, false); }
@@ -237,7 +257,7 @@ export function createBrowserPersonal({ mount, bridge, getTab, openUrl, refresh 
   return {
     enabled: true, enter() { if (!destroyed) { active = true; void load(); } },
     leave() { active = false; readSequence++; close(false); if (!find.hidden) hideFind(); },
-    destroy() { this.leave(); destroyed = true; clearTimeout(findTimer); panel.remove(); find.remove(); menu.remove(); star.remove(); actions.remove(); },
+    destroy() { this.leave(); destroyed = true; clearTimeout(findTimer); panel.remove(); find.remove(); menu.remove(); star.remove(); addonsToolbar.remove(); },
     update, refresh: load, shortcut, show, close,
     get searchEngine() { return state.preferences?.searchEngine || 'google'; },
   };

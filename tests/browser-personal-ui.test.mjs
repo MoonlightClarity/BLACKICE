@@ -14,23 +14,29 @@ function control(parent, label) { const result = parent.querySelectorAll('button
 async function fixture(t) {
   const dom = planningDOM(t); dom.document.defaultView = globalThis.window;
   dom.mount.innerHTML = '<div class="next-native-browser"><div class="next-browser-navigation"><form id="next-browser-form"><input id="next-browser-url"><button id="next-browser-tools-toggle">Tools</button></form><div id="next-browser-tools"><button id="next-browser-downloads-toggle">Downloads</button></div></div><div class="next-native-browser-content"><div id="next-browser-native-page"></div></div></div>';
-  const calls = [], changes = [], visits = [], notices = [], state = sampleState(); let installError = '', refreshes = 0;
+  const calls = [], changes = [], visits = [], notices = [], state = sampleState(); let installError = '', preferencesError = '', actionHold = null, refreshes = 0;
   let tab = { tabId: 'first', url: 'https://example.test/', title: 'Example' };
   const bridge = { async browserPersonal(request) {
     calls.push(structuredClone(request));
     if (request.action === 'extension-install') { if (installError) throw Error(installError); state.extensions.push({ id: 'addon', name: 'Test add-on', version: '1.0', enabled: true, loaded: true, hasAction: true, hasOptions: true }); }
     else if (request.action === 'extension-enable') { const item = state.extensions.find(item => item.id === request.id); item.enabled = request.enabled; item.loaded = request.enabled; }
     else if (request.action === 'extension-remove') state.extensions = state.extensions.filter(item => item.id !== request.id);
+    else if (request.action === 'extension-action' && actionHold) await actionHold;
     else if (request.action === 'bookmark-add') { assert.equal(request.tabId, tab.tabId); assert.equal(request.url, undefined); state.bookmarks.push({ id: 'bookmark', url: tab.url, title: tab.title }); }
     else if (request.action === 'bookmark-remove') state.bookmarks = state.bookmarks.filter(item => item.id !== request.id);
-    else if (request.action === 'preferences') Object.assign(state.preferences, request.patch);
+    else if (request.action === 'preferences') { if (preferencesError) throw Error(preferencesError); Object.assign(state.preferences, request.patch); }
     else if (request.action === 'find') return { matches: 3, activeMatchOrdinal: 1 };
     else if (request.action === 'zoom') state.current = { ...state.current, tabId: request.tabId, zoomFactor: request.factor ?? state.current.zoomFactor + request.delta * .1 };
     return structuredClone(state);
   } };
-  const personal = createBrowserPersonal({ mount: dom.mount, bridge, getTab: () => tab, openUrl: async url => visits.push(url), refresh: async () => { refreshes++; }, notice: (...args) => notices.push(args), onPanelChange: value => changes.push(value) });
+  const options = { mount: dom.mount, bridge, getTab: () => tab, openUrl: async url => visits.push(url), refresh: async () => { refreshes++; }, notice: (...args) => notices.push(args), onPanelChange: value => changes.push(value) };
+  let personal = createBrowserPersonal(options);
   t.after(() => personal.destroy()); personal.enter(); await sleep(0);
-  return { ...dom, state, calls, changes, visits, notices, personal, setTab(value) { tab = value; personal.update(); }, setInstallError(value) { installError = value; }, get refreshes() { return refreshes; } };
+  return { ...dom, state, calls, changes, visits, notices, get personal() { return personal; },
+    setTab(value) { tab = value; personal.update(); }, setInstallError(value) { installError = value; },
+    setPreferencesError(value) { preferencesError = value; }, holdAction(value) { actionHold = value; }, get refreshes() { return refreshes; },
+    async recreate() { personal.destroy(); personal = createBrowserPersonal(options); personal.enter(); await sleep(0); },
+  };
 }
 
 test('personal manager has bounded entry points and hides the native page until closed', async t => {
@@ -61,7 +67,7 @@ test('failed add-on install preserves the entered source, shows the error, and p
   await until(() => f.$('#next-browser-personal-body').textContent.includes('Test add-on') && f.$('#next-browser-extension-source').value === '');
   assert.equal(f.calls.filter(call => call.action === 'extension-install').length, 2);
   assert.match(f.$('#next-browser-personal-status').textContent, /Reload pages that were already open/);
-  assert.equal(f.$('#next-browser-extension-actions').hidden, false);
+  assert.equal(f.$('#next-browser-extension-actions').hidden, true, 'Installation must not force an add-on toolbar open.');
 });
 
 test('add-on enable, action, options and removal controls retain extension identity and current tab', async t => {
@@ -72,6 +78,8 @@ test('add-on enable, action, options and removal controls retain extension ident
   assert.equal(control(row, 'Open').disabled, true); assert.equal(control(row, 'Options').disabled, true);
   await f.click(control(row, 'Enable')); await until(() => f.$('.next-browser-personal-row').textContent.includes('Disable'));
   f.setTab({ tabId: 'second', url: 'https://two.test/', title: 'Second' });
+  await f.click('#next-browser-personal-close');
+  await f.click('#next-browser-extension-actions-toggle'); await until(() => !f.$('#next-browser-extension-actions').hidden);
   await f.click(f.$('[data-extension-action="addon"]'));
   await until(() => f.calls.some(call => call.action === 'extension-action'));
   assert.deepEqual(f.calls.find(call => call.action === 'extension-action'), { action: 'extension-action', id: 'addon', tabId: 'second' });
@@ -81,7 +89,7 @@ test('add-on enable, action, options and removal controls retain extension ident
   assert.ok(f.calls.some(call => call.action === 'extension-options' && call.id === 'addon'));
   await f.personal.show('Add-ons'); await f.click(control(f.$('.next-browser-personal-row'), 'Remove'));
   await until(() => f.state.extensions.length === 0);
-  assert.equal(f.$('#next-browser-extension-actions').hidden, true);
+  assert.equal(f.$('[data-extension-action="addon"]'), null, 'A removed add-on no longer has an action.');
 });
 
 test('bookmark star saves the displayed page and a bookmark opens without leaving the manager over the page', async t => {
@@ -203,6 +211,7 @@ test('add-on popups receive their actual toolbar or manager button bounds before
   const f = await fixture(t);
   f.state.extensions.push({ id: 'addon', name: 'Reader', version: '1', enabled: true, loaded: true, hasAction: true });
   await f.personal.refresh();
+  await f.click('#next-browser-extension-actions-toggle'); await until(() => !f.$('#next-browser-extension-actions').hidden);
   const toolbar = f.$('[data-extension-action="addon"]'), toolbarRect = { x: 820, y: 170, width: 84, height: 32 };
   toolbar.getBoundingClientRect = () => ({ ...toolbarRect, top: 170, left: 820 });
   await f.click(toolbar); await until(() => f.calls.some(call => call.action === 'extension-action'));
@@ -213,4 +222,77 @@ test('add-on popups receive their actual toolbar or manager button bounds before
   await f.click(manager); await until(() => f.calls.filter(call => call.action === 'extension-action').length === 2);
   assert.deepEqual(f.calls.filter(call => call.action === 'extension-action').at(-1).anchorRect, managerRect);
   assert.equal(f.$('#next-browser-personal-panel').hidden, true);
+});
+
+test('main-toolbar add-on disclosure stays on demand and restores its saved choice after refresh', async t => {
+  const f = await fixture(t);
+  f.state.extensions.push({ id: 'addon', name: 'Reader', version: '1', enabled: true, loaded: true, hasAction: true });
+  await f.personal.refresh();
+  let toggle = f.$('#next-browser-extension-actions-toggle'), actions = f.$('#next-browser-extension-actions');
+  assert.ok(toggle, 'Installed actions must have a visible disclosure in the main toolbar.');
+  assert.equal(toggle.closest('#next-browser-form'), f.$('#next-browser-form'));
+  for (let node = toggle; node; node = node.parentElement) assert.equal(node.hidden, false);
+  assert.equal(actions.hidden, true);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(toggle.getAttribute('aria-controls'), actions.id);
+  await f.click(toggle); await until(() => !actions.hidden);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(actions.closest('#next-browser-form'), f.$('#next-browser-form'), 'Actions belong to the existing address row.');
+  assert.equal(f.state.preferences.extensionActionsVisible, true);
+  assert.equal(f.$('#next-browser-native-page').hidden, false, 'Disclosure does not replace the displayed page with the manager.');
+  await f.personal.refresh(); assert.equal(actions.hidden, false);
+  await f.recreate();
+  toggle = f.$('#next-browser-extension-actions-toggle'); actions = f.$('#next-browser-extension-actions');
+  assert.equal(f.mount.querySelectorAll('#next-browser-extension-actions-toggle').length, 1);
+  assert.equal(actions.hidden, false); assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  await f.click(toggle); await until(() => actions.hidden);
+  assert.equal(f.state.preferences.extensionActionsVisible, false);
+  f.state.extensions[0].version = '2'; await f.personal.refresh(); assert.equal(actions.hidden, true);
+  await f.recreate();
+  assert.equal(f.$('#next-browser-extension-actions').hidden, true);
+  assert.equal(f.$('#next-browser-extension-actions-toggle').getAttribute('aria-expanded'), 'false');
+  assert.deepEqual(f.calls.filter(call => call.action === 'preferences').map(call => call.patch), [
+    { extensionActionsVisible: true }, { extensionActionsVisible: false },
+  ]);
+});
+
+test('failed add-on visibility saves keep the previous saved choice and report the error', async t => {
+  const f = await fixture(t);
+  f.state.extensions.push({ id: 'addon', name: 'Reader', enabled: true, loaded: true, hasAction: true });
+  await f.personal.refresh();
+  const failure = 'The browser settings could not be saved.';
+  f.setPreferencesError(failure);
+  await f.click('#next-browser-extension-actions-toggle');
+  await until(() => f.notices.some(([message, error]) => message === failure && error));
+  assert.equal(f.$('#next-browser-extension-actions').hidden, true);
+  assert.equal(f.$('#next-browser-extension-actions-toggle').getAttribute('aria-expanded'), 'false');
+  assert.equal(f.calls.filter(call => call.action === 'preferences').length, 1);
+  f.setPreferencesError(''); await f.click('#next-browser-extension-actions-toggle');
+  await until(() => !f.$('#next-browser-extension-actions').hidden);
+  f.setPreferencesError(failure); await f.click('#next-browser-extension-actions-toggle');
+  await until(() => f.notices.filter(([message, error]) => message === failure && error).length === 2);
+  assert.equal(f.$('#next-browser-extension-actions').hidden, false);
+  assert.equal(f.$('#next-browser-extension-actions-toggle').getAttribute('aria-expanded'), 'true');
+  assert.equal(f.state.preferences.extensionActionsVisible, true);
+  assert.equal(f.calls.filter(call => call.action === 'preferences').length, 3, 'Each deliberate toggle makes one save attempt.');
+});
+
+test('an opening add-on action retains its visible anchor and dispatches only once while busy', async t => {
+  const f = await fixture(t);
+  f.state.extensions.push({ id: 'addon', name: 'Reader', enabled: true, loaded: true, hasAction: true });
+  await f.personal.refresh(); await f.click('#next-browser-extension-actions-toggle');
+  await until(() => !f.$('#next-browser-extension-actions').hidden);
+  const action = f.$('[data-extension-action="addon"]'), anchorRect = { x: 780, y: 90, width: 90, height: 30 };
+  action.getBoundingClientRect = () => anchorRect;
+  let release; f.holdAction(new Promise(resolve => { release = resolve; }));
+  await f.click(action); await until(() => f.calls.some(call => call.action === 'extension-action'));
+  const retainedWhilePending = f.$('[data-extension-action="addon"]') === action;
+  const disabledWhilePending = action.disabled;
+  await f.click(action);
+  const pendingRequests = f.calls.filter(call => call.action === 'extension-action');
+  release(); await until(() => !f.$('[data-extension-action="addon"]').disabled);
+  assert.equal(retainedWhilePending, true, 'Opening a popup cannot replace its invoking control.');
+  assert.equal(disabledWhilePending, true);
+  assert.equal(f.$('[data-extension-action="addon"]'), action, 'Settling the popup request keeps the same anchor node.');
+  assert.deepEqual(pendingRequests, [{ action: 'extension-action', id: 'addon', tabId: 'first', anchorRect }]);
 });

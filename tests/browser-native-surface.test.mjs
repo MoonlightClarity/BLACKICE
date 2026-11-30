@@ -144,3 +144,37 @@ test('the native adapter retains one WebContents while reparenting and routes br
   popupContents.emit('destroyed');
   assert.equal(parent.children.has(popup.view), false, 'Script-closed popups must remove their native child view.');
 });
+
+test('an invalid attachment cannot hide an already displayed tab', async () => {
+  const f = fixture();
+  await f.surface.perform(f.window, { action: 'attach', tabId: 'first', bounds });
+  const before = f.events.length;
+  await assert.rejects(f.surface.perform(f.window, { action: 'attach', tabId: 'missing', bounds }), /Missing tab/);
+  assert.equal(f.surface.status().tabId, 'first');
+  assert.equal(f.surface.status().attached, true);
+  assert.equal(f.pages.get('first').humanSurface, true);
+  assert.equal(f.events.slice(before).some(event => event[0] === 'hide'), false);
+});
+
+test('an invalid attachment cannot revoke a valid pending tab', async () => {
+  const activation = deferred(), f = fixture({ activate: () => activation.promise });
+  const pending = f.surface.perform(f.window, { action: 'attach', tabId: 'first', bounds });
+  await assert.rejects(f.surface.perform(f.window, { action: 'attach', tabId: 'missing', bounds }), /Missing tab/);
+  activation.resolve();
+  const result = await pending;
+  assert.equal(result.attached, true);
+  assert.equal(result.tabId, 'first');
+  assert.deepEqual(f.events.filter(event => event[0] === 'attach').map(event => event[1]), ['first']);
+});
+
+test('revoking a pending dialog transition does not activate its retired tab', async () => {
+  const transition = deferred(), activated = [];
+  const f = fixture({ human: (_tab, enabled) => enabled ? transition.promise : Promise.resolve(),
+    activate: async tab => { activated.push(tab.id); } });
+  f.pages.get('first').pendingInteraction = { kind: 'javascript-dialog' };
+  const pending = f.surface.perform(f.window, { action: 'attach', tabId: 'first', bounds });
+  f.surface.hide(); f.pages.delete('first'); transition.resolve();
+  assert.equal((await pending).attached, false);
+  assert.deepEqual(activated, [], 'Revoked pre-activation work must not recreate or activate a retired page.');
+  assert.equal(f.events.some(event => event[0] === 'attach'), false);
+});

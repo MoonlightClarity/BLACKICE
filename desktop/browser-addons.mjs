@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { addonAnchorToDip, bindAddonPopupGeometry } from './browser-addon-popup.mjs';
 
@@ -28,7 +29,8 @@ async function defaultRuntime() {
   const [shim, store, electron] = await Promise.all([
     import('electron-chrome-extensions'), import('electron-chrome-web-store'), import('electron'),
   ]);
-  return { ...shim, ...store, screen: electron.screen };
+  return { ...shim, ...store, screen: electron.screen,
+    namespacePreloadPath: fileURLToPath(new URL('./browser-addon-namespace.cjs', import.meta.url)) };
 }
 function contained(root, target) {
   const relative = path.relative(root, target);
@@ -58,7 +60,7 @@ export class BrowserAddons extends EventEmitter {
     this.selectBrowserTab = selectTab; this.removeBrowserTab = removeTab; this.runtimeFactory = runtime;
     this.records = new Map(); this.queue = Promise.resolve(); this.popups = new Set();
     this.registeredTabs = new Map(); this.error = null; this.disposed = false; this.internalMutation = 0;
-    this.internalUnloads = new Set(); this.unregisteringTabs = new Set();
+    this.internalUnloads = new Set(); this.unregisteringTabs = new Set(); this.namespacePreloadIds = [];
   }
   init() {
     if (!this.initializing) this.initializing = this.initialize().catch(cause => {
@@ -104,6 +106,18 @@ export class BrowserAddons extends EventEmitter {
       },
       requestPermissions: async () => true,
     });
+    // The shim installs chrome APIs first. New Chromium versions also expose a
+    // distinct browser namespace, so align it before extension code starts.
+    if (this.runtime.namespacePreloadPath) {
+      try {
+        for (const type of ['frame', 'service-worker']) this.namespacePreloadIds.push(
+          this.session.registerPreloadScript({ type, filePath: this.runtime.namespacePreloadPath }));
+      } catch (cause) {
+        try { this.releaseNamespacePreloads(); }
+        catch (cleanup) { throw new AggregateError([cause, cleanup], 'Add-on namespace setup and cleanup failed.'); }
+        throw cause;
+      }
+    }
     this.popupListener = popup => this.observePopup(popup);
     this.shim.on('browser-action-popup-created', this.popupListener);
     this.loadedListener = (_event, extension) => {
@@ -333,13 +347,27 @@ export class BrowserAddons extends EventEmitter {
   closePopups(id) {
     for (const popup of this.popups) if (!id || popup.extensionId === id) { popup.destroy(); this.popups.delete(popup); }
   }
+  releaseNamespacePreloads() {
+    const errors = [];
+    for (const id of this.namespacePreloadIds.splice(0)) {
+      try { this.session.unregisterPreloadScript(id); } catch (cause) { errors.push(cause); }
+    }
+    if (errors.length) throw new AggregateError(errors, 'Add-on namespace preload cleanup failed.');
+  }
   dispose() {
     if (this.disposed) return;
-    this.disposed = true; this.closePopups();
-    if (this.loadedListener) this.session.extensions.off('extension-loaded', this.loadedListener);
-    if (this.unloadedListener) this.session.extensions.off('extension-unloaded', this.unloadedListener);
-    if (this.popupListener) this.shim.off('browser-action-popup-created', this.popupListener);
-    for (const { contents } of this.registeredTabs.values()) if (!contents.isDestroyed()) this.shim.removeTab(contents);
-    this.registeredTabs.clear();
+    this.disposed = true;
+    const errors = [];
+    try {
+      this.closePopups();
+      if (this.loadedListener) this.session.extensions.off('extension-loaded', this.loadedListener);
+      if (this.unloadedListener) this.session.extensions.off('extension-unloaded', this.unloadedListener);
+      if (this.popupListener) this.shim.off('browser-action-popup-created', this.popupListener);
+      for (const { contents } of this.registeredTabs.values()) if (!contents.isDestroyed()) this.shim.removeTab(contents);
+      this.registeredTabs.clear();
+    } catch (cause) { errors.push(cause); }
+    try { this.releaseNamespacePreloads(); } catch (cause) { errors.push(cause); }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length) throw new AggregateError(errors, 'Add-ons cleanup failed.');
   }
 }

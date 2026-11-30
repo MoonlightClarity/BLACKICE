@@ -7,7 +7,7 @@ import path from 'node:path';
 import { BrowserAddons, extensionIdFromSource } from '../desktop/browser-addons.mjs';
 
 const id = 'a'.repeat(32);
-async function fixture(t) {
+async function fixture(t, { initialize = true } = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'blackice-addons-'));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const loaded = new Map(), calls = [], events = new EventEmitter();
@@ -46,7 +46,7 @@ async function fixture(t) {
   const createTab = async details => { calls.push(['create', details]); return [{ id: 5 }, host]; };
   const options = { session, extensionsPath: path.join(directory, 'addons'), getHostWindow: () => host, createTab, runtime: async () => runtime };
   const manager = new BrowserAddons(options); t.after(() => manager.dispose());
-  await manager.init();
+  if (initialize) await manager.init();
   return { directory, session, loaded, calls, runtime, manager, options };
 }
 
@@ -228,4 +228,111 @@ test('Disposing while a download finishes unloads the late add-on and does not s
   assert.equal(loaded.has(id), false);
   const saved = JSON.parse(await fs.readFile(path.join(directory, 'addons/installed.json'), 'utf8'));
   assert.deepEqual(saved.extensions, []);
+});
+
+async function namespaceFixture(t, { registrationError = null, cleanupError = null } = {}) {
+  const f = await fixture(t, { initialize: false });
+  const namespacePath = path.join(f.directory, 'namespace.cjs');
+  const registered = new Map([['external-preload', { type: 'frame', filePath: path.join(f.directory, 'external.cjs') }]]);
+  const ownedIds = [], unregistered = [], controls = { registrationError, cleanupError };
+  let sequence = 0;
+  f.runtime.namespacePreloadPath = namespacePath;
+  f.session.registerPreloadScript = details => {
+    f.calls.push(['preload-register', { ...details }]);
+    if (details.filePath === namespacePath && details.type === 'service-worker' && controls.registrationError) {
+      throw controls.registrationError;
+    }
+    const key = 'preload-' + (++sequence);
+    registered.set(key, { ...details });
+    if (details.filePath === namespacePath) ownedIds.push(key);
+    return key;
+  };
+  f.session.unregisterPreloadScript = key => {
+    unregistered.push(key);
+    if (ownedIds.includes(key) && controls.cleanupError) throw controls.cleanupError;
+    registered.delete(key);
+  };
+  const OriginalShim = f.runtime.ElectronChromeExtensions;
+  f.runtime.ElectronChromeExtensions = class extends OriginalShim {
+    constructor(options) {
+      super(options);
+      for (const type of ['frame', 'service-worker']) f.session.registerPreloadScript({
+        type, filePath: path.join(f.directory, 'shim-' + type + '.cjs'),
+      });
+      f.calls.push(['shim-ready']);
+    }
+  };
+  return { ...f, namespacePath, registered, ownedIds, unregistered, controls };
+}
+
+test('Namespace preloads follow the shim before extension loading and dispose only their own registrations', async t => {
+  const f = await namespaceFixture(t);
+  const unpacked = path.join(f.directory, 'existing-extension');
+  await fs.mkdir(unpacked);
+  await fs.writeFile(path.join(unpacked, 'manifest.json'), JSON.stringify({
+    manifest_version: 3, name: 'Restored add-on', version: '1.0', testId: id,
+  }));
+  await fs.mkdir(f.options.extensionsPath, { recursive: true });
+  await fs.writeFile(path.join(f.options.extensionsPath, 'installed.json'), JSON.stringify({
+    version: 1, extensions: [{ id, source: 'unpacked', enabled: true, path: unpacked }],
+  }));
+  await f.manager.init();
+  const own = f.calls.map((call, index) => ({ call, index })).filter(({ call }) =>
+    call[0] === 'preload-register' && call[1].filePath === f.namespacePath);
+  assert.deepEqual(own.map(({ call }) => call[1].type), ['frame', 'service-worker']);
+  const shimIndex = f.calls.findIndex(call => call[0] === 'shim-ready');
+  const storeIndex = f.calls.findIndex(call => call[0] === 'store-setup');
+  const loadIndex = f.calls.findIndex(call => call[0] === 'load');
+  assert.ok(shimIndex < own[0].index && own[1].index < storeIndex && storeIndex < loadIndex);
+  assert.equal(f.manager.list()[0].loaded, true);
+  const otherIds = [...f.registered.keys()].filter(key => !f.ownedIds.includes(key));
+  f.manager.dispose();
+  assert.deepEqual([...f.unregistered].sort(), [...f.ownedIds].sort());
+  assert.deepEqual([...f.registered.keys()].sort(), otherIds.sort(), 'shim and unrelated preloads remain registered');
+  f.manager.dispose();
+  assert.equal(f.unregistered.length, 2, 'repeated disposal cannot unregister a different owner');
+});
+
+test('A partial namespace registration failure cleans owned IDs and preserves the original error', async t => {
+  const failure = new Error('Service-worker preload registration failed');
+  const f = await namespaceFixture(t, { registrationError: failure });
+  await assert.rejects(f.manager.init(), cause => cause === failure);
+  assert.match(f.manager.error, /Service-worker preload registration failed/);
+  assert.equal(f.ownedIds.length, 1);
+  assert.deepEqual(f.unregistered, f.ownedIds);
+  assert.ok([...f.registered.values()].every(entry => entry.filePath !== f.namespacePath));
+  assert.equal(f.registered.size, 3, 'the external preload and both shim preloads remain intact');
+  assert.equal(f.calls.some(call => call[0] === 'store-setup' || call[0] === 'load'), false);
+});
+
+test('Namespace registration and cleanup failures both remain observable', async t => {
+  const registration = new Error('Service-worker registration failed');
+  const cleanup = new Error('Owned preload could not be unregistered');
+  const f = await namespaceFixture(t, { registrationError: registration, cleanupError: cleanup });
+  try {
+    await assert.rejects(f.manager.init(), cause => {
+      assert.ok(cause instanceof AggregateError);
+      assert.ok(cause.errors.includes(registration), 'the original registration error is retained');
+      assert.ok(cause.errors.some(error => error === cleanup || error instanceof AggregateError && error.errors.includes(cleanup)),
+        'the original cleanup error is also retained, including within a cleanup aggregate');
+      return true;
+    });
+    assert.equal(f.unregistered.every(key => f.ownedIds.includes(key)), true);
+    assert.equal(f.registered.has('external-preload'), true);
+    assert.equal(f.calls.some(call => call[0] === 'store-setup' || call[0] === 'load'), false);
+  } finally {
+    f.controls.cleanupError = null;
+  }
+});
+
+test('Owned namespace preloads are released even when native popup cleanup throws', async t => {
+  const f = await namespaceFixture(t); await f.manager.init();
+  const failure = new Error('Native popup destroy failed');
+  f.manager.popups.add({ destroy() { throw failure; } });
+  const otherIds = [...f.registered.keys()].filter(key => !f.ownedIds.includes(key));
+  assert.throws(() => f.manager.dispose(), cause => cause === failure, 'the original cleanup error stays observable');
+  assert.deepEqual([...f.unregistered].sort(), [...f.ownedIds].sort(), 'owned preload cleanup still runs');
+  assert.deepEqual([...f.registered.keys()].sort(), otherIds.sort());
+  f.manager.dispose();
+  assert.equal(f.unregistered.length, 2, 'a later dispose does not repeat or widen cleanup');
 });

@@ -4778,3 +4778,44 @@ test('diagnostic producer retains a genuine host renderer failure during protect
   });
   assert.equal(reads,2);
 });
+
+for (const removal of ['explicit close', 'native destruction']) test('closing a pending native surface retires its activation before a later page attaches: ' + removal, async t => {
+  const { driver } = await fixture(t); await driver.init();
+  const { BrowserSurfaceHost } = await import('../desktop/browser-surface.mjs');
+  driver.surface = new BrowserSurfaceHost(driver);
+  const first = driver.newTab('https://fixture.invalid/pending-close');
+  const second = driver.newTab('https://fixture.invalid/survivor');
+  await Promise.all([first.loading, second.loading]);
+  const effects = [];
+  for (const tab of [first, second]) {
+    tab.window.liveSurface = true;
+    tab.window.attach = () => effects.push(['attach', tab.id]);
+  }
+  let rejectActivation;
+  const activation = new Promise((_resolve, reject) => { rejectActivation = reject; });
+  const activate = driver.activate.bind(driver);
+  driver.activate = (tab, ...args) => tab === first ? activation : activate(tab, ...args);
+  const host = { isDestroyed: () => false, getContentSize: () => [1000, 800] };
+  const bounds = { x: 20, y: 100, width: 700, height: 450 };
+  const pending = driver.setHostSurface(host, { action: 'attach', tabId: first.id, bounds })
+    .then(result => ({ result }), error => ({ error }));
+  assert.equal(driver.surface.pending, first);
+  const nativeWindow = first.window, destroy = nativeWindow.destroy.bind(nativeWindow);
+  let revokedBeforeDestroy = null;
+  nativeWindow.destroy = () => { revokedBeforeDestroy = driver.surface.pending === null; destroy(); };
+  if (removal === 'explicit close') driver.closeTab(first);
+  else destroy();
+  const revoked = driver.surface.pending === null;
+  const removed = !driver.tabs.has(first.id);
+  await driver.setHostSurface(host, { action: 'attach', tabId: second.id, bounds });
+  const failure = Error('The retired native page could not complete activation.');
+  rejectActivation(failure);
+  const outcome = await pending;
+  assert.equal(removed, true);
+  if (removal === 'explicit close') assert.equal(revokedBeforeDestroy, true, 'Explicit close revokes before native destruction emits events.');
+  assert.equal(revoked, true, 'Close must immediately revoke pending surface ownership.');
+  assert.equal(outcome.error, failure, 'The IPC boundary must retain the original late error.');
+  assert.equal(driver.surface.status().tabId, second.id);
+  assert.equal(driver.surface.status().attached, true);
+  assert.deepEqual(effects, [['attach', second.id]]);
+});

@@ -84,6 +84,7 @@ test('malformed or unsupported saved data rejects loading without replacing the 
   const malformed = [
     '{broken',
     JSON.stringify({ version: 2, bookmarks: [], preferences: { searchEngine: 'google' } }),
+    JSON.stringify({ version: 1, bookmarks: [], preferences: { searchEngine: 'google', extensionActionsVisible: 'false' } }),
     JSON.stringify({ version: 1, bookmarks: [{ id: 'bad', url: 'javascript:alert(1)', title: 'Bad', createdAt: '2026-11-30T12:00:00.000Z' }],
       preferences: { searchEngine: 'google' } }),
   ];
@@ -107,4 +108,31 @@ test('failed atomic saves leave memory unchanged and later writes can recover', 
   await fs.rmdir(filePath);
   const saved = await store.addBookmark({ url: 'https://example.com/' });
   assert.deepEqual((await new PersonalBrowserStore({ filePath }).init()).state().bookmarks, [saved]);
+});
+
+test('add-on action visibility is optional in legacy records and persists true and false across reopen', async t => {
+  const { store, filePath } = await fixture(t);
+  const bookmark = await store.addBookmark({ url: 'https://example.com/', title: 'Keep' });
+  const legacy = await new PersonalBrowserStore({ filePath }).init();
+  assert.equal(legacy.state().preferences.extensionActionsVisible === true, false);
+  assert.deepEqual(legacy.state().bookmarks, [bookmark]);
+  for (const extensionActionsVisible of [true, false]) {
+    await store.updatePreferences({ extensionActionsVisible });
+    await store.updatePreferences({ searchEngine: 'duckduckgo' });
+    const reopened = await new PersonalBrowserStore({ filePath }).init();
+    assert.deepEqual(reopened.state(), { bookmarks: [bookmark], preferences: { searchEngine: 'duckduckgo', extensionActionsVisible } });
+    assert.equal(JSON.parse(await fs.readFile(filePath, 'utf8')).version, 1);
+  }
+});
+
+test('invalid add-on visibility values preserve the saved choice and file', async t => {
+  const { store, filePath } = await fixture(t);
+  await store.updatePreferences({ extensionActionsVisible: true });
+  const before = await fs.readFile(filePath, 'utf8'), state = store.state();
+  for (const extensionActionsVisible of [undefined, null, 'true', 'false', 0, 1, {}, []])
+    await assert.rejects(store.updatePreferences({ extensionActionsVisible }), invalid);
+  assert.equal(await fs.readFile(filePath, 'utf8'), before);
+  assert.deepEqual(store.state(), state);
+  await store.updatePreferences({ extensionActionsVisible: false });
+  assert.equal((await new PersonalBrowserStore({ filePath }).init()).state().preferences.extensionActionsVisible, false);
 });

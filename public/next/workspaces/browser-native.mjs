@@ -175,6 +175,9 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     activeOperation=null,newTabDrain=false,failedBlankDraft=null,deferredError=null,surfaceReady=false,preferBackendSelection=false,surfaceError=null;
   const tabNodes=new Map();
   const addressDrafts=new Map(),newTabRequests=[];
+  // A closing target stays blocked until its operation and a later status read
+  // agree on its lifetime. Other displayed tabs remain independent of this work.
+  const closingTabs=new Map();
   const authDrafts=new Map(),authPending=new Set(),authAnswered=new Set(),authFocused=new Set();
   const current=()=>!openingBlank&&tabs.find(tab=>tab.tabId===selected)||null;
   const addressKey=()=>openingBlank||selected;
@@ -252,13 +255,16 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     if(error)notify(message,true);
     scheduleGeometry();
   }
+  function retireSurfaceError(){
+    const previousError=surfaceError;surfaceError=null;
+    if(previousError&&ui.status.dataset.error==='true'&&ui.status.textContent===previousError){ui.status.dataset.error='false';ui.status.textContent='';}
+  }
   const surface=createNativeBrowserSurface({
     surface:request=>bridge.browserSurface(request),
     onError:error=>{if(active){pendingSelection=null;surfaceError=error.message;emptyKey='';ui.page.dataset.attached='false';notice(error.message,true);render();}},
     onAttached:tabId=>{if(active&&selected===tabId&&!openingBlank){
       pendingSelection=null;
-      const previousError=surfaceError;surfaceError=null;
-      if(previousError&&ui.status.dataset.error==='true'&&ui.status.textContent===previousError){ui.status.dataset.error='false';ui.status.textContent='';}
+      retireSurfaceError();
       if(emptyKey==='error'){emptyKey='';render();}
       ui.page.dataset.attached='true';
     }},
@@ -284,7 +290,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   function geometry(){
     geometryFrame=null;
     if(geometryTimer!==null){window.clearTimeout(geometryTimer);geometryTimer=null;}
-    if(!active||folderModal||personalPanel||!surfaceReady||mount.hidden||!current()){surface.hide();return;}
+    if(!active||folderModal||personalPanel||!surfaceReady||mount.hidden||!current()||closingTabs.has(selected)){surface.hide();return;}
     const bounds=nativePageBounds(ui.page.getBoundingClientRect(),{width:window.innerWidth,height:window.innerHeight});
     surface.show(selected,bounds);
   }
@@ -369,7 +375,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
       text(panel,key==='error'?'This page could not be displayed.':key==='page'?'Opening page…':key==='new'?'New tab':usage.emptyLabel(),'h1');
       if(key==='error'){
         text(panel,surfaceError,'p');const retry=text(panel,'Retry page','button');retry.type='button';retry.id='next-browser-retry';
-        retry.addEventListener('click',async()=>{const previous=selected;surfaceError=null;emptyKey='';ui.status.dataset.error='false';ui.status.textContent='';render();await refresh();if(active&&current()&&selected===previous)surface.retry();});
+        retry.addEventListener('click',async()=>{const previous=selected;retireSurfaceError();emptyKey='';ui.status.dataset.error='false';ui.status.textContent='';render();await refresh();if(active&&current()&&selected===previous)surface.retry();});
       }else if(key!=='page')text(panel,'Enter an address above to open a tab.','p');
     }
     if(!tab)surface.hide();
@@ -378,7 +384,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   }
   function select(tabId){
     if(!active||busy||!tabs.some(tab=>tab.tabId===tabId))return;
-    personal.close?.(false);surfaceError=null;
+    personal.close?.(false);retireSurfaceError();
     selectionRevision++;
     preferBackendSelection=false;surfaceReady=true;
     pendingNavigation=null;
@@ -397,16 +403,41 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   }
   function newTab(){
     if(!active||destroyed)return;
-    personal.close?.(false);surfaceError=null;
+    personal.close?.(false);retireSurfaceError();
     const request={revision:++selectionRevision};newTabRequests.push(request);openingBlank=request;
     preferBackendSelection=false;
     if(failedBlankDraft){addressDrafts.set(request,failedBlankDraft);failedBlankDraft=null;}
     refreshSequence++;surface.hide();ui.page.dataset.attached='false';paintAddress(true);render();ui.url.focus({preventScroll:true});
     void drainNewTabs();
   }
+  function beginClosing(ids){
+    const intent={ids:new Set(ids),pending:true,closed:new Set()};
+    for(const id of intent.ids)closingTabs.set(id,intent);
+    if(intent.ids.has(selected)){
+      pendingSelection=null;retireSurfaceError();
+      surface.hide();ui.page.dataset.attached='false';
+    }
+    return intent;
+  }
+  function settleClosing(intent,closedIds=[]){
+    if(!intent?.pending)return;
+    intent.pending=false;intent.closed=new Set(closedIds);
+    // A read started before the close outcome cannot establish whether a failed
+    // close left its target alive. Reconcile only through a later accepted read.
+    refreshSequence++;
+    for(const id of intent.closed){intent.ids.add(id);closingTabs.set(id,intent);addressDrafts.delete(id);}
+    tabs=tabs.filter(tab=>!intent.closed.has(tab.tabId));
+    if(intent.closed.has(selected)){selected=null;if(active)ui.page.dataset.attached='false';}
+    if(intent.closed.has(pendingSelection))pendingSelection=null;
+  }
   function applyStatus(data,{preferred}={}){
     if(!active||!data||!Array.isArray(data.tabs))return;
-    const previous=selected,previousTabs=tabs,previousView=JSON.stringify(usage.view);tabs=nativeBrowserTabs(data);
+    const observed=nativeBrowserTabs(data),observedIds=new Set(observed.map(tab=>tab.tabId));
+    for(const [id,intent] of closingTabs){
+      if(!intent.pending&&(!intent.closed.has(id)||!observedIds.has(id)))closingTabs.delete(id);
+    }
+    const previous=selected,previousTabs=tabs,previousView=JSON.stringify(usage.view);
+    tabs=observed.filter(tab=>!closingTabs.get(tab.tabId)?.closed.has(tab.tabId));
     usage.update({...data,tabs});
     folders.update(data);
 
@@ -421,7 +452,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     selected=[preferred,popup,opener,pendingSelection,scopeChanged?usage.selection():null,preferBackendSelection?nativeBrowserSelection(scoped):null,selected,usage.selection()].find(id=>visible.some(tab=>tab.tabId===id))||nativeBrowserSelection(scoped,selected);
     // Status can hand off to a popup or replace a closed page before the next
     // geometry paint. Revoke its old attachment now, including late errors.
-    if(selected!==previous){surfaceError=null;surface.hide();ui.page.dataset.attached='false';}
+    if(selected!==previous){retireSurfaceError();surface.hide();ui.page.dataset.attached='false';}
     usage.rememberSelection(selected);
     if((popup&&selected===popup)||(opener&&selected===opener)){selectionRevision++;pendingSelection=selected;}
     preferBackendSelection=false;surfaceReady=true;
@@ -444,10 +475,12 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     if(action!=='open'&&!tabId)return;
     if(action==='close'&&tabs.find(tab=>tab.tabId===tabId)?.inUse&&!window.confirm('This tab is marked in use. Close it anyway?'))return;
     const navigation=['open','navigate','back','forward','reload'].includes(action);
-    if(navigation){personal.close?.(false);surfaceError=null;}
+    if(navigation){personal.close?.(false);retireSurfaceError();}
     const operation={action,tabId:action==='open'?null:tabId,url:extra.url,existing:new Set(tabs.map(tab=>tab.tabId)),
       selectionRevision:options.newTab?.revision??selectionRevision,newTab:options.newTab||null};
     activeOperation=operation;pendingNavigation=navigation?operation:null;refreshSequence++;
+    const closingSelected=action==='close'&&selected===tabId;
+    const closeIntent=action==='close'?beginClosing([tabId]):null;
     busy=true;ui.status.dataset.error='false';render();
     try{
       const result=await api('/api/browser/action','POST',{action,browser:'relay',...(action==='open'?{}:{tabId}),...extra},{deadlineMs:30000});
@@ -462,10 +495,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
         if(ownsSelection){selected=result.tabId;pendingSelection=selected;}
 
       }else if(action==='navigate'&&addressDrafts.get(key)?.revision===submittedAddressRevision)addressDrafts.delete(key);
-      if(action==='close'){
-        addressDrafts.delete(tabId);
-        if(selected===tabId){selected=null;pendingSelection=null;surface.hide();}
-      }
+      if(closeIntent)settleClosing(closeIntent,[tabId]);
       refreshSequence++;
       if(active){
         await refresh(action==='open'&&ownsSelection?{preferred:selected}:{});
@@ -475,6 +505,11 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
       }
     }catch(error){
       if(!destroyed&&activeOperation===operation){
+        if(closeIntent){
+          settleClosing(closeIntent);
+          if(active)await refresh(closingSelected&&operation.selectionRevision===selectionRevision?{preferred:tabId}:{});
+          if(destroyed||activeOperation!==operation)return;
+        }
         if(options.newTab){
           if(openingBlank===options.newTab){failedBlankDraft=addressDrafts.get(options.newTab)||null;openingBlank=null;if(active)paintAddress(true);}
           addressDrafts.delete(options.newTab);
@@ -492,16 +527,25 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     if(!candidates.length){notice('All tabs are marked in use. Release a mark before bulk closing.');return;}
     const warning='Close '+candidates.length+' unused tabs? Tabs marked in use will stay open.\n\n'+named.slice(0,35).join('\n');
     if(typeof window.confirm!=='function'||!window.confirm(warning))return;
+    const closeIntent=beginClosing(candidates.map(tab=>tab.tabId)),closeSelection=selected,closeRevision=selectionRevision;
+    refreshSequence++;
     busy=true;newTabRequests.length=0;ui.status.dataset.error='false';render();
     try{
       const result=await api('/api/browser/close-all','POST',{},{deadlineMs:30000});
       if(destroyed)return;
-      selected=null;pendingSelection=null;openingBlank=null;surface.hide();addressDrafts.clear();
-      refreshSequence++;await refresh();
+      settleClosing(closeIntent,Array.isArray(result.closedTabIds)?result.closedTabIds:[]);
+      if(active)await refresh();
+      if(destroyed)return;
       const outcome=browserCloseAllOutcome(result,tabs);
       if(outcome.incomplete)notice(outcome.message,true);
       else notify(outcome.message);
-    }catch(error){if(active)notice(error.message,true);}
+    }catch(error){
+      if(!destroyed){
+        settleClosing(closeIntent);
+        if(active)await refresh(closeRevision===selectionRevision?{preferred:closeSelection}:{});
+        if(!destroyed){if(active)notice(error.message,true);else deferredError=error.message;}
+      }
+    }
     finally{busy=false;if(active)render();void drainNewTabs();}
   }
   ui.form.addEventListener('submit',event=>{
@@ -560,7 +604,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   const unsubscribeTabSelected=bridge.onBrowserTabSelected?.(tabId=>{
     if(!active||destroyed||typeof tabId!=='string'||!tabId||tabId.length>200)return;
     selectionRevision++;preferBackendSelection=false;pendingSelection=tabId;
-    personal.close?.(false);surfaceError=null;surface.hide();ui.page.dataset.attached='false';
+    personal.close?.(false);retireSurfaceError();surface.hide();ui.page.dataset.attached='false';
     void refresh({preferred:tabId});
   });
   const observer=typeof window.ResizeObserver==='function'?new window.ResizeObserver(scheduleGeometry):null;
@@ -582,7 +626,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
       if(geometryFrame!==null)window.cancelAnimationFrame(geometryFrame);geometryFrame=null;
       if(geometryTimer!==null)window.clearTimeout(geometryTimer);geometryTimer=null;
       ui.page.dataset.attached='false';surface.hide();},
-    destroy(){this.leave();destroyed=true;usage.destroy();folders.destroy();personal.destroy();newTabRequests.length=0;addressDrafts.clear();authDrafts.clear();ui.authUser.value='';ui.authPassword.value='';surface.destroy();observer?.disconnect();unsubscribeShortcut?.();unsubscribeTabSelected?.();
+    destroy(){this.leave();destroyed=true;usage.destroy();folders.destroy();personal.destroy();newTabRequests.length=0;addressDrafts.clear();authDrafts.clear();ui.authUser.value='';ui.authPassword.value='';surface.destroy();closingTabs.clear();observer?.disconnect();unsubscribeShortcut?.();unsubscribeTabSelected?.();
       document.removeEventListener('keydown',keydown);window.removeEventListener('resize',scheduleGeometry);
       window.removeEventListener('scroll',scheduleGeometry,true);mount.innerHTML='';},
   };

@@ -2,23 +2,30 @@
 
 This file describes the current Windows release. Historical details and exact installer evidence remain available in the [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
 
-## BLACKICE 2.40.91 — tab-close stability
+## BLACKICE 2.40.92 — browser display and add-on usability
 
-- Fixes an application shutdown when closing browser tabs, including several tabs in quick succession. Native tab destruction could reach the add-on removal callback after the driver had already retired the tab, producing an unhandled rejected promise. The callback now follows the extension runtime's synchronous contract and recognizes completed native cleanup.
-- Keeps explicit extension requests to close live tabs working, including a live tab being suspended. Missing live references and genuine synchronous close failures remain errors.
-- Prevents add-on host re-registration and manager disposal from closing browser-owned pages as a side effect of internal unregistration. Remaining tabs retain their saved identities through ordinary shutdown and restart.
-- Preserves the existing fatal error handler and diagnostic instrumentation. This correction addresses the callback lifecycle that produced the error.
+- Corrects stale display work around closing browser tabs. Closing intent revokes the target's attachment before asynchronous destruction, and obsolete status or geometry updates cannot display that target again. Both current and pending native attachments are retired by exact tab identity.
+- Validates an attachment target before changing a healthy native view. Missing targets and genuine attachment exceptions retain their original errors and diagnostic path; obsolete callbacks cannot detach a newer selected page.
+- Retires a replaced page's current error banner with that page. Successful replacement and add-on-driven selection no longer leave the retired page's failure as the current status. Historical notifications, unrelated errors, receipt validation and genuine Retry behavior remain.
+- Reconciles uncertain close outcomes with fresh state without repeating the close. A surviving tab can become usable again; confirmed closed tabs remain excluded if a later status read fails. Background and protected tabs retain their display.
+- Places Add-ons in the existing address toolbar with an on-demand disclosure. Installed action buttons are collapsed by default, can be shown or hidden in the same row, and preserve that choice across Reload UI and application restart. Installation does not force a second toolbar row. Action anchors stay stable while an action is pending; failed preference saves preserve the previous choice.
+- Corrects an extension popup feedback loop at the native sizing boundary. Chromium's preferred content minimum is converted to outer window dimensions using measured client insets and outward fractional-size rounding. This prevents undersized viewports from repeatedly adding scrollbars and changing preferred size, while preserving legitimate resizing and display-boundary clipping.
+- Aligns Chromium's native `browser` extension namespace with the existing patched `chrome` namespace in extension frames and service workers. This repairs the observed uBlock Origin Lite worker startup and dashboard-gear failures. It reuses existing API implementations and preserves their results and errors. Owned preload registrations are cleaned up without removing other registrations.
 
 ## Verification scope
 
-The released 2.40.90 app was independently reproduced quitting after an ordinary native close with the actual pinned extension runtime registered. The captured rejection and native destruction timestamps identify the callback ordering; the app's original fatal handler remained active.
+Focused regressions cover close and selection ownership, late responses, failed state reconciliation, current versus historical errors, toolbar persistence and save failure, popup content sizing and normal growth/shrinkage, namespace isolation, and registration/disposal failures. Existing rapid-close callback and unregister protections continue to pass.
 
-The corrected native app passed ordinary closing, a rapid sequence of native close-button inputs, fresh-page interaction, and shutdown/restart with the exact remaining tab IDs preserved. The same fixture reported no unhandled rejection or uncaught exception. Thirteen new lifecycle regression cases cover removal, suspension, disposal, internal unregistration and genuine failure propagation; the focused six-file check passed all 73 tests.
+The full native application passed ordinary and rapid tab closing, automatic survivor attachment, fresh-page input and exact remaining-tab restoration. Original errors and failed diagnostic attempts were retained rather than relabeled as successful.
 
-Publication uses the existing full Windows source qualification and exact-installer qualification, with results bound to the release's source and artifact receipts. These checks establish the tested behavior and do not imply that every browser extension or possible workload has been exercised.
+An isolated native run with the installed uBlock Origin Lite version **2026.1124.1811** at **250% display scaling** verified a running background worker, populated popup and responsive Settings dashboard, trusted gear activation, manager Options, stable popup geometry and content fit. It also verified the expanded toolbar choice after Reload UI, a subsequent native tab selection, and the collapsed choice after application restart. Both test application processes exited normally.
+
+Publication uses the existing full Windows source qualification and exact-installer qualification, with results bound to source and artifact receipts. The extension checks establish the behavior above; they do not establish complete Chrome API compatibility or exhaustively verify content-blocking and permission-management behavior.
 
 The release uses the existing per-user Windows installer and preserves the Relay profile, including owner-edited skills and identity files. Signing remains optional; consult the release manifest for the artifact's actual signing status and the published checksums for its exact bytes.
 
-## Previous Windows release: 2.40.90
+## Previous Windows release: 2.40.91
 
-The preceding release added personal browser controls and add-on management, corrected extension popup geometry, added explicit tab debugging recordings, improved post-action error reporting, moved normal and Long Context choices into the persistent model picker, and corrected Runtime's type-specific Add flow. Those changes remain included. No browsing-history feature is added.
+The preceding release corrected application shutdown caused by native tab destruction reaching the add-on removal callback after the driver had retired the tab. Its synchronous callback contract, internal-unregistration protection, fatal error handler and diagnostic instrumentation remain included.
+
+The personal browser controls, add-on management, explicit tab debugging recordings, persistent normal and Long Context model choices, and type-specific Runtime Add flow from 2.40.90 also remain included. No browsing-history feature is added.
