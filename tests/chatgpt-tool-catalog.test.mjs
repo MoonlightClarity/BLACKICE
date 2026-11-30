@@ -42,6 +42,10 @@ const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).ma
     return { ...tool, inputSchema: { ...tool.inputSchema, properties, oneOf: previous.oneOf } };
   }
   const action = name => ({ type: 'string', const: name });
+  // Review the pointer split explicitly while preserving the frozen catalog.
+  const pointerProperties = excluded => Object.fromEntries(
+    [...Object.keys(previous.properties), 'observationReceipt']
+      .filter(key => !excluded.includes(key)).map(key => [key, {}]));
   const expected = withoutDescriptions(withTaskContext({
     properties: {
       key: { ...previous.properties.key, ...browserPressKeySchema },
@@ -53,8 +57,20 @@ const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).ma
       { type: 'object', properties: { action: action('type'), text: { type: 'string', minLength: 1, maxLength: 16384 },
         expectedDocumentId: { type: 'string', minLength: 1, maxLength: 200 }, expectedUrl: { type: 'string', minLength: 1, maxLength: 20000 } },
         required: ['action', 'text', 'expectedDocumentId', 'expectedUrl'] },
+      { type: 'object', properties: {
+          ...pointerProperties(['x', 'y']),
+          action: { type: 'string', enum: ['click', 'hover'] },
+          ref: { type: 'string', minLength: 1, pattern: '\\S' },
+        }, required: ['action', 'ref'], additionalProperties: false },
+      { type: 'object', properties: {
+          ...pointerProperties(['ref']),
+          action: { type: 'string', enum: ['click', 'hover'] },
+          x: { type: 'number' }, y: { type: 'number' },
+          expectedDocumentId: { type: 'string', minLength: 1, maxLength: 200 },
+          expectedUrl: { type: 'string', minLength: 1, maxLength: 20000 },
+        }, required: ['action', 'x', 'y', 'expectedDocumentId', 'expectedUrl'], additionalProperties: false },
       { ...browserPressArgumentsSchema, properties: { action: action('press') }, required: ['action', 'key'] },
-      { type: 'object', properties: { action: { type: 'string', enum: previous.properties.action.enum.filter(name => !['fill', 'type', 'press'].includes(name)) } },
+      { type: 'object', properties: { action: { type: 'string', enum: previous.properties.action.enum.filter(name => !['fill', 'type', 'press', 'click', 'hover'].includes(name)) } },
         required: ['action'] },
     ],
   }));

@@ -13,7 +13,7 @@ test('contained browser exposes screenshot-relative visual control input with it
  const fields=BROWSER_TOOL.inputSchema.properties;
  assert.match(fields.x.description,/visible page control/);
  assert.match(fields.x.description,/screenshot-relative CSS pixels/);
- assert.match(fields.expectedDocumentId.description,/coordinate click or hover/);
+ assert.match(fields.expectedDocumentId.description,/coordinate input.*current screenshot's documentId and matching URL/);
 });
 
 test('contained ownership and sign-in pause retain BLACKICE-only task browser routing',async t=>{
