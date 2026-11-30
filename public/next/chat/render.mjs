@@ -4,6 +4,7 @@ import { bindChatSvgPreviews } from './svg-previews.mjs';
 import { text, formatDate } from '../core/dom.mjs';
 import { runText, displayChatRequest, messagesOfRun, chatResponseState, windowedRuns, windowedMessages, CHAT_MESSAGE_BATCH, rootId, lastRunId, running, CHAT_INDEX_BATCH, conversationIndexWindow, conversationGoalStatus, projectSkillLoadReceipts, projectPlanningModuleReceipts } from './model.mjs';
 import { chatOptionChoices } from './options-model.mjs';
+import { modelContextChoices } from './model-context-options.mjs';
 import { createRegisteredArtifactResolver } from '../../conversation-model.mjs';
 import { chatToolFailure,projectToolFailureHistory } from './tool-failure.mjs';
 import { taskPlanView } from '../../task-plan-model.mjs';
@@ -641,8 +642,9 @@ export function paintHistory(view, runs, { count=12, markdown, onOlder, onStop, 
   for(const key of disclosures.keys())if(!shown.some(run=>key.startsWith(run.id+':')))disclosures.delete(key);
   if(restoreFocus&&doc.activeElement!==focused)restoreFocus.focus({preventScroll:true});
 }
-export function paintModels(view,status,selected={}) {
-  const choices=chatOptionChoices(status||{},typeof selected==='string'?{model:selected}:selected);
+export function paintModels(view,status,selected={},context) {
+  const canonical=chatOptionChoices(status||{},typeof selected==='string'?{model:selected}:selected);
+  const choices=context===undefined?canonical:modelContextChoices(status||{},canonical,context);
   const fill=(select,items,value,{retain=false}={})=>{
     if(!select)return;
     // Runtime status can arrive repeatedly while the model menu is open.
@@ -664,7 +666,7 @@ export function paintModels(view,status,selected={}) {
     const chosen=items.some(row=>row.id===value&&(retain||!row.disabled))?value:'default';
     if(select.value!==chosen)select.value=chosen;
   };
-  fill(view.model,choices.models,choices.selected.model,{retain:true});
+  fill(view.model,choices.models,choices.modelValue??choices.selected.model,{retain:true});
   if(view.model) {
     const current=choices.defaultInfo;
     const detail=current?.connectionRemoved?'The default API connection was removed. Choose another model.':current?.id?'Default resolves to '+current.id+(current.available?'':' (currently unavailable)'):'Default model has not yet been resolved.';

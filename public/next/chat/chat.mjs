@@ -15,6 +15,7 @@ import {diagnosticAlarmCopy,latestDiagnosticAlarms} from './tool-failure.mjs';
 import { initAttachmentsUI } from '../../attachments-ui.mjs';
 import { escapeHTML, stableId } from '../core/dom.mjs';
 import { normalizeChatOptions, validateChatOptions, savedChatExecutionMode } from './options-model.mjs';
+import { modelContextSelection } from './model-context-options.mjs';
 import { createConversationModelSelection, concreteChatModel } from './model.mjs';
 import { createArtifactViewer } from './artifacts.mjs';
 import { planningActivityForEvent, mergePlanningActivity, chatProgressPreview } from './planning-timeline.mjs';
@@ -31,12 +32,12 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     const result=await api('/api/local-models/remove','POST',{providerId,model});
     if(!state.destroyed&&state.active)refreshChoices(result.status);
   },onBeforeSelect:async choice=>{
-    const status=getStatus?.()||{},selected=choice.id==='default'?status.defaultModel:choice.id;
+    const status=getStatus?.()||{},model=choice.modelId||choice.id,selected=model==='default'?status.defaultModel:model;
     if(typeof selected!=='string')return;
     const delimiter=selected.indexOf('::');if(delimiter<1)return;
-    const providerId=selected.slice(0,delimiter),model=selected.slice(delimiter+2);
+    const providerId=selected.slice(0,delimiter),localModel=selected.slice(delimiter+2);
     if((status.providers||[]).find(item=>item.id===providerId)?.preset!=='llamacpp')return;
-    await api('/api/local-models/activate','POST',{providerId,model});
+    await api('/api/local-models/activate','POST',{providerId,model:localModel});
   },onSetupProvider:typeof onNavigate==='function'?id=>onNavigate('settings',{modelProviderId:id}):undefined,onEnableProvider:async id=>{
     const owner=root(),fresh=await enableProviderForModel(api,runtimeStatus,id);
     if(state.destroyed||!state.active||root()!==owner)return null;
@@ -106,7 +107,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   const selectedBucket=()=>state.selected?.state||state.bucket;
   const contextMount=mount.ownerDocument.createElement('section');
   view.form.parentElement.insertBefore(contextMount,view.form);
-  const contextControls=createContextControls({mount:contextMount,id:'next-chat-context',automaticCompaction:true,api,
+  const contextControls=createContextControls({mount:contextMount,id:'next-chat-context',automaticCompaction:true,meterOnly:true,api,
     draftStorage:{read:()=>{const saved=localStorage.getItem('blackice.next.contextDrafts');return saved&&saved.length<=64000?JSON.parse(saved):{};},
       write:value=>localStorage.setItem('blackice.next.contextDrafts',JSON.stringify(value))},
     onClose:()=>view.input.focus({preventScroll:true}),
@@ -128,14 +129,16 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       lastCompaction:saved.lastCompaction,contextOrigin:saved.contextOrigin,target:saved.target,reason:saved.reason,
       busy:state.pending||state.managing,loading:state.loading,readonly:selectedBucket()!=='active'});
   }
+  let modelChoices;
   const refreshChoices=(status=getStatus?.()||runtimeStatus)=>{
     runtimeStatus=status;
     state.options.model=modelSelections.read(root(),state.runs).model;
-    const choices=paintModels(view,status,state.options);
-    modelPicker.update({models:choices.models,status,selected:choices.selected.model});
-    state.options=normalizeChatOptions({model:view.model.value,effort:view.effort.value,
-      serviceTier:view.tier.value,planningExecutionMode:view.executionMode.value});
     if(!state.selected&&!contextControls.dirty)contextControls.reconcile(runtimeStatus.runtimeSettings?.defaultContext);
+    const choices=modelChoices=paintModels(view,status,state.options,contextControls.value);
+    modelPicker.update({models:choices.models,status,selected:choices.modelValue});
+    // Picker variants are UI identities; provider requests keep the canonical model.
+    state.options=normalizeChatOptions({model:choices.selected.model,effort:view.effort.value,
+      serviceTier:view.tier.value,planningExecutionMode:view.executionMode.value});
     syncContext();
   };
   const persistOptions=()=>{try{const general=normalizeChatOptions(state.options);localStorage.setItem('blackice.next.chatOptions',JSON.stringify({...general,model:'default',planningExecutionMode:newPlanningExecutionMode}));}catch{}};
@@ -473,7 +476,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     state.messageLimits=messageLimitsAfterRefresh(state.runs,runs,state.messageLimits);
     state.runs=runs;state.lastLoadedAt=Date.now();
     if(refresh)void goalControls.refresh();
-    restoreExecution(id,runs);refreshChoices();syncContext({select:!refresh,reconcile:refresh});
+    restoreExecution(id,runs);syncContext({select:!refresh,reconcile:refresh});refreshChoices();
     render({preserve:refresh});
     // Resolve names for stored attachment IDs without blocking the transcript.
     if(runs.some(run=>Array.isArray(run.attachmentIds)&&run.attachmentIds.length)) {
@@ -716,7 +719,11 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     [view.tier,'serviceTier'],[view.executionMode,'planningExecutionMode']])element?.addEventListener('change',()=>{
       if(key==='model'){
         if(state.pending){refreshChoices(runtimeStatus);return;}
-        try{state.options.model=modelSelections.choose(root(),element.value,runtimeStatus);}catch(error){refreshChoices();showError(error);return;}
+        try{
+          const selection=modelContextSelection(modelChoices,element.value);
+          state.options.model=modelSelections.choose(root(),selection.model,runtimeStatus);
+          if(selection.contextPreset)contextControls.selectPreset(selection.contextPreset);
+        }catch(error){refreshChoices();showError(error);return;}
       }else state.options[key]=element.value;
       refreshChoices();persistOptions();
     });

@@ -4,6 +4,8 @@ import { recordedChatModels, conversationModelEvidence, createConversationModelS
 import { projectFamily } from '../public/next/chat/reader-model.mjs';
 import { chatOptionChoices, validateChatOptions } from '../public/next/chat/options-model.mjs';
 import { submitChat } from '../public/next/chat/send.mjs';
+import { modelContextChoices, modelContextSelection } from '../public/next/chat/model-context-options.mjs';
+import { contextOptions, conversationContext } from '../public/next/core/context-controls.mjs';
 const nemotron='kilo_free::nvidia/nemotron-3.5-super-vl:free',laguna='kilo_free::poolside/laguna-s-2.1:free';
 const run=(id,model='default',resolvedModel,thread='thread-'+id)=>({
   id,taskId:'chat-'+id,status:'completed',settled:true,createdAt:'2026-10-31T08:00:00Z',
@@ -164,4 +166,85 @@ test('live authoritative identity replaces remembered identity and cannot leak b
   assert.equal(conversationModelEvidence([merged]).model,nemotron);
   assert.doesNotMatch(JSON.stringify(merged),/raw-payload-must-stay-out/);assert.equal(merged.events.length,0);
   assert.equal(mergeChatRunUpdate(projected,{...fresh,id:'unrelated'}),projected);
+});
+
+const nativeVariantStatus={
+  defaultModel:'gpt-6-luna',
+  models:[{id:'gpt-6-luna',displayName:'GPT-6 Luna',available:true,
+    runtimeDefaultContextWindowTokens:272000,contextWindowTokens:272000,
+    maxContextWindowTokens:872000,effectiveContextWindowPercent:95}],
+};
+const nativeVariantChoices=context=>modelContextChoices(nativeVariantStatus,
+  chatOptionChoices(nativeVariantStatus,{model:'gpt-6-luna'}),context);
+
+test('Long Context picker selection saves and reopens canonical model plus explicit context',async()=>{
+  const choices=nativeVariantChoices({preset:'model'});
+  const long=choices.models.find(row=>row.modelId==='gpt-6-luna'&&row.contextPreset==='extended');
+  const selected=modelContextSelection(choices,long.id),disk=storage();
+  const selections=createConversationModelSelection({storage:disk});
+  selections.choose('new',selected.model,nativeVariantStatus);
+  const afterReload=createConversationModelSelection({storage:disk}).read('new');
+  assert.equal(afterReload.model,'gpt-6-luna','The presentation ID never enters the model preference.');
+  const context=contextOptions({preset:selected.contextPreset}),requests=[];
+  await submitChat({api:async(path,method,body)=>{requests.push({path,body});return path==='/api/workflows'?body:{id:'long-run'};},
+    runs:[],task:'Start with the selected capacity',cwd:'C:/fixture',model:afterReload.model,context});
+  assert.deepEqual(requests.map(call=>call.path),['/api/workflows','/api/runs']);
+  const workflow=JSON.parse(JSON.stringify(requests[0].body));
+  const agent=workflow.nodes.find(node=>node.type==='agent');
+  assert.equal(agent.model,'gpt-6-luna');
+  assert.deepEqual(agent.context,{preset:'extended',windowTokens:null,autoCompact:true});
+  assert.deepEqual(workflow.settings.context,agent.context);
+  assert.equal(JSON.stringify(requests).includes(long.id),false);
+  const saved={...run('long-run','gpt-6-luna'),workflow,
+    nodes:{[agent.id]:{status:'completed',threadId:'native-thread',resolvedModel:'gpt-6-luna'}}};
+  const projected=projectFamily({runs:[saved]}).runs;
+  const reopened=conversationContext(projected);
+  assert.deepEqual(reopened.context,context);
+  const restored=nativeVariantChoices(reopened.context);
+  assert.equal(restored.modelValue,restored.models.find(row=>row.modelId==='gpt-6-luna'&&row.contextPreset==='extended').id);
+  assert.equal(conversationModelEvidence(projected).model,'gpt-6-luna');
+});
+
+test('same-model Long Context to normal sends an explicit reset and resumed agent context wins',async()=>{
+  const saved=run('long-saved','gpt-6-luna');
+  saved.workflow.settings={context:contextOptions({preset:'extended'})};
+  saved.workflow.nodes[0].context=contextOptions({preset:'extended'});
+  const before=structuredClone(saved),projected=projectFamily({runs:[saved]}).runs;
+  const displayed=nativeVariantChoices(conversationContext(projected).context);
+  const selected=modelContextSelection(displayed,'gpt-6-luna');
+  const selections=createConversationModelSelection({storage:storage()});
+  selections.choose(saved.taskId,selected.model,nativeVariantStatus);
+  const context=contextOptions({preset:selected.contextPreset}),calls=[];
+  await submitChat({api:async(path,method,body)=>{calls.push({path,body});return{id:'normal-next'};},
+    runs:projected,task:'Continue with normal context',model:selections.read(saved.taskId,projected).model,context});
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].path,'/api/runs/long-saved/continue');
+  assert.equal(calls[0].body.model,'gpt-6-luna');
+  assert.deepEqual(calls[0].body.context,{preset:'model',windowTokens:null,autoCompact:true});
+  assert.deepEqual(saved,before,'The completed Long Context turn retains its original configuration.');
+  const continued=structuredClone(saved);
+  continued.id='normal-next';
+  continued.workflow.nodes[0].context=calls[0].body.context;
+  const reopened=conversationContext(projectFamily({runs:[continued]}).runs);
+  assert.equal(continued.workflow.settings.context.preset,'extended');
+  assert.equal(reopened.context.preset,'model','The resumed agent override outranks the original workflow default.');
+  assert.equal(nativeVariantChoices(reopened.context).modelValue,'gpt-6-luna');
+});
+
+test('reopening a custom saved context and continuing without a variant choice preserves it',async()=>{
+  const saved=run('custom-saved','gpt-6-luna');
+  const context=contextOptions({preset:'custom',windowTokens:800000,autoCompact:false,
+    compactAtTokens:500000,outputReserveTokens:12000,headroomTokens:2000});
+  saved.workflow.nodes[0].context=context;
+  const projected=projectFamily({runs:[JSON.parse(JSON.stringify(saved))]}).runs;
+  const reopened=conversationContext(projected).context;
+  const displayed=nativeVariantChoices(reopened),calls=[];
+  assert.equal(displayed.modelValue,'gpt-6-luna');
+  assert.match(displayed.models.find(row=>row.id==='gpt-6-luna').label,/Saved context/);
+  await submitChat({api:async(path,method,body)=>{calls.push(body);return{id:'continued'};},
+    runs:projected,task:'Continue the saved configuration',context:reopened});
+  assert.equal(calls.length,1);
+  assert.equal(Object.hasOwn(calls[0],'model'),false);
+  assert.deepEqual(calls[0].context,context);
+  assert.deepEqual(saved.workflow.nodes[0].context,context);
 });

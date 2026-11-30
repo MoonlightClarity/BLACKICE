@@ -177,7 +177,7 @@ export function createContextCompaction({api,onChange=()=>{},onComplete=()=>{}})
   };
 }
 
-export function createContextControls({mount,id='next-context',scope='chat',automaticCompaction=false,api,draftStorage,onChange=()=>{},onOperationChange=()=>{},onComplete=()=>{},onClose=()=>{}}){
+export function createContextControls({mount,id='next-context',scope='chat',automaticCompaction=false,meterOnly=false,api,draftStorage,onChange=()=>{},onOperationChange=()=>{},onComplete=()=>{},onClose=()=>{}}){
   const defaults=scope==='defaults';
   mount.classList.add('next-context-controls');
   mount.dataset.scope=scope;
@@ -206,6 +206,9 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
   ].join('');
   const $=suffix=>mount.querySelector('#'+id+'-'+suffix);
   const f={meter:$('meter'),gauge:$('gauge'),usage:$('usage'),meterBudget:$('meter-budget'),meterCompression:$('meter-compression'),budgetControls:$('budget-controls'),apiOptions:$('api-options'),autoRow:$('auto-row'),nativeReset:$('native-reset'),heading:$('heading'),toggle:$('toggle'),body:$('body'),summary:$('summary'),stop:$('stop'),preset:$('preset'),window:$('window'),windowLabel:$('window-label'),capacity:$('capacity'),budgetNote:$('budget-note'),auto:$('auto'),autoLabel:$('auto-label'),autoHelp:$('auto-help'),triggerLabel:$('trigger-label'),triggerHelp:$('trigger-help'),recentLabel:$('recent-label'),trigger:$('trigger'),recent:$('recent'),advanced:$('advanced'),reserve:$('reserve'),headroom:$('headroom'),saved:$('saved'),warnings:$('warnings'),feedback:$('feedback'),result:$('result')};
+  // Chat selects capacity in the model picker. Keep draft state and the usage
+  // meter, but remove the separate settings controls from the mounted UI.
+  if(meterOnly&&!defaults){f.heading.remove();f.body.remove();}
   let base=contextOptions(),info=contextModelInfo(),snapshot={},dirty=false,revision=0,owner=null,destroyed=false,expanded=false;
   const drafts=new Map();
   const draftFields=['window','trigger','recent','reserve','headroom'];
@@ -318,15 +321,14 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
       f.feedback.textContent=operation?.message||'';f.feedback.dataset.error=String(operation?.error===true);
     }
     f.result.hidden=!operation?.message;
-    // Chat has no command palette; the collapsed control must keep its own entry point.
-    f.heading.hidden=false;f.body.hidden=!expanded;
+    f.heading.hidden=meterOnly&&!defaults;f.body.hidden=meterOnly&&!defaults||!expanded;
     f.toggle.textContent=!defaults&&expanded?'Close context settings':'Context settings';
     f.toggle.setAttribute('aria-expanded',String(expanded));
     mount.dataset.expanded=String(expanded);mount.hidden=false;
   }
   function load(value){base=contextOptions(automaticCompaction?{...value,autoCompact:true}:value);f.preset.value=base.preset;f.window.value=base.preset==='custom'?String(base.windowTokens??''):'';f.auto.checked=base.autoCompact;f.trigger.value=String(base.compactAtTokens??'');f.recent.value=String(base.keepRecentTokens??'');f.reserve.value=String(base.outputReserveTokens??'');f.headroom.value=String(base.headroomTokens??'');f.advanced.open=base.outputReserveTokens!==undefined||base.headroomTokens!==undefined;dirty=false;revision++;draw();}
   function changed(){dirty=true;revision++;draw();persistDrafts();onChange(draft(),revision);}
-  function setExpanded(value,{focus=false}={}){expanded=Boolean(value);draw();if(focus&&expanded)(info.automaticOnly?(f.nativeReset.hidden?f.toggle:f.nativeReset):f.preset).focus();if(!expanded&&!defaults)onClose();}
+  function setExpanded(value,{focus=false}={}){expanded=Boolean(value)&&(!meterOnly||defaults);draw();if(focus&&expanded)(info.automaticOnly?(f.nativeReset.hidden?f.toggle:f.nativeReset):f.preset).focus();if(!expanded&&!defaults)onClose();}
   f.toggle.addEventListener('click',()=>setExpanded(!expanded));
   f.nativeReset.addEventListener('click',()=>{if(destroyed||!info.automaticOnly||f.nativeReset.hidden||f.nativeReset.disabled)return;load({});changed();});
   for(const input of [f.preset,f.auto])input.addEventListener('change',changed);
@@ -336,6 +338,15 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
   load({});
   return {
     load,
+    selectPreset(preset){
+      if(!['model','extended'].includes(preset))throw Error('Choose a normal or Long Context model.');
+      if(destroyed)return false;
+      // An explicit named model choice replaces old manual budgets. Merely
+      // rendering or reopening a conversation keeps those saved values intact.
+      load({preset,autoCompact:automaticCompaction||draft().autoCompact});
+      changed();return true;
+    },
+    get value(){return draft();},
     select(key,value){
       if(key===owner){if(!dirty)load(value);return;}
       if(owner!==null){
