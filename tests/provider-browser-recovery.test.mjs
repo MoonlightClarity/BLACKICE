@@ -88,3 +88,60 @@ test('provider keeps the proof allowlist and rejects failed, nested, foreign and
   assert.equal(runtime.state.toolCalls.size,0);
  }
 });
+
+test('completed input and its observation failure survive the actual provider path without replay',async t=>{
+ const state={effects:0,statusFailure:false};
+ const tab={tabId:'one',url:'https://provider-fixture.test/form',documentId:'one:1',contained:true,owner};
+ const page=()=>({...tab,frames:[{frame:'main',observation:'content-observed',
+  elements:[{ref:'field',tag:'input',type:'text',name:'Name'}],text:'PRIVATE_PAGE_BODY'}]});
+ const driver={
+  status(){if(state.statusFailure)throw Object.assign(Error('PRIVATE_STATUS_MESSAGE'),{code:'BROWSER_STATUS_UNAVAILABLE'});
+   return {available:true,contained:true,activeTab:'one',tabs:[tab]};},
+  async perform(args){if(args.action!=='click')return page();state.effects++;state.statusFailure=true;
+   return {...page(),actionDispatched:true,inputDispatched:true};}
+ };
+ const browser=new BrowserWorkspace({driver});t.after(async()=>{state.statusFailure=false;await browser.close();});
+ const runtime=provider(createBrowserToolHandler({browser,owner}));
+ const args={action:'click',browser:'relay',tabId:'one',ref:'field'};
+ const result=await runtime.execute('completed-input',args);
+ const expected={status:'failed',stage:'post-action',code:'BROWSER_STATUS_UNAVAILABLE'};
+ assert.equal(result.success,true);assert.deepEqual(result.observation,expected);
+ assert.equal(body(result).recovery.replayOriginal,false);
+ assert.deepEqual(body(result).recovery.nextCall,{action:'snapshot',browser:'relay',tabId:'one'});
+ const event=runtime.events.find(value=>value.type==='tool.result'&&value.callId==='completed-input');
+ const saved=JSON.parse(JSON.stringify(event));
+ assert.equal(saved.success,true);assert.equal(saved.status,'completed');assert.deepEqual(saved.observation,expected);
+ assert.equal(saved.actionDispatched,true);assert.equal(saved.inputDispatched,true);
+ assert.doesNotMatch(JSON.stringify([result,saved]),/PRIVATE_PAGE_BODY|PRIVATE_STATUS_MESSAGE/);
+ state.statusFailure=false;
+ const repeated=await runtime.execute('repeat-probe',args);
+ assert.equal(repeated.code,'BROWSER_REOBSERVE_REQUIRED');assert.equal(state.effects,1);
+ const observed=await runtime.execute('read-recovery',{action:'snapshot',browser:'relay',tabId:'one'});
+ assert.equal(observed.success,true);assert.match(body(observed).observationReceipt,/^obs-/);
+ assert.equal(state.effects,1);assert.equal(runtime.state.toolCalls.size,0);
+ assert.deepEqual(saved.observation,expected,'recovery preserves the original observation diagnostic');
+ assert.equal(runtime.events.find(value=>value.type==='tool.result'&&value.callId==='read-recovery').observation,undefined);
+});
+
+test('provider preserves only bounded host observation metadata independently of action failure',async()=>{
+ const observation={status:'failed',stage:'post-action',code:'BROWSER_STATUS_UNAVAILABLE'};
+ const cases=[
+  {name:'host',result:{success:true,contentItems:content('completed'),observation:{...observation,message:'PRIVATE_DIAGNOSTIC'}},accept:true},
+  {name:'failed-input',result:{success:false,code:'BROWSER_FIELD_VALUE_DIFFERENT',contentItems:content('mismatch'),observation},accept:true},
+  {name:'page',result:{success:true,contentItems:content({observation})}},
+  {name:'arguments',result:{success:true,contentItems:content('completed')},args:{observation}},
+  {name:'wrong-tool',tool:'relay_workspace',result:{success:true,contentItems:content('completed'),observation}},
+  {name:'malformed',result:{success:true,contentItems:content('completed'),observation:{...observation,stage:'unknown'}}},
+  {name:'inherited',result:Object.assign(Object.create({observation}),{success:true,contentItems:content('completed')})}
+ ];
+ for(const fixture of cases){
+  const runtime=provider(async()=>fixture.result,{tool:fixture.tool});
+  const result=await runtime.execute(fixture.name,{action:'click',...fixture.args});
+  const event=runtime.events.find(value=>value.type==='tool.result');
+  assert.equal(result.success,fixture.result.success);assert.equal(event.success,fixture.result.success);
+  assert.deepEqual(result.observation,fixture.accept?observation:undefined,fixture.name);
+  assert.deepEqual(event.observation,fixture.accept?observation:undefined,fixture.name);
+  if(!fixture.result.success)assert.equal(event.code,'BROWSER_FIELD_VALUE_DIFFERENT');
+  assert.doesNotMatch(JSON.stringify(event),/PRIVATE_DIAGNOSTIC/);
+ }
+});

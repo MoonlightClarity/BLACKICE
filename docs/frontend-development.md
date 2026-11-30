@@ -18,6 +18,7 @@ confirmation prompt, method allowlist, or model worker.
 | `cdp` | A raw DevTools Protocol `method` and `params`; frontend subtargets may include `sessionId`. |
 | `events` | Buffered protocol events with cursor, explicit overflow counts, optional clearing, and caller-adjustable event/byte capacity. |
 | `interact` | Click, fill, press, scroll or drag against a current snapshot's control refs and document identity. |
+| `recording` | Explicitly start, inspect or stop a bounded browser-tab recording, or decode a frame from a saved WebM. |
 
 `target: "frontend"` selects the app renderer. `target: "main"` selects a native
 Node inspector session in the actual Electron host process, not a helper process.
@@ -48,6 +49,34 @@ For `interact`, copy `documentId` from a current snapshot into `expectedDocument
 as `Input.dispatchMouseEvent` work on the frontend target. Keep the investigation
 focused on the reported interaction; the resulting profile includes the tool's
 own requests as well as application work.
+
+## Record a browser failure
+
+`blackice_frontend` also supports `action: "recording"` for model-driven browser debugging. This captures one existing native browser tab, not the desktop or other tabs. Omit `target`; supply the exact `tabId` from the browser tab list. Capture starts only on an explicit tool call, records video without audio, and stops automatically after `durationMs` (default 60 seconds, maximum 5 minutes).
+
+```json
+{"requestId":"browser-debug-start-1","action":"recording","operation":"start","tabId":"TAB_ID","durationMs":30000}
+```
+
+Inspect the returned durable job, then reproduce the specific failing interaction. Use the returned `recordingId` to inspect or stop that capture:
+
+```json
+{"requestId":"browser-debug-status-1","action":"recording","operation":"status","recordingId":"RECORDING_ID"}
+```
+
+```json
+{"requestId":"browser-debug-stop-1","action":"recording","operation":"stop","recordingId":"RECORDING_ID"}
+```
+
+The finalized result identifies a playable WebM and a JSON timeline under the profile's `data/frontend-development/recordings` directory, with byte counts and SHA-256 hashes. These recordings are included in Config → Storage → Temporary files. The existing controls can review and schedule their deletion at the next startup, or automatically clear temporary files on startup when that preference is enabled. Recording does not enable that preference or start automatically. The timeline includes tab identity, UTC start/stop timing, elapsed time, chunk timecodes, and the start/stop request and durable job IDs. Compare these with action-receipt timestamps to narrow down the relevant video interval. Capture and encoding run asynchronously, so this is approximate timing evidence, not a frame-exact measurement of input dispatch.
+
+A model can inspect a frame as an image without needing video input support. Use the saved WebM path and a video timestamp; the response reports the requested and decoded times:
+
+```json
+{"requestId":"browser-debug-frame-1","action":"recording","operation":"frame","path":"C:\\recordings\\browser-tab-ID.webm","atMs":1500}
+```
+
+Frame inspection works on saved recordings after an app restart. Starting the app never resumes capture. Selecting another tab does not change the recorded tab; closing the captured tab, reaching the time limit, or graceful shutdown finalizes it. A recording failure is reported explicitly. After a lost start or stop response, recover its original durable job instead of issuing another start. Recording shows what rendered; use the resulting page state and action receipts to verify whether a recovery succeeded.
 
 ## Durable results
 

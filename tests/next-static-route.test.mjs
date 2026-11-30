@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import path from 'node:path';
+import {runInNewContext} from 'node:vm';
 
 const base=fileURLToPath(new URL('../',import.meta.url));
 const read=relative=>readFile(path.join(base,relative),'utf8');
@@ -44,7 +45,8 @@ test('declared frontend files exist and shell assets are registered in BLACKICE 
 test('import graph is self-contained and does not require legacy app startup',async()=>{
   const source=await read('server.mjs');
   const snippet=source.split('const nextFiles = ')[1].split('for (const file of nextFiles)')[0];
-  const registered=new Set([...snippet.matchAll(/'([^']+\.(?:mjs|js|css|html))'/g)].map(x=>x[1]));
+  const registration=source.slice(source.indexOf('const files = Object.fromEntries('),source.indexOf("if (pathname === '/favicon.ico')"));
+  const registered=runInNewContext(registration+'\nfiles;',{}, {timeout:1000});
   const paths=[...snippet.matchAll(/'([^']+\.(?:mjs|js))'/g)].map(x=>path.join(base,'public/next',x[1]));
   for(const file of paths){
     const source=await readFile(file,'utf8');
@@ -54,8 +56,8 @@ test('import graph is self-contained and does not require legacy app startup',as
       try{const info=await stat(resolved);assert.ok(info.isFile());}
       catch(error){assert.fail(path.relative(base,file)+' imports missing '+imported+': '+error.message);}
       assert.ok(!resolved.endsWith('/public/app.js'), 'V2 imports the old monolithic frontend');
-      const relative=path.relative(path.join(base,'public/next'),resolved).replaceAll('\\','/');
-      if(!relative.startsWith('../'))assert.ok(registered.has(relative),path.relative(base,file)+' imports an unregistered Next module: '+relative);
+      const relative=path.relative(path.join(base,'public'),resolved).replaceAll('\\','/');
+      assert.equal(registered['/'+relative],relative,path.relative(base,file)+' imports an unregistered frontend module: '+relative);
     }
   }
 });

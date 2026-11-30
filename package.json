@@ -38,5 +38,9 @@
   },
   "overrides": {
     "@peculiar/asn1-schema": "2.11.1"
+  },
+  "dependencies": {
+    "electron-chrome-extensions": "4.10.0",
+    "electron-chrome-web-store": "0.13.0"
   }
 }

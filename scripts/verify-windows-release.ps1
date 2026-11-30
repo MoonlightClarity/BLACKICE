@@ -288,21 +288,25 @@ check(Number(process.versions.node.split('.')[0])>=22,'Node 22 or newer required
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const save=async(n,v)=>fs.writeFile(path.join(out,n),JSON.stringify(v,null,2)+'\n');
 const {appFingerprint}=await import(pathToFileURL(path.join(src,'scripts/release-check.mjs')));
-const {approvedWindowsPackageFile,forbiddenWindowsPackagePath,readWindowsSourceTestReceipt}=await import(pathToFileURL(path.join(src,'scripts/windows-release-inputs.mjs')));
+const {approvedWindowsPackageFile,forbiddenWindowsPackagePath,readWindowsSourceTestReceipt,windowsProductionPackages,windowsProductionPackagePath,verifyWindowsProductionPackageFile}=await import(pathToFileURL(path.join(src,'scripts/windows-release-inputs.mjs')));
 const source=await appFingerprint(src), installed=await appFingerprint(app);
 check(source===expected&&installed===source,'Source/installed fingerprint mismatch');
 const tracked=new Set(execFileSync('git',['-C',src,'ls-files','-z'],{encoding:'utf8',maxBuffer:8e6}).split('\0'));
+check(tracked.has('package-lock.json'),'Production package-lock is not tracked.');
+const productionPackages=windowsProductionPackages(JSON.parse(await fs.readFile(path.join(src,'package-lock.json'),'utf8')));
 const records=[];
 async function walk(relative='') {
   for(const name of await fs.readdir(path.join(app,relative))) {
     const p=relative?`${relative}/${name}`:name, file=path.join(app,p), stat=await fs.lstat(file);
-    check(!stat.isSymbolicLink(),'Packaged symbolic link'); check(!forbiddenWindowsPackagePath(p),'Excluded/private package path');
+    check(!stat.isSymbolicLink(),'Packaged symbolic link'); check(!forbiddenWindowsPackagePath(p,productionPackages),'Excluded/private package path');
     if(stat.isDirectory()) await walk(p);
     else {
-      check(stat.isFile()&&approvedWindowsPackageFile(p,version)&&tracked.has(p),'Unapproved or untracked packaged file');
+      const dependency=windowsProductionPackagePath(p,productionPackages);
+      check(stat.isFile()&&approvedWindowsPackageFile(p,version,productionPackages)&&(tracked.has(p)||dependency),'Unapproved or untracked packaged file');
       const bytes=await fs.readFile(file), hash=sha(bytes);
       // release-check compares normalized package metadata on both sides.
-      if(p!=='package.json')check(hash===sha(await fs.readFile(path.join(src,p))),'Packaged file differs from checked-out source');
+      if(dependency)verifyWindowsProductionPackageFile({relative:p,bytes,sourceBytes:await fs.readFile(path.join(src,p)),productionPackages});
+      else if(p!=='package.json')check(hash===sha(await fs.readFile(path.join(src,p))),'Packaged file differs from checked-out source');
       records.push({path:p,bytes:bytes.length,sha256:hash});
     }
   }
@@ -318,7 +322,7 @@ for(const name of ['LICENSE.electron.txt','LICENSES.chromium.html']) {
 const prior=await readWindowsSourceTestReceipt({directory:src,receiptPath,version,appFingerprint:expected,tracked,diagnosticOnly:diagnostic==='True',artifactSha256});
 const provenance={sourceCommit:commit,githubRunId:process.env.GITHUB_RUN_ID,githubRunAttempt:process.env.GITHUB_RUN_ATTEMPT};
 await save('blackice-source-test-provenance.json',{format:1,product:'BLACKICE',...provenance,...prior,rerunInThisWorkflow:false});
-await save('blackice-runtime-integrity.json',{format:1,product:'BLACKICE',...provenance,node:process.version,sourceFingerprint:source,installedFingerprint:installed,filesVerified:records.length,inventorySha256:sha(Buffer.from(JSON.stringify(records.sort((a,b)=>a.path.localeCompare(b.path,'en'))))),privateFileScan:{method:'every installed app file matches tracked source and packaging allowlist',filesExamined:records.length,rejectedFiles:0},notices,passed:true});
+await save('blackice-runtime-integrity.json',{format:1,product:'BLACKICE',...provenance,node:process.version,sourceFingerprint:source,installedFingerprint:installed,filesVerified:records.length,inventorySha256:sha(Buffer.from(JSON.stringify(records.sort((a,b)=>a.path.localeCompare(b.path,'en'))))),privateFileScan:{method:'every installed app file matches tracked source or locked production dependencies and packaging allowlist',filesExamined:records.length,rejectedFiles:0},notices,passed:true});
 '@ | Set-Content -LiteralPath $integrityScript -Encoding utf8NoBOM
   Invoke-Node @($integrityScript,$SourceRoot,$app,$install,$EvidenceDirectory,$ExpectedFingerprint,$version,$commit,$SourceTestReceipt,$DiagnosticOnly.ToString(),$ExpectedSha256)
   $stage='runtime'

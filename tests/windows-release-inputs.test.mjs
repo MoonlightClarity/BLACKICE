@@ -6,6 +6,109 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { approvedWindowsPackageFile, forbiddenWindowsPackagePath, readWindowsSourceTestReceipt, nativeRestartCLIOutcome } from '../scripts/windows-release-inputs.mjs';
 
+import { windowsProductionPackages, windowsProductionPackagePath, verifyWindowsProductionPackageFile } from '../scripts/windows-release-inputs.mjs';
+
+test('only the current locked production dependency graph enters the package allowance', async () => {
+  const lock = JSON.parse(await fs.readFile(new URL('../package-lock.json', import.meta.url), 'utf8'));
+  const production = windowsProductionPackages(lock);
+  assert.deepEqual([...production.keys()].sort(), [
+    '@types/chrome', '@types/filesystem', '@types/filewriter', '@types/har-format', 'adm-zip', 'debug',
+    'electron-chrome-extensions', 'electron-chrome-web-store', 'ms', 'pbf', 'protocol-buffers-schema', 'resolve-protobuf-schema',
+  ].map(name => 'node_modules/' + name).sort());
+  for (const root of production.keys()) {
+    assert.equal(approvedWindowsPackageFile(root + '/package.json', '9.8.7', production), true, root);
+    assert.equal(approvedWindowsPackageFile(root + '/package.json', '9.8.7'), false, 'No implicit dependency allowance');
+  }
+  assert.equal(forbiddenWindowsPackagePath('node_modules', production), false);
+  assert.equal(forbiddenWindowsPackagePath('node_modules/@types', production), false);
+  for (const file of ['node_modules/electron/package.json', 'node_modules/electron-builder/package.json',
+    'node_modules/unknown/index.js', 'node_modules/debug/node_modules/unknown/index.js',
+    'node_modules/debug/.env', 'node_modules/debug/tests/private.js', 'lib/node_modules/debug/index.js',
+    'node_modules/debug/../private.js', 'node_modules\\debug\\src\\index.js']) {
+    assert.equal(approvedWindowsPackageFile(file, '9.8.7', production), false, file);
+  }
+});
+
+test('production graph resolves scoped, hoisted and nested packages without admitting orphan or development entries', () => {
+  const lock = { lockfileVersion: 3, packages: {
+    '': { dependencies: { runtime: '1', '@scope/helper': '2' }, devDependencies: { electron: '44' }, optionalDependencies: { absent: '1' } },
+    'node_modules/runtime': { version: '1.0.0', dependencies: { leaf: '1', shared: '1' } },
+    'node_modules/runtime/node_modules/leaf': { version: '1.0.0', dependencies: { shared: '1' } },
+    'node_modules/@scope/helper': { version: '2.0.0', dependencies: { leaf: '2' } },
+    'node_modules/leaf': { version: '2.0.0' }, 'node_modules/shared': { version: '1.0.0' },
+    'node_modules/orphan': { version: '1.0.0' }, 'node_modules/electron': { version: '44.0.0', dev: true },
+  } };
+  const production = windowsProductionPackages(lock);
+  assert.equal(production.size, 5);
+  assert.equal(production.get('node_modules/runtime/node_modules/leaf'), '1.0.0');
+  assert.equal(production.get('node_modules/leaf'), '2.0.0');
+  assert.equal(approvedWindowsPackageFile('node_modules/runtime/node_modules/leaf/index.js', '1', production), true);
+  assert.equal(forbiddenWindowsPackagePath('node_modules/runtime/node_modules', production), false);
+  assert.equal(windowsProductionPackagePath('node_modules/@scope/helper/index.js', production), 'node_modules/@scope/helper');
+  for (const name of ['orphan', 'electron']) assert.equal(approvedWindowsPackageFile('node_modules/' + name + '/index.js', '1', production), false);
+  for (const changed of [
+    { 'node_modules/runtime': { version: '1', link: true } },
+    { 'node_modules/runtime': { version: '1', dev: true } },
+    { 'node_modules/runtime': {} },
+  ]) assert.throws(() => windowsProductionPackages({ ...lock, packages: { ...lock.packages, ...changed } }), /regular locked packages/);
+  assert.throws(() => windowsProductionPackages({ lockfileVersion: 3, packages: { '': { dependencies: { missing: '1' } } } }), /Missing locked/);
+  assert.throws(() => windowsProductionPackages({ lockfileVersion: 3, packages: { '': { dependencies: { '../escape': '1' } } } }), /Invalid locked/);
+});
+
+test('dependency integrity keeps exact payload bytes and only the builder metadata transform', () => {
+  const productionPackages = new Map([['node_modules/runtime', '1.2.3']]);
+  const source = { name: 'runtime', version: '1.2.3', main: 'index.js', dependencies: { leaf: '^1' },
+    devDependencies: { retained: '1' }, scripts: { test: 'node test.js' }, keywords: ['library'], bugs: 'https://example.org/bugs', _temporary: true };
+  const packaged = { name: source.name, version: source.version, main: source.main, dependencies: source.dependencies, devDependencies: source.devDependencies };
+  const metadata = { relative: 'node_modules/runtime/package.json', bytes: Buffer.from(JSON.stringify(packaged)),
+    sourceBytes: Buffer.from(JSON.stringify(source, null, 2)), productionPackages };
+  assert.equal(verifyWindowsProductionPackageFile(metadata), true);
+  for (const change of [{ version: '9.9.9' }, { main: 'changed.js' }, { dependencies: { other: '1' } }, { scripts: { start: 'unexpected' } }, { devDependencies: {} }]) {
+    assert.throws(() => verifyWindowsProductionPackageFile({ ...metadata, bytes: Buffer.from(JSON.stringify({ ...packaged, ...change })) }), /differs/);
+  }
+  const payload = { relative: 'node_modules/runtime/index.js', bytes: Buffer.from('export const value = 1;'),
+    sourceBytes: Buffer.from('export const value = 1;'), productionPackages };
+  assert.equal(verifyWindowsProductionPackageFile(payload), true);
+  assert.throws(() => verifyWindowsProductionPackageFile({ ...payload, bytes: Buffer.from('export const value = 2;') }), /differs/);
+  assert.throws(() => verifyWindowsProductionPackageFile({ ...payload, relative: 'node_modules/runtime/node_modules/unlocked/index.js' }), /Unapproved/);
+});
+
+test('the actual installer inventory walker accepts locked dependencies and still rejects tampering, untracked code and links', async t => {
+  const directory = await fs.mkdtemp(path.join(tmpdir(), 'blackice-dependency-inventory-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const src = path.join(directory, 'source'), app = path.join(directory, 'app');
+  const write = async (base, relative, value) => { const file = path.join(base, relative); await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, value); };
+  const lock = { lockfileVersion: 3, packages: { '': { dependencies: { runtime: '1.2.3' } }, 'node_modules/runtime': { version: '1.2.3' } } };
+  await write(src, 'package-lock.json', JSON.stringify(lock));
+  for (const base of [src, app]) {
+    await write(base, 'lib/page.mjs', 'export const page = true;');
+    await write(base, 'node_modules/runtime/index.js', 'module.exports = true;');
+    await write(base, 'node_modules/runtime/package.json', JSON.stringify({ name: 'runtime', version: '1.2.3', main: 'index.js' }));
+  }
+  const script = await fs.readFile(new URL('../scripts/verify-windows-release.ps1', import.meta.url), 'utf8');
+  const code = script.slice(script.indexOf("check(tracked.has('package-lock.json')"), script.indexOf('const licenses='));
+  assert.ok(code.includes('await walk();'), 'The real installed-file walker is extracted.');
+  const run = new (Object.getPrototypeOf(async function () {}).constructor)('fs', 'path', 'check', 'sha', 'src', 'app', 'version', 'tracked',
+    'windowsProductionPackages', 'windowsProductionPackagePath', 'verifyWindowsProductionPackageFile',
+    'approvedWindowsPackageFile', 'forbiddenWindowsPackagePath', code + '\nreturn records;');
+  const execute = () => run(fs, path, (value, message) => assert.ok(value, message), bytes => createHash('sha256').update(bytes).digest('hex'),
+    src, app, '1', new Set(['package-lock.json', 'lib/page.mjs']), windowsProductionPackages, windowsProductionPackagePath,
+    verifyWindowsProductionPackageFile, approvedWindowsPackageFile, forbiddenWindowsPackagePath);
+  assert.equal((await execute()).length, 3);
+  await write(app, 'node_modules/runtime/index.js', 'tampered');
+  await assert.rejects(execute(), /differs/);
+  await write(app, 'node_modules/runtime/index.js', 'module.exports = true;');
+  await write(app, 'lib/untracked.mjs', 'untracked');
+  await assert.rejects(execute(), /Unapproved or untracked/);
+  await fs.rm(path.join(app, 'lib/untracked.mjs'));
+  await write(app, 'node_modules/electron/package.json', '{}');
+  await assert.rejects(execute(), /Excluded\/private/);
+  await fs.rm(path.join(app, 'node_modules/electron'), { recursive: true });
+  await fs.rm(path.join(app, 'node_modules/runtime'), { recursive: true });
+  await fs.symlink(path.join(src, 'node_modules/runtime'), path.join(app, 'node_modules/runtime'), 'junction');
+  await assert.rejects(execute(), /Packaged symbolic link/);
+});
+
 test('native restart diagnostics retain only the exit code and an enumerated error code from noisy private logs', () => {
   const log = ['Native warning: C:\\private\\profile Bearer private-token', 'not JSON ACCESS_RUNTIME_OWNERSHIP', '{broken', JSON.stringify({ error: 'Private message C:\\private\\profile Bearer private-token', code: 'ACCESS_HOST_NOT_RUNNING', requestId: 'private-request', token: 'private-token' })].join('\r\n');
   const outcome = nativeRestartCLIOutcome(log, 1);

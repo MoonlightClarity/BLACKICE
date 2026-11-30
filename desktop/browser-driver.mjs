@@ -53,7 +53,7 @@ const DEFAULT_FOLDER = 'folder_user';
 const MAX_OBSERVED_REFS = 800;
 const TOP_NAVIGATION_QUIET_MS = 300;
 const TOP_NAVIGATION_MAX_MS = 1500;
-const savedPageURL = value => /^(?:https?|file|about|chrome|data|blob):/.test(value || '');
+const savedPageURL = value => /^(?:https?|file|about|chrome|chrome-extension|data|blob):/.test(value || '');
 const blankPageURL = value => /^about:blank(?:[?#]|$)/.test(value || '');
 // A data document is eligible for automatic renderer reclamation only with
 // host open/read provenance, exact live document identity and native MIME
@@ -68,7 +68,7 @@ function inspectReloadableDataDocument() {
     return {eligible:true,type};
   } catch { return {eligible:false}; }
 }
-const externalProtocol = value => !['http:', 'https:', 'file:', 'about:', 'chrome:', 'data:', 'blob:', 'javascript:'].includes(new URL(value).protocol);
+const externalProtocol = value => !['http:', 'https:', 'file:', 'about:', 'chrome:', 'chrome-extension:', 'data:', 'blob:', 'javascript:'].includes(new URL(value).protocol);
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_.:-]{1,200}$/.test(value);
 const ownerRecord = owner => owner ? { taskId: owner.taskId, runId: owner.runId, nodeId: owner.nodeId, ...(owner.conversationId ? { conversationId: owner.conversationId } : {}) } : null;
 const sameOwner = sameBrowserOwner;
@@ -1073,6 +1073,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     tab.window = window; tab.suspending = false; tab.closing = false;
     tab.popupViewport = suppliedWindow ? { ready: false, resetRequired: false, pending: null } : null;
     const wc = window.webContents;
+    this.emit('tab-materialized', tab);
     const dialogs = routeContainedDialogs(wc, () => tab.humanSurface === true && window.isVisible() && wc.isFocused() && Boolean(BrowserWindow.getFocusedWindow()),
       () => tab.dialogGeneration === tab.debuggerGeneration);
     // Every native lifetime owns its events and protocol readiness.
@@ -3568,6 +3569,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   }
   close() {
     if (this.closePromise) return this.closePromise;
+    this.personalBrowser?.dispose();
     this.surface?.hide();
     this.persist(); this.closed = true;
     clearTimeout(this.subframeChangeTimer); this.subframeChangeTimer = null;

@@ -12,6 +12,7 @@ import { createOwnerRecoveryHandlers } from './owner-recovery.mjs';
 import { BrowserWorkspace } from '../lib/browser.mjs';
 import { ElectronBrowserDriver } from './browser-driver.mjs';
 import { BrowserRouter } from './browser-router.mjs';
+import { createBrowserPersonalRuntime } from './browser-personal-runtime.mjs';
 import { startBackgroundBrowser } from '../lib/browser-startup.mjs';
 import { DiagnosticsStore } from '../lib/diagnostics.mjs';
 import { startupPhase } from '../lib/startup-timing.mjs';
@@ -38,6 +39,8 @@ import { initializeLocalCrashReporting } from './local-crash-reporting.mjs';
 import { nativeOwnershipPossible, assertNativeParentUnowned, createNativeParentRetainer, createNativeParentCloseHandler, createNativeSafeQuitHandler } from './native-parent-lifetime.mjs';
 import { createLiveBrowserWindow, performBrowserSurface } from './browser-surface.mjs';
 import { createFrontendDevtools } from './frontend-devtools.mjs';
+import { BrowserTabRecorder } from './browser-recording.mjs';
+import { createBrowserRecordingDevtools } from './browser-recording-devtools.mjs';
 import { bindInterfaceReloadShortcuts } from './interface-reload-shortcut.mjs';
 import { resolveDesktopIcon, repairDesktopShortcut } from './app-icon.mjs';
 
@@ -62,8 +65,15 @@ const APP_USER_MODEL_ID = 'com.agentdesk.workbench';
 const APP_DIR = path.dirname(DESKTOP_DIR);
 const ACTIVE = new Set(['queued', 'running', 'waiting']);
 let mainWindow, harness, origin, shutdownPromise, didClose = false;
-const frontendDevtools = createFrontendDevtools({ getWindow: () => mainWindow, getAppMetrics: () => app.getAppMetrics() });
-app.on('will-quit', () => { try { frontendDevtools.close(); } catch (error) { console.error('BLACKICE frontend developer cleanup:', error.message); } });
+const browserRecordings = createBrowserRecordingDevtools({
+  getDriver: () => liveBrowserDriver(), createRecorder: () => new BrowserTabRecorder({ BrowserWindow, session, ipcMain }),
+  outputDirectory: () => path.join(app.getPath('userData'), 'data', 'frontend-development', 'recordings'),
+});
+const frontendDevtools = createFrontendDevtools({ getWindow: () => mainWindow, getAppMetrics: () => app.getAppMetrics(), browserRecording: browserRecordings });
+app.on('will-quit', () => {
+  void browserRecordings.close().catch(error => console.error('BLACKICE recording cleanup:', error.message));
+  try { frontendDevtools.close(); } catch (error) { console.error('BLACKICE frontend developer cleanup:', error.message); }
+});
 // Native Applications was retired: no external window manager, COM host or
 // operating-system application process is instantiated by BLACKICE.
 const nativeApps = Object.freeze({
@@ -243,6 +253,7 @@ async function shutdown() {
     // Normal shutdown drains queues and cancels active work through harness.close().
     // Persisting a pause is reserved for an explicit stop or a fatal failure.
     await savingWindow;
+    try { await browserRecordings.close(); } catch (error) { await diagnostics.recordError('desktop', 'stop_failed', error); }
     try { await startup.drainAfter(() => harness?.close()); session.defaultSession?.flushStorageData();await session.defaultSession?.cookies.flushStore().catch(()=>{});await diagnostics.record({ component: 'desktop', event: 'stopped' }); }
     catch (error) { await diagnostics.recordError('desktop', 'stop_failed', error); throw error; }
     finally { try { await runtimeWriteChain; runtimeRecord = null; await fs.rm(path.join(app.getPath('userData'), 'desktop-runtime.json'), { force: true }); } finally { await diagnostics.close(); } }
@@ -330,7 +341,7 @@ async function startLocalHarness(dataDir, defaultCwd) {
       createSurfaceWindow: options => createLiveBrowserWindow({ WebContentsView, BaseWindow, options,
         onShortcut: (action, host) => {
           if (host !== mainWindow || host.isDestroyed()) return;
-          if (['address', 'new-tab', 'next-tab', 'previous-tab'].includes(action)) host.webContents.focus();
+          if (['address', 'new-tab', 'next-tab', 'previous-tab', 'find', 'bookmark', 'downloads'].includes(action)) host.webContents.focus();
           host.webContents.send('relay:browser-shortcut', action);
         },
         onContextMenu: (contents, params, host) => {
@@ -346,6 +357,7 @@ async function startLocalHarness(dataDir, defaultCwd) {
       }),
     }).init());
     const driver = new BrowserRouter({ independent });
+    independent.personalBrowser = await createBrowserPersonalRuntime({ driver: independent, router: driver, dataDir, getHostWindow: () => mainWindow, shell, dialog });
     const browser = new BrowserWorkspace({ driver });
     const secretStorage = safeStorage.isEncryptionAvailable() ? {
       encryptSecret: value => safeStorage.encryptString(value).toString('base64'),
@@ -607,9 +619,24 @@ if (!app.requestSingleInstanceLock({ headless: launch.headless, background: laun
     ipcMain.handle('relay:review-retained-effect', ownerRecoveryHandlers.review);
     ipcMain.handle('relay:cancel-retained-effect', ownerRecoveryHandlers.cancel);
     ipcMain.handle('relay:write-clipboard', createClipboardHandler({ trustedSender, writeText: text => clipboard.writeText(text) }));
-    ipcMain.handle('relay:browser-surface', (event, request) => {
+    ipcMain.handle('relay:browser-surface', async (event, request) => {
       if (!trustedSender(event)) throw new Error('Browser surface requests must come from BLACKICE.');
-      return performBrowserSurface(harness?.browser?.driver, mainWindow, request);
+      let result;
+      try {
+        result = await performBrowserSurface(harness?.browser?.driver, mainWindow, request);
+      } catch (error) {
+        // Keep the original surface error discoverable after a later UI retry.
+        try { await diagnostics?.recordError('browser', 'browser_failed', error); } catch {}
+        throw error;
+      }
+      liveBrowserDriver()?.personalBrowser?.synchronize();
+      return result;
+    });
+    ipcMain.handle('relay:browser-personal', (event, request) => {
+      if (!trustedSender(event)) throw new Error('Personal browser requests must come from BLACKICE.');
+      const controls = liveBrowserDriver()?.personalBrowser;
+      if (!controls) throw new Error('The personal browser controls are not available.');
+      return controls.perform(request);
     });
     handle('relay:minimize', () => mainWindow.minimize());
     handle('relay:maximize', () => {
@@ -657,6 +684,7 @@ if (!app.requestSingleInstanceLock({ headless: launch.headless, background: laun
     try { hardRestartIdentity = await windowsProcessIdentity(); } catch { hardRestartIdentity = null; }
     await startup.step(() => saveRuntimeRecord());
     await startup.step(() => startupPhase(diagnostics, 'window', async () => { await loadWindowState(); await desktopLifecycle.start(); }));
+    liveBrowserDriver()?.personalBrowser?.synchronize();
     await startup.step(() => diagnostics.record({ component: 'desktop', event: 'ready' }));
     await startup.step(() => desktopRestart.confirmStartup());
     restartReady = true;

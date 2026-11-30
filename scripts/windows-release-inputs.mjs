@@ -44,16 +44,85 @@ export function nativeRestartCLIOutcome(log, exitCode) {
   return outcome;
 }
 
-export function forbiddenWindowsPackagePath(relative) {
-  return relative === 'desktop/build-icon.mjs' || relative === 'desktop/upgrade-preflight.ps1' || relative.endsWith('.test.mjs') || relative.includes('.currents-backup-') || relative.split('/').some(part => part.endsWith('.ownership-backup')) || /(^|\/)(\.git|\.env(?:\..*)?|data|workspace|tests|node_modules)(\/|$)/.test(relative);
+/** Resolve only packages reachable from the lockfile's production dependency roots. */
+export function windowsProductionPackages(lock) {
+  const packages = lock?.packages;
+  check([2, 3].includes(lock?.lockfileVersion) && packages && typeof packages === 'object'
+    && packages[''] && typeof packages[''] === 'object', 'A current package-lock production graph is required.');
+  const approved = new Map();
+  function visit(parent, record) {
+    const dependencies = record.dependencies || {}, optional = record.optionalDependencies || {};
+    for (const name of new Set([...Object.keys(dependencies), ...Object.keys(optional)])) {
+      check(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/i.test(name), 'Invalid locked production dependency name.');
+      let location = parent, resolved;
+      for (;;) {
+        const candidate = (location ? location + '/' : '') + 'node_modules/' + name;
+        if (Object.hasOwn(packages, candidate)) { resolved = candidate; break; }
+        if (!location) break;
+        const ancestor = location.lastIndexOf('/node_modules/');
+        location = ancestor < 0 ? '' : location.slice(0, ancestor);
+      }
+      if (!resolved) {
+        check(Object.hasOwn(optional, name), 'Missing locked production dependency: ' + name);
+        continue;
+      }
+      const entry = packages[resolved];
+      check(entry && !entry.link && !entry.dev && typeof entry.version === 'string' && entry.version.length > 0,
+        'Production dependencies require regular locked packages: ' + resolved);
+      if (!approved.has(resolved)) { approved.set(resolved, entry.version); visit(resolved, entry); }
+    }
+  }
+  visit('', packages['']);
+  return approved;
 }
 
+/** Nested node_modules boundaries must each resolve to an explicitly locked package. */
+export function windowsProductionPackagePath(relative, productionPackages) {
+  if (typeof relative !== 'string' || !relative.startsWith('node_modules/') || !(productionPackages instanceof Map)) return null;
+  const parts = relative.split('/'), at = parts.lastIndexOf('node_modules'), name = parts[at + 1];
+  if (!name || name.startsWith('@') && !parts[at + 2]) return null;
+  const root = parts.slice(0, at + (name.startsWith('@') ? 3 : 2)).join('/');
+  return productionPackages.has(root) ? root : null;
+}
+
+export function forbiddenWindowsPackagePath(relative, productionPackages) {
+  if (typeof relative !== 'string' || relative.includes('\\') || relative.startsWith('/')
+      || relative.split('/').some(part => !part || part === '.' || part === '..')) return true;
+  if (relative === 'desktop/build-icon.mjs' || relative === 'desktop/upgrade-preflight.ps1'
+      || relative.endsWith('.test.mjs') || relative.includes('.currents-backup-')
+      || relative.split('/').some(part => part.endsWith('.ownership-backup'))
+      || /(^|\/)(\.git|\.env(?:\..*)?|data|workspace|tests)(\/|$)/.test(relative)) return true;
+  if (!/(^|\/)node_modules(\/|$)/.test(relative)) return false;
+  return !windowsProductionPackagePath(relative, productionPackages)
+    && !(productionPackages instanceof Map && [...productionPackages.keys()].some(root => root.startsWith(relative + '/')));
+}
 
 /** The installed-file verifier uses the same runtime families as electron-builder. */
-export function approvedWindowsPackageFile(relative, version) {
+export function approvedWindowsPackageFile(relative, version, productionPackages) {
   if (typeof relative === 'string' && /^(?:lib\/(?:workbench-|windows-workbench\.mjs)|desktop\/workbench-|scripts\/(?:workbench-|install-workbench-|package-workbench-|verify-workbench-)|resources\/(?:workbench-native|guest)\/|public\/next\/(?:workbench\.css|workspaces\/workbench))/.test(relative)) return false;
-  if (typeof relative !== 'string' || relative.includes('\\') || relative.startsWith('/') || relative.split('/').some(part => !part || part === '.' || part === '..') || forbiddenWindowsPackagePath(relative)) return false;
-  return topLevelFiles.has(relative) || relative === 'docs/GOAL-MODE.md' || relative === 'docs/instruction-audit.md' || packagedNativeHelpers.has(relative) || /^(lib|public)\//.test(relative) || /^desktop\/.*\.(mjs|cjs)$/.test(relative) || relative.startsWith('desktop/browser-compatibility/') || relative === 'desktop/icon.ico' || relative === 'desktop/password-manager/index.html' || relative === 'desktop/password-manager/style.css' || relative === 'scripts/repair-shortcuts.ps1' || /^scripts\/(generate-noir-background\.mjs|noir-scene\.config\.json|chatgpt-bridge\.mjs|email-oauth-token\.mjs|remote-access-cli\.mjs|browser-cli\.mjs|chatgpt-cli\.mjs)$/.test(relative);
+  if (forbiddenWindowsPackagePath(relative, productionPackages)) return false;
+  const dependency = windowsProductionPackagePath(relative, productionPackages);
+  return Boolean(dependency && relative !== dependency) || topLevelFiles.has(relative) || relative === 'docs/GOAL-MODE.md' || relative === 'docs/instruction-audit.md' || packagedNativeHelpers.has(relative) || /^(lib|public)\//.test(relative) || /^desktop\/.*\.(mjs|cjs)$/.test(relative) || relative.startsWith('desktop/browser-compatibility/') || relative === 'desktop/icon.ico' || relative === 'desktop/password-manager/index.html' || relative === 'desktop/password-manager/style.css' || relative === 'scripts/repair-shortcuts.ps1' || /^scripts\/(generate-noir-background\.mjs|noir-scene\.config\.json|chatgpt-bridge\.mjs|email-oauth-token\.mjs|remote-access-cli\.mjs|browser-cli\.mjs|chatgpt-cli\.mjs)$/.test(relative);
+}
+
+/** Keep source-byte integrity; only package metadata receives the builder's exact cleanup. */
+export function verifyWindowsProductionPackageFile({ relative, bytes, sourceBytes, productionPackages }) {
+  const root = windowsProductionPackagePath(relative, productionPackages);
+  check(root && approvedWindowsPackageFile(relative, undefined, productionPackages), 'Unapproved production dependency file.');
+  if (relative !== root + '/package.json') {
+    check(Buffer.isBuffer(bytes) && Buffer.isBuffer(sourceBytes) && bytes.equals(sourceBytes), 'Packaged dependency differs from checked-out source.');
+    return true;
+  }
+  const installed = JSON.parse(bytes), expected = JSON.parse(sourceBytes), version = productionPackages.get(root);
+  check(installed.version === version && expected.version === version, 'Packaged dependency version differs from package-lock.');
+  // electron-builder 26.15.3 cleans dependencies differently from the app:
+  // dependency devDependencies remain, while bugs and these development fields are removed.
+  const removed = new Set(['dist', 'gitHead', 'build', 'jspm', 'ava', 'xo', 'nyc', 'eslintConfig', 'contributors', 'bundleDependencies', 'tags', 'scripts', 'keywords', 'bugs']);
+  const deps = expected.dependencies, removeBabel = deps && typeof deps === 'object' && !Object.keys(deps).some(name => name.startsWith('babel'));
+  for (const key of Object.keys(expected)) if (key.startsWith('_') || removed.has(key) || key === 'babel' && removeBabel) delete expected[key];
+  const canonical = value => JSON.stringify(Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b, 'en'))));
+  check(canonical(installed) === canonical(expected), 'Packaged dependency metadata differs from checked-out source.');
+  return true;
 }
 
 /** Read existing, tracked evidence; never synthesize a passing source-test receipt. */

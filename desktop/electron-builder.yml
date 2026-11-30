@@ -50,7 +50,8 @@ files:
   - '!data{,/**/*}'
   - '!workspace{,/**/*}'
   - '!tests{,/**/*}'
-  - '!node_modules{,/**/*}'
+  # electron-builder includes only package.json production dependencies, including
+  # the extension runtime and its packaged preload scripts.
 win:
   icon: desktop/icon.ico
   executableName: BLACKICE

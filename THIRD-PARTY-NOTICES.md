@@ -6,6 +6,10 @@ BLACKICE-authored portions are licensed under the [Apache License, Version 2.0](
 
 This file indexes the preserved notices and provenance records. It is not a substitute for the complete license texts in those files and does not modify them.
 
+## Browser add-ons
+
+The personal browser uses `electron-chrome-extensions` 4.10.0 and `electron-chrome-web-store` 0.13.0 from [electron-browser-shell](https://github.com/samuelmaddock/electron-browser-shell), under the MIT License, copyright 2021 Samuel Maddock. The complete upstream MIT notice is retained with the packaged `node_modules/electron-chrome-extensions/LICENSE.md`; it applies to both upstream packages. Their production dependencies retain the license files distributed in their own package directories. `package-lock.json` pins the shipped dependency versions. Preserve these notices and packaged preload scripts with the add-on runtime.
+
 ## Browser request filtering
 
 | Component | License and preserved material |

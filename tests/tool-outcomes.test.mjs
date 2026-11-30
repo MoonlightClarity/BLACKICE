@@ -4,6 +4,40 @@ import {toolResultEvent,nativeToolResultEvent} from '../lib/tool-outcomes.mjs';
 import {modelToolCapability,reduceToolOutcome,renderToolIssues} from '../public/tool-outcomes-model.mjs';
 import {reduceRunEvent} from '../public/run-state-model.mjs';
 import {retainToolFailureHistory, projectToolFailureHistory} from '../public/next/chat/tool-failure.mjs';
+test('browser observation diagnostics remain separate from execution success or failure',()=>{
+ const call={name:'relay_browser',callId:'observed-input',arguments:{action:'click',tabId:'one',ref:'control'}};
+ for(const success of [true,false]){
+  const observation={status:'failed',stage:'post-action',code:'BROWSER_STATUS_UNAVAILABLE',
+   message:'PRIVATE_DIAGNOSTIC',page:{secret:'PRIVATE_PAGE'}};
+  const result={success,...(!success?{code:'BROWSER_FIELD_VALUE_DIFFERENT'}:{}),
+   actionDispatched:true,inputDispatched:true,observation,contentItems:[]};
+  const before=structuredClone(result),event=toolResultEvent(call,result);
+  assert.equal(event.success,success); assert.equal(event.status,success?'completed':'failed');
+  assert.equal(event.code,success?undefined:'BROWSER_FIELD_VALUE_DIFFERENT');
+  assert.equal(event.outcome,success?undefined:'failure');
+  assert.deepEqual(event.observation,{status:'failed',stage:'post-action',code:'BROWSER_STATUS_UNAVAILABLE'});
+  assert.equal(event.actionDispatched,true); assert.equal(event.inputDispatched,true);
+  assert.deepEqual(result,before); assert.doesNotMatch(JSON.stringify(event),/PRIVATE_DIAGNOSTIC|PRIVATE_PAGE/);
+ }
+ for(const code of ['PRIVATE DIAGNOSTIC','A'.repeat(121),7,null]){
+  const event=toolResultEvent(call,{success:true,observation:{status:'failed',stage:'post-action',code}});
+  assert.deepEqual(event.observation,{status:'failed',stage:'post-action'});
+ }
+});
+
+test('only the browser adapter observation envelope supplies post-action diagnostics',()=>{
+ const observation={status:'failed',stage:'post-action',code:'BROWSER_STATUS_UNAVAILABLE'};
+ const call={name:'relay_browser',arguments:{action:'click'}};
+ const result={success:true,contentItems:[{type:'inputText',text:JSON.stringify({observation})}]};
+ assert.equal(toolResultEvent(call,result).observation,undefined,'page JSON cannot assert a host diagnostic');
+ assert.equal(toolResultEvent({...call,name:'relay_workspace'},{...result,observation}).observation,undefined);
+ assert.equal(toolResultEvent(call,Object.assign(Object.create({observation}),result)).observation,undefined);
+ for(const value of [null,[],true,'failed',{...observation,status:'recovered'},{...observation,stage:'pre-action'}]){
+  const event=toolResultEvent(call,{...result,observation:value});
+  assert.equal(event.observation,undefined); assert.equal(event.success,true);
+ }
+});
+
 test('returned command and structured failures produce explicit bounded redacted receipts',()=>{
  for(const detail of [{success:false,error:'secret failed'},{ok:false,message:'secret failed'},{exitCode:7,stderr:'secret failed'},{isError:true,message:'secret failed'}]){
   const event=toolResultEvent({name:'relay_workspace',callId:'call',arguments:'{"action":"exec"}'},{success:true,contentItems:[{type:'inputText',text:JSON.stringify(detail)}]},value=>value.replaceAll('secret','[redacted]'));

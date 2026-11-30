@@ -18,9 +18,16 @@ contextBridge.exposeInMainWorld('relayDesktop', Object.freeze({
   },
   detachDesktop: () => ipcRenderer.invoke('relay:detach-desktop'),
   browserSurface: request => ipcRenderer.invoke('relay:browser-surface', request),
+  browserPersonal: request => ipcRenderer.invoke('relay:browser-personal', request),
+  onBrowserTabSelected: callback => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, tabId) => { if (typeof tabId === 'string' && /^[a-zA-Z0-9_.:-]{1,200}$/.test(tabId)) callback(tabId); };
+    ipcRenderer.on('relay:browser-tab-selected', listener);
+    return () => ipcRenderer.removeListener('relay:browser-tab-selected', listener);
+  },
   onBrowserShortcut: callback => {
     if (typeof callback !== 'function') return () => {};
-    const listener = (_event, action) => { if (['address', 'new-tab', 'close-tab', 'reload', 'back', 'forward', 'next-tab', 'previous-tab'].includes(action)) callback(action); };
+    const listener = (_event, action) => { if (['address', 'new-tab', 'close-tab', 'reload', 'back', 'forward', 'next-tab', 'previous-tab', 'find', 'bookmark', 'downloads', 'zoom-in', 'zoom-out', 'zoom-reset'].includes(action)) callback(action); };
     ipcRenderer.on('relay:browser-shortcut', listener);
     return () => ipcRenderer.removeListener('relay:browser-shortcut', listener);
   },

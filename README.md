@@ -36,6 +36,12 @@ Saved chats retain their own task history and Goals. Existing conversations crea
 
 Goal mode and Cronjobs run on the Windows host. BLACKICE must be running and the computer awake for them to execute. Self-driving is an optional starting objective within Goal mode, not a separate execution engine. See the [Goal guide](docs/GOAL-MODE.md).
 
+## Use the browser directly
+
+Open **Browser** and enter a website address or search in the address bar. Use the star or **Ctrl+D** to save a bookmark. The **Tools** button opens bookmarks, add-ons, downloads, find, zoom, and the search-engine choice. **Ctrl+F** finds text in the current page, **Ctrl+J** opens downloads, and **Ctrl+Plus/Minus/0** changes or resets page zoom. Completed downloads can be opened or shown in their folder.
+
+Under **Tools → Add-ons**, paste a Chrome Web Store link or extension ID and choose **Install add-on**, or choose **Load unpacked folder** for a local extension. Installed add-on actions appear beside the browser controls; the manager provides options, enable/disable, and removal. Installation and enabled state persist across restarts. Compatibility depends on the APIs supported by Electron and the extension runtime; not every Chrome extension works. Automatic add-on updates are currently disabled.
+
 ## Models and connections
 
 Connect supported model accounts, API providers, or local runtimes in **Config → Models**. Native Codex integration requires a separately installed and signed-in Codex CLI. API protocols and setup are described in [API providers](docs/API-PROVIDERS.md); local runtime and model requirements are in [local models](docs/local-models.md).

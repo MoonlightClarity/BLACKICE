@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BrowserWorkspace, createBrowserToolHandler} from '../lib/browser.mjs';
+import {toolResultEvent} from '../lib/tool-outcomes.mjs';
 
 const owner = {taskId:'post-action-task',runId:'post-action-run',nodeId:'agent'};
 const unpack = result => JSON.parse(result.contentItems[0].text);
@@ -61,6 +62,13 @@ for (const action of ['click','fill','press']) {
     assert.equal(result.actionDispatched,true);
     assert.equal(result.inputDispatched,true);
     assert.deepEqual(result.observation,{status:'failed',stage:'post-action',code:'BROWSER_STATUS_UNAVAILABLE'});
+    const event=toolResultEvent({name:'relay_browser',callId:'completed-'+action,arguments:argsFor(action)},result);
+    const savedEvent=JSON.parse(JSON.stringify(event));
+    assert.equal(savedEvent.success,true); assert.equal(savedEvent.status,'completed');
+    assert.equal(savedEvent.actionDispatched,true); assert.equal(savedEvent.inputDispatched,true);
+    assert.deepEqual(savedEvent.observation,result.observation,'saved events retain the separate inspection failure');
+    assert.equal(savedEvent.code,undefined); assert.equal(savedEvent.outcome,undefined);
+    assert.doesNotMatch(JSON.stringify(savedEvent),/PRIVATE_PAGE_BODY|PRIVATE_STATUS_DIAGNOSTIC/);
     const body=unpack(result);
     assert.equal(body.observationReceipt,undefined);
     assert.equal(body.frames,undefined);
@@ -75,6 +83,8 @@ for (const action of ['click','fill','press']) {
     assert.equal(observed.success,true);
     assert.match(unpack(observed).observationReceipt,/^obs-/);
     assert.equal(f.state.effects,1,'recovery observes without repeating the completed input');
+    assert.deepEqual(savedEvent.observation,{status:'failed',stage:'post-action',code:'BROWSER_STATUS_UNAVAILABLE'},
+      'later observation recovery does not erase the original diagnostic');
   });
 }
 
@@ -106,6 +116,9 @@ test('a known native field mismatch remains failed when later observation also f
   assert.equal(f.state.effects,1);
   assert.equal(result.success,false);
   assert.equal(result.code,'BROWSER_FIELD_VALUE_DIFFERENT');
+  const event=toolResultEvent({name:'relay_browser',callId:'field-mismatch',arguments:argsFor('fill')},result);
+  assert.equal(event.success,false); assert.equal(event.code,'BROWSER_FIELD_VALUE_DIFFERENT');
+  assert.deepEqual(event.observation,result.observation,'both the native mismatch and later inspection failure remain visible');
   assert.equal(result.inputDispatched,true);
   assert.equal(result.observation.status,'failed');
   assert.equal(unpack(result).observationReceipt,undefined);

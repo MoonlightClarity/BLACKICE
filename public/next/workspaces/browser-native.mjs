@@ -1,6 +1,8 @@
 import {createBrowserFolders} from './browser-folders.mjs';
 import { text } from '../core/dom.mjs';
 import { normalizeBrowserAddress } from '../../browser-address.mjs';
+import { normalizeBrowserPersonalAddress } from '../../browser-personal-address.mjs';
+import { createBrowserPersonal } from './browser-personal.mjs';
 import { browserUsageMarkup, createBrowserUsageControls, browserTabUsageLabel, browserIconButton, browserCloseAllOutcome } from './browser-usage-ui.mjs';
 
 export function nativePageBounds(rect,viewport) {
@@ -170,7 +172,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   let active=false,destroyed=false,selected=null,tabs=[],downloads=[],busy=false,openingBlank=null,
     generation=0,refreshSequence=0,pendingSelection=null,addressRevision=0,selectionRevision=0,unsubscribe=null,
     refreshTimer=null,geometryFrame=null,geometryTimer=null,tabLimit=80,downloadsKey='',emptyKey='',pendingNavigation=null,authKey=null,
-    activeOperation=null,newTabDrain=false,failedBlankDraft=null,deferredError=null,surfaceReady=false,preferBackendSelection=false;
+    activeOperation=null,newTabDrain=false,failedBlankDraft=null,deferredError=null,surfaceReady=false,preferBackendSelection=false,surfaceError=null;
   const tabNodes=new Map();
   const addressDrafts=new Map(),newTabRequests=[];
   const authDrafts=new Map(),authPending=new Set(),authAnswered=new Set(),authFocused=new Set();
@@ -252,9 +254,13 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   }
   const surface=createNativeBrowserSurface({
     surface:request=>bridge.browserSurface(request),
-    onError:error=>{if(active){pendingSelection=null;ui.page.dataset.attached='false';notice(error.message,true);}},
+    onError:error=>{if(active){pendingSelection=null;surfaceError=error.message;emptyKey='';ui.page.dataset.attached='false';notice(error.message,true);render();}},
     onAttached:tabId=>{if(active&&selected===tabId&&!openingBlank){
-      pendingSelection=null;ui.page.dataset.attached='true';
+      pendingSelection=null;
+      const previousError=surfaceError;surfaceError=null;
+      if(previousError&&ui.status.dataset.error==='true'&&ui.status.textContent===previousError){ui.status.dataset.error='false';ui.status.textContent='';}
+      if(emptyKey==='error'){emptyKey='';render();}
+      ui.page.dataset.attached='true';
     }},
   });
   const usage=createBrowserUsageControls({mount,api,getTab:current,isBusy:()=>busy||Boolean(openingBlank),notice,
@@ -271,12 +277,14 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     onMoveStatus(data,options){applyStatus(data,options);},
     onMoveEnd(){busy=false;render();void drainNewTabs();},
   });
-  let folderModal=false;
+  let folderModal=false,personalPanel=false;
+  const personal=createBrowserPersonal({mount,bridge,getTab:current,openUrl:url=>operate('open',{url}),refresh,notice,
+    onPanelChange:open=>{personalPanel=open;if(open)surface.hide();else scheduleGeometry();},onGeometry:scheduleGeometry});
   const folders=createBrowserFolders({mount,api,onModalChange:open=>{folderModal=open;if(open)surface.hide();else scheduleGeometry();},getTabs:()=>usage.visible(tabs),getSelected:()=>selected,isBusy:()=>busy,select,refresh,notice});
   function geometry(){
     geometryFrame=null;
     if(geometryTimer!==null){window.clearTimeout(geometryTimer);geometryTimer=null;}
-    if(!active||folderModal||!surfaceReady||mount.hidden||!current()){surface.hide();return;}
+    if(!active||folderModal||personalPanel||!surfaceReady||mount.hidden||!current()){surface.hide();return;}
     const bounds=nativePageBounds(ui.page.getBoundingClientRect(),{width:window.innerWidth,height:window.innerHeight});
     surface.show(selected,bounds);
   }
@@ -345,11 +353,11 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     }
   }
   function render(){
-    usage.render();renderTabs();folders.render();renderDownloads();renderAuth();
+    usage.render();renderTabs();folders.render();renderDownloads();renderAuth();personal.update();
     const siteNotice=nativeBrowserNotice(current());
     ui.siteNotice.textContent=siteNotice;ui.siteNotice.hidden=!siteNotice;
 
-    const tab=current(),key=tab?'page':openingBlank?'new':'empty';
+    const tab=current(),key=surfaceError&&tab?'error':tab?'page':openingBlank?'new':'empty';
     const paintKey=key==='empty'?key+JSON.stringify(usage.view):key;
     ui.back.disabled=busy||!tab||tab.canGoBack===false;
     ui.forward.disabled=busy||!tab||tab.canGoForward===false;
@@ -358,8 +366,11 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     if(paintKey!==emptyKey){
       emptyKey=paintKey;ui.page.replaceChildren();ui.page.dataset.attached='false';
       const panel=text(ui.page,'','div','next-native-browser-empty');
-      text(panel,key==='page'?'Opening page…':key==='new'?'New tab':usage.emptyLabel(),'h1');
-      if(key!=='page')text(panel,'Enter an address above to open a tab.','p');
+      text(panel,key==='error'?'This page could not be displayed.':key==='page'?'Opening page…':key==='new'?'New tab':usage.emptyLabel(),'h1');
+      if(key==='error'){
+        text(panel,surfaceError,'p');const retry=text(panel,'Retry page','button');retry.type='button';retry.id='next-browser-retry';
+        retry.addEventListener('click',async()=>{const previous=selected;surfaceError=null;emptyKey='';ui.status.dataset.error='false';ui.status.textContent='';render();await refresh();if(active&&current()&&selected===previous)surface.retry();});
+      }else if(key!=='page')text(panel,'Enter an address above to open a tab.','p');
     }
     if(!tab)surface.hide();
     if(ui.status.dataset.error!=='true')ui.status.textContent=busy?'Working…':tab?.loading?'Loading…':'';
@@ -367,6 +378,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   }
   function select(tabId){
     if(!active||busy||!tabs.some(tab=>tab.tabId===tabId))return;
+    personal.close?.(false);surfaceError=null;
     selectionRevision++;
     preferBackendSelection=false;surfaceReady=true;
     pendingNavigation=null;
@@ -385,6 +397,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   }
   function newTab(){
     if(!active||destroyed)return;
+    personal.close?.(false);surfaceError=null;
     const request={revision:++selectionRevision};newTabRequests.push(request);openingBlank=request;
     preferBackendSelection=false;
     if(failedBlankDraft){addressDrafts.set(request,failedBlankDraft);failedBlankDraft=null;}
@@ -408,7 +421,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     selected=[preferred,popup,opener,pendingSelection,scopeChanged?usage.selection():null,preferBackendSelection?nativeBrowserSelection(scoped):null,selected,usage.selection()].find(id=>visible.some(tab=>tab.tabId===id))||nativeBrowserSelection(scoped,selected);
     // Status can hand off to a popup or replace a closed page before the next
     // geometry paint. Revoke its old attachment now, including late errors.
-    if(selected!==previous){surface.hide();ui.page.dataset.attached='false';}
+    if(selected!==previous){surfaceError=null;surface.hide();ui.page.dataset.attached='false';}
     usage.rememberSelection(selected);
     if((popup&&selected===popup)||(opener&&selected===opener)){selectionRevision++;pendingSelection=selected;}
     preferBackendSelection=false;surfaceReady=true;
@@ -431,6 +444,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     if(action!=='open'&&!tabId)return;
     if(action==='close'&&tabs.find(tab=>tab.tabId===tabId)?.inUse&&!window.confirm('This tab is marked in use. Close it anyway?'))return;
     const navigation=['open','navigate','back','forward','reload'].includes(action);
+    if(navigation){personal.close?.(false);surfaceError=null;}
     const operation={action,tabId:action==='open'?null:tabId,url:extra.url,existing:new Set(tabs.map(tab=>tab.tabId)),
       selectionRevision:options.newTab?.revision??selectionRevision,newTab:options.newTab||null};
     activeOperation=operation;pendingNavigation=navigation?operation:null;refreshSequence++;
@@ -492,7 +506,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   }
   ui.form.addEventListener('submit',event=>{
     event.preventDefault();let url;
-    try{url=normalizeBrowserAddress(ui.url.value);}catch(error){notice(error.message,true);return;}
+    try{url=personal.enabled?normalizeBrowserPersonalAddress(ui.url.value,personal.searchEngine):normalizeBrowserAddress(ui.url.value);}catch(error){notice(error.message,true);return;}
     if(!busy&&!openingBlank)void operate(!selected?'open':'navigate',{url});
   });
   ui.url.addEventListener('input',()=>{addressDrafts.set(addressKey(),{value:ui.url.value,dirty:true,revision:++addressRevision});});
@@ -504,11 +518,13 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   ui.forward.addEventListener('click',()=>void operate('forward'));
   ui.reload.addEventListener('click',()=>void operate('reload'));
   ui.downloadsToggle.addEventListener('click',()=>{
+    if(personal.enabled)return;
     ui.downloads.hidden=!ui.downloads.hidden;ui.downloadsToggle.setAttribute('aria-expanded',String(!ui.downloads.hidden));scheduleGeometry();
   });
   ui.page.addEventListener('focus',()=>surface.focus());
   function shortcut(kind){
     if(!active||mount.hidden)return;
+    if(personal.shortcut(kind))return;
     if(kind==='address'){ui.url.focus({preventScroll:true});ui.url.select();}
     if(kind==='new-tab')ui.newTab.click();
     if(kind==='close-tab'){if(!openingBlank&&selected)void operate('close');}
@@ -529,32 +545,44 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     if((event.ctrlKey||event.metaKey)&&!event.altKey&&event.key==='Tab'){
       event.preventDefault();shortcut(event.shiftKey?'previous-tab':'next-tab');return;
     }
+    if((event.ctrlKey||event.metaKey)&&!event.altKey&&personal.enabled){
+      const key=event.key.toLowerCase(),kind=key==='+'||key==='='?'zoom-in':key==='-'?'zoom-out':key==='0'?'zoom-reset':!event.shiftKey?{f:'find',d:'bookmark',j:'downloads'}[key]:null;
+      if(kind){event.preventDefault();shortcut(kind);return;}
+    }
     if((!event.ctrlKey&&!event.metaKey)||event.altKey||event.shiftKey)return;
     const kind={l:'address',t:'new-tab',w:'close-tab',r:'reload'}[event.key.toLowerCase()];
     if(kind){event.preventDefault();shortcut(kind);}
   };
   document.addEventListener('keydown',keydown);
   const unsubscribeShortcut=bridge.onBrowserShortcut?.(shortcut);
+  // Add-on tab selection is an explicit browser action, separate from the
+  // global active-tab status changed by unrelated background work.
+  const unsubscribeTabSelected=bridge.onBrowserTabSelected?.(tabId=>{
+    if(!active||destroyed||typeof tabId!=='string'||!tabId||tabId.length>200)return;
+    selectionRevision++;preferBackendSelection=false;pendingSelection=tabId;
+    personal.close?.(false);surfaceError=null;surface.hide();ui.page.dataset.attached='false';
+    void refresh({preferred:tabId});
+  });
   const observer=typeof window.ResizeObserver==='function'?new window.ResizeObserver(scheduleGeometry):null;
   observer?.observe(ui.page);
   window.addEventListener('resize',scheduleGeometry);
   window.addEventListener('scroll',scheduleGeometry,true);
   const onEvent=event=>{
     if(!active||typeof event?.type!=='string'||!event.type.startsWith('browser.'))return;
-    clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{refreshTimer=null;void refresh();},100);
+    clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{refreshTimer=null;void refresh();if(personal.enabled)void personal.refresh();},100);
   };
   return {
-    enter(){if(destroyed||active)return;active=true;generation++;usage.enter();surfaceReady=false;preferBackendSelection=!busy&&!openingBlank;unsubscribe=events.subscribe(onEvent);render();void refresh();void drainNewTabs();if(deferredError){notice(deferredError,true);deferredError=null;}},
+    enter(){if(destroyed||active)return;active=true;generation++;usage.enter();personal.enter();surfaceReady=false;preferBackendSelection=!busy&&!openingBlank;unsubscribe=events.subscribe(onEvent);render();void refresh();void drainNewTabs();if(deferredError){notice(deferredError,true);deferredError=null;}},
     openConversationId(id){if(active)void refresh();},
     // Global status can be an older cached snapshot. Re-read the browser's own
     // state through its sequenced endpoint instead of repainting that snapshot.
     updateStatus(status){if(active&&status?.browser)onEvent({type:'browser.status'});},
-    leave(){saveAuthDraft();folders.leave();toolsPanel.hidden=true;toolsToggle.setAttribute('aria-expanded','false');active=false;generation++;refreshSequence++;pendingSelection=null;
+    leave(){saveAuthDraft();folders.leave();personal.leave();toolsPanel.hidden=true;toolsToggle.setAttribute('aria-expanded','false');active=false;generation++;refreshSequence++;pendingSelection=null;
       unsubscribe?.();unsubscribe=null;clearTimeout(refreshTimer);refreshTimer=null;
       if(geometryFrame!==null)window.cancelAnimationFrame(geometryFrame);geometryFrame=null;
       if(geometryTimer!==null)window.clearTimeout(geometryTimer);geometryTimer=null;
       ui.page.dataset.attached='false';surface.hide();},
-    destroy(){this.leave();destroyed=true;usage.destroy();folders.destroy();newTabRequests.length=0;addressDrafts.clear();authDrafts.clear();ui.authUser.value='';ui.authPassword.value='';surface.destroy();observer?.disconnect();unsubscribeShortcut?.();
+    destroy(){this.leave();destroyed=true;usage.destroy();folders.destroy();personal.destroy();newTabRequests.length=0;addressDrafts.clear();authDrafts.clear();ui.authUser.value='';ui.authPassword.value='';surface.destroy();observer?.disconnect();unsubscribeShortcut?.();unsubscribeTabSelected?.();
       document.removeEventListener('keydown',keydown);window.removeEventListener('resize',scheduleGeometry);
       window.removeEventListener('scroll',scheduleGeometry,true);mount.innerHTML='';},
   };

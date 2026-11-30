@@ -66,7 +66,8 @@ export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, 
     const modified = input.control || input.meta, key = String(input.key || '').toLowerCase();
     const action = input.alt && !modified && !input.shift ? { arrowleft: 'back', arrowright: 'forward' }[key]
       : modified && !input.alt && key === 'tab' ? input.shift ? 'previous-tab' : 'next-tab'
-      : modified && !input.alt && !input.shift ? { l: 'address', t: 'new-tab', w: 'close-tab', r: 'reload' }[key] : null;
+      : modified && !input.alt && ['+', '='].includes(key) ? 'zoom-in'
+      : modified && !input.alt && !input.shift ? { l: 'address', t: 'new-tab', w: 'close-tab', r: 'reload', f: 'find', d: 'bookmark', j: 'downloads', '-': 'zoom-out', '0': 'zoom-reset' }[key] : null;
     if (action && onShortcut) { event.preventDefault(); onShortcut(action, parent); }
   });
   view.webContents.on('context-menu', (_event, params) => { if (attached) onContextMenu?.(view.webContents, params, parent); });

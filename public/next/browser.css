@@ -270,3 +270,42 @@
 .next-browser-icon-button[aria-pressed="true"]{color:var(--next-accent,#b8dcff);background:rgba(100,160,210,.18);border-color:currentColor}
 .next-browser-icon-button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .next-browser-tab-move.next-browser-icon-button,.next-browser-tab-close.next-browser-icon-button{min-width:28px;min-height:28px;padding:4px!important}
+
+/* Personal browser controls share the native page's geometry and theme. */
+.next-browser-bookmark{font-size:22px;line-height:1;padding:4px 9px!important}
+.next-browser-bookmark[aria-pressed=true]{color:var(--accent,#c9dbef)}
+.next-browser-personal-menu{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.next-browser-personal-menu>label{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-left:auto}
+.next-browser-personal-menu select{min-height:30px;padding:4px 24px 4px 7px;background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:4px}
+.next-browser-zoom-controls{display:flex;gap:3px;align-items:center}
+.next-browser-zoom-controls output{min-width:46px;text-align:center;font-size:12px}
+.next-browser-extension-actions{display:flex;gap:5px;align-items:center;flex-wrap:wrap;padding-top:6px}
+.next-browser-extension-actions button{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;min-height:28px}
+.next-browser-personal-panel{flex:1;min-height:0;overflow:auto;padding:18px 22px;background:var(--next-workspace-background,var(--panel))}
+.next-browser-personal-panel[hidden],.next-browser-extension-actions[hidden],.next-browser-find[hidden],.next-native-browser-page[hidden]{display:none}
+.next-browser-personal-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1000px}
+.next-browser-personal-heading h2{font-size:20px;margin:0}
+.next-browser-personal-heading button,.next-browser-personal-panel button{min-height:32px}
+.next-browser-personal-nav{display:flex;gap:6px;flex-wrap:wrap;margin:13px 0 10px}
+.next-browser-personal-nav button[aria-current=page]{background:var(--next-selection-background,var(--raised));border-color:var(--next-selection-border,var(--accent));color:var(--text-primary,inherit)}
+.next-browser-personal-status{min-height:18px;margin:7px 0;font-size:12px;color:var(--muted);max-width:1000px;overflow-wrap:anywhere}
+.next-browser-personal-status[data-error=true],.next-browser-personal-error{color:#efb6ad}
+.next-browser-personal-body{max-width:1000px}
+.next-browser-personal-body>.next-field{width:100%;margin-bottom:12px}
+.next-browser-personal-body .next-help{line-height:1.55}
+.next-browser-personal-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line)}
+.next-browser-personal-row-text{flex:1 1 250px;min-width:0;display:flex;flex-direction:column;gap:4px}
+.next-browser-personal-row-text strong{font-size:13px;overflow-wrap:anywhere}
+.next-browser-personal-row-text span,.next-browser-personal-row-text p{font-size:11px;color:var(--muted);overflow-wrap:anywhere;margin:0}
+.next-browser-personal-row-text .next-browser-personal-error{color:#efb6ad}
+.next-browser-personal-controls{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
+.next-browser-extension-install{display:flex;align-items:flex-end;gap:9px;margin:16px 0 9px}
+.next-browser-extension-install label{display:flex;flex:1;min-width:0;flex-direction:column;gap:5px;font-size:12px}
+.next-browser-extension-install input{width:100%;min-width:0}
+.next-browser-extension-install button{flex:none}
+.next-browser-find{flex:none;display:flex;align-items:center;gap:6px;padding:7px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
+.next-browser-find input{flex:1;min-width:70px;max-width:420px}
+.next-browser-find output{font-size:11px;color:var(--muted);min-width:50px;max-width:220px;overflow-wrap:anywhere}
+.next-browser-find button{min-height:32px;font-size:11px}
+.next-native-browser-empty>button{margin-top:12px;min-height:35px}
+@media(max-width:650px){.next-browser-personal-panel{padding:14px 12px}.next-browser-extension-install{align-items:stretch;flex-direction:column}.next-browser-personal-row-text{flex-basis:100%}.next-browser-personal-menu>label{margin-left:0}.next-browser-find{flex-wrap:wrap}.next-browser-find input{max-width:none;flex-basis:65%}.next-browser-extension-actions button{max-width:160px}}

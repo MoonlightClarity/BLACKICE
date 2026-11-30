@@ -75,7 +75,7 @@ function snapshotExpression(options = {}) {
 }
 
 /** Native owner developer access. Authorization and durable execution belong to the caller. */
-export function createFrontendDevtools({ getWindow, getAppMetrics, inspectorSessionFactory = () => new Session() } = {}) {
+export function createFrontendDevtools({ getWindow, getAppMetrics, browserRecording, inspectorSessionFactory = () => new Session() } = {}) {
   if (typeof getWindow !== 'function') throw new TypeError('Frontend developer access needs getWindow.');
   if (typeof inspectorSessionFactory !== 'function') throw new TypeError('inspectorSessionFactory must be a function.');
 
@@ -273,7 +273,7 @@ export function createFrontendDevtools({ getWindow, getAppMetrics, inspectorSess
         await command('frontend', 'Runtime.evaluate', { expression: prepareUIExpression({ ...args, focus: true }), returnByValue: true }, undefined, signal);
         const focused = await observed();
         if (!focused.focused) throw failure('The target did not receive focus; no keyboard input was sent.', 'FRONTEND_UI_FOCUS_FAILED');
-        await input('Input.dispatchKeyEvent', { type: 'keyDown', key: args.key, windowsVirtualKeyCode: keys[args.key] });
+        await input('Input.dispatchKeyEvent', { type: 'keyDown', key: args.key, windowsVirtualKeyCode: keys[args.key], ...(args.key === 'Enter' ? { text: '\r', unmodifiedText: '\r' } : {}) });
         await input('Input.dispatchKeyEvent', { type: 'keyUp', key: args.key, windowsVirtualKeyCode: keys[args.key] });
       } else {
         const destination = args.operation === 'drag' ? await observed(args.destinationRef) : before;
@@ -356,7 +356,7 @@ export function createFrontendDevtools({ getWindow, getAppMetrics, inspectorSess
     };
   }
 
-  async function execute(args = {}, { signal } = {}) {
+  async function execute(args = {}, { signal, receiptContext } = {}) {
     ensureOpen();
     if (signal?.aborted) throw Object.assign(new Error('Command cancelled before dispatch.'), {
       name: 'AbortError', code: 'ABORT_ERR', commandDispatched: false, executionMayContinue: false,
@@ -369,6 +369,10 @@ export function createFrontendDevtools({ getWindow, getAppMetrics, inspectorSess
     trimEvents();
     switch (args.action ?? 'state') {
       case 'state': return state();
+      case 'recording': {
+        if (!browserRecording?.execute) throw failure('Browser recording is unavailable in this desktop host.', 'BROWSER_RECORDING_UNAVAILABLE');
+        return dispatched(() => browserRecording.execute(args, { signal, receiptContext }), { signal, target: 'browser', method: 'browser.recording.' + args.operation });
+      }
       case 'events': {
         const after = limit(args.after, 0, 'after'), count = limit(args.limit, 100, 'limit');
         const available = events.filter(entry => entry.value.target === target && entry.value.sequence > after);
