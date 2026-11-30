@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.90",
+  "version": "2.40.91",
   "publish": true,
-  "appFingerprint": "ba1807ce025d37e5c78e32a5d7d47538aae72df9098d60cda4d632a21b3f8671",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.90.json",
+  "appFingerprint": "b3de2e20d600551599a4a093789e6652950d0d3e837f208a8d95a2d887e39053",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.91.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.90",
-    "reviewedAppFingerprint": "ba1807ce025d37e5c78e32a5d7d47538aae72df9098d60cda4d632a21b3f8671",
+    "reviewedVersion": "2.40.91",
+    "reviewedAppFingerprint": "b3de2e20d600551599a4a093789e6652950d0d3e837f208a8d95a2d887e39053",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Operator-reviewed source 9cb670cc includes accepted development 15d9927a, integrated main 4c952fe9, and canonical HEAD 74372062. The canonical checkout retains 89 uncommitted entries; those unaccepted bytes remain preserved and are not asserted included. Owner SOUL and job-search profile edits and deletion tombstones are preserved separately. This acknowledgement binds the observed lineage warning and accepted ancestry to this version and application fingerprint; source and exact-installer verification gates remain required."
+    "note": "Operator-reviewed source 6cf2a6f0 includes published 2.40.90 source b896739f, independently accepted development 15d9927a, and canonical HEAD 74372062. The canonical checkout retains 89 uncommitted entries; those unaccepted bytes remain preserved and are not asserted included. Owner SOUL and job-search profile edits and deletion tombstones are preserved separately for installation. This acknowledgement binds the observed lineage warning and accepted ancestry to this version and application fingerprint; source and exact-installer verification gates remain required."
   }
 }
