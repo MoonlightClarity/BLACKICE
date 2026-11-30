@@ -2524,7 +2524,13 @@ export class ElectronBrowserDriver extends EventEmitter {
     }
   }
   async focusForInput(tab, signal, expected) {
-    if (!tab.window?.liveSurface) return null;
+    // Offscreen child documents can retain an active field without native
+    // document focus. Acquire the same scoped focus used by parked live views;
+    // the exact-field keyboard guard still verifies the recipient before input.
+    const embeddedInput = ['fill', 'press'].includes(expected?.action) && typeof expected.ref === 'string'
+      && this.referenceCurrent(tab, expected.ref, expected.expectedDocumentId)
+      && tab.refs.get(expected.ref) !== tab.window?.webContents.mainFrame;
+    if (!tab.window?.liveSurface && !embeddedInput) return null;
     await this.ensureContained(tab, signal);
     this.assertInputDocument(tab, expected);
     const wc = tab.window.webContents, debugger_ = wc.debugger;

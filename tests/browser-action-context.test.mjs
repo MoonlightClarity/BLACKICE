@@ -1,0 +1,193 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {BrowserWorkspace,BROWSER_TOOL,createBrowserToolHandler} from '../lib/browser.mjs';
+import {validDirectArguments} from '../lib/direct-execution-api.mjs';
+
+const owner={taskId:'context-task',runId:'context-run',nodeId:'agent'};
+const url='https://example.test/form',documentId='one:1';
+const invoke=(action,extra={},callId)=>({name:'relay_browser',callId,arguments:{action,browser:'relay',tabId:'one',...extra}});
+const body=result=>JSON.parse(result.contentItems[0].text);
+function fixture(t,perform){
+ const calls=[],tab={tabId:'one',url,documentId,contained:true,owner};
+ const foreign={tabId:'foreign',url:'https://private.test',documentId:'foreign:1',contained:true,owner:{taskId:'other',runId:'other',nodeId:'agent'}};
+ const state={available:true,contained:true,activeTab:'one',tabs:[tab,foreign]};
+ const driver={status:()=>state,perform:async args=>{
+  calls.push(args);
+  if(perform)return perform(args,tab,calls);
+  if(args.action==='type'){
+   if(args.expectedUrl!==tab.url||args.expectedDocumentId!==tab.documentId)
+    throw Object.assign(new Error('Changed page'),{code:'BROWSER_INPUT_DOCUMENT_CHANGED',actionDispatched:false,inputDispatched:false});
+   return {tabId:tab.tabId,url:tab.url,documentId:tab.documentId,receipt:{typed:true,characters:args.text.length}};
+  }
+  return {tabId:tab.tabId,url:tab.url,documentId:tab.documentId,
+   frames:[{frame:'main',observation:'content-observed',elements:[{ref:'field',tag:'input',type:'text',name:'Name',disabled:false}]}]};
+ }};
+ const browser=new BrowserWorkspace({driver});t.after(()=>browser.close());
+ return {browser,calls,tab,state,handler:createBrowserToolHandler({browser,owner}),
+  next:()=>createBrowserToolHandler({browser,owner:{...owner,runId:'next-run'}})};
+}
+async function selected(f){return body(await f.handler(invoke('click',{ref:'field'}))).observationReceipt;}
+
+test('click and hover schemas require a concrete nonempty ref or complete observed coordinates',()=>{
+ for(const action of ['click','hover']){
+  const base={action,browser:'relay',tabId:'one',observationMode:'initial'};
+  for(const extra of [{},{ref:''},{ref:'   '},{x:12},{x:12,y:15},{ref:'',x:12,y:15,expectedUrl:url,expectedDocumentId:documentId}])
+   assert.equal(validDirectArguments({...base,...extra},BROWSER_TOOL.inputSchema),false,JSON.stringify(extra));
+  for(const extra of [{ref:'field'},{x:12,y:15,expectedUrl:url,expectedDocumentId:documentId}])
+   assert.equal(validDirectArguments({...base,...extra},BROWSER_TOOL.inputSchema),true,JSON.stringify(extra));
+ }
+});
+
+test('an exact current observation receipt supplies the same page identity for typing',async t=>{
+ const f=fixture(t),token=await selected(f);
+ const request=invoke('type',{text:'typed',observationReceipt:token});
+ assert.equal(validDirectArguments(request.arguments,BROWSER_TOOL.inputSchema),true);
+ const result=await f.handler(request);
+ assert.equal(result.success,true);
+ assert.equal(f.calls.at(-1).expectedUrl,url);assert.equal(f.calls.at(-1).expectedDocumentId,documentId);
+ assert.equal(f.calls.at(-1).observationReceipt,undefined);
+ assert.equal(body(result).receipt.typed,true);
+});
+
+test('receipt-bound typing retains one operation identity through dispatch reservation',async t=>{
+ const f=fixture(t),token=await selected(f);
+ const request=invoke('type',{text:'typed',observationReceipt:token},'described-type');
+ const descriptor=await f.handler.describeOperation(request);
+ let dispatches=0;
+ const result=await f.handler(request,{operationDescriptor:descriptor,onOperationDispatch:()=>{dispatches++;}});
+ assert.equal(result.success,true,JSON.stringify(result));assert.equal(dispatches,1);
+ assert.equal(f.calls.at(-1).expectedUrl,url);assert.equal(f.calls.at(-1).expectedDocumentId,documentId);
+});
+
+test('receipt-bound input never replaces an explicit mismatching page identity',async t=>{
+ const f=fixture(t),token=await selected(f);
+ const rejected=await f.handler(invoke('type',{text:'typed',observationReceipt:token,expectedUrl:'https://other.test'}));
+ assert.equal(rejected.success,false);assert.equal(f.calls.filter(x=>x.action==='type').length,0);
+ assert.equal(body(rejected).recovery?.argumentPatch,undefined);
+ assert.equal((await f.handler(invoke('type',{text:'typed',observationReceipt:token}))).success,true);
+});
+
+test('missing, foreign, reused, unsettled and changed-page receipts never supply typing identity',async t=>{
+ for(const mode of ['missing','foreign','changed','loading','reused']){
+  const f=fixture(t),token=await selected(f);
+  if(mode==='changed')f.tab.documentId='one:2';
+  if(mode==='loading')f.tab.loading=true;
+  if(mode==='reused')await f.handler(invoke('type',{text:'first',observationReceipt:token}));
+  const fields=mode==='missing'?{}:{observationReceipt:mode==='foreign'?'obs-foreign':token};
+  const before=f.calls.length;
+  const result=await f.handler(invoke('type',{text:'second',...fields}));
+  assert.equal(result.success,false,mode);
+  assert.equal(f.calls.length,before,mode+' must not reach native input');
+ }
+});
+
+test('missing input metadata returns one coherent argument patch without reflecting payload',async t=>{
+ const f=fixture(t),token=await selected(f);
+ const failed=await f.handler(invoke('type',{text:'PRIVATE_INPUT_SENTINEL',url},'failed-identity'));
+ assert.equal(failed.success,false);assert.equal(failed.actionDispatched,false);
+ const recovery=body(failed).recovery;
+ assert.deepEqual(recovery.argumentPatch,{browser:'relay',tabId:'one',expectedUrl:url,expectedDocumentId:documentId,observationReceipt:token});
+ assert.deepEqual(recovery.retainFields,['action','text','url']);
+ assert.equal(recovery.replayOriginal,false);
+ assert.doesNotMatch(JSON.stringify(failed),/PRIVATE_INPUT_SENTINEL/);
+ const corrected=await f.next()(invoke('type',{text:'PRIVATE_INPUT_SENTINEL',url,...recovery.argumentPatch},'corrected-identity'));
+ assert.equal(corrected.success,true);
+ assert.deepEqual(corrected.browserRecovery,{version:1,matchBasis:'host-bound-corrected-call',recoveredCallIds:['failed-identity']});
+ assert.equal(body(corrected).browserRecovery,undefined,'Host-only proof is not page/tool text');
+});
+
+test('missing receipt repair uses the still-current observation and marks exact corrected success',async t=>{
+ const f=fixture(t),token=await selected(f);
+ const original={text:'same input',expectedUrl:url,expectedDocumentId:documentId};
+ const failed=await f.handler(invoke('type',original,'failed-receipt'));
+ assert.equal(failed.code,'BROWSER_REOBSERVE_REQUIRED');
+ const recovery=body(failed).recovery;
+ assert.equal(recovery.argumentPatch.observationReceipt,token);
+ assert.equal(recovery.observationReceiptPreserved,true);
+ const done=await f.handler(invoke('type',{...original,...recovery.argumentPatch},'fixed-receipt'));
+ assert.equal(done.success,true);assert.deepEqual(done.browserRecovery.recoveredCallIds,['failed-receipt']);
+});
+
+test('corrected input recovery survives failed observation only with completed native input',async t=>{
+ for(const mode of ['completed','unknown']){
+  const f=fixture(t,async args=>{
+   if(args.action==='type'){
+    const result={tabId:'one',url,documentId,actionDispatched:true,
+     ...(mode==='completed'?{inputDispatched:true}:{}),privatePage:'PRIVATE_COMPLETED_PAGE_SENTINEL'};
+    result.circular=result;return result;
+   }
+   return {tabId:'one',url,documentId,frames:[{frame:'main',observation:'content-observed',elements:[{ref:'field'}]}]};
+  });
+  await selected(f);
+  const original={text:'same intended input',expectedUrl:url,expectedDocumentId:documentId};
+  const failed=await f.handler(invoke('type',original,'before-observation-'+mode));
+  assert.equal(failed.code,'BROWSER_REOBSERVE_REQUIRED');
+  const corrected=invoke('type',{...original,...body(failed).recovery.argumentPatch},'after-observation-'+mode);
+  const result=await f.handler(corrected);
+  assert.equal(result.success,mode==='completed');
+  assert.deepEqual(result.observation,{status:'failed',stage:'post-action',code:'BROWSER_POST_ACTION_OBSERVATION_FAILED'});
+  if(mode==='completed')assert.deepEqual(result.browserRecovery,{version:1,matchBasis:'host-bound-corrected-call',recoveredCallIds:['before-observation-completed']});
+  else assert.equal(result.browserRecovery,undefined,'unknown input cannot prove recovery');
+  assert.equal(body(result).browserRecovery,undefined);assert.equal(body(result).observationReceipt,undefined);
+  assert.equal(body(result).recovery.replayOriginal,false);
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE_COMPLETED_PAGE_SENTINEL/);
+  assert.equal((await f.handler(corrected)).code,'BROWSER_REOBSERVE_REQUIRED');
+  assert.equal(f.calls.filter(call=>call.action==='type').length,1,'failed observation never replays the corrected input');
+ }
+});
+
+test('recovery proof does not match another payload, node, page, or intervening mutation',async t=>{
+ for(const mode of ['payload','node','mutation','page']){
+  const f=fixture(t),token=await selected(f);
+  const failed=await f.handler(invoke('type',{text:'first',expectedUrl:url,expectedDocumentId:documentId},'original-'+mode));
+  const patch=body(failed).recovery.argumentPatch;
+  let handler=f.handler,receipt=token;
+  if(mode==='node')handler=createBrowserToolHandler({browser:f.browser,owner:{...owner,nodeId:'other-agent'}});
+  if(mode==='mutation')receipt=body(await f.handler(invoke('click',{ref:'field'}))).observationReceipt;
+  if(mode==='page'){
+   f.tab.documentId='one:2';
+   receipt=body(await f.handler(invoke('snapshot'))).observationReceipt;
+  }
+  const result=await handler(invoke('type',{...patch,text:mode==='payload'?'different':'first',observationReceipt:receipt,
+   ...(mode==='page'?{expectedDocumentId:'one:2'}:{})},'after-'+mode));
+  assert.equal(result.browserRecovery,undefined,mode);
+ }
+});
+
+test('in-flight input does not expose or consume a corrective context',async t=>{
+ let release,entered;const enteredPromise=new Promise(r=>entered=r),held=new Promise(r=>release=r);
+ const f=fixture(t,async(args,tab)=>{
+  if(args.action==='fill'){entered();await held;}
+  return {tabId:'one',url,documentId,frames:[{frame:'main',observation:'content-observed',elements:[{ref:'field'}]}]};
+ });
+ const token=await selected(f);
+ const pending=f.handler(invoke('fill',{ref:'field',text:'first'}));
+ await enteredPromise;
+ const failed=await f.handler(invoke('type',{text:'second',expectedUrl:url,expectedDocumentId:documentId},'during-input'));
+ assert.equal(failed.success,false);assert.equal(body(failed).recovery?.argumentPatch,undefined);
+ release();await pending;
+ assert.equal(f.calls.filter(x=>x.action==='type').length,0);
+});
+
+test('missing-tab recovery exposes current owned choices without choosing or replaying input',async t=>{
+ const f=fixture(t);
+ const failed=await f.handler({name:'relay_browser',callId:'gone',arguments:{action:'read',browser:'relay',tabId:'gone',query:'Name'}});
+ assert.equal(failed.code,'BROWSER_TAB_NOT_FOUND');
+ const recovery=body(failed).recovery;
+ assert.equal(recovery.replayOriginal,false);
+ assert.deepEqual(recovery.ownedTabs.map(x=>x.tabId),['one']);
+ assert.deepEqual(recovery.ownedTabs[0].nextCall,{action:'snapshot',browser:'relay',tabId:'one'});
+ assert.doesNotMatch(JSON.stringify(recovery),/foreign|private\.test/);
+ assert.equal(f.calls.length,0);
+});
+
+test('possibly dispatched failures neither offer a corrected mutation nor create recovery proof',async t=>{
+ const f=fixture(t,async(args)=>{
+  if(args.action==='type')throw Object.assign(new Error('uncertain input'),{code:'BROWSER_VALIDATION',actionDispatched:true,inputDispatched:true});
+  return {tabId:'one',url,documentId,frames:[{frame:'main',observation:'content-observed',elements:[{ref:'field'}]}]};
+ });
+ const token=await selected(f);
+ const failed=await f.handler(invoke('type',{text:'typed',expectedUrl:url,expectedDocumentId:documentId,observationReceipt:token},'uncertain'));
+ assert.equal(failed.success,false);assert.equal(failed.actionDispatched,true);
+ assert.equal(body(failed).recovery?.argumentPatch,undefined);assert.equal(failed.browserRecovery,undefined);
+});

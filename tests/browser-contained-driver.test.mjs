@@ -1632,6 +1632,74 @@ test('direct input rejects a changed URL or a same-URL replacement document', as
   assert.equal(windows[0].protocol.some(item => item.method.startsWith('Input.')), false);
 });
 
+
+test('offscreen embedded input scopes native focus before its exact-field guard', async t => {
+  let emulated = false;
+  const { driver, windows } = await fixture(t, { command: async (method, params) => {
+    if (method === 'Emulation.setFocusEmulationEnabled') emulated = params.enabled;
+    if (method === 'Input.insertText') assert.equal(emulated, true);
+    return {};
+  } });
+  const tab = driver.newTab('https://input.example.test/'); await tab.loading;
+  const main = tab.window.webContents.mainFrame;
+  const child = { processId: 2, routingId: 2, url: 'https://embedded.example.test/form', parent: main, framesInSubtree: [] };
+  main.framesInSubtree = [child]; rememberFixtureRef(driver, tab, 'field', child);
+  const guard = { action: 'fill', ref: 'field', expectedUrl: tab.url, expectedDocumentId: tab.id + ':' + tab.revision };
+  driver.element = async () => ({ frame: child, result: { focused: true, documentFocused: emulated } });
+  windows[0].protocol.length = 0;
+  const release = await driver.focusForInput(tab, undefined, guard);
+  assert.equal(typeof release, 'function', 'An offscreen child field needs action-scoped native document focus.');
+  try { await driver.cdp(tab, 'Input.insertText', { text: 'fixture' }, undefined, guard); }
+  finally { await release(); }
+  assert.deepEqual(windows[0].protocol.map(call => [call.method, call.params?.enabled ?? null]), [
+    ['Emulation.setFocusEmulationEnabled', true], ['Input.insertText', null], ['Emulation.setFocusEmulationEnabled', false],
+  ]);
+  assert.equal(emulated, false); assert.equal(windows[0].visible, false);
+});
+
+test('embedded focus acquisition preserves cancellation, identity, focus and cleanup outcomes', async t => {
+  for (const failure of ['cancel', 'navigation', 'focus-theft', 'cleanup']) await t.test(failure, async t => {
+    const controller = new AbortController(); let tab, armed = false, emulated = false;
+    const { driver, windows } = await fixture(t, { command: async (method, params) => {
+      if (!armed) return {};
+      if (method === 'Emulation.setFocusEmulationEnabled') {
+        emulated = params.enabled;
+        if (params.enabled && failure === 'cancel') controller.abort();
+        if (params.enabled && failure === 'navigation') driver.navigationChanged(tab, true, undefined, undefined, tab.url, 'frame-navigation');
+        if (!params.enabled && failure === 'cleanup') throw Error('Fixture focus cleanup failed');
+      }
+      return {};
+    } });
+    tab = driver.newTab('https://input.example.test/'); await tab.loading;
+    const main = tab.window.webContents.mainFrame;
+    const child = { processId: 2, routingId: 2, url: 'https://embedded.example.test/form', parent: main, framesInSubtree: [] };
+    main.framesInSubtree = [child]; rememberFixtureRef(driver, tab, 'field', child);
+    const guard = { action: 'fill', ref: 'field', expectedUrl: tab.url, expectedDocumentId: tab.id + ':' + tab.revision };
+    driver.element = async () => ({ frame: child, result: { focused: failure !== 'focus-theft', documentFocused: emulated } });
+    windows[0].protocol.length = 0; armed = true;
+    const perform = async () => {
+      let release;
+      try {
+        release = await driver.focusForInput(tab, controller.signal, guard);
+        assert.equal(typeof release, 'function');
+        await driver.cdp(tab, 'Input.insertText', { text: 'fixture' }, controller.signal, guard);
+      } finally { if (release) await release(); }
+    };
+    if (failure === 'cleanup') {
+      await perform();
+      assert.match(tab.inputWarning, /focus cleanup could not be confirmed/);
+      assert.equal(windows[0].protocol.filter(call => call.method === 'Input.insertText').length, 1);
+    } else {
+      await assert.rejects(perform(), failure === 'cancel' ? { name: 'AbortError' }
+        : failure === 'navigation' ? { code: 'BROWSER_INPUT_DOCUMENT_CHANGED' }
+          : { code: 'BROWSER_INPUT_FOCUS_CHANGED', inputDispatched: false });
+      assert.equal(windows[0].protocol.some(call => call.method.startsWith('Input.')), false);
+    }
+    assert.deepEqual(windows[0].protocol.filter(call => call.method === 'Emulation.setFocusEmulationEnabled').map(call => call.params.enabled), [true, false]);
+    assert.equal(windows[0].visible, false);
+  });
+});
+
 test('parked native input scopes focus emulation without activating an operating-system window', async t => {
   const { driver, windows } = await fixture(t), tab = driver.newTab('https://input.example.test/');
   await tab.loading; tab.window.liveSurface = true;

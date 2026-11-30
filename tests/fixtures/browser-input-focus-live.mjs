@@ -22,7 +22,7 @@ app.on('browser-window-created', (_event, window) => {
   window.setFocusable(false); window.setSkipTaskbar(true);
   window.on('show', () => { window.hide(); emergencyExit(Error('A fixture window became visible.')); });
 });
-const timer = setTimeout(() => emergencyExit(Error('Input focus fixture timed out.')), 35000);
+const timer = setTimeout(() => emergencyExit(Error('Input focus fixture timed out.')), 75000);
 const markup = '<!doctype html><title>Controlled input fixture</title><input aria-label="Connector title" id="name"><input aria-label="Server URL" id="url"><input aria-label="Keyboard-dependent title" id="keyboard"><p id="keyboard-state">Title required</p><button id="save" disabled>Save connector</button><p id="message">Connector title is required</p><script>' +
   'window.fixture={model:{name:"",url:""},events:[],focusEvents:0};' +
   'for(const el of document.querySelectorAll("input")){' +
@@ -30,20 +30,40 @@ const markup = '<!doctype html><title>Controlled input fixture</title><input ari
   'el.addEventListener("input",e=>{fixture.model[el.id]=el.value;document.querySelector("#save").disabled=!(fixture.model.name&&fixture.model.url);document.querySelector("#message").textContent=fixture.model.name?"":"Connector title is required";});}' +
   'document.querySelector("#keyboard").addEventListener("keyup",e=>{document.querySelector("#keyboard-state").textContent=e.target.value||"Title required";});' +
   '</script>';
+
+const embeddedFrameMarkup = kind => '<!doctype html><title>Embedded ' + kind + ' input</title>' +
+  '<input id="target" aria-label="Embedded ' + kind + ' field"><input id="sentinel" aria-label="Embedded ' + kind + ' sentinel" value="' + kind + '-sentinel">' +
+  '<script>window.embeddedFixture={events:[],stealFocus:false};' +
+  'for(const el of document.querySelectorAll("input"))for(const type of ["focus","blur","beforeinput","input","change","keydown","keyup"])el.addEventListener(type,e=>embeddedFixture.events.push({id:el.id,type,trusted:e.isTrusted,value:el.value,focused:document.hasFocus()}));' +
+  'document.querySelector("#target").addEventListener("focus",()=>{if(embeddedFixture.stealFocus)document.querySelector("#sentinel").focus()});</script>';
+const embeddedMarkup = (origin, crossOrigin) => '<!doctype html><title>Embedded focus fixture</title><input id="top-sentinel" value="top-sentinel">' +
+  '<iframe id="same" src="' + origin + '/frame?kind=same"></iframe><iframe id="cross" src="' + crossOrigin + '/frame?kind=cross"></iframe>';
+
 app.whenReady().then(async () => {
-  let driver, shell, server, result;
+  let driver, shell, server, crossServer, result;
   try {
-    server = http.createServer((_req, res) => { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(markup); });
+    let origin, crossOrigin;
+    const serve = (req, res) => {
+      const url = new URL(req.url, 'http://fixture.test');
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.end(url.pathname === '/frame' ? embeddedFrameMarkup(url.searchParams.get('kind') === 'cross' ? 'cross' : 'same')
+        : url.pathname === '/embedded' ? embeddedMarkup(origin, crossOrigin) : markup);
+    };
+    crossServer = http.createServer(serve);
+    await new Promise(resolve => crossServer.listen(0, '127.0.0.2', resolve));
+    crossOrigin = 'http://127.0.0.2:' + crossServer.address().port;
+    server = http.createServer(serve);
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    const origin = 'http://127.0.0.1:' + server.address().port;
+    origin = 'http://127.0.0.1:' + server.address().port;
     driver = await new ElectronBrowserDriver({ dataDir, downloadDir: path.join(dataDir, 'downloads'),
       ...(mode === 'live' ? { liveSurface: true, createSurfaceWindow: options => createLiveBrowserWindow({ BaseWindow, WebContentsView, options }) } : {}),
     }).init();
     let snapshot = await driver.perform({ action: 'open', url: origin + '/' });
     const tab = driver.tab(snapshot.tabId), wc = tab.window.webContents;
-    const focusCommands = [], sendCommand = wc.debugger.sendCommand.bind(wc.debugger);
+    const focusCommands = [], nativeInputs = [], sendCommand = wc.debugger.sendCommand.bind(wc.debugger);
     wc.debugger.sendCommand = (method, params, ...rest) => {
       if (method === 'Emulation.setFocusEmulationEnabled') focusCommands.push(params.enabled);
+      if (method.startsWith('Input.')) nativeInputs.push({method,type:params.type||null});
       return sendCommand(method, params, ...rest);
     };
     const fresh = async () => snapshot = await driver.perform({ action: 'snapshot', tabId: tab.id });
@@ -111,29 +131,97 @@ app.whenReady().then(async () => {
       checks.push('attached-and-reparked-views-retain-working-input');
     }
     await fresh();
-    const staleRef=ref('Connector title'),currentUrl=snapshot.url;
+    const survivingRef=ref('Connector title'),currentUrl=snapshot.url,oldPageGuard=guard();
     const navigated=new Promise(resolve=>wc.once('did-navigate-in-page',resolve));
     await wc.executeJavaScript('history.pushState({fixtureRevision:2},"",location.href)');
     await navigated;
     assert.equal(wc.getURL(),currentUrl);
-    await assert.rejects(driver.perform({action:'click',tabId:tab.id,ref:staleRef}),error=>{
-      assert.equal(error.code,'BROWSER_REF_STALE');
+    const beforeStalePageInput=nativeInputs.length;
+    await assert.rejects(driver.perform({action:'type',tabId:tab.id,text:'must-not-arrive',...oldPageGuard}),error=>{
+      assert.equal(error.code,'BROWSER_INPUT_DOCUMENT_CHANGED');
       assert.equal(error.actionDispatched,false);
-      assert.equal(error.browserReferenceDiagnostic.bindingEvent,'in-page-navigation');
-      assert.equal(error.browserReferenceDiagnostic.topUrlChanged,false);
-      assert.ok(error.browserReferenceDiagnostic.retiredAtRevision>error.browserReferenceDiagnostic.observedRevision);
       return true;
     });
-    checks.push('same-url-history-event-explains-stale-input-without-dispatch');
+    assert.equal(nativeInputs.length,beforeStalePageInput);
+    await driver.perform({action:'fill',tabId:tab.id,ref:survivingRef,text:'Same document'});
+    assert.equal((await state()).model.name,'Same document');
+    checks.push('same-url-history-rejects-old-page-input-and-preserves-exact-control');
+
+    const mainFrameFocusCommands = focusCommands.length;
+    if (mode === 'offscreen') assert.equal(mainFrameFocusCommands, 0, 'Main-frame offscreen input retains its existing focus path.');
+    snapshot = await driver.perform({ action: 'navigate', tabId: tab.id, url: origin + '/embedded' });
+    const childFrame = kind => {
+      const frame = wc.mainFrame.framesInSubtree.find(frame => frame !== wc.mainFrame && frame.url === (kind === 'cross' ? crossOrigin : origin) + '/frame?kind=' + kind);
+      assert.ok(frame, 'Missing native ' + kind + ' frame'); return frame;
+    };
+    const embeddedState = async () => ({
+      top: await wc.executeJavaScript('document.querySelector("#top-sentinel").value'),
+      same: await childFrame('same').executeJavaScript('({value:document.querySelector("#target").value,sentinel:document.querySelector("#sentinel").value,focused:document.hasFocus(),active:document.activeElement.id,events:structuredClone(embeddedFixture.events)})'),
+      cross: await childFrame('cross').executeJavaScript('({value:document.querySelector("#target").value,sentinel:document.querySelector("#sentinel").value,focused:document.hasFocus(),active:document.activeElement.id,events:structuredClone(embeddedFixture.events)})'),
+    });
+    for (const kind of ['same', 'cross']) {
+      await fresh();
+      const fieldRef = ref('Embedded ' + kind + ' field');
+      observations.push({stage:'embedded-before-' + kind, state:await embeddedState()});
+      const initialInputCount = nativeInputs.length;
+      try {
+        await driver.perform({action:'fill',tabId:tab.id,ref:fieldRef,text:kind + '-native-value',...guard()});
+      } catch (error) {
+        observations.push({stage:'embedded-refusal-' + kind,state:await embeddedState(),
+          failure:{code:error.code,inputDispatched:error.inputDispatched,keyboardStage:error.keyboardStage,keyboardFocus:error.keyboardFocus}});
+        throw error;
+      }
+      let state = await embeddedState();
+      assert.equal(state[kind].value, kind + '-native-value');
+      assert.equal(state[kind === 'same' ? 'cross' : 'same'].value, '');
+      assert.equal(state.top, 'top-sentinel');
+      for (const sibling of ['same','cross']) assert.equal(state[sibling].sentinel, sibling + '-sentinel');
+      assert.equal(nativeInputs.slice(initialInputCount).filter(event => event.method === 'Input.insertText').length, 1);
+      const edits = state[kind].events.filter(event => event.id === 'target' && event.type === 'input');
+      assert.equal(edits.length, 1); assert.equal(edits[0].trusted, true);
+      observations.push({stage:'embedded-filled-' + kind,state});
+      await fill('Embedded ' + kind + ' field', '');
+      state = await embeddedState();
+      assert.equal(state[kind].value, '');
+      assert.equal(state[kind === 'same' ? 'cross' : 'same'].value, '');
+      assert.equal(state.top, 'top-sentinel');
+      for (const sibling of ['same','cross']) assert.equal(state[sibling].sentinel, sibling + '-sentinel');
+      const cleared = state[kind].events.filter(event => event.id === 'target' && event.type === 'input');
+      assert.equal(cleared.length, 2); assert.ok(cleared.every(event => event.trusted));
+      observations.push({stage:'embedded-cleared-' + kind,state});
+      checks.push(kind + '-origin-iframe-fill-and-empty-clear-exact-target-once');
+    }
+    await childFrame('same').executeJavaScript('document.querySelector("#sentinel").focus();embeddedFixture.stealFocus=true');
+    await fresh();
+    const beforeTheft = nativeInputs.length;
+    await assert.rejects(driver.perform({action:'fill',tabId:tab.id,ref:ref('Embedded same field'),text:'must-not-arrive',...guard()}), error => {
+      assert.equal(error.code,'BROWSER_INPUT_FOCUS_CHANGED'); assert.equal(error.inputDispatched,false); return true;
+    });
+    assert.equal(nativeInputs.length,beforeTheft);
+    const afterTheft = await embeddedState();
+    assert.equal(afterTheft.same.value,''); assert.equal(afterTheft.same.sentinel,'same-sentinel'); assert.equal(afterTheft.top,'top-sentinel');
+    checks.push('embedded-focus-theft-does-not-dispatch-or-edit-sentinel');
+    await fresh();
+    const replacedRef=ref('Embedded same field'),replacedGuard=guard();
+    const frameReplaced=new Promise(resolve=>wc.once('did-frame-navigate',resolve));
+    await wc.executeJavaScript('document.querySelector("#same").src += "&replacement=1"');
+    await frameReplaced;
+    const beforeReplacement=nativeInputs.length;
+    await assert.rejects(driver.perform({action:'fill',tabId:tab.id,ref:replacedRef,text:'must-not-arrive',...replacedGuard}), error => {
+      assert.ok(['BROWSER_REF_STALE','BROWSER_INPUT_DOCUMENT_CHANGED'].includes(error.code));
+      assert.notEqual(error.inputDispatched,true); return true;
+    });
+    assert.equal(nativeInputs.length,beforeReplacement);
+    checks.push('embedded-frame-replacement-rejects-stale-input');
+
     assert.equal(focusCommands.length % 2, 0);
     assert.ok(focusCommands.every((enabled, index) => enabled === (index % 2 === 0)));
-    if (mode === 'live') assert.ok(focusCommands.length > 0);
-    else assert.equal(focusCommands.length, 0);
+    assert.ok(focusCommands.length > mainFrameFocusCommands, 'Embedded native input must acquire and release document focus.');
     checks.push('focus-emulation-is-released-after-each-native-action');
     assert.ok(BrowserWindow.getAllWindows().every(window => !window.isVisible()));
     result = { ok: true, mode, checks, observations, electron: process.versions.electron, onlyLoopback: true, liveProfileAccessed: false };
-  } catch (error) { result = { ok: false, mode, checks, observations, error: error.stack || error.message }; }
-  try { await driver?.close(); shell?.destroy(); if (server) await new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }); }
+  } catch (error) { result = { ok: false, mode, checks, observations, error: error.stack || error.message, failure: {code:error.code,inputDispatched:error.inputDispatched,keyboardStage:error.keyboardStage,keyboardFocus:error.keyboardFocus} }; }
+  try { await driver?.close(); shell?.destroy(); for (const ownedServer of [server,crossServer]) if (ownedServer) await new Promise(resolve => { ownedServer.closeAllConnections(); ownedServer.close(resolve); }); }
   catch (error) { result.ok = false; result.shutdownError = error.stack || error.message; }
   fs.writeFileSync(resultPath, JSON.stringify(result, null, 2)); clearTimeout(timer); app.exit(result.ok ? 0 : 1);
 }).catch(emergencyExit);

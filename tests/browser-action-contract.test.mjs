@@ -51,7 +51,7 @@ test('advertised field inputs and pure admission agree on actionable and invalid
 test('action-specific input branches retain every unrelated browser action', () => {
   for (const action of BROWSER_ACTIONS.filter(action => !['fill', 'type', 'press'].includes(action))) {
     const dependent=BROWSER_DEPENDENT_ACTIONS.includes(action);
-    const request=dependent?{action,tabId:'one',observationMode:'initial',...(action==='navigate'?{url:identity.expectedUrl}:action==='upload'?{paths:['C:\\resume.pdf'],ref:'file-input'}:{})}:{action};
+    const request=dependent?{action,tabId:'one',observationMode:'initial',...(action==='navigate'?{url:identity.expectedUrl}:action==='upload'?{paths:['C:\\resume.pdf'],ref:'file-input'}:['click','hover'].includes(action)?{ref:'observed-control'}:{})}:{action};
     assert.equal(validDirectArguments(request, BROWSER_TOOL.inputSchema), true, action);
     if(dependent)assert.equal(validDirectArguments({action},BROWSER_TOOL.inputSchema),false,action+' requires an explicit lifecycle basis');
   }

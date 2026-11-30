@@ -111,7 +111,10 @@ export function projectFailureArchive(value) {
   return status==='omitted'&&contextRead(value,'reason')==='sensitive-tool'?{...base,reason:'sensitive-tool'}:null;
 }
 export const FAILURE_RECOVERY_MATCH_BASIS='same-node-tool-and-exact-arguments';
-export const failureRecoveryMatch=row=>({matchBasis:FAILURE_RECOVERY_MATCH_BASIS,matchingSuccessRecorded:row?.recovered===true});
+export const failureRecoveryMatch=row=>{
+ const corrected=correctedRecoveryFor(row);
+ return {matchBasis:FAILURE_RECOVERY_MATCH_BASIS,matchingSuccessRecorded:row?.recovered===true,...(corrected?{correctedCallSuccess:corrected}:{})};
+};
 
 export function projectFailureEvidence(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
@@ -202,6 +205,74 @@ const digest=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value)?value:
 const TOOL_FAILURE_HISTORY_LIMIT = 128;
 const DISTINCT_FAILURE_KINDS_LIMIT = 256;
 const safeReceiptTime=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)&&Number.isFinite(Date.parse(value))?new Date(value).toISOString():null;
+// Only the host browser handler may emit this proof after a corrected call succeeds.
+// Call IDs and ordering prove the link; page text, arguments and tab/action proximity do not.
+export const CORRECTED_CALL_RECOVERY_MATCH_BASIS='host-bound-corrected-call';
+const CORRECTED_CALL_SUCCESS_LIMIT=128;
+const knownNotDispatched=row=>(row.actionDispatched===false||row.inputDispatched===false)&&row.actionDispatched!==true&&row.inputDispatched!==true;
+export function projectBrowserRecovery(value){
+ if(!value||typeof value!=='object'||Array.isArray(value)||contextRead(value,'version')!==1||contextRead(value,'matchBasis')!==CORRECTED_CALL_RECOVERY_MATCH_BASIS)return null;
+ const ids=contextRead(value,'recoveredCallIds');
+ if(!Array.isArray(ids)||ids.length<1||ids.length>16||ids.some(id=>!callId(id)))return null;
+ return {version:1,matchBasis:CORRECTED_CALL_RECOVERY_MATCH_BASIS,recoveredCallIds:[...new Set(ids)]};
+}
+function safeCorrectedRecovery(value){
+ if(!value||value.matchBasis!==CORRECTED_CALL_RECOVERY_MATCH_BASIS||!callId(value.successCallId)||!safeReceiptTime(value.successAt))return null;
+ return {matchBasis:CORRECTED_CALL_RECOVERY_MATCH_BASIS,successCallId:callId(value.successCallId),successAt:safeReceiptTime(value.successAt),
+  ...(callId(value.successRunId)?{successRunId:callId(value.successRunId)}:{})};
+}
+function correctedRecoveryFor(row){
+ const proof=safeCorrectedRecovery(row?.correctedRecovery);
+ return proof&&row.tool==='relay_browser'&&knownNotDispatched(row)&&callId(row.callId)&&label(row.nodeId,100)&&safeReceiptTime(row.at)&&Date.parse(proof.successAt)>Date.parse(row.at)?proof:null;
+}
+function safeCorrectedCallSuccess(row){
+ if(!row||row.tool!=='relay_browser'||!label(row.nodeId,100)||!callId(row.callId)||!safeReceiptTime(row.at))return null;
+ const proof=projectBrowserRecovery({version:1,matchBasis:row.matchBasis,recoveredCallIds:row.recoveredCallIds});
+ if(!proof)return null;
+ return {at:safeReceiptTime(row.at),nodeId:label(row.nodeId,100),tool:'relay_browser',callId:callId(row.callId),
+  matchBasis:proof.matchBasis,recoveredCallIds:proof.recoveredCallIds,...(callId(row.runId)?{runId:callId(row.runId)}:{})};
+}
+const correctedSuccessKey=row=>JSON.stringify([row.nodeId,row.tool,row.callId]);
+function correctedCallSuccessState(history){
+ const raw=Array.isArray(history?.correctedCallSuccesses)?history.correctedCallSuccesses:[];
+ const unique=new Map();
+ for(const row of raw.slice(-CORRECTED_CALL_SUCCESS_LIMIT).map(safeCorrectedCallSuccess).filter(Boolean)){
+  const key=correctedSuccessKey(row);if(!unique.has(key))unique.set(key,row);
+ }
+ const successes=[...unique.values()];
+ const omitted=(Number.isSafeInteger(history?.omittedCorrectedCallSuccesses)&&history.omittedCorrectedCallSuccesses>=0?history.omittedCorrectedCallSuccesses:0)+Math.max(0,raw.length-CORRECTED_CALL_SUCCESS_LIMIT);
+ return {...(successes.length?{correctedCallSuccesses:successes}:{}),...(omitted?{omittedCorrectedCallSuccesses:Math.min(Number.MAX_SAFE_INTEGER,omitted)}:{})};
+}
+const kindRecoveryCount=kind=>Math.min(kind.count,Math.max(kind.recoveredCount||0,kind.correctedCount||0,kind.recoveryCount||0));
+/** Reconcile trusted success links against retained, definite no-dispatch failures.
+ * Callers must scope links to one task; this reducer additionally enforces node,
+ * original call ID and later time. It never rewrites exact-argument recovery. */
+export function applyCorrectedCallSuccesses(history,successes=[]){
+ if(!history||!Array.isArray(history.receipts)||!Array.isArray(successes)||!successes.length)return history;
+ const index=new Map();
+ const ordered=successes.map(safeCorrectedCallSuccess).filter(Boolean).sort((a,b)=>a.at.localeCompare(b.at)||a.callId.localeCompare(b.callId)||(a.runId||'').localeCompare(b.runId||''));
+ for(const success of ordered)for(const id of success.recoveredCallIds){
+  const key=JSON.stringify([success.nodeId,id]),candidates=index.get(key)||[];
+  candidates.push(success);index.set(key,candidates);
+ }
+ const kinds=Array.isArray(history.distinctKinds)?history.distinctKinds.map(safeFailureKind).filter(Boolean):null;
+ let changed=false;
+ const receipts=history.receipts.map(row=>{
+  if(!row||row.tool!=='relay_browser'||!knownNotDispatched(row)||!callId(row.callId)||!label(row.nodeId,100)||!safeReceiptTime(row.at)||correctedRecoveryFor(row))return row;
+  const success=index.get(JSON.stringify([row.nodeId,row.callId]))?.find(item=>Date.parse(item.at)>Date.parse(row.at));
+  if(!success)return row;
+  const correctedRecovery={matchBasis:CORRECTED_CALL_RECOVERY_MATCH_BASIS,successCallId:success.callId,successAt:success.at,...(success.runId?{successRunId:success.runId}:{})};
+  const kind=kinds?.find(item=>failureFingerprint(item)===failureFingerprint(row));
+  if(kind){
+   const union=kindRecoveryCount(kind);
+   kind.correctedCount=Math.min(kind.count,(kind.correctedCount||0)+1);
+   kind.recoveryCount=Math.min(kind.count,union+(row.recovered===true?0:1));
+  }
+  changed=true;return {...row,correctedRecovery};
+ });
+ return changed?{...history,receipts,...(kinds?{distinctKinds:kinds}:{})}:history;
+}
+
 const safeFailureReceipt=row=>{
  if(!row||!label(row.tool,100))return null;
  const receipt={
@@ -215,6 +286,8 @@ const safeFailureReceipt=row=>{
  if(Number.isSafeInteger(row.exitCode)&&Math.abs(row.exitCode)<65536)receipt.exitCode=row.exitCode;
  const evidence=projectFailureEvidence(row.evidence);
  if(evidence)receipt.evidence=evidence;
+ const corrected=correctedRecoveryFor(row);
+ if(corrected)receipt.correctedRecovery=corrected;
  return receipt;
 };
 /** Reproject explicit host metadata from a retained event without reading its raw result. */
@@ -229,27 +302,35 @@ export function projectLegacyToolFailure(entry) {
 function safeFailureKind(row){
  const entry=safeFailureReceipt(row);
  if(!entry||!Number.isSafeInteger(row?.count)||row.count<1)return null;
- const {sequence,callId: occurrenceCallId,recovered,...base}=entry;
+ const {sequence,callId: occurrenceCallId,recovered,correctedRecovery,...base}=entry;
+ const recoveredCount=Number.isSafeInteger(row.recoveredCount)&&row.recoveredCount>=0?Math.min(row.recoveredCount,row.count):0;
+ const correctedCount=knownNotDispatched(entry)&&entry.tool==='relay_browser'&&Number.isSafeInteger(row.correctedCount)&&row.correctedCount>0?Math.min(row.correctedCount,row.count):0;
+ const recoveryCount=Math.min(row.count,Math.max(recoveredCount,correctedCount,Number.isSafeInteger(row.recoveryCount)&&row.recoveryCount>=0?row.recoveryCount:0));
  return {...base,
     ...(callId(row.sampleCallId)?{sampleCallId:callId(row.sampleCallId)}:{}),
     ...(safeReceiptTime(row.sampleAt)?{sampleAt:safeReceiptTime(row.sampleAt)}:{}),
-    count:Math.min(row.count,Number.MAX_SAFE_INTEGER),
-   recoveredCount:Number.isSafeInteger(row.recoveredCount)&&row.recoveredCount>=0?Math.min(row.recoveredCount,row.count):0,
+    count:Math.min(row.count,Number.MAX_SAFE_INTEGER),recoveredCount,
+   ...(correctedCount?{correctedCount,recoveryCount}:{}),
    firstAt:safeReceiptTime(row.firstAt),lastAt:safeReceiptTime(row.lastAt),
    firstSequence:Number.isSafeInteger(row.firstSequence)&&row.firstSequence>0?row.firstSequence:0,
    lastSequence:Number.isSafeInteger(row.lastSequence)&&row.lastSequence>0?row.lastSequence:0};
 }
 function addFailureKind(kinds,row){
- const key=failureFingerprint(row),match=kinds.find(entry=>failureFingerprint(entry)===key);
- if(match){match.count=Math.min(Number.MAX_SAFE_INTEGER,match.count+1);
+ const key=failureFingerprint(row),match=kinds.find(entry=>failureFingerprint(entry)===key),corrected=Boolean(correctedRecoveryFor(row));
+ if(match){
+  const union=kindRecoveryCount(match);
+  match.count=Math.min(Number.MAX_SAFE_INTEGER,match.count+1);
   match.lastAt=safeReceiptTime(row.at);match.lastSequence=row.sequence;
   if(row.recovered===true)match.recoveredCount=Math.min(match.count,(match.recoveredCount||0)+1);
+  if(corrected)match.correctedCount=Math.min(match.count,(match.correctedCount||0)+1);
+  if(match.correctedCount)match.recoveryCount=Math.min(match.count,union+(row.recovered===true||corrected?1:0));
   if(!match.evidence&&row.evidence){
    match.evidence=row.evidence;match.sampleCallId=row.callId;match.sampleAt=safeReceiptTime(row.at);
   }
   return true;}
  if(kinds.length>=DISTINCT_FAILURE_KINDS_LIMIT)return false;
  const entry=safeFailureKind({...row,count:1,recoveredCount:row.recovered===true?1:0,
+   ...(corrected?{correctedCount:1,recoveryCount:1}:{}),
    firstAt:row.at,lastAt:row.at,firstSequence:row.sequence,lastSequence:row.sequence,
     sampleCallId:row.callId,sampleAt:row.at});
  if(!entry)return false;kinds.push(entry);return true;
@@ -269,19 +350,33 @@ export function retainToolFailureHistory(previous,entry){
  const historical=Array.isArray(prior.receipts)?prior.receipts:[];
  if(!summaryPresent)for(const item of historical)addFailureKind(kinds,item);
  const distinctOverflow=Number.isSafeInteger(prior.distinctOverflow)&&prior.distinctOverflow>=0?prior.distinctOverflow:0;
- const receipts=Array.isArray(prior.receipts)?prior.receipts.slice(-TOOL_FAILURE_HISTORY_LIMIT).map(row=>({...row})):[];
+ const receipts=historical.slice(-TOOL_FAILURE_HISTORY_LIMIT).map(row=>({...row}));
+ let correctionState=correctedCallSuccessState(prior);
  const tool=label(e.tool,100)||'Tool',nodeId=label(entry.nodeId,100),operationKey=digest(e.operationKey);
  const total=Number.isSafeInteger(prior.total)&&prior.total>=receipts.length?prior.total:receipts.length;
- const receiptIdentity=typeof e.callId==='string'&&/^[A-Za-z0-9_.:~-]{1,160}$/.test(e.callId)?nodeId+':'+e.callId+':'+e.status:null;
+ const receiptIdentity=callId(e.callId)?nodeId+':'+e.callId+':'+e.status:null;
  if(e.success===false&&receiptIdentity&&receipts.some(row=>row.receiptIdentity===receiptIdentity))return previous;
  if(e.success===true){
-  if(!operationKey)return previous;
+  const proof=tool==='relay_browser'?projectBrowserRecovery(e.browserRecovery):null;
+  const correction=proof?safeCorrectedCallSuccess({at:entry.at,nodeId,tool,callId:e.callId,runId:entry.runId,...proof}):null;
   let changed=false;
-  for(const row of receipts)if(!row.recovered&&row.operationKey===operationKey&&row.nodeId===nodeId&&row.tool===tool){
-    row.recovered=true;changed=true;const kind=kinds.find(item=>failureFingerprint(item)===failureFingerprint(row));
-    if(kind)kind.recoveredCount=Math.min(kind.count,(kind.recoveredCount||0)+1);
+  if(correction){
+   const links=correctionState.correctedCallSuccesses||[];
+   if(!links.some(item=>correctedSuccessKey(item)===correctedSuccessKey(correction))){
+    correctionState=correctedCallSuccessState({...correctionState,correctedCallSuccesses:[...links,correction]});changed=true;
+   }
   }
-  return changed?{...prior,version:1,total,omitted:Math.max(0,total-receipts.length),receipts,distinctKinds:kinds,distinctOverflow}:previous;
+  if(operationKey)for(const row of receipts)if(!row.recovered&&row.operationKey===operationKey&&row.nodeId===nodeId&&row.tool===tool){
+    const kind=kinds.find(item=>failureFingerprint(item)===failureFingerprint(row));
+    if(kind){
+     const union=kindRecoveryCount(kind);
+     kind.recoveredCount=Math.min(kind.count,(kind.recoveredCount||0)+1);
+     if(kind.correctedCount)kind.recoveryCount=Math.min(kind.count,union+(correctedRecoveryFor(row)?0:1));
+    }
+    row.recovered=true;changed=true;
+  }
+  const next=changed?{...prior,version:1,...(unrecordedPrior?{unrecordedPrior:true}:{}),total,omitted:Math.max(0,total-receipts.length),receipts,distinctKinds:kinds,distinctOverflow,...correctionState}:previous;
+  return correction?applyCorrectedCallSuccesses(next,[correction]):next;
  }
  if(e.success!==false)return previous;
  const evidence=projectFailureEvidence(e.evidence);
@@ -293,7 +388,7 @@ export function retainToolFailureHistory(previous,entry){
    ...(Number.isSafeInteger(exitCode)?{exitCode}:{}),...(evidence?{evidence}:{})};
  receipts.push(row);
  const indexed=addFailureKind(kinds,row);
- return {version:1,...(unrecordedPrior?{unrecordedPrior:true}:{}),total:total+1,omitted:Math.max(0,total+1-TOOL_FAILURE_HISTORY_LIMIT),receipts:receipts.slice(-TOOL_FAILURE_HISTORY_LIMIT),distinctKinds:kinds,distinctOverflow:distinctOverflow+(indexed?0:1)};
+ return {version:1,...(unrecordedPrior?{unrecordedPrior:true}:{}),total:total+1,omitted:Math.max(0,total+1-TOOL_FAILURE_HISTORY_LIMIT),receipts:receipts.slice(-TOOL_FAILURE_HISTORY_LIMIT),distinctKinds:kinds,distinctOverflow:distinctOverflow+(indexed?0:1),...correctionState};
 }
 /** Safe Chat projection. Keep chronological failures and omit matching digests. */
 export function projectToolFailureHistory(history){
@@ -302,11 +397,12 @@ export function projectToolFailureHistory(history){
  const total=Number.isSafeInteger(history.total)&&history.total>=receipts.length?history.total:receipts.length;
  const kinds=Array.isArray(history.distinctKinds)?history.distinctKinds.slice(0,DISTINCT_FAILURE_KINDS_LIMIT).map(safeFailureKind).filter(Boolean):null;
  const distinctOverflow=Number.isSafeInteger(history.distinctOverflow)&&history.distinctOverflow>=0?history.distinctOverflow:0;
+ const corrections=correctedCallSuccessState(history);
  const recordedCountsWithoutRows=history.version===1&&Number.isSafeInteger(history.total)&&history.total>=0&&
    history.omitted===history.total&&history.receipts.length===0&&Array.isArray(history.distinctKinds)&&
    history.distinctKinds.length===0&&Number.isSafeInteger(history.distinctOverflow)&&history.distinctOverflow>=0&&history.distinctOverflow<=history.total;
- return receipts.length||kinds?.length||recordedCountsWithoutRows?{version:1,...(history.unrecordedPrior===true?{unrecordedPrior:true}:{}),total,omitted:Math.max(0,total-receipts.length),receipts,
-  ...(kinds?{distinctKinds:kinds,distinctOverflow}:{})}:null;
+ return receipts.length||kinds?.length||recordedCountsWithoutRows||corrections.correctedCallSuccesses?.length?{version:1,...(history.unrecordedPrior===true?{unrecordedPrior:true}:{}),total,omitted:Math.max(0,total-receipts.length),receipts,
+  ...(kinds?{distinctKinds:kinds,distinctOverflow}:{}),...corrections}:null;
 }
 export const archivedToolFailureHistory=projectToolFailureHistory;
 
