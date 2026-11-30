@@ -221,8 +221,9 @@ test('Runtime category hierarchy preserves legacy skills, nested folders, item r
 test('Runtime supports adding, editing, disabling, deleting and restoring catalog items through the UI',async t=>{
  const dataDir=await env(t),layers=await new ExecutionLayerOverrides({dataDir}).init(),
   tools=await new ToolDescriptionOverrides({dataDir}).init(),catalog=createSkillsCatalog({dataDir}),
+  folders=new SkillFolderStore({dataDir}),
   ownerCore=await new InstructionStore({dataDir,defaultContent:'TEST_RUNTIME_CORE'}).init();
- t.after(async()=>{await ownerCore.close();await catalog.close();});
+ t.after(async()=>{await ownerCore.close();await catalog.close();await folders.close();});
  const definitions=async()=>[
   {id:'core',title:'System instructions',source:'core',role:'developer',text:(await ownerCore.read()).content},
   {id:'capabilities',title:'Tool routing',source:'tool-routing',role:'developer',text:'CURRENT_TOOL_ROUTING'},
@@ -231,6 +232,7 @@ test('Runtime supports adding, editing, disabling, deleting and restoring catalo
  const toolDefs=[{name:'relay_workspace',description:'Workspace tool',inputSchema:
   {type:'object',properties:{action:{type:'string'}}}}];
  const api=async(route,method='GET',body)=>{
+  if(route==='/api/runtime/organization')return method==='GET'?folders.read():folders.mutate(body);
   if(route==='/api/execution-layers')return method==='GET'?layers.list(await definitions()):layers.save(body,await definitions());
   if(route==='/api/tool-descriptions')return method==='GET'?tools.list(toolDefs):tools.save(body,toolDefs);
   if(route==='/api/instructions/core')return method==='GET'?ownerCore.read():ownerCore.update(body);
@@ -273,6 +275,8 @@ test('Runtime supports adding, editing, disabling, deleting and restoring catalo
    'built-in layer restored to its executable default');
  await dom.click('#runtime-add');
  assert.equal(dom.$('#runtime-new-form').hidden,false);
+ dom.$('#runtime-new-kind').value='layer';await dom.$('#runtime-new-kind').dispatch('change');
+ dom.$('#runtime-new-layer-category').value='runtime:execution';await dom.$('#runtime-new-layer-category').dispatch('change');
  await dom.input('#runtime-new-title','Audit handoffs');
  await dom.input('#runtime-new-description','Owner-defined handoff instructions');
  await dom.input('#runtime-new-source-label','Owner runtime source');
@@ -284,6 +288,7 @@ test('Runtime supports adding, editing, disabling, deleting and restoring catalo
  assert.equal(custom.description,'Owner-defined handoff instructions');
  assert.equal(custom.source,'Owner runtime source');
  assert.equal(custom.order,19);
+ await wait(async()=> (await folders.read()).runtimeAssignments['layer:'+custom.id]==='runtime:execution','created layer category persisted');
  await wait(()=>dom.$('[data-runtime-item="layer:'+custom.id+'"]'),'created layer listed');
  await dom.click('[data-runtime-item="layer:'+custom.id+'"]');
  await wait(()=>dom.$('#runtime-text').value==='CUSTOM_HANDOFF_GUIDANCE_6271');

@@ -140,16 +140,35 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
     <p id="runtime-delete-message"></p><button type="button" id="runtime-delete-yes">Confirm</button>
     <button type="button" id="runtime-delete-cancel">Cancel</button></section>
    <form id="runtime-new-form" class="next-stack" hidden>
-    <label class="next-label">New item type<select id="runtime-new-kind" class="next-field">
-     <option value="layer">Instruction layer</option><option value="skill">Skill</option></select></label>
-    <label class="next-label">Name<input id="runtime-new-title" class="next-field" maxlength="120" required></label>
-    <label class="next-label">Description<textarea id="runtime-new-description" class="next-field" rows="2" maxlength="1200"></textarea></label>
-    <label class="next-label">Source label<input id="runtime-new-source-label" class="next-field" maxlength="300" value="Owner-added execution layer"></label>
-    <label class="next-label">Role<select id="runtime-new-role" class="next-field"><option value="developer">System / developer</option><option value="prompt">Prompt</option></select></label>
-    <label class="next-label">List order<input id="runtime-new-order" type="number" class="next-field" value="0" min="-10000" max="10000"></label>
-    <label class="runtime-check"><input id="runtime-new-enabled" type="checkbox" checked> Enabled</label>
-    <label class="next-label">Instructions<textarea id="runtime-new-text" class="next-field" rows="12" maxlength="200000" required></textarea></label>
-    <div class="next-skills-actions"><button id="runtime-create" class="next-primary">Create</button><button id="runtime-new-cancel" type="button">Cancel</button></div>
+    <label class="next-label" for="runtime-new-kind">Add<select id="runtime-new-kind" class="next-field">
+     <option value="skill">Skill or method</option><option value="layer">Instruction</option>
+     <option value="tool">Internal tool (configure existing)</option></select></label>
+    <p id="runtime-new-help" class="next-help"></p>
+    <div id="runtime-new-content" class="next-stack">
+     <label class="next-label" for="runtime-new-title">Name<input id="runtime-new-title" class="next-field" maxlength="120" required></label>
+     <div id="runtime-new-layer-fields" class="next-stack" hidden>
+      <label class="next-label" for="runtime-new-layer-category">Category<select id="runtime-new-layer-category" class="next-field" aria-describedby="runtime-new-category-help">
+       <option value="runtime:system">System instructions</option><option value="runtime:planning">Planning &amp; routing</option>
+       <option value="runtime:execution" selected>Execution &amp; browser</option></select></label>
+      <p id="runtime-new-category-help" class="next-help">The category organizes this list. It does not change when the instruction is delivered.</p>
+      <label class="next-label" for="runtime-new-role">Model instruction role<select id="runtime-new-role" class="next-field"><option value="developer">System / developer</option><option value="prompt">Prompt</option></select></label>
+      <label class="runtime-check"><input id="runtime-new-enabled" type="checkbox" checked> Enabled for future turns</label>
+      <details id="runtime-new-layer-advanced"><summary>More instruction settings</summary><div class="next-stack">
+       <label class="next-label" for="runtime-new-description">Description<textarea id="runtime-new-description" class="next-field" rows="2" maxlength="1200"></textarea></label>
+       <div class="runtime-form-columns">
+        <label class="next-label" for="runtime-new-source-label">Source label<input id="runtime-new-source-label" class="next-field" maxlength="300" value="Owner-added instruction"></label>
+        <label class="next-label" for="runtime-new-order">List order<input id="runtime-new-order" type="number" class="next-field" value="0" min="-10000" max="10000" step="1"></label>
+       </div>
+      </div></details>
+     </div>
+     <label class="next-label" for="runtime-new-text"><span id="runtime-new-text-label">Markdown instructions</span><textarea id="runtime-new-text" class="next-field" rows="12" maxlength="200000" required spellcheck="false"></textarea></label>
+    </div>
+    <div id="runtime-new-tool-fields" class="next-stack" hidden>
+     <label class="next-label" for="runtime-new-tool">Existing internal tool<select id="runtime-new-tool" class="next-field"></select></label>
+    </div>
+    <div class="next-skills-actions"><button id="runtime-create" type="submit" class="next-primary">Create skill</button>
+     <button id="runtime-new-placement-retry" type="button" hidden>Retry category assignment</button><button id="runtime-new-cancel" type="button">Cancel</button></div>
+    <p id="runtime-new-status" role="status" aria-live="polite"></p>
    </form>
   </section></div>
   <details id="runtime-audits"><summary>Historical execution audit (read only)</summary>
@@ -162,7 +181,8 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
  const $=id=>mount.querySelector('#runtime-'+id);
  let active=false,destroyed=false,loading=false,saving=false,epoch=0,selected=null,pendingSelection=null,items=[],revisions={layer:0,tool:0},
   core=null,coreDefault=null,current=null,editDrafts=new Map(),confirmation=null,
-  organization=null,organizationReady=false,organizing=false,categoryParent=null,orgEpoch=0;
+  organization=null,organizationReady=false,organizing=false,categoryParent=null,orgEpoch=0,
+  newKind='skill',newDrafts=new Map(),newContext=null,newReturnSelection=null,createdEntry=null,uncertainCreation=null,lastLoadError='';
  const expanded=new Set(GROUPS.filter(([id])=>id!=='deleted').map(([id])=>ROOT(id)));
  const itemPages=new Map();
  const selectedItem=()=>items.find(item=>item.key===selected);
@@ -210,6 +230,16 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   $('move-target').disabled=locked;
   $('move').disabled=locked||!current||current.item.deleted;
   $('refresh').disabled=saving||organizing;
+  $('add').disabled=saving||loading||organizing;
+  const newBusy=saving||loading||organizing,newLocked=newBusy||Boolean(createdEntry||uncertainCreation);
+  $('new-kind').disabled=newLocked;
+  for(const id of ['new-title','new-text'])$(id).disabled=newLocked||newKind==='tool';
+  for(const id of ['new-layer-category','new-description','new-source-label','new-role','new-order','new-enabled'])
+   $(id).disabled=newLocked||newKind!=='layer';
+  $('new-tool').disabled=newLocked||newKind!=='tool';
+  $('create').disabled=newLocked||(newKind==='layer'&&!organizationReady)||(newKind==='tool'&&!$('new-tool').value);
+  $('new-placement-retry').disabled=newBusy;
+  $('new-cancel').disabled=newBusy;
  }
  function treeModel(){
   const nodes=new Map(),roots=[];
@@ -280,7 +310,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
     const li=nice(children,'li','','skills-document-line');
     const button=nice(li,'button',item.name,'skills-document-row');
     button.type='button';button.dataset.runtimeItem=item.key;button.setAttribute('aria-pressed',String(selected===item.key));
-    button.addEventListener('click',()=>void select(item.key));
+    button.addEventListener('click',()=>void select(item.key,true));
     nice(li,'span',item.deleted?'Deleted':item.enabled===false?'Disabled':item.kind==='skill'?'Skill':item.kind==='tool'?'Tool':'Layer','runtime-kind');
    }
     if(open&&documents.length>RUNTIME_ROWS_PER_PAGE){
@@ -376,15 +406,17 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   confirmation=null;current=null;
  }
  const find=item=>item?.kind==='skill'?'/api/skills/'+enc(item.id):'';
- async function select(key){
-  if(saving||loading){pendingSelection=key;return;}
+ async function select(key,explicit=false){
+  if(explicit)newContext=key;
+  if(saving||loading){pendingSelection=key;return null;}
   if(current&&changed())draft();
+  rememberNewDraft();
   selected=key;
   const item=selectedItem();
   $('new-form').hidden=true;$('delete-confirm').hidden=true;confirmation=null;
   if(item)reveal(item);
   paint();
-  if(!item){hideEditors();$('heading').textContent='Select a runtime item';return;}
+  if(!item){hideEditors();$('heading').textContent='Select a runtime item';return false;}
   const token=++epoch;
   $('heading').textContent=item.name;
   $('source').textContent=sourceLabel(item);
@@ -392,12 +424,12 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   let body=item.detail;
   if(item.kind==='skill'&&!item.deleted){
    loading=true;controls();
-   try{body=await api(find(item),'GET');if(token!==epoch||!active)return;item.detail=body;}
-   catch(error){if(token===epoch)status(err(error),true);loading=false;controls();
-    if(pendingSelection){const next=pendingSelection;pendingSelection=null;await select(next);}
-    return;}
+   try{body=await api(find(item),'GET');if(destroyed||token!==epoch||!active)return null;item.detail=body;}
+   catch(error){if(destroyed||token!==epoch||!active)return null;status(err(error),true);loading=false;controls();
+    if(pendingSelection){const next=pendingSelection;pendingSelection=null;return select(next);}
+    return false;}
    loading=false;
-   if(pendingSelection){const next=pendingSelection;pendingSelection=null;await select(next);return;}
+   if(pendingSelection){const next=pendingSelection;pendingSelection=null;return select(next);}
   }
   const tool=item.kind==='tool',skill=item.kind==='skill',layer=item.kind==='layer';
   $('model-fields').hidden=!layer;$('source-label-row').hidden=!layer;
@@ -426,7 +458,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   status(item.schemaWarning|| (item.deleted?'This skill is deleted. Restore it to edit.':
     item.kind==='layer'&&!item.enabled?'This instruction is disabled. Its saved text will be used if enabled.':
     'Editing this item changes the next model turn.'),true);
-  controls();
+  controls();return true;
  }
  function groupCatalog(data){
   const rows=[];
@@ -454,8 +486,10 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   }
   return rows;
  }
+ // An obsolete read is not a failed read; recovery must not replace a newer view.
  async function load(){
-  if(!active||saving||organizing||destroyed)return;
+  if(!active||saving||organizing||destroyed)return null;
+  const restoreNew=!$('new-form').hidden;rememberNewDraft();lastLoadError='';
   const token=++epoch;loading=true;controls();status('Loading current runtime instructions and tools…');
   try{
    const [layer,tool,skill,deleted,ownerCore,ownerCoreDefault,org]=await Promise.all([
@@ -467,7 +501,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
     api('/api/instructions/core/versions/0','GET'),
     api('/api/runtime/organization','GET').then(value=>({value}),error=>({error}))
    ]);
-   if(!active||destroyed||token!==epoch)return;
+   if(!active||destroyed||token!==epoch)return null;
    core=ownerCore;coreDefault=ownerCoreDefault;
    if(org.value){organization=org.value;organizationReady=true;$('organization-status').textContent='';}
    else{organizationReady=false;$('organization-status').textContent='Category organization unavailable: '+err(org.error)+'. Runtime items can still be edited.';}
@@ -475,12 +509,26 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
    if(coreRow){coreRow.defaultText=ownerCoreDefault.content;
     coreRow.sourceRevision=ownerCore.revision;coreRow.sourceHash=ownerCore.hash;}
    revisions={layer:layer.revision,tool:tool.revision};items=groupCatalog({layer,tool,skill,deleted});
-   const requested=pendingSelection||selected;
+   const queued=pendingSelection,requested=queued||selected;
    const chosen=requested&&items.some(item=>item.key===requested)?requested:items.find(item=>item.id==='core')?.key??items[0]?.key;
    pendingSelection=null;
    status(items.length+' runtime sources loaded. Edits affect future turns.');
-   loading=false;paint();if(chosen)await select(chosen);else hideEditors();
-  }catch(error){status(err(error));loading=false;controls();}
+   loading=false;paint();
+   if(restoreNew&&!queued){showNewDraft(newKind);controls();}
+   else if(chosen){
+    const displayed=await select(chosen);
+    if(displayed!==true){
+     if(displayed===null)return null;
+     if(active&&!destroyed)lastLoadError=$('save-status').textContent;
+     return false;
+    }
+   }
+   else hideEditors();
+   return true;
+  }catch(error){
+   if(destroyed||!active||token!==epoch)return null;
+   lastLoadError=err(error);status(lastLoadError);loading=false;controls();return false;
+  }
  }
  async function mutate(action){
   if(!current||saving||loading)return;
@@ -599,30 +647,172 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
    editDrafts.delete(item.key);current=null;saving=false;await load();status('Restored for future turns.');
   }catch(error){saving=false;controls();status(err(error),true);}
  });
- function resetNewDraft(){
-  for(const id of ['new-title','new-description','new-text'])$(id).value='';
-  $('new-source-label').value='Owner-added execution layer';$('new-role').value='developer';
-  $('new-order').value='0';$('new-enabled').checked=true;
+ const instructionCategories=new Set(['runtime:system','runtime:planning','runtime:execution']);
+ function contextCategory(item){
+  if(!item||item.kind!=='layer')return ROOT('execution');
+  const {nodes,place}=treeModel();let node=nodes.get(place(item));
+  while(node?.parent)node=nodes.get(node.parent);
+  return instructionCategories.has(node?.id)?node.id:ROOT(item.group);
  }
- $('add').addEventListener('click',()=>{if(saving)return;hideEditors();selected=null;paint();$('heading').textContent='New Runtime item';$('new-form').hidden=false;$('new-title').focus?.();});
- $('new-cancel').addEventListener('click',()=>{resetNewDraft();$('new-form').hidden=true;if(items[0])void select(items[0].key);});
- $('new-form').addEventListener('submit',async event=>{
-  event.preventDefault();if(saving)return;
-  const kind=$('new-kind').value,title=$('new-title').value.trim(),text=$('new-text').value,role=$('new-role').value;
-  const description=$('new-description').value,sourceLabel=$('new-source-label').value.trim();
-  const order=Number($('new-order').value||0),enabled=$('new-enabled').checked;
-  if(!title||!text.trim())return;
-  saving=true;controls();
+ function blankNewDraft(kind){
+  const context=items.find(item=>item.key===newContext&&!item.deleted);
+  return {title:'',text:'',description:'',sourceLabel:'Owner-added instruction',role:'developer',order:'0',enabled:true,
+   category:contextCategory(context),tool:context?.kind==='tool'?context.id:''};
+ }
+ function rememberNewDraft(){
+  if($('new-form').hidden)return;
+  newDrafts.set(newKind,{title:$('new-title').value,text:$('new-text').value,
+   description:$('new-description').value,sourceLabel:$('new-source-label').value,
+   role:$('new-role').value,order:$('new-order').value,enabled:$('new-enabled').checked,
+   category:$('new-layer-category').value,tool:$('new-tool').value});
+ }
+ function showNewDraft(kind){
+  if(destroyed||!active)return;
+  newKind=kind;const values=newDrafts.get(kind)||blankNewDraft(kind);
+  $('new-kind').value=kind;
+  for(const field of ['title','text','description','role','order'])$('new-'+field).value=values[field];
+  $('new-source-label').value=values.sourceLabel;$('new-enabled').checked=values.enabled;
+  $('new-layer-category').value=values.category;
+  const choices=$('new-tool');choices.replaceChildren();
+  nice(choices,'option','Choose an existing internal tool').value='';
+  for(const item of items.filter(item=>item.kind==='tool'))nice(choices,'option',item.name+(item.enabled===false?' (disabled)':'')).value=item.id;
+  choices.value=values.tool;
+  $('new-content').hidden=kind==='tool';$('new-layer-fields').hidden=kind!=='layer';$('new-tool-fields').hidden=kind!=='tool';
+  $('new-text').maxLength=kind==='layer'?24000:200000;
+  $('new-text-label').textContent=kind==='skill'?'Markdown instructions':'Instructions';
+  $('heading').textContent=createdEntry?'Item created':kind==='skill'?'New skill or method':kind==='layer'?'New instruction':'Configure an internal tool';
+  $('source').textContent='';
+  $('new-help').textContent=kind==='skill'?'Add reusable instructions as Markdown. The name becomes the document heading.':
+   kind==='layer'?'Add an instruction for future model turns.'+(!organizationReady&&!createdEntry?' Refresh to load category organization before creating it.':''):
+   'Internal tools are provided by BLACKICE. Choose an existing tool to edit its model-facing description, input guidance, or enabled state.';
+  $('create').textContent=kind==='tool'?'Configure tool':kind==='layer'?'Create instruction':'Create skill';
+  $('new-placement-retry').hidden=!createdEntry;
+  $('new-placement-retry').textContent=createdEntry?.placed?'Refresh created item':'Retry category assignment';
+  $('new-cancel').textContent=createdEntry?'Close':uncertainCreation?'Close and review list':'Cancel';
+  if(uncertainCreation)$('new-status').textContent='Creation could not be confirmed. '+uncertainCreation.error+' The draft was retained. Review the runtime list before creating another item; it may already exist.';
+  else if(createdEntry?.error)$('new-status').textContent=createdEntry.title+' was created, but saving its category failed. '+createdEntry.error+' Retry will use the existing item; it will not create a duplicate.';
+  $('editor').hidden=true;$('placement').hidden=true;$('new-form').hidden=false;controls();
+ }
+ async function finishCreation(refreshOrganization=false){
+  const entry=createdEntry;if(!entry||saving||loading||organizing)return;
+  saving=true;
+  if(active&&!destroyed){controls();$('new-status').textContent=entry.placed?'Refreshing the created item…':'Instruction created. Saving its category…';}
   try{
-   if(kind==='layer'){
-    const response=await api('/api/execution-layers','PUT',{action:'add',title,role,text,description,sourceLabel,order,enabled,expectedRevision:revisions.layer});
-    selected=key('layer',response.affected);
-   }else{
-    const result=await api('/api/skills','POST',{content:skillWithTitle(text,title)});
-    selected=key('skill',result.id);
+   if(!entry.placed){
+    if(refreshOrganization||!organizationReady){
+     organization=await api('/api/runtime/organization','GET');organizationReady=true;
+    }
+    if(organization.runtimeAssignments?.[entry.key]!==entry.category)
+     organization=await api('/api/runtime/organization','POST',{action:'assign_runtime',itemKey:entry.key,folderId:entry.category,expectedRevision:organization.revision});
+    entry.placed=true;delete entry.error;
    }
-   resetNewDraft();saving=false;current=null;$('new-form').hidden=true;await load();status('New Runtime item created.');
-  }catch(error){saving=false;controls();status(err(error));}
+   if(destroyed||!active)return;
+   selected=entry.key;if(!pendingSelection)newContext=entry.key;current=null;
+   $('new-form').hidden=true;saving=false;
+   const loaded=await load();
+   if(loaded===null||createdEntry!==entry||destroyed||!active)return;
+   if(!loaded){
+    showNewDraft(entry.kind);
+    $('new-status').textContent=entry.title+' was created, but refreshing the list failed. '+lastLoadError+' Refresh the created item; it will not be created again.';
+    return;
+   }
+   newDrafts.delete(entry.kind);createdEntry=null;uncertainCreation=null;
+   $('new-status').textContent='';
+   status(entry.title+' created'+(entry.kind==='layer'?' and placed in its category.':'.'));
+   notify(entry.kind==='layer'?'Instruction created.':'Skill created.');
+  }catch(error){
+   if(!entry.placed){organizationReady=false;entry.error=err(error);}
+   if(active&&!destroyed){
+    showNewDraft(entry.kind);
+    $('new-status').textContent=entry.title+' was created, but '+(entry.placed?'refreshing the list':'saving its category')+' failed. '+err(error)+' Retry will use the existing item; it will not create a duplicate.';
+   }
+  }finally{if(createdEntry===entry)saving=false;if(active&&!destroyed)controls();}
+ }
+ $('add').addEventListener('click',()=>{
+  if(saving||loading||organizing)return;
+  draft();rememberNewDraft();
+  if($('new-form').hidden)newReturnSelection=selected;
+  const context=items.find(item=>item.key===newContext&&!item.deleted);
+  const kind=createdEntry?.kind||uncertainCreation?.kind||context?.kind||'skill';
+  hideEditors();selected=null;paint();showNewDraft(kind);
+  if(!createdEntry&&!uncertainCreation)$('new-status').textContent='';
+  (kind==='tool'?$('new-tool'):$('new-title')).focus?.();
+ });
+ $('new-kind').addEventListener('change',()=>{
+  if(saving||loading||organizing||createdEntry||uncertainCreation)return;
+  rememberNewDraft();const kind=$('new-kind').value;
+  if(!['skill','layer','tool'].includes(kind))return;
+  showNewDraft(kind);$('new-status').textContent='';
+ });
+ $('new-form').addEventListener('input',()=>{rememberNewDraft();controls();});
+ $('new-form').addEventListener('change',()=>{rememberNewDraft();controls();});
+ $('new-cancel').addEventListener('click',async()=>{
+  if(saving||loading||organizing)return;
+  const entry=createdEntry,uncertain=uncertainCreation;
+  rememberNewDraft();
+  $('new-form').hidden=true;
+  if(uncertain){
+   const loaded=await load();
+   if(loaded===null||uncertainCreation!==uncertain||destroyed||!active)return;
+   if(!loaded){
+    showNewDraft(uncertain.kind);
+    $('new-status').textContent='Creation could not be confirmed. '+uncertain.error+' Refreshing the runtime list also failed. '+lastLoadError+' The draft was retained; review the list before creating another item.';
+    return;
+   }
+   newDrafts.delete(uncertain.kind);uncertainCreation=null;controls();
+   status('The runtime list was refreshed. Creation of '+uncertain.title+' was not confirmed: '+uncertain.error+' Review the list before creating another item.');
+   return;
+  }
+  if(entry){
+   selected=entry.key;const loaded=await load();
+   if(loaded===null||createdEntry!==entry||destroyed||!active)return;
+   if(!loaded){showNewDraft(entry.kind);$('new-status').textContent=entry.title+' remains created. Refreshing the list failed. '+lastLoadError;return;}
+   status(entry.title+' remains created. '+(!entry.placed?'Its category is not confirmed; Add returns to the assignment recovery.':''));
+  }else{
+   newDrafts.delete(newKind);
+   const target=newReturnSelection&&items.some(item=>item.key===newReturnSelection)?newReturnSelection:items[0]?.key;
+   if(target)await select(target);else hideEditors();
+  }
+ });
+ $('new-placement-retry').addEventListener('click',()=>void finishCreation(true));
+ $('new-form').addEventListener('submit',async event=>{
+  event.preventDefault();if(saving||loading||organizing||createdEntry||uncertainCreation)return;
+  rememberNewDraft();
+  const kind=newKind,values=newDrafts.get(kind);
+  if(kind==='tool'){
+   const item=items.find(item=>item.kind==='tool'&&item.id===values.tool);
+   if(item)await select(item.key,true);
+   return;
+  }
+  const title=values.title.trim(),text=values.text;
+  if(!title||!text.trim())return;
+  const content=kind==='skill'?skillWithTitle(text,title):text,limit=kind==='skill'?200000:24000;
+  if(content.length>limit){$('new-status').textContent='The '+(kind==='skill'?'complete Markdown document, including its heading,':'instruction')+' must be '+limit.toLocaleString()+' characters or fewer. The draft was retained.';return;}
+  if(kind==='layer'&&(!organizationReady||!instructionCategories.has(values.category))){
+   $('new-status').textContent='Choose an available instruction category. Refresh if category organization is unavailable.';return;
+  }
+  saving=true;controls();$('new-status').textContent=kind==='layer'?'Creating instruction…':'Creating skill…';
+  try{
+   let id;
+   if(kind==='layer'){
+    const response=await api('/api/execution-layers','PUT',{action:'add',title,role:values.role,text,
+     description:values.description,sourceLabel:values.sourceLabel.trim(),order:Number(values.order||0),
+     enabled:values.enabled,expectedRevision:revisions.layer});
+    id=response.affected;if(Number.isSafeInteger(response.revision))revisions.layer=response.revision;
+   }else{id=(await api('/api/skills','POST',{content})).id;}
+   if(typeof id!=='string'||!id)throw Error('The creation response did not identify the saved item.');
+   createdEntry={kind,id,key:key(kind,id),title,category:values.category,placed:kind!=='layer'};
+   saving=false;await finishCreation();
+  }catch(error){
+   saving=false;
+   if(!createdEntry&&(!Number.isInteger(error.status)||error.status>=500))uncertainCreation={kind,title,error:err(error)};
+   if(destroyed||!active)return;
+   showNewDraft(kind);
+   $('new-status').textContent=uncertainCreation
+    ?'Creation could not be confirmed. '+err(error)+' The draft was retained. Review the runtime list before creating another item; it may already exist.'
+    :err(error)+' The draft was retained.';
+   controls();
+  }
  });
  $('inspect').addEventListener('click',async()=>{
   const id=$('run-id').value.trim();if(!id)return;
@@ -639,14 +829,18 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
    $('audit-status').textContent='Captured audit for '+id+' (read only).';
   }catch(error){$('audit-status').textContent=err(error);}
  });
- const beforeUnload=event=>{if(saving||organizing||changed()||editDrafts.size||(!$('category-form').hidden&&$('category-name').value.trim())||(!$('new-form').hidden&&($('new-title').value||$('new-text').value))){event.preventDefault();event.returnValue='';}};
+ const beforeUnload=event=>{if(saving||organizing||changed()||editDrafts.size||[...newDrafts.values()].some(value=>value.title||value.text)||(!$('category-form').hidden&&$('category-name').value.trim())||(!$('new-form').hidden&&($('new-title').value||$('new-text').value))){event.preventDefault();event.returnValue='';}};
  const hostWindow=window;
  hostWindow.addEventListener('beforeunload',beforeUnload);
  return{
-  enter(){if(active||destroyed)return;active=true;void load();},
-  leave(){active=false;epoch++;},
+  enter(){
+   if(active||destroyed)return;active=true;
+   if(createdEntry&&!saving){if(createdEntry.placed)void finishCreation();else showNewDraft(createdEntry.kind);}
+   else void load();
+  },
+  leave(){active=false;epoch++;loading=false;},
   destroy(){this.leave();destroyed=true;hostWindow.removeEventListener('beforeunload',beforeUnload);mount.replaceChildren();},
   openSkillId(id){const target=items.some(item=>item.key===key('deleted',id))?key('deleted',id):key('skill',id);this.selectItem(target.split(':')[0],id);},
-  selectItem(kind,id){const target=key(kind,id);if(!active||loading||!items.length){pendingSelection=target;return;}void select(target);}
+  selectItem(kind,id){const target=key(kind,id);newContext=target;if(!active||loading||!items.length){pendingSelection=target;return;}void select(target,true);}
  };
 }

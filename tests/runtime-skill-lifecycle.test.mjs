@@ -51,7 +51,7 @@ test('Runtime creation prevents duplicate submits, retains failures and starts a
  await f.input('#runtime-new-title','Failed creation');await f.input('#runtime-new-text','Keep this unsaved creation.');
  f.setHook(call=>{if(call.route==='/api/skills'&&call.method==='POST')throw Error('Fixture create failure');});
  await f.$('#runtime-new-form').dispatch('submit');
- await waitFor(()=>f.$('#runtime-status').textContent.includes('Fixture create failure'));
+ await waitFor(()=>f.$('#runtime-new-status').textContent.includes('Fixture create failure'));
  assert.equal(f.$('#runtime-new-title').value,'Failed creation');
  assert.equal(f.$('#runtime-new-text').value,'Keep this unsaved creation.');
  assert.equal(f.$('#runtime-new-form').hidden,false);
