@@ -58,7 +58,7 @@ export class BrowserAddons extends EventEmitter {
     this.selectBrowserTab = selectTab; this.removeBrowserTab = removeTab; this.runtimeFactory = runtime;
     this.records = new Map(); this.queue = Promise.resolve(); this.popups = new Set();
     this.registeredTabs = new Map(); this.error = null; this.disposed = false; this.internalMutation = 0;
-    this.internalUnloads = new Set();
+    this.internalUnloads = new Set(); this.unregisteringTabs = new Set();
   }
   init() {
     if (!this.initializing) this.initializing = this.initialize().catch(cause => {
@@ -97,7 +97,11 @@ export class BrowserAddons extends EventEmitter {
       session: this.session,
       createTab: details => this.createBrowserTab(details),
       selectTab: (contents, host) => this.selectBrowserTab?.(contents, host),
-      removeTab: (contents, host) => this.removeBrowserTab?.(contents, host),
+      removeTab: (contents, host) => {
+        // Removing shim registration must not close a browser-owned page.
+        if (this.disposed || this.unregisteringTabs.has(contents)) return;
+        this.removeBrowserTab?.(contents, host);
+      },
       requestPermissions: async () => true,
     });
     this.popupListener = popup => this.observePopup(popup);
@@ -269,7 +273,11 @@ export class BrowserAddons extends EventEmitter {
     if (this.disposed || !this.shim || !contents || contents.isDestroyed() || !host || host.isDestroyed()) return false;
     if (contents.session !== this.session) throw failure('The add-on tab belongs to another browsing profile.');
     if (this.registeredTabs.get(contents.id)?.host === host) return true;
-    if (this.registeredTabs.has(contents.id)) this.shim.removeTab(contents);
+    if (this.registeredTabs.has(contents.id)) {
+      this.unregisteringTabs.add(contents);
+      try { this.shim.removeTab(contents); }
+      finally { this.unregisteringTabs.delete(contents); }
+    }
     this.shim.addTab(contents, host); this.registeredTabs.set(contents.id, { contents, host });
     contents.once('destroyed', () => this.registeredTabs.delete(contents.id));
     return true;

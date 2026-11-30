@@ -40,10 +40,13 @@ export async function createBrowserPersonalRuntime({ driver, router, dataDir, ge
       return [contents, host];
     },
     selectTab: contents => select(contents),
-    removeTab: async contents => {
+    removeTab: contents => {
+      // The shim also calls this synchronous callback after native destruction.
+      if (disposed || driver.closed || contents.isDestroyed()) return;
       const tab = tabFor(contents);
       if (!tab) throw new Error('The add-on selected a browser tab that has closed.');
-      driver.closeTab(tab); await driver.savedStatus();
+      if (tab.closing) return;
+      driver.closeTab(tab);
     },
   });
   const synchronize = () => {
