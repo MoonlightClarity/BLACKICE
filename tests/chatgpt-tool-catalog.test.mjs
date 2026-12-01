@@ -58,7 +58,8 @@ const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).ma
       reviewedRecordingBranch('status', ['recordingId']),
       reviewedRecordingBranch('events', ['recordingId', 'after', 'limit'], ['recordingId']),
       reviewedRecordingBranch('frame', ['recordingId', 'atMs'], ['recordingId']),
-      { type: 'object', properties: { action: previous.properties.action } },
+      { type: 'object', properties: { action: { const: 'snapshot' } } },
+      { type: 'object', properties: { action: { enum: previous.properties.action.enum.filter(name => name !== 'snapshot') }, view: false } },
     ] }));
     assert.deepEqual(tool.inputSchema.oneOf, expected.oneOf, 'Read branches retain exact operation fields and task context');
     const { oneOf, ...historicalSchema } = tool.inputSchema;
@@ -274,6 +275,11 @@ test('current catalog matches its live provider schemas and preserves runtime co
   assert.equal(read.inputSchema.properties.expectedUrl,undefined);
   assert.equal(read.inputSchema.properties.expectedDocumentId,undefined);
   const browserAction=catalog.tools().find(tool=>tool.name==='blackice_browser_action');
+  for (const action of read.inputSchema.properties.action.enum.filter(action => action !== 'recording')) {
+    const args = { requestId: 'snapshot-view', action };
+    assert.equal(validDirectArguments(args, read.inputSchema), true, action);
+    assert.equal(validDirectArguments({ ...args, view: 'structure' }, read.inputSchema), action === 'snapshot', action);
+  }
   assert.ok(browserAction.description.endsWith(BROWSER_CLEANUP_PROTOCOL));
   const action=browserAction.inputSchema;
   for(const name of ['take_ownership','transfer_ownership','debug_reset','stop'])assert.ok(action.properties.action.enum.includes(name));

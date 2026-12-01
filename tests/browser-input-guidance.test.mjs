@@ -12,6 +12,7 @@ const wheel={action:'scroll',...identity,x:120,y:90,deltaX:0,deltaY:180};
 const body=result=>JSON.parse(result.contentItems.find(item=>item.type==='inputText').text);
 
 test('native browser guidance names executable scroll, upload and recording fields',()=>{
+  assert.match(BROWSER_TOOL.description,/omit view for text/i);
   assert.match(BROWSER_TOOL.description,/action:"scroll"[^.]*deltaX[^.]*deltaY/);
   assert.match(BROWSER_TOOL.description,/coordinate[^.]*observationReceipt/i);
   assert.match(BROWSER_TOOL.description,/paths:\[absolutePath\]/);
@@ -93,7 +94,7 @@ test('invalid snapshot views offer executable read-only recovery without native 
   t.after(()=>browser.close());
   const handler=createBrowserToolHandler({browser,owner});
   // This synthetic invalid value represents the retained failure class; the original values were not saved.
-  const invalid={action:'snapshot',browser:'relay',tabId:'one',view:'UNSUPPORTED_VIEW_SENTINEL'};
+  const invalid={action:'snapshot',browser:'relay',tabId:'one',query:'Profile',view:'UNSUPPORTED_VIEW_SENTINEL'};
   assert.equal(validate(invalid),false);
   const rejected=await handler({name:'relay_browser',arguments:invalid});
   assert.equal(rejected.success,false);assert.equal(rejected.code,'BROWSER_VALIDATION');
@@ -105,10 +106,31 @@ test('invalid snapshot views offer executable read-only recovery without native 
   for(const args of [recovery.nextCall,recovery.structureCall]){
     assert.equal(validate(args),true,JSON.stringify(validate.errors));
     assert.equal(args.tabId,tab.tabId);
+    assert.equal(args.query,invalid.query);
     assert.equal(args.action,'snapshot');
     assert.equal((await handler({name:'relay_browser',arguments:args})).success,true);
   }
   assert.equal(calls.length,2);
   assert.equal(calls[0].view,undefined);
   assert.equal(calls[1].view,'structure');
+
+  for(const view of [undefined,'structure','UNSUPPORTED_VIEW_SENTINEL']){
+    const before=calls.length;
+    const args={action:'snapshot',browser:'relay',tabId:'one',query:'Profile',observationMode:'initial',...(view?{view}:{})};
+    const result=await handler({name:'relay_browser',arguments:args});
+    assert.equal(result.success,false);
+    assert.equal(result.actionDispatched,false);
+    assert.equal(result.inputDispatched,false);
+    assert.equal(calls.length,before);
+    const failure=body(result);
+    assert.match(failure.error,/observationMode/);
+    assert.match(failure.recovery.hint,/observationMode/);
+    assert.doesNotMatch(failure.recovery.hint,/invalid view/);
+    const corrected={action:'snapshot',browser:'relay',tabId:'one',query:'Profile'};
+    if(view==='structure')corrected.view='structure';
+    assert.deepEqual(failure.recovery.nextCall,corrected);
+    assert.equal(validate(corrected),true);
+    assert.equal((await handler({name:'relay_browser',arguments:corrected})).success,true);
+    assert.equal(calls.length,before+1);
+  }
 });

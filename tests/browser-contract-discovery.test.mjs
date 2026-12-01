@@ -82,6 +82,22 @@ test('describe rejects an explicit reserved tab before malformed arguments or op
   assert.equal(observed,0);
 });
 
+test('snapshot alone advertises the structural view in the attached and discovered contracts',()=>{
+  for(const action of ['snapshot','read','tabs','screenshot','back','click']){
+    const contract=describeBrowserActionContract(BROWSER_TOOL.inputSchema,action);
+    const validate=ajv.compile(contract.inputSchema);
+    const args={action,browser:'relay',tabId:'one'};
+    if(action==='back')args.observationReceipt='obs-current';
+    if(action==='click')args.ref='current-control';
+    assert.equal(validate(args),true,action);
+    assert.equal(Object.hasOwn(contract.inputSchema.properties,'view'),action==='snapshot',action);
+    for(const schema of [validate,attached]){
+      assert.equal(schema({...args,view:'structure'}),action==='snapshot',action);
+      assert.equal(schema({...args,view:'unknown'}),false,action);
+    }
+  }
+});
+
 test('published history navigation rejects unsupported identities while publishing a receipt route',()=>{
   for(const action of ['back','forward','reload','suspend']){
     const contract=describeBrowserActionContract(BROWSER_TOOL.inputSchema,action);
