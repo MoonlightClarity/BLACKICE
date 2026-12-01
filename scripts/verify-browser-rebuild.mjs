@@ -32,7 +32,7 @@ const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
 async function sourceHashes() {
   const pending = ['public/app.js', 'public/observe-ui.mjs', 'public/index.html', 'public/observe.css', 'public/blackice-information.css', 'public/conversation-layout.css', 'desktop/browser-driver.mjs', 'desktop/browser-router.mjs', 'lib/browser.mjs', fixtureRelative, 'scripts/verify-browser-rebuild.mjs'];
-  const files = new Set(['package.json', 'desktop/browser-compatibility/manifest.json', 'desktop/browser-compatibility/main.js', 'lib/vendor/adblock-filter-data.json']);
+  const files = new Set(['package.json', 'desktop/browser-compatibility/manifest.json', 'desktop/browser-compatibility/main.js', 'desktop/browser-compatibility/prompt-main.js', 'desktop/browser-compatibility/prompt-native.js', 'lib/vendor/adblock-filter-data.json']);
   while (pending.length) {
     const relative = pending.pop(); if (files.has(relative)) continue; files.add(relative);
     const absolute = path.join(source, relative), text = await fs.readFile(absolute, 'utf8');

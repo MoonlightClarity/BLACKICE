@@ -268,6 +268,8 @@ export function makeFixture({heavyHistory=false,largeCatalog=false,largeWorkflow
           const tab=state.tabs.find(tab=>tab.tabId===body.tabId);
           if(body.action==='tab_select'){state.activeBrowserTab=body.tabId;return respond({tabs:state.tabs,activeTab:state.activeBrowserTab});}
           if(body.action==='navigate'&&tab){tab.url=body.url;tab.documentId+=':next';tab.canGoBack=true;}
+          if(nativeBrowser&&body.action==='interaction'&&tab?.pendingInteraction?.id===body.interactionId
+              &&tab.url===body.expectedUrl&&tab.documentId===body.expectedDocumentId)tab.pendingInteraction=null;
           if(nativeBrowser)return respond({...tab,ok:true});
         }
         const tab=state.tabs.find(tab=>tab.tabId===body.tabId)||state.tabs[0];

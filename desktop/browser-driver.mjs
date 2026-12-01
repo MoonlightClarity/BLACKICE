@@ -14,6 +14,9 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { browserURL, browserCredentialTarget, browserOwner, browserOwnerKey, browserWheelScroll, validateBrowserWheelScroll, validateBrowserPreview, validateBrowserUploadRequest, validateBrowserFillRequest, normalizeBrowserFillRequest, preserveBrowserCompletion } from '../lib/browser.mjs';
 import { captureHiddenPage } from './browser-capture.mjs';
+import { pdfViewerPointerOwner } from './browser-pdf-pointer.mjs';
+import {CHROMIUM_PDF_VIEWER_URL, topLevelPdfViewer, readViewedPdf} from './browser-pdf-observation.mjs';
+import { captureTabNavigation, primeTabNavigation, resumeTabNavigation, restoreDocumentScroll, tabNavigationCheckpoint, savedPageURL } from './browser-suspended-navigation.mjs';
 import { browserActionDiagnostics } from './browser-action-diagnostics.mjs';
 import { NativePasswordManager, passwordManagerURL, passwordManagerPreload } from './native-password-manager.mjs';
 import { prepareBrowserCompatibility } from './browser-compatibility.mjs';
@@ -24,6 +27,8 @@ import { BrowserTabDiagnostics, diagnosticText } from '../lib/browser-tab-diagno
 import { BrowserProtection, protectionOrigin } from '../lib/browser-protection.mjs';
 import { BrowserSurfaceHost } from './browser-surface.mjs';
 import { browserControlRole, browserControlDescriptor, browserPointerHitMatches, browserAssociatedFileInput } from './browser-control-identity.mjs';
+import { renderedTextObservation } from './browser-rendered-text.mjs';
+import { incompleteBrowserTextCapture } from '../lib/browser-filter-guidance.mjs';
 import { browserPageStructure, BROWSER_STRUCTURE_LIMITS } from './browser-page-structure.mjs';
 import { performProviderKeySource } from './provider-key-source.mjs';
 import { inspectObservedFormControl, observePageReceiptRecords } from './browser-operation-observation.mjs';
@@ -54,7 +59,6 @@ const DEFAULT_FOLDER = 'folder_user';
 const MAX_OBSERVED_REFS = 800;
 const TOP_NAVIGATION_QUIET_MS = 300;
 const TOP_NAVIGATION_MAX_MS = 1500;
-const savedPageURL = value => /^(?:https?|file|about|chrome|chrome-extension|data|blob):/.test(value || '');
 const blankPageURL = value => /^about:blank(?:[?#]|$)/.test(value || '');
 // A data document is eligible for automatic renderer reclamation only with
 // host open/read provenance, exact live document identity and native MIME
@@ -124,6 +128,7 @@ function nativeTrace(context, phase, detail = {}) {
 const interactionError = () => Object.assign(error('This page is waiting for an explicit local dialog decision.'), { code: 'BROWSER_INTERACTION_PENDING' });
 const interactionChanged = () => Object.assign(error('This exact browser interaction is no longer current. Inspect the page before continuing.'), { code: 'BROWSER_INTERACTION_CHANGED' });
 const interactionText = value => typeof value === 'string' ? value.slice(0, 4096) : '';
+const hasPendingPrompt = tab => tab.pendingInteraction?.dialogType === 'prompt' && tab.pendingInteraction.status === 'pending';
 const authenticationChanged = () => Object.assign(error('This website sign-in request is no longer current. Inspect the selected tab before signing in.'), { code: 'BROWSER_AUTHENTICATION_CHANGED', status: 409 });
 const authenticationFields = (details, authInfo, fallback) => {
   let page;
@@ -155,7 +160,7 @@ const bounded = (promise, signal, ms = 12000) => new Promise((resolve, reject) =
 
 // The same function executes inside each frame, including cross-origin frames.
 // No Node APIs, keys or local application handles are exposed to the page.
-function pageSnapshot(key, prefix, query, readContext = false, describeControl, associatedFileInput, pointerHitMatches, controlRole, editRead, structureOptions, collectStructure) {
+function pageSnapshot(key, prefix, query, readContext = false, describeControl, associatedFileInput, pointerHitMatches, controlRole, editRead, structureOptions, collectStructure, observeRenderedText, pageRequest) {
   let editedField;
   let state = globalThis[key];
   if (!state || state.document !== document || state.prefix !== prefix) state = globalThis[key] = { document, prefix, documentId: Math.random().toString(36).slice(2), elements: new Map(), identities: new Map(), descriptors: new WeakMap(), ids: new WeakMap(), next: 0 };
@@ -538,8 +543,25 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   }));
   const validation = [...document.querySelectorAll('input,select,textarea')].filter(field => (field.validity?.valid === false || field.getAttribute('aria-invalid') === 'true')).slice(0, 100)
     .map(field => ({ name: String(field.name || field.id || '').slice(0, 256), message: String(field.validationMessage || field.getAttribute('aria-errormessage') || '').slice(0, 1000) }));
+  const joinedText = text.join('\n');
+  let outputText = joinedText.slice(0, 22000), textPage, renderedMatch;
+  if (outputText.length < joinedText.length) truncated = true;
+  const needsPage = pageRequest && (pageRequest.after !== null || truncated);
+  if (observeRenderedText && (needsPage || query && !outputText.toLowerCase().includes(needle))) {
+    const native = observeRenderedText(document.documentElement, query, pageRequest?.after ?? 0, readContext);
+    if (native) {
+      outputText = native.text;
+      textPage = native.textPage;
+      renderedMatch = native.match;
+      if (textPage?.nextAfter != null) truncated = true;
+    } else if (needsPage && pageRequest.after !== null) {
+      outputText = '';
+      textPage = { unavailable: true };
+      truncated = true;
+    }
+  }
   const structure = structureOptions ? collectStructure(document.documentElement, { query, controls: items, refForElement: element => state.ids.get(element), limits: structureOptions }) : null;
-  return { ...(interactionContext ? { interactionContext } : {}), ...(structure ? { structure } : {}), ...(editedField ? { editedField } : {}), title: document.title, url: location.href, elements: items, text: text.join('\n').slice(0, 22000), truncated, ...(!items.length && matchedPassage ? {matchedPassage} : {}), ...(visibleControlsUnderHiddenAncestor ? { observationDiagnostics: { visibleControlsUnderHiddenAncestor } } : {}), ...(semanticRecords.length ? { semanticRecords, semanticTruncated } : {}), ...(forms.length ? { forms } : {}), ...(validation.length ? { validation } : {}), readyState: document.readyState, ...(contextual ? { textContext: { matches, before: 1, after: 8 } } : {}) };
+  return { ...(interactionContext ? { interactionContext } : {}), ...(structure ? { structure } : {}), ...(editedField ? { editedField } : {}), title: document.title, url: location.href, elements: items, text: outputText, ...(textPage ? { textPage } : {}), truncated, ...(!items.length && matchedPassage ? {matchedPassage} : {}), ...(visibleControlsUnderHiddenAncestor ? { observationDiagnostics: { visibleControlsUnderHiddenAncestor } } : {}), ...(semanticRecords.length ? { semanticRecords, semanticTruncated } : {}), ...(forms.length ? { forms } : {}), ...(validation.length ? { validation } : {}), readyState: document.readyState, ...(contextual ? { textContext: renderedMatch ? { matches: 1, source: 'rendered-text', offset: renderedMatch.offset } : { matches, before: 1, after: 8 } } : {}) };
 }
 
 async function smoothPageScroll(target, top, left, inspectDiagnostics) {
@@ -937,6 +959,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         const restoredTab = this.newTab(browserURL(entry.url), { restore: true, id: validId(entry.tabId) && !this.tabs.has(entry.tabId) ? entry.tabId : undefined, title: typeof entry.title === 'string' ? entry.title : '', purpose: entry.purpose === 'chat-mode' ? 'chat-mode' : null, owner, humanCreated: entry.humanCreated === true, providerKeyProtected: entry.providerKeyProtected === true, folderId: this.folders.has(entry.folderId) ? entry.folderId : undefined });
         restoredTab.collectionId = this.collections.has(entry.collectionId) ? entry.collectionId : null;
         restoredTab.userPinned = entry.userPinned === true;
+        restoredTab.suspendedNavigation = tabNavigationCheckpoint(entry.suspendedNavigation, restoredTab.url);
         Object.assign(restoredTab,restoredTabMark(entry));
         restoredTab.adoptionUncertainEffects = entry.adoptionUncertainEffects === true;
         if (entry.inheritedEffects && Array.isArray(entry.inheritedEffects.sources)) restoredTab.inheritedEffects = structuredClone(entry.inheritedEffects);
@@ -966,7 +989,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   liveTabs() { return [...this.tabs.values()].filter(tab => tab.window && !tab.window.isDestroyed()); }
   status() {
     const live = this.liveTabs();
-    const status = { contained: true, canShow: false, canHandoff: this.liveSurface && typeof this.handoffToUser === 'function', compatibility: { ...this.compatibilityStatus }, protection: this.protection.status(), persistence: { healthy: !this.persistenceError, ...(this.persistenceError ? { error: 'Browser folders and pages could not be saved.' } : {}) }, collections: [...this.collections.values()].map(folder => ({ ...folder })), folders: [...this.folders.values()].map(folder => ({ ...folder })), capacity: { live: live.filter(tab => tab.purpose !== 'chat-mode').length, maxLive: this.maxLiveTabs, saved: this.tabs.size, maxSaved: this.maxSavedTabs, perTaskLive: this.maxTaskTabs }, ownerActiveTabs: Object.fromEntries(this.ownerActiveTabs), tabs: [...this.tabs.values()].map(t => ({ tabId: t.id, documentId: inputDocumentId(t), inUse:t.inUse===true,inUseBy:t.inUse?structuredClone(t.inUseBy):null, collectionId: t.collectionId || null, folderId: t.folderId, parentTabId: t.parentTabId || null, ...(t.owner ? { owner: { ...t.owner } } : {}), ownershipKind: t.owner ? 'ai' : 'user', ...(t.inheritedEffects ? { inheritedEffects: structuredClone(t.inheritedEffects) } : {}), ...(t.externalHandoff?.status === 'pending' ? { effectInFlight: true } : {}), conversationId: t.owner?.conversationId || null, ...(t.humanCreated ? { humanCreated: true } : {}), ...(t.userPinned ? { userPinned: true } : {}), ...(t.adoptionUncertainEffects || t.submissionObservations?.pending?.size || t.externalHandoff && t.externalHandoff.status !== 'handed-to-os' ? { uncertainEffects: true } : {}), ...(t.purpose === 'chat-mode' ? { purpose: 'chat-mode' } : {}), ...(t.providerKeyProtected ? { protectedContent: true } : {}), url: this.tabURL(t), title: this.tabTitle(t), loading: !t.pendingURL && Boolean(t.window?.webContents.isLoading()), canGoBack: !t.pendingURL && Boolean(t.window?.webContents.navigationHistory?.canGoBack?.()), canGoForward: !t.pendingURL && Boolean(t.window?.webContents.navigationHistory?.canGoForward?.()), visible: Boolean(t.window?.isVisible()), contained: true, canShow: false, protection: this.protection.tabStatus(t.id, this.tabURL(t)), suspended: !t.window || Boolean(t.pendingURL), interactionSettling: t.suspendedWork.size > 0, ...(t.rendererFailure ? { rendererFailure: { ...t.rendererFailure } } : {}), ...(t.siteNotices?.length ? { siteNotices: structuredClone(t.siteNotices) } : {}), ...(t.pendingInteraction ? { pendingInteraction: structuredClone(t.pendingInteraction) } : {}) })), activeTab: this.activeTab, downloads: this.downloads.filter((item, index) => item.status === 'downloading' || index >= this.downloads.length - 20), activeDownloads: this.downloads.filter(item => item.status === 'downloading').length, profile: 'BLACKICE contained browser · saved locally', ...(this.diagnostics ? { diagnostics: this.diagnostics.snapshot() } : {}) };
+    const status = { contained: true, canShow: false, canHandoff: this.liveSurface && typeof this.handoffToUser === 'function', compatibility: { ...this.compatibilityStatus }, protection: this.protection.status(), persistence: { healthy: !this.persistenceError, ...(this.persistenceError ? { error: 'Browser folders and pages could not be saved.' } : {}) }, collections: [...this.collections.values()].map(folder => ({ ...folder })), folders: [...this.folders.values()].map(folder => ({ ...folder })), capacity: { live: live.filter(tab => tab.purpose !== 'chat-mode').length, maxLive: this.maxLiveTabs, saved: this.tabs.size, maxSaved: this.maxSavedTabs, perTaskLive: this.maxTaskTabs }, ownerActiveTabs: Object.fromEntries(this.ownerActiveTabs), tabs: [...this.tabs.values()].map(t => ({ tabId: t.id, documentId: inputDocumentId(t), inUse:t.inUse===true,inUseBy:t.inUse?structuredClone(t.inUseBy):null, collectionId: t.collectionId || null, folderId: t.folderId, parentTabId: t.parentTabId || null, ...(t.owner ? { owner: { ...t.owner } } : {}), ownershipKind: t.owner ? 'ai' : 'user', ...(t.inheritedEffects ? { inheritedEffects: structuredClone(t.inheritedEffects) } : {}), ...(t.externalHandoff?.status === 'pending' ? { effectInFlight: true } : {}), conversationId: t.owner?.conversationId || null, ...(t.humanCreated ? { humanCreated: true } : {}), ...(t.userPinned ? { userPinned: true } : {}), ...(t.adoptionUncertainEffects || t.submissionObservations?.pending?.size || t.externalHandoff && t.externalHandoff.status !== 'handed-to-os' ? { uncertainEffects: true } : {}), ...(t.purpose === 'chat-mode' ? { purpose: 'chat-mode' } : {}), ...(t.providerKeyProtected ? { protectedContent: true } : {}), url: this.tabURL(t), title: this.tabTitle(t), loading: !t.pendingURL && Boolean(t.window?.webContents.isLoading()), canGoBack: t.pendingURL ? t.suspendedNavigation?.index > 0 : Boolean(t.window?.webContents.navigationHistory?.canGoBack?.()), canGoForward: t.pendingURL ? Boolean(t.suspendedNavigation?.entries?.[t.suspendedNavigation.index + 1]) : Boolean(t.window?.webContents.navigationHistory?.canGoForward?.()), visible: Boolean(t.window?.isVisible()), contained: true, canShow: false, protection: this.protection.tabStatus(t.id, this.tabURL(t)), suspended: !t.window || Boolean(t.pendingURL), interactionSettling: t.suspendedWork.size > 0, ...(t.rendererFailure ? { rendererFailure: { ...t.rendererFailure } } : {}), ...(t.siteNotices?.length ? { siteNotices: structuredClone(t.siteNotices) } : {}), ...(t.pendingInteraction ? { pendingInteraction: structuredClone(t.pendingInteraction) } : {}) })), activeTab: this.activeTab, downloads: this.downloads.filter((item, index) => item.status === 'downloading' || index >= this.downloads.length - 20), activeDownloads: this.downloads.filter(item => item.status === 'downloading').length, profile: 'BLACKICE contained browser · saved locally', ...(this.diagnostics ? { diagnostics: this.diagnostics.snapshot() } : {}) };
     return decorateStoppedTabAdoption(status, this.stoppedOwnerResolver);
   }
   setActiveOwnerResolver(resolve) { this.activeOwnerResolver = resolve; }
@@ -979,7 +1002,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   }
   persist() {
     if (this.restoring || this.closed) return;
-    const entries = [...this.tabs.values()].filter(t => savedPageURL(this.tabURL(t))).map(t => ({ tabId: t.id, url: this.tabURL(t), title: this.tabTitle(t), inUse:t.inUse===true,inUseBy:t.inUse?structuredClone(t.inUseBy):null, collectionId: t.collectionId || null, folderId: t.folderId, parentTabId: t.parentTabId || null, ...(t.owner ? { owner: { ...t.owner } } : {}), ...(t.humanCreated ? { humanCreated: true } : {}), ...(t.userPinned ? { userPinned: true } : {}), ...(t.ownershipReceipt ? { ownershipReceipt: t.ownershipReceipt } : {}), ...(t.inheritedEffects ? { inheritedEffects: t.inheritedEffects } : {}), ...(t.adoptionUncertainEffects || t.submissionObservations?.pending?.size || t.externalHandoff && t.externalHandoff.status !== 'handed-to-os' ? { adoptionUncertainEffects: true } : {}), ...(t.providerKeyProtected ? { providerKeyProtected: true } : {}), ...(t.purpose === 'chat-mode' ? { purpose: 'chat-mode' } : {}), ...(t.submissionObservations?.completed.length ? { submissionObservations: t.submissionObservations.saved() } : {}) }));
+    const entries = [...this.tabs.values()].filter(t => savedPageURL(this.tabURL(t))).map(t => ({ tabId: t.id, url: this.tabURL(t), title: this.tabTitle(t), ...(t.suspendedNavigation ? { suspendedNavigation: t.suspendedNavigation } : {}), inUse:t.inUse===true,inUseBy:t.inUse?structuredClone(t.inUseBy):null, collectionId: t.collectionId || null, folderId: t.folderId, parentTabId: t.parentTabId || null, ...(t.owner ? { owner: { ...t.owner } } : {}), ...(t.humanCreated ? { humanCreated: true } : {}), ...(t.userPinned ? { userPinned: true } : {}), ...(t.ownershipReceipt ? { ownershipReceipt: t.ownershipReceipt } : {}), ...(t.inheritedEffects ? { inheritedEffects: t.inheritedEffects } : {}), ...(t.adoptionUncertainEffects || t.submissionObservations?.pending?.size || t.externalHandoff && t.externalHandoff.status !== 'handed-to-os' ? { adoptionUncertainEffects: true } : {}), ...(t.providerKeyProtected ? { providerKeyProtected: true } : {}), ...(t.purpose === 'chat-mode' ? { purpose: 'chat-mode' } : {}), ...(t.submissionObservations?.completed.length ? { submissionObservations: t.submissionObservations.saved() } : {}) }));
     const saved = { version: 2, collections: [...this.collections.values()], folders: [...this.folders.values()].map(folder => ({ ...folder })), tabs: entries, activeTab: this.activeTab };
     // Navigation and title events can arrive faster than the disk can flush.
     // Retain one latest pending snapshot instead of an unbounded promise queue
@@ -1144,7 +1167,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         if (!current() || probe?.eligible !== true || !reloadableDataTypes.has(probe.type)) continue;
         // Do not suspend based on an old check: all state/ownership checks
         // are repeated after asynchronous reads, with no intervening await.
-        const result = this.suspendTab(tab,{automatic:true});
+        const result = await this.suspendAtPosition(tab, { automatic:true, current, signal });
         if (!result.suspended || tab.window) continue;
         await this.savedStatus();
         return {tabId:tab.id,url,documentId,retainedDocumentId:inputDocumentId(tab),suspended:true,reason:'idle-read-only-data-renderer'};
@@ -1186,7 +1209,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (!restore) { this.persist(); this.emit('changed'); }
     return tab;
   }
-  materialize(tab, suppliedWindow) {
+  materialize(tab, suppliedWindow, restoreHistory = false) {
     if (tab.rendererFailure) throw rendererFailure(tab);
     if (tab.window && !tab.window.isDestroyed()) return;
     if (this.surface?.pending === tab) tab.humanCreated = true;
@@ -1241,7 +1264,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       if (!currentWindow()) return;
       if (!tab.providerKeyProtected) tab.submissionObservations?.observe(method, params);
       if (method === 'Page.fileChooserOpened' && tab.humanSurface) return;
-      if (method === 'Page.javascriptDialogOpening' && dialogs.opensInForeground()) return;
+      if (method === 'Page.javascriptDialogOpening' && dialogs.opensInForeground(params?.type)) return;
       if (method === 'Page.javascriptDialogClosed' && dialogs.closed()) return;
       if (method === 'Page.fileChooserOpened') {
         const supported = Number.isSafeInteger(params?.backendNodeId) && params.backendNodeId > 0;
@@ -1253,12 +1276,13 @@ export class ElectronBrowserDriver extends EventEmitter {
         // retires that exact decision if the page or browser resolves it first.
         const supported = ['alert', 'confirm', 'prompt', 'beforeunload'].includes(params?.type);
         const automatic = params?.type === 'alert' && this.canAcknowledgeSiteAlert(tab, window);
-        const interaction = this.setInteraction(tab, { automatic, kind: 'javascript_dialog', status: supported ? 'pending' : 'blocked', dialogType: supported ? params.type : 'unknown', message: interactionText(params?.message), ...(supported ? {} : { reason: 'dialog_type_unsupported' }) });
+        const interaction = this.setInteraction(tab, { automatic, kind: 'javascript_dialog', status: supported ? 'pending' : 'blocked', dialogType: supported ? params.type : 'unknown', message: interactionText(params?.message), ...(params?.type === 'prompt' ? {defaultPrompt:interactionText(params.defaultPrompt)} : {}), ...(supported ? {} : { reason: 'dialog_type_unsupported' }) });
         // Alerts carry information, not a yes/no choice. Keep their message but
         // release the site's modal immediately for admitted agent-owned work.
         if (automatic) tab.alertAcknowledgement = this.acknowledgeSiteAlert(tab, window, interaction);
       } else if (method === 'Page.javascriptDialogClosed' && tab.pendingInteraction?.kind === 'javascript_dialog') {
         tab.pendingInteraction = { ...tab.pendingInteraction, status: 'blocked', reason: params?.result === true ? 'dialog_closed_elsewhere' : 'dialog_cancelled', closedAt: new Date().toISOString() };
+        if (tab.surfaceNeedsSync) void this.setHumanSurface(tab, tab.humanSurface).catch(() => {});
         this.emit('changed');
       }
     });
@@ -1362,7 +1386,11 @@ export class ElectronBrowserDriver extends EventEmitter {
     // commands can complete. Never load a website until its native-picker guard
     // and session-wide document-start compatibility script are ready. Restored
     // website URLs remain suspended behind the same guards.
-    tab.rendererReady = suppliedWindow ? Promise.resolve() : wc.loadURL('about:blank'); tab.rendererReady.catch(() => {});
+    tab.historyPrimed = false;
+    tab.rendererReady = suppliedWindow ? Promise.resolve() : restoreHistory && tab.suspendedNavigation?.entries
+      ? primeTabNavigation(wc, tab.suspendedNavigation, tab.url).then(primed => { if (tab.window === window) tab.historyPrimed = primed; })
+      : wc.loadURL('about:blank');
+    tab.rendererReady.catch(() => {});
     const containment = this.ensureContained(tab); containment.catch(() => {});
     tab.navigationDispatched = Boolean(suppliedWindow);
     tab.loading = suppliedWindow || tab.pendingURL ? Promise.resolve() : containment.then(async () => {
@@ -1482,16 +1510,32 @@ export class ElectronBrowserDriver extends EventEmitter {
     }, 0);
     this.persist(); this.emit('changed');
   }
-  suspendTab(tab, { automatic = false } = {}) {
+  async suspendAtPosition(tab, { automatic = false, current, signal } = {}) {
+    const window = tab.window, url = this.tabURL(tab), revision = tab.revision;
+    let position;
+    if (window && !tab.pendingInteraction && !tab.suspendedWork.size && !tab.authenticationChallenge) {
+      try {
+        position = await bounded(window.webContents.executeJavaScript('({url: location.href, x: window.scrollX, y: window.scrollY})'), signal, 800);
+      } catch { cancel(signal); }
+    }
+    if (tab.window !== window || tab.revision !== revision || this.tabURL(tab) !== url || current && !current())
+      return { suspended:false, reason:'The page changed while recording its reading position.' };
+    return this.suspendTab(tab, {automatic, position});
+  }
+  suspendTab(tab, { automatic = false, position } = {}) {
     if (!tab.window) return { suspended: true, alreadySuspended: true };
     if(automatic&&tab.inUse)return {suspended:false,reason:'This tab is explicitly marked in use.'};
     if (automatic && tab.userPinned) return { suspended: false, reason: 'The person interacted with this page; keep it open until they suspend or close it.' };
     if (tab.pendingInteraction || tab.suspendedWork.size) return { suspended: false, reason: 'A website interaction still requires inspection.' };
     if (this.downloads.some(item => item.tabId === tab.id && item.status === 'downloading')) return { suspended: false, reason: 'A download is still running.' };
     tab.url = this.tabURL(tab); tab.title = tab.window.webContents.getTitle() || tab.title; tab.pendingURL = tab.url; tab.preparingURL = null;
+    tab.suspendedNavigation = captureTabNavigation(tab.window.webContents, tab.url, position);
     tab.revision++; this.retireAllReferences(tab, 'document-changed', undefined, 'tab-suspended'); tab.suspending = true; tab.userPinned = false; tab.containmentReady = null; tab.rendererReady = null; tab.loading = Promise.resolve();
     tab.window.destroy(); tab.window = null; this.persist(); this.emit('changed');
-    return { suspended: true };
+    return { suspended: true, historyEntries: tab.suspendedNavigation?.entries?.length ?? null,
+      ...(tab.suspendedNavigation?.omittedEntries ? { omittedHistoryEntries:tab.suspendedNavigation.omittedEntries } : {}),
+      scrollPosition: tab.suspendedNavigation?.position ?? null,
+      documentState: 'reload-on-wake', formValues: 'not-saved' };
   }
   async releaseOwner(context, { status, retainForContinuation = false } = {}) {
     const owner = browserOwner(context), suspended = [], retained = [], released = [], closed = [], folders = new Set();
@@ -1525,7 +1569,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         // Preserve the live verification/login challenge for the person in Observe.
         // A terminal failure still suspends ordinary idle agent-only tabs.
         if (status !== 'awaiting-user' && !tab.userPinned && !tab.humanCreated) {
-          const result = this.suspendTab(tab, { automatic: true });
+          const result = await this.suspendAtPosition(tab, { automatic: true, current: () => sameWorkerOwner(tab.owner, owner) && tab.owner.runId === owner.runId });
           if (!result.suspended) { retained.push({ tabId: tab.id, reason: result.reason }); continue; }
           suspended.push(tab.id);
         }
@@ -1538,7 +1582,7 @@ export class ElectronBrowserDriver extends EventEmitter {
           previousOwner: restored.previousOwner, owner: null, status, at: new Date().toISOString() };
         released.push(tab.id);
       } else {
-        const result = this.suspendTab(tab, { automatic: true });
+        const result = await this.suspendAtPosition(tab, { automatic: true, current: () => sameWorkerOwner(tab.owner, owner) && tab.owner.runId === owner.runId });
         if (result.suspended) suspended.push(tab.id); else retained.push({ tabId: tab.id, reason: result.reason });
       }
     }
@@ -1586,7 +1630,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       this.persist(); this.emit('changed'); return this.savedStatus();
     }
     const tab = this.tab(args.tabId); assertTab(tab);
-    if (args.action === 'suspend') { if(source!=='user')assertTabNotInUse(tab); const receipt = this.suspendTab(tab); return this.savedStatus({ receipt: { tabId: tab.id, ...receipt } }); }
+    if (args.action === 'suspend') { if(source!=='user')assertTabNotInUse(tab); const receipt = await this.suspendAtPosition(tab, { current: () => { assertTab(tab); if (source !== 'user') assertTabNotInUse(tab); return true; } }); return this.savedStatus({ receipt: { tabId: tab.id, ...receipt } }); }
     if (args.action === 'tab_move') {
       const parent = args.parentTabId == null ? null : this.tabs.get(args.parentTabId), folder = this.folders.get(args.folderId || parent?.folderId || tab.folderId);
       if (!folder || args.parentTabId != null && !parent) throw capacityError('Choose an existing browser folder and parent tab.', 'BROWSER_FOLDER_NOT_FOUND');
@@ -1759,8 +1803,8 @@ export class ElectronBrowserDriver extends EventEmitter {
   }
   async activate(tab, signal, { forHumanSurface = false, observeCurrentPopup = false } = {}) {
     if (tab.rendererFailure) throw rendererFailure(tab);
-    if (!tab.window) this.materialize(tab);
-    if (tab.authenticationChallenge) return;
+    if (!tab.window) this.materialize(tab, undefined, true);
+    if (tab.authenticationChallenge || forHumanSurface && hasPendingPrompt(tab)) return;
     await this.ensureContained(tab, signal);
     if (tab.authenticationChallenge) return;
     if (tab.surfaceNeedsSync) await this.setHumanSurface(tab, tab.humanSurface);
@@ -1768,7 +1812,25 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (tab.pendingURL) {
       const url = tab.pendingURL; tab.pendingURL = null; tab.preparingURL = url; tab.loadError = null; tab.navigationDispatched = true;
       const window = tab.window;
-      tab.loading = (url === 'about:blank' && window.webContents.getURL() === url ? Promise.resolve() : this.loadPage(tab, window, url))
+      const checkpoint = tab.suspendedNavigation, primed = tab.historyPrimed;
+      tab.suspendedNavigation = null; tab.historyPrimed = false;
+      tab.resumeObservation = { documentState:'reloaded', formValues:'not-restored', history:'unavailable', scroll:'unavailable' };
+      tab.loading = (primed ? resumeTabNavigation(window.webContents, checkpoint.index)
+        : url === 'about:blank' && window.webContents.getURL() === url ? Promise.resolve() : this.loadPage(tab, window, url))
+        .then(async restored => {
+          if (tab.window !== window || tab.loadError) return;
+          if (primed) tab.resumeObservation.history = restored && !checkpoint.omittedEntries ? 'restored' : 'partial';
+          if (checkpoint?.omittedEntries) tab.resumeObservation.omittedHistoryEntries = checkpoint.omittedEntries;
+          if (!checkpoint?.position || window.webContents.getURL() !== url) return;
+          const position = { url, ...checkpoint.position };
+          try {
+            const actual = await bounded(window.webContents.executeJavaScript('(' + restoreDocumentScroll.toString() + ')(' + JSON.stringify(position) + ')'), undefined, 800);
+            if (tab.window === window && actual && Number.isFinite(actual.x) && Number.isFinite(actual.y)) {
+              tab.resumeObservation.scroll = actual.x === position.x && actual.y === position.y ? 'restored' : 'clamped';
+              tab.resumeObservation.position = { x:actual.x, y:actual.y };
+            }
+          } catch { /* The reloaded page remains usable when scroll inspection fails. */ }
+        })
         .catch(reason => { if (tab.window === window) tab.loadError = reason.message; })
         .finally(() => { if (tab.window === window) tab.preparingURL = null; });
     }
@@ -1957,7 +2019,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       return unknown('inspection-unavailable');
     }
   }
-  async snapshot(tab, query, signal, { readContext = false, fieldEdit, view } = {}) {
+  async snapshot(tab, query, signal, { readContext = false, fieldEdit, view, after } = {}) {
     if (tab.pendingInteraction?.automatic && tab.alertAcknowledgement) await bounded(tab.alertAcknowledgement, signal, 8500);
     if (tab.providerKeyProtected) return { tabId: tab.id, url: this.tabURL(tab), documentId: inputDocumentId(tab), frames: [], protectedContent: true, hint: 'This API-key page is masked for tools. Use protected provider key inspection or the local human browser view.' };
     if (tab.pendingInteraction?.status === 'pending') return this.interactionReceipt(tab, { frames: [] });
@@ -2030,7 +2092,8 @@ export class ElectronBrowserDriver extends EventEmitter {
           const prefix = `${stamp.mainRevision}-${stamp.lineage.map(value => value.revision).join('_')}-${frameLabel}`;
           const editRead = fieldEdit && tab.refs.get(fieldEdit.ref) === frame
             ? { ref: fieldEdit.ref, limit: Math.min(16384, Math.max(300, fieldEdit.expected.length + 1)) } : null;
-          const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()},${JSON.stringify(editRead)},${JSON.stringify(structureBudget)},${structureBudget ? browserPageStructure.toString() : 'null'})`), signal, Math.max(1, Math.min(captureDeadline - Date.now(), frame === mainFrame ? 5000 : 500)));
+          const pageRequest = readContext && !query && frame === mainFrame ? { after: after ?? null } : null;
+          const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()},${JSON.stringify(editRead)},${JSON.stringify(structureBudget)},${structureBudget ? browserPageStructure.toString() : 'null'},${query || pageRequest ? renderedTextObservation.toString() : 'null'},${JSON.stringify(pageRequest)})`), signal, Math.max(1, Math.min(captureDeadline - Date.now(), frame === mainFrame ? 5000 : 500)));
           if (!this.frameStampCurrent(tab, stamp)) {
             if (frame === mainFrame) { changedRead = true; break; }
             frameDisposed = true; errors.push({ frame: frameLabel, ...(this.frameNavigationPending(tab, frame) ? { navigationUnsettled: true } : {}), error: 'Child frame changed during inspection.' }); continue;
@@ -2051,8 +2114,9 @@ export class ElectronBrowserDriver extends EventEmitter {
           captured.push({ stamp, elements: value.elements, editedField });
           // An embedded document URL is not evidence of rendered content. This
           // describes this capture only, not visibility of the embedding frame.
-          const observation = query || value.truncated || value.readyState !== 'complete' ? 'unknown'
-            : value.elements.length || value.text.trim() ? 'content-observed' : 'no-content-observed';
+          const observation = query || value.readyState !== 'complete' ? 'unknown'
+            : value.elements.length || value.text.trim() ? 'content-observed'
+            : value.truncated ? 'unknown' : 'no-content-observed';
           frames.push({ frame: frameLabel, ...value, observation, ...(structureBudget ? { parentFrame: stamp.lineage[1]?.key ?? null } : {}), ...(embeddingVisibility ? { embeddingVisibility } : {}) });
           if (query && frame === mainFrame && value.elements.length) {
             // Duplicate labels can belong to different documents. Give fast
@@ -2570,9 +2634,12 @@ export class ElectronBrowserDriver extends EventEmitter {
     trace(method.startsWith('Input.')?'native-input-request':'native-command-request',
       {params,expected:expected||null,nativeCommandInvocationStarted:true});
     dispatched = true;
+    // A newly opened click-handler modal can suspend the mouse-up acknowledgement.
+    // Keep a cleanup release behind an already-open modal on its bounded path.
+    const observeMouseRelease = params.type === 'mouseReleased' && !tab.pendingInteraction;
     const native = sessionId ? wc.debugger.sendCommand(method, params, sessionId) : wc.debugger.sendCommand(method, params);
     trace('native-command-invoked',{nativeCommandInvoked:true});
-    const result=(method === 'Page.handleJavaScriptDialog' || method === 'DOM.setFileInputFiles' || params.type === 'mouseReleased' || params.type === 'keyUp')
+    const result=(method === 'Page.handleJavaScriptDialog' || method === 'DOM.setFileInputFiles' || (params.type === 'mouseReleased' && !observeMouseRelease) || params.type === 'keyUp')
       ? await bounded(native, signal) : await this.pageWork(tab, native, signal);
     trace(method.startsWith('Input.')?'native-input-result':'native-command-result',{result,nativeCommandAcknowledged:true});
     return result;
@@ -2748,11 +2815,11 @@ export class ElectronBrowserDriver extends EventEmitter {
     // HTTP authentication can pause DevTools commands as well as navigation.
     // Move the existing native view immediately; apply its latest input mode
     // after the challenge is answered and the network request settles.
-    if (tab.authenticationChallenge) { tab.surfaceNeedsSync = true; return; }
+    if (tab.authenticationChallenge || hasPendingPrompt(tab)) { tab.surfaceNeedsSync = true; return; }
     const pending = (tab.surfaceTransition || Promise.resolve()).catch(() => {}).then(async () => {
       const wc = tab.window?.webContents;
       if (!wc || wc.isDestroyed()) return;
-      if (tab.authenticationChallenge) { tab.surfaceNeedsSync = true; return; }
+      if (tab.authenticationChallenge || hasPendingPrompt(tab)) { tab.surfaceNeedsSync = true; return; }
       if (tab.humanSurface && tab.pendingInteraction && tab.pendingInteraction.kind !== 'http_auth') {
         const interaction = tab.pendingInteraction;
         if (interaction.status === 'pending' && wc.debugger.isAttached()) {
@@ -2854,6 +2921,11 @@ export class ElectronBrowserDriver extends EventEmitter {
     try {
       await this.cdp(tab, method, params, AbortSignal.timeout(1500), undefined, sessionId);
     } catch (releaseError) {
+      if (!primaryError && params.type === 'mouseReleased' && releaseError?.[commandDispatched] === true
+          && releaseError.code === 'BROWSER_INTERACTION_PENDING' && tab.pendingInteraction?.kind === 'javascript_dialog'
+          && tab.pendingInteraction.status === 'pending') {
+        throw Object.assign(releaseError, { inputDispatched: true });
+      }
       const release = params.type;
       const eventList = confirmedInputEvents.length ? confirmedInputEvents.join(', ') + ' acknowledged.' : 'Initial input dispatch is unconfirmed.';
       const warning = eventList + ' ' + release + ' could not be confirmed. Inspect the current page before any further input. Do not replay the original input to release it.';
@@ -2901,14 +2973,26 @@ export class ElectronBrowserDriver extends EventEmitter {
         const hit = await command('Runtime.evaluate', { expression: `((x,y)=>{let el=document.elementFromPoint(x,y);while(el?.shadowRoot){const next=el.shadowRoot.elementFromPoint(x,y);if(!next||next===el)break;el=next;}return el&&['IFRAME','FRAME'].includes(el.tagName)?el:null;})(${JSON.stringify(localPoint.x)},${JSON.stringify(localPoint.y)})`, ...(contextId ? { contextId } : {}), returnByValue: false });
         if (hit.exceptionDetails) throw error('The current frame could not be inspected before pointer input.');
         const objectId = hit.result?.objectId;
-        if (!objectId) return { point: targetPoint, localPoint, guard, sessionId, close };
+        let nativePdfOwner;
+        if (!objectId) {
+          // Only a current reference in Chromium's top-level viewer can use the native iframe owner.
+          const observed = depth === 0 && guard.action === 'click' && guard.ref && !tab.providerKeyProtected &&
+            !tab.passwordManagerContext && this.referenceCurrent(tab, guard.ref, guard.expectedDocumentId) && tab.refs.get(guard.ref);
+          if (observed && observed === topLevelPdfViewer(wc.mainFrame)) {
+            nativePdfOwner = await pdfViewerPointerOwner(command, { documentUrl: guard.expectedUrl, viewerUrl: observed.url, point: targetPoint });
+          }
+          if (!nativePdfOwner) return { point: targetPoint, localPoint, guard, sessionId, close };
+        }
+        const locator = objectId ? { objectId } : { backendNodeId: nativePdfOwner.backendNodeId };
         let frameId, quad;
         try {
-          const described = await command('DOM.describeNode', { objectId });
+          const described = await command('DOM.describeNode', locator);
           frameId = described.node?.frameId;
           if (!frameId || !['IFRAME', 'FRAME'].includes(described.node.nodeName)) throw error('The iframe hit target changed before pointer input.');
-          quad = (await command('DOM.getBoxModel', { objectId })).model?.content;
-        } finally { try { await command('Runtime.releaseObject', { objectId }); } catch {} }
+          if (nativePdfOwner && (frameId !== nativePdfOwner.frameId || described.node.backendNodeId !== nativePdfOwner.backendNodeId))
+            throw error('The native PDF viewer frame changed before pointer input.');
+          quad = (await command('DOM.getBoxModel', locator)).model?.content;
+        } finally { if (objectId) { try { await command('Runtime.releaseObject', { objectId }); } catch {} } }
         if (!Array.isArray(quad) || quad.length !== 8 || !quad.every(Number.isFinite)) throw error('The current iframe does not expose usable pointer geometry.');
         // DOM box quads belong to the current target viewport, even when the
         // owner element is in a same-process child document. Invert its affine
@@ -2921,12 +3005,14 @@ export class ElectronBrowserDriver extends EventEmitter {
         if (u < 0 || u >= 1 || v < 0 || v >= 1) return { point: targetPoint, localPoint, guard, sessionId, close };
         const targets = (await command('Target.getTargets')).targetInfos || [];
         const target = targets.find(value => value.type === 'iframe' && value.targetId === frameId);
+        if (nativePdfOwner && (!target || target.url !== nativePdfOwner.viewerUrl ||
+            (target.parentFrameId || target.parentId) !== nativePdfOwner.parentId)) throw error('The native PDF viewer target changed before pointer input.');
         if (target) {
           const attached = await command('Target.attachToTarget', { targetId: frameId, flatten: true });
           if (!attached.sessionId) throw error('The exact iframe could not be attached for pointer input.');
           sessionId = attached.sessionId; sessions.push(sessionId); contextId = undefined;
           const frameTree = (await command('Page.getFrameTree')).frameTree;
-          if (frameTree?.frame?.id !== frameId) throw error('The attached pointer target is not the observed iframe.');
+          if (frameTree?.frame?.id !== frameId || (nativePdfOwner && frameTree.frame.url !== nativePdfOwner.viewerUrl)) throw error('The attached pointer target is not the observed iframe.');
         } else {
           // A same-process iframe needs no input redirect, but its descendant
           // may live in a different renderer. Inspect it without reading any
@@ -3299,7 +3385,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       if (recoveryInput) await recoveryInput({ signal, prepared: true });
       tab.loadError = null; tab.navigationDispatched = true;
       const wc = tab.window.webContents;
-      if (args.action === 'navigate') { tab.pendingURL = null; tab.url = browserURL(args.url); await this.pageWork(tab, this.loadPage(tab, tab.window, tab.url), signal, 20000); }
+      if (args.action === 'navigate') { tab.pendingURL = null; tab.suspendedNavigation = null; tab.url = browserURL(args.url); await this.pageWork(tab, this.loadPage(tab, tab.window, tab.url), signal, 20000); }
       else if (args.action === 'reload' && !resumed) wc.reload();
       else if (args.action === 'reload') { /* Resuming the suspended URL already performs this reload. */ }
       else if (args.action === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
@@ -3631,7 +3717,10 @@ export class ElectronBrowserDriver extends EventEmitter {
       do {
         cancel(signal); const snapshot = await this.snapshot(tab, expected, signal);
         if (snapshot.frames.some(f => f.text.toLowerCase().includes(expected.toLowerCase()) || f.elements.length)) return { ...await this.snapshot(tab, undefined, signal), matched: expected };
-        if (Date.now() >= deadline) throw error('Expected text did not appear. Inspect the page before choosing another action.');
+        if (Date.now() >= deadline) {
+          if (incompleteBrowserTextCapture(snapshot)) throw error('Wait timed out with incomplete page coverage. Read the main document with read and after:0, then use textPage.nextAfter for subsequent pages. Scroll and inspect a screenshot for visible embedded content.');
+          throw error('Expected text did not appear. Inspect the page before choosing another action.');
+        }
         await bounded(new Promise(resolve => setTimeout(resolve, 120)), signal, 1000);
       } while (true);
     }
@@ -3667,7 +3756,27 @@ export class ElectronBrowserDriver extends EventEmitter {
       if (tab.loadError) throw navigationFailure(tab);
       observedMainRevision = tab.mainRevision;
       try {
-        result = await this.snapshot(tab, args.query, signal, { readContext: args.action === 'read', fieldEdit, ...(args.action === 'snapshot' && args.view === 'structure' ? { view: args.view } : {}) });
+        result = await this.snapshot(tab, args.query, signal, { readContext: args.action === 'read', after: args.action === 'read' ? args.after : undefined, fieldEdit, ...(args.action === 'snapshot' && args.view === 'structure' ? { view: args.view } : {}) });
+        if (args.action === 'read' && (args.pdfCursor || result.frames?.some(frame => frame.url === CHROMIUM_PDF_VIEWER_URL))) {
+          const main = tab.window.webContents.mainFrame, viewer = topLevelPdfViewer(main);
+          const assertCurrent = () => {
+            if (tab.providerKeyProtected || tab.pendingInteraction || tab.window?.webContents.mainFrame !== main
+                || result.documentId !== inputDocumentId(tab) || result.url !== this.tabURL(tab)
+                || (args.pdfCursor && args.pdfCursor.documentId !== result.documentId) || topLevelPdfViewer(main) !== viewer)
+              throw Object.assign(error('The PDF document changed. Read the current tab before requesting another page.'),
+                {code:'BROWSER_SNAPSHOT_DOCUMENT_CHANGED'});
+          };
+          assertCurrent();
+          const readFrame = (frame, expression) => this.pageWork(tab, frame.executeJavaScript(expression), signal);
+          const isPdf = viewer && await readFrame(main, 'document.contentType') === 'application/pdf';
+          assertCurrent();
+          if (isPdf) {
+            result.pdf = await readViewedPdf({viewer, url:result.url, documentId:result.documentId,
+              cursor:args.pdfCursor, query:args.query, signal, assertCurrent, readFrame});
+          } else if (args.pdfCursor) {
+            throw error('This tab does not contain the observed top-level PDF.');
+          }
+        }
         if (guardedRead) this.assertInputDocument(tab, args);
       }
       catch (cause) {
@@ -3697,7 +3806,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     }
     const editOutcome = fieldEdit && !result.protectedContent
       ? browserFieldEditOutcome(args.action, fieldEdit.expected, fieldEdit.observed, receipt) : {};
-    return { ...result, ...(receipt ? { receipt } : {}), ...editOutcome,
+    return { ...result, ...(resumed && tab.resumeObservation ? { resume: tab.resumeObservation } : {}), ...(receipt ? { receipt } : {}), ...editOutcome,
       ...(inputCompleted ? {actionDispatched:true,inputDispatched:true} : {}),
       ...(capacityReclamation ? {capacityReclamation} : {}), tabs: this.status().tabs };
     } catch (reason) {
@@ -3718,7 +3827,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         const failure = Object.assign(rendererFailure(tab, true), inputFacts);
         throw completedObservationFailed ? preserveBrowserCompletion(failure, inputFacts) : failure;
       }
-      if (reason.code === 'BROWSER_INTERACTION_PENDING' && tab.pendingInteraction) return this.interactionReceipt(tab, { actionDispatched: true, ...inputFacts, inspectBeforeContinuing: true });
+      if (reason.code === 'BROWSER_INTERACTION_PENDING' && tab.pendingInteraction) return this.interactionReceipt(tab, { actionDispatched: true, ...(reason.inputDispatched === true ? { inputDispatched: true } : {}), ...inputFacts, inspectBeforeContinuing: true });
       if (completedObservationFailed) throw preserveBrowserCompletion(reason, inputFacts);
       throw reason;
     }

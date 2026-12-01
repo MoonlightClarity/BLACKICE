@@ -12,7 +12,7 @@ export function loadBrowserCompatibility(browserSession) {
     const loaded = Promise.resolve().then(() => browserSession.extensions.loadExtension(extensionDirectory));
     const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Contained browser compatibility loading timed out.')), 10000); });
     ready = Promise.race([loaded, deadline]).catch(cause => {
-      throw Object.assign(new Error('The contained browser compatibility extension could not be loaded. The optional file-picker and conditional-passkey compatibility patches could not be verified.', { cause }), { code: 'BROWSER_COMPATIBILITY_UNAVAILABLE', actionDispatched: false });
+      throw Object.assign(new Error('The contained browser compatibility extension could not be loaded. The optional prompt, file-picker and conditional-passkey compatibility patches could not be verified.', { cause }), { code: 'BROWSER_COMPATIBILITY_UNAVAILABLE', actionDispatched: false });
     }).finally(() => clearTimeout(timer));
     loads.set(browserSession, ready);
   }
@@ -27,7 +27,7 @@ export async function prepareBrowserCompatibility(browserSession) {
   } catch {
     return {
       state: 'degraded', verified: false,
-      message: 'Ordinary browsing is available. Optional file-picker and conditional-passkey compatibility patches could not be verified; restart BLACKICE to retry.',
+      message: 'Ordinary browsing is available. Optional prompt, file-picker and conditional-passkey compatibility patches could not be verified. Restart BLACKICE to retry.',
     };
   }
 }

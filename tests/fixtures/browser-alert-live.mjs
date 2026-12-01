@@ -6,6 +6,8 @@ import path from 'node:path';
 import {ElectronBrowserDriver} from '../../desktop/browser-driver.mjs';
 import {activeBrowserOwnerStatus} from '../../lib/browser-stopped-adoption.mjs';
 import {createLiveBrowserWindow} from '../../desktop/browser-surface.mjs';
+import {checkClickableParagraph,clickableParagraphHTML} from './browser-clickable-paragraph-native.mjs';
+import {checkHumanPrompt,checkNativePrompts,promptFixtureHTML} from './browser-prompt-checks.mjs';
 const arg=n=>process.argv.find(x=>x.startsWith('--'+n+'='))?.slice(n.length+3);
 const dataDir=arg('fixture-data'),mode=arg('fixture-mode');
 if(!dataDir||!path.isAbsolute(dataDir)||!['live','offscreen'].includes(mode))throw Error('Disposable fixture required');
@@ -19,7 +21,7 @@ const timer=setTimeout(()=>{write({ok:false,error:'Fixture timeout'});app.exit(1
 app.whenReady().then(async()=>{
  let driver,server,result;
  try{
- server=http.createServer((_q,r)=>r.end('<title>Owned alert fixture</title><button onclick="notice()">Trigger upload notice</button><input type="file" aria-label="Synthetic upload" onchange="notice()"><script>window.effects=0;window.completed=0;function notice(){effects++;alert("Your file has been uploaded successfully.");completed++}</script>'));
+ server=http.createServer((q,r)=>r.end(q.url==='/clickable-paragraph'?clickableParagraphHTML:q.url==='/prompt'?promptFixtureHTML:'<title>Owned alert fixture</title><button onclick="notice()">Trigger upload notice</button><input type="file" aria-label="Synthetic upload" onchange="notice()"><script>window.effects=0;window.completed=0;function notice(){effects++;alert("Your file has been uploaded successfully.");completed++}</script>'));
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  driver=await new ElectronBrowserDriver({dataDir,downloadDir:path.join(dataDir,'downloads'),...(mode==='live'?{liveSurface:true,createSurfaceWindow:options=>createLiveBrowserWindow({BaseWindow:ObservedBaseWindow,WebContentsView,options})}:{})}).init();
  const owner={taskId:'fixture-alert',nodeId:'agent',runId:'fixture-run',conversationId:'fixture-alert'};
@@ -53,7 +55,17 @@ app.whenReady().then(async()=>{
  checks.push('production-click-and-upload-return-success-without-pending-interaction');
  assert.ok([...BrowserWindow.getAllWindows(),...windowsSeen].every(w=>!w.isVisible()&&!w.isFocused()));
  checks.push('actual-alert-resolves-once','no-effect-replay','message-retained','no-browser-window-show-or-focus');
- result={ok:true,elapsedMs:Date.now()-start,state,afterUpload,dialogs,commands,electron:process.versions.electron};
+ const promptURL='http://127.0.0.1:'+server.address().port+'/prompt';
+ const prompts=await checkNativePrompts(driver,promptURL,owner);
+ await checkClickableParagraph(driver,tab,owner,'http://127.0.0.1:'+server.address().port+'/clickable-paragraph');
+ checks.push('modal-paragraph-stable-ref-and-guarded-dismissal');
+ if(mode==='live'){
+   const shell=new BrowserWindow({show:false,focusable:false,skipTaskbar:true});
+   try{await checkHumanPrompt(driver,shell,promptURL);checks.push('human-tab-prompt-survives-native-attachment');}
+   finally{shell.destroy();}
+ }
+ assert.deepEqual(observations,[]);
+ result={ok:true,prompts,elapsedMs:Date.now()-start,state,afterUpload,dialogs,commands,electron:process.versions.electron};
  }catch(e){result={ok:false,error:e.stack};}
  try{await driver?.close();if(server)await new Promise(r=>{server.closeAllConnections();server.close(r)});}catch(e){result.ok=false;result.shutdownError=e.stack;}
  write(result);clearTimeout(timer);app.exit(result.ok?0:1);

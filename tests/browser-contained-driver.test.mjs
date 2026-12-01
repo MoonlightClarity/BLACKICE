@@ -4876,3 +4876,42 @@ test('structured snapshots use real frame-local DOM ancestry and retire a change
   const protectedPage=await driver.perform({action:'snapshot',tabId:tab.id,view:'structure'},{source:'user'});
   assert.equal(protectedPage.protectedContent,true);assert.deepEqual(protectedPage.frames,[]);
 });
+
+test('suspend and wake preserve the selected history entry, forward history and measured scroll on the same tab', async t => {
+  const {driver, directory} = await fixture(t);
+  const urls = ['https://fixture.test/first', 'https://fixture.test/current', 'https://fixture.test/next'];
+  const tab = driver.newTab(urls[1]); await tab.loading;
+  const original = tab.window.webContents;
+  original.navigationHistory = {getAllEntries:() => urls.map(url => ({url,title:url,pageState:'fixture form body'})), getActiveIndex:() => 1};
+  original.executeJavaScript = async () => ({url:urls[1],x:0,y:900});
+  const suspended = await driver.perform({action:'suspend',tabId:tab.id}, {source:'user'});
+  assert.equal(suspended.receipt.historyEntries, 3);
+  assert.deepEqual(suspended.receipt.scrollPosition, {x:0,y:900});
+  assert.equal(suspended.tabs[0].canGoBack, true);
+  assert.equal(suspended.tabs[0].canGoForward, true);
+  const saved = JSON.parse(await readFile(path.join(directory,'browser-tabs.json'),'utf8')).tabs[0];
+  assert.equal(saved.suspendedNavigation.entries.length, 3);
+  assert.ok(saved.suspendedNavigation.entries.every(entry => !Object.hasOwn(entry, 'pageState')));
+
+  const visits = [];
+  driver.once('tab-materialized', revived => {
+    assert.equal(revived.id, tab.id);
+    const window = revived.window, wc = window.webContents;
+    let entries, index;
+    wc.navigationHistory = {
+      async restore(opts) { entries = [...opts.entries]; index = opts.index; window.url = entries[index].url; visits.push(window.url); },
+      getActiveIndex:() => index, canGoBack:() => index > 0, canGoForward:() => index < entries.length - 1,
+      goToIndex(next) { index = next; window.url = entries[index].url; visits.push(window.url); queueMicrotask(() => wc.emit('did-finish-load')); },
+      removeEntryAtIndex(i) { entries.splice(i, 1); index--; return true; },
+    };
+    const execute = wc.executeJavaScript;
+    wc.executeJavaScript = async code => code.includes('restoreDocumentScroll') ? {x:0,y:900} : execute(code);
+  });
+  const restored = await driver.perform({action:'read',tabId:tab.id}, {source:'user'});
+  assert.equal(restored.url, urls[1]);
+  assert.equal(restored.resume.history, 'restored');
+  assert.equal(restored.resume.scroll, 'restored');
+  assert.deepEqual(restored.resume.position, {x:0,y:900});
+  assert.deepEqual(visits, ['about:blank', urls[1]]);
+  assert.equal(restored.tabs[0].canGoForward, true);
+});

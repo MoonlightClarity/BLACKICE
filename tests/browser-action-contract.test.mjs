@@ -52,6 +52,9 @@ test('action-specific input branches retain every unrelated browser action', () 
   for (const action of BROWSER_ACTIONS.filter(action => !['fill', 'type', 'press'].includes(action))) {
     const dependent=BROWSER_DEPENDENT_ACTIONS.includes(action);
     const request=action==='handoff'?{action,tabId:'one',...identity}:action==='recording'?{action,operation:'status'}:dependent?{action,tabId:'one',observationMode:'initial',...(action==='navigate'?{url:identity.expectedUrl}:action==='upload'?{paths:['C:\\resume.pdf'],ref:'file-input'}:['click','hover'].includes(action)?{ref:'observed-control'}:{})}:{action};
+    if(action==='interaction')Object.assign(request,{
+      browser:'relay',...identity,interactionId:'browser_input_00000000-0000-4000-8000-000000000001',decision:'dismiss',
+    });
     assert.equal(validDirectArguments(request, BROWSER_TOOL.inputSchema), true, action);
     if(dependent)assert.equal(validDirectArguments({action},BROWSER_TOOL.inputSchema),false,action+' requires an explicit lifecycle basis');
   }

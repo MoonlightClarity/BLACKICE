@@ -224,3 +224,19 @@ test('handoff publishes exact page identity, retains ownership and does not cons
   assert.equal(readOnlyToolDenial(invoke(args),false),null);
   assert.equal((await describeHostOperation(invoke(args))).effect,'control');
 });
+
+test('discovery limits snapshot and interaction to their accepted fields and demonstrates native dialog decisions',()=>{
+  const snapshot=describeBrowserActionContract(BROWSER_TOOL.inputSchema,'snapshot');
+  assert.deepEqual(Object.keys(snapshot.inputSchema.properties).sort(),['action','browser','expectedDocumentId','expectedUrl','query','tabId','view'].sort());
+  const dialog=describeBrowserActionContract(BROWSER_TOOL.inputSchema,'interaction'),validate=ajv.compile(dialog.inputSchema);
+  assert.equal(dialog.inputSchema.properties.recordingId,undefined);
+  assert.equal(dialog.inputSchema.properties.destinationOwnerKey,undefined);
+  assert.deepEqual(new Set(dialog.examples.map(example=>example.decision)),new Set(['accept','dismiss','acknowledge']));
+  assert.ok(dialog.examples.some(example=>example.decision==='accept'&&example.promptText));
+  for(const example of dialog.examples){
+    assert.equal(validate(example),true,JSON.stringify(validate.errors));
+    assert.equal(attached(example),true,JSON.stringify(attached.errors));
+    const {interactionId:missing,...invalid}=example;assert.equal(validate(invalid),false);
+    if(example.decision!=='accept')assert.equal(validate({...example,promptText:'ignored'}),false);
+  }
+});

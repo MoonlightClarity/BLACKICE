@@ -539,3 +539,28 @@ test('child-frame hit observations remain frame-local and never inspect an ances
   assert.equal(observed.pointerObservation.scope, 'frame-local');
   assert.equal(observed.pointerObservation.state, 'sampled-hit');
 });
+
+test('long document search, wait and text paging reach the footer beyond the DOM traversal limit', async () => {
+  const count = 16010;
+  const footer = 'Built with Sphinx [local].';
+  const children = Array.from({length: count}, () => element('p', 'Section text.'));
+  children.push(element('footer', footer));
+  const dom = domFixture(children);
+  const rendered = 'Section text.\n\n'.repeat(count) + footer;
+  Object.assign(dom.context.document.documentElement, {innerText: rendered, getClientRects: () => [{}]});
+  const frame = readableFrame(dom), {driver, tab} = frameFixture(() => frame);
+  const run = (action, args = {}) => driver.perform({action, tabId: tab.id, ...args});
+  const found = (await run('read', {query: 'SPHINX [local]'})).frames[0];
+  assert.match(found.text, /Sphinx \[local\]/);
+  assert.equal(found.textContext.offset, rendered.indexOf('Sphinx'));
+  assert.equal((await run('wait', {text: 'Sphinx', timeoutMs: 100})).matched, 'Sphinx');
+  await assert.rejects(run('wait', {text: 'not here', timeoutMs: 100}), /incomplete page coverage.*textPage.nextAfter/);
+  const first = (await run('read')).frames[0];
+  assert.equal(first.textPage.nextAfter, 22000);
+  assert.equal(first.text, rendered.slice(0, 22000));
+  const second = (await run('read', {after: first.textPage.nextAfter})).frames[0];
+  assert.equal(second.text, rendered.slice(22000, 44000));
+  const last = (await run('read', {after: rendered.length - footer.length})).frames[0];
+  assert.equal(last.text, footer);
+  assert.equal(last.textPage.nextAfter, null);
+});

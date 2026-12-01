@@ -85,7 +85,11 @@ test('the page-world installer exposes no global bridge and the manifest covers 
   assert.equal(vm.runInContext("typeof require === 'undefined' && typeof process === 'undefined' && typeof module === 'undefined'", context), true);
   const manifest = JSON.parse(await readFile(new URL('../desktop/browser-compatibility/manifest.json', import.meta.url), 'utf8'));
   assert.equal(manifest.manifest_version, 3);
-  assert.deepEqual(manifest.content_scripts, [{ matches: ['http://*/*', 'https://*/*'], js: ['main.js'], run_at: 'document_start', world: 'MAIN', all_frames: true, match_about_blank: true, match_origin_as_fallback: true }]);
+  const scope = { matches: ['http://*/*', 'https://*/*'], run_at: 'document_start', all_frames: true, match_about_blank: true, match_origin_as_fallback: true };
+  assert.deepEqual(manifest.content_scripts, [
+    { ...scope, world: 'ISOLATED', js: ['prompt-native.js'] },
+    { ...scope, world: 'MAIN', js: ['main.js', 'prompt-main.js'] },
+  ]);
   assert.deepEqual(Object.keys(manifest).sort(), ['content_scripts', 'description', 'manifest_version', 'name', 'version']);
   assert.match(await readFile(new URL('../desktop/electron-builder.yml', import.meta.url), 'utf8'), /^  - desktop\/browser-compatibility\/\*\*\/\*$/m);
 });

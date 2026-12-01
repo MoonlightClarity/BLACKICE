@@ -92,6 +92,22 @@ test('native bulk close reports marked tabs staying open without an incomplete w
  await until(()=>f.notifications.some(message=>message.includes('Tabs marked in use stayed open')));
  assert.equal(f.closes,1);assert.equal(f.$('#next-browser-status').dataset.error,'false');
 });
+test('native prompt form only displays the selected tab and its current document', async t => {
+  const f=await fixture(t), selected=f.state.tabs[0], other=f.state.tabs[1];
+  selected.documentId='search:1';other.documentId='other:1';
+  const dialog={id:'prompt-other',kind:'javascript_dialog',dialogType:'prompt',status:'pending',message:'Other page',
+    tabId:other.tabId,documentId:other.documentId,url:other.url};
+  other.pendingInteraction=dialog;
+  await f.refresh();
+  assert.equal(f.$('#next-browser-prompt').hidden,true);
+  selected.pendingInteraction={...dialog,tabId:selected.tabId,url:selected.url};
+  await f.refresh();
+  assert.equal(f.$('#next-browser-prompt').hidden,true);
+  selected.pendingInteraction={...dialog,id:'prompt-selected',tabId:selected.tabId,url:selected.url,documentId:selected.documentId};
+  await f.refresh();
+  assert.equal(f.$('#next-browser-prompt').hidden,false);
+});
+
 test('native page navigation updates the URL even when shell focus remains on the address input', async t => {
   const f = await fixture(t), address = f.$('#next-browser-url');
   address.focus();

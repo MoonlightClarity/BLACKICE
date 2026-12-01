@@ -18,6 +18,7 @@ import { sameBrowserOwner, conversationBrowserNode } from '../lib/browser-conver
 import { NativePasswordManager, passwordManagerURL, passwordManagerPreload } from '../desktop/native-password-manager.mjs';
 import { decorateStoppedTabAdoption } from '../lib/browser-stopped-adoption.mjs';
 import { returnTerminalBrowserTab } from '../lib/browser-owner-recovery.mjs';
+import * as suspendedNavigation from '../desktop/browser-suspended-navigation.mjs';
 import { prepareBrowserCompatibility } from '../desktop/browser-compatibility.mjs';
 
 const rendererControlDescriptor = `((el, role = (${browserControlRole})(el)) => (${browserControlDescriptor})(el, role))`;
@@ -72,7 +73,7 @@ function fixture({ writeFile = async () => {}, loadURL = async () => {} } = {}) 
   const protection = new EventEmitter();
   protection.status = protection.tabStatus = () => ({});
   protection.forgetTab = () => {};
-  const context = vm.createContext({ AsyncLocalStorage, routeContainedDialogs, projectBrowserFailureDiagnostic, browserControlRole, browserControlDescriptor, browserPointerHitMatches, browserAssociatedFileInput, tabMarkChange,restoredTabMark,assertTabNotInUse, BrowserWindow: Window, session: { fromPartition: () => session }, EventEmitter,
+  const context = vm.createContext({ ...suspendedNavigation, AsyncLocalStorage, routeContainedDialogs, projectBrowserFailureDiagnostic, browserControlRole, browserControlDescriptor, browserPointerHitMatches, browserAssociatedFileInput, tabMarkChange,restoredTabMark,assertTabNotInUse, BrowserWindow: Window, session: { fromPartition: () => session }, EventEmitter,
     NativePasswordManager, passwordManagerURL, passwordManagerPreload, decorateStoppedTabAdoption, returnTerminalBrowserTab, createHash, randomUUID, path, browserURL, browserCredentialTarget, browserOwner, browserOwnerKey, browserWheelScroll, validateBrowserWheelScroll, validateBrowserPreview, validateBrowserFillRequest, normalizeBrowserFillRequest, BrowserDiagnostics, BrowserTabDiagnostics, diagnosticText, ownershipAction, ownershipChange, sameBrowserOwner, conversationBrowserNode, prepareBrowserCompatibility,
     fs: { writeFile: async (file, value) => { writes.push(JSON.parse(value)); await writeFile(file, value); }, rename: async (...args) => { renames.push(args); } },
     setTimeout, clearTimeout, AbortSignal, structuredClone, URL,

@@ -4,9 +4,11 @@ export function routeContainedDialogs(contents, humanHasFocus, pageDomainEnabled
   const nativeListeners = contents.rawListeners('-run-dialog');
   for (const listener of nativeListeners) contents.removeListener('-run-dialog', listener);
   let current;
-  const route = () => current ??= {human:humanHasFocus()};
+  // Electron's foreground handler silently cancels prompts. The BLACKICE form
+  // answers those through Chromium; alert and confirm keep native foreground UI.
+  const route = type => current ??= {human:type !== 'prompt' && humanHasFocus()};
   contents.on('-run-dialog', (event, reply) => {
-    const dialog = route();
+    const dialog = route(event.dialogType);
     if (dialog.human && nativeListeners.length) {
       for (const listener of nativeListeners) listener.call(contents, event, (...args) => {
         if (current === dialog) current = undefined;
@@ -26,8 +28,8 @@ export function routeContainedDialogs(contents, humanHasFocus, pageDomainEnabled
     if (!contents.isDestroyed()) pending?.reply?.(false, '');
   });
   return {
-    opensInForeground() {
-      const dialog = route();
+    opensInForeground(type) {
+      const dialog = route(type);
       dialog.observed = true;
       return dialog.human;
     },

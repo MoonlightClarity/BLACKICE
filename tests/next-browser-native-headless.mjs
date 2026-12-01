@@ -348,6 +348,29 @@ try{
   await until(()=>evaluate('window.__nativeBrowser.status().attached'),'Native page restored after downloads');
   counts.downloads=true;
 
+  const promptTab=fixture.state.tabs.find(tab=>tab.tabId==='fixture-tab');
+  for (const [id,decision] of [['prompt-accept','accept'],['prompt-cancel','dismiss']]) {
+    promptTab.pendingInteraction={id,tabId:promptTab.tabId,documentId:promptTab.documentId,url:promptTab.url,
+      kind:'javascript_dialog',dialogType:'prompt',status:'pending',message:'<b>Enter a name</b>',defaultPrompt:'suggested'};
+    await evaluate('document.querySelector("#next-browser-url").focus()');
+    await statusUpdate('Pending website prompt');
+    await until(()=>evaluate('!document.querySelector("#next-browser-prompt").hidden'),'Website prompt form');
+    assert.equal(await evaluate('document.activeElement.id'),'next-browser-url');
+    assert.equal(await evaluate('document.querySelector("#next-browser-prompt-message").textContent'),'<b>Enter a name</b>');
+    assert.equal(await evaluate('document.querySelector("#next-browser-prompt-message b")===null'),true);
+    assert.equal(await evaluate('document.querySelector("#next-browser-prompt-text").value'),'suggested');
+    await evaluate('document.querySelector("#next-browser-prompt-text").value="Unicode café"');
+    await statusUpdate('Prompt draft across refresh');
+    assert.equal(await evaluate('document.querySelector("#next-browser-prompt-text").value'),'Unicode café');
+    const previous=countAction('interaction');
+    await click(decision==='accept'?'#next-browser-prompt-accept':'#next-browser-prompt-cancel');
+    await waitAction('interaction',previous);
+    const actual=fixture.state.browserActions.findLast(action=>action.action==='interaction');
+    assert.deepEqual(actual,{action:'interaction',browser:'relay',tabId:promptTab.tabId,interactionId:id,
+      expectedUrl:promptTab.url,expectedDocumentId:promptTab.documentId,decision,...(decision==='accept'?{promptText:'Unicode café'}:{})});
+    await until(()=>evaluate('document.querySelector("#next-browser-prompt").hidden'),'Resolved website prompt');
+  }
+  counts.promptDecisions=true;
   const authTab=fixture.state.tabs.find(tab=>tab.tabId==='fixture-tab');
   const authChallenge=id=>({id,challengeId:id,tabId:authTab.tabId,kind:'http_auth',status:'pending',
     origin:'https://auth.example.test',url:'https://auth.example.test/private',realm:'<b>Private area</b>',scheme:'basic',isProxy:false});

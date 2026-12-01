@@ -1,3 +1,4 @@
+import { createNativePromptForm, nativePromptMarkup } from './browser-native-prompt.mjs';
 import {createBrowserFolders} from './browser-folders.mjs';
 import { text } from '../core/dom.mjs';
 import { normalizeBrowserAddress } from '../../browser-address.mjs';
@@ -135,6 +136,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     '<p id="next-browser-site-notice" class="next-native-browser-status" aria-live="polite" hidden></p>',
     '<p id="next-browser-status" class="next-native-browser-status" role="status" aria-live="polite"></p>',
     '<section id="next-browser-downloads" class="next-native-downloads" aria-label="Downloads" hidden></section>',
+    nativePromptMarkup,
     '<form id="next-browser-auth" class="next-native-auth" aria-labelledby="next-browser-auth-title" hidden>',
     '<h2 id="next-browser-auth-title"></h2><p id="next-browser-auth-realm"></p>',
     '<div class="next-native-auth-fields"><label>Username<input id="next-browser-auth-user" class="next-field" autocomplete="username" maxlength="4096"></label>',
@@ -180,6 +182,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   const closingTabs=new Map();
   const authDrafts=new Map(),authPending=new Set(),authAnswered=new Set(),authFocused=new Set();
   const current=()=>!openingBlank&&tabs.find(tab=>tab.tabId===selected)||null;
+  const promptForm=createNativePromptForm($('next-browser-prompt'),{ currentTab:current, api, refresh, notice });
   const addressKey=()=>openingBlank||selected;
   const pageAddress=tab=>tab?.url==='about:blank'?'':tab?.url||'';
   function paintAddress(force=false){
@@ -359,7 +362,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     }
   }
   function render(){
-    usage.render();renderTabs();folders.render();renderDownloads();renderAuth();personal.update();
+    usage.render();renderTabs();folders.render();renderDownloads();renderAuth();promptForm.render();personal.update();
     const siteNotice=nativeBrowserNotice(current());
     ui.siteNotice.textContent=siteNotice;ui.siteNotice.hidden=!siteNotice;
 
