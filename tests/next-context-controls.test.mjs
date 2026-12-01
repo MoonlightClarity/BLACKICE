@@ -357,6 +357,46 @@ async function chatFixture(t,{compress,continueResponse,cancel,steerResponse,att
   return {...dom,status,families,calls,get workspace(){return workspace;},open,storage,refresh,emit:event=>{for(const listener of listeners)listener(event);}};
 }
 
+test('Chat stops Direct on agent completion, preserves the draft and enables a follow-up after settlement',async t=>{
+  const f=await chatFixture(t,{continueResponse:({families})=>families.get('a').runs[0]});
+  const run=f.families.get('a').runs[0],agent=run.nodes.agent;
+  Object.assign(run,{status:'running',settled:false});Object.assign(agent,{status:'running',runtimePhase:'main',turnId:'turn-a'});
+  await f.open('a');
+  const send=f.$('#next-chat-send'),input=await f.input('#next-chat-input','Keep this direction for the follow-up');
+  assert.equal(send.textContent,'Direct');assert.equal(send.disabled,false);
+  agent.status='completed';f.emit({type:'node.updated',runId:'a',nodeId:'agent',data:{...agent}});
+  assert.equal(send.disabled,true);assert.equal(send.textContent,'Waiting…');
+  await f.key(input,'Enter');await f.$('#next-chat-form').dispatch('submit');
+  const writes=()=>f.calls.filter(call=>call.method==='POST');
+  assert.equal(writes().length,0);assert.equal(input.value,'Keep this direction for the follow-up');
+  Object.assign(run,{status:'completed',settled:true});
+  f.emit({type:'run.updated',runId:'a',data:structuredClone(run)});
+  assert.equal(send.disabled,false);assert.equal(send.textContent,'Send');assert.equal(writes().length,0);
+  await f.key(input,'Enter');await until(()=>writes().some(call=>call.route==='/api/runs/a/continue'));
+  assert.equal(writes().length,1);assert.equal(writes()[0].body.message,'Keep this direction for the follow-up');
+});
+
+test('Chat waits for a Goal successor to open before admitting explicit live direction',async t=>{
+  const goal={id:'goal-a',status:'active',objective:'Finish the fixture',revision:1,generation:1,currentRunId:'a'};
+  const f=await chatFixture(t,{goalResponse:()=>({goal}),steerResponse:{accepted:true,delivery:'queued'}});
+  const first=f.families.get('a');first.goal={...goal};await f.open('a');
+  const input=await f.input('#next-chat-input','Direct the new Goal turn');
+  const next=saved('next');Object.assign(next,{taskId:'a',parentRunId:'a',status:'running',settled:false});
+  Object.assign(next.nodes.agent,{status:'queued',threadId:null,turnId:null});
+  Object.assign(goal,{currentRunId:'next',revision:2});f.families.set('next',{rootId:'a',state:'active',runs:[first.runs[0],next],goal:{...goal}});
+  f.emit({type:'goal.updated',runId:'next',data:{conversationId:'a',goal:{...goal}}});
+  await until(()=>f.workspace.getState().runCount===2);
+  const send=f.$('#next-chat-send');
+  assert.equal(send.disabled,true);await f.key(input,'Enter');
+  const posts=()=>f.calls.filter(call=>call.method==='POST');
+  assert.equal(posts().length,0);assert.equal(input.value,'Direct the new Goal turn');
+  f.emit({type:'node.updated',runId:'next',nodeId:'agent',data:{status:'running',runtimePhase:'main-opening'}});
+  assert.equal(send.disabled,false);assert.equal(send.textContent,'Direct');assert.equal(posts().length,0);
+  await f.key(input,'Enter');await until(()=>f.$('#next-chat-hint').textContent==='Direction queued.');
+  assert.equal(posts().length,1);assert.equal(posts()[0].route,'/api/runs/next/steer');
+  assert.deepEqual(posts()[0].body,{nodeId:'agent',message:'Direct the new Goal turn'});
+});
+
 test('Chat restores reasoning by conversation and keeps an unsent reset across reloads and rejected sends',async t=>{
   let rejectNext=false;
   const f=await chatFixture(t,{continueResponse:({route,body,families})=>{

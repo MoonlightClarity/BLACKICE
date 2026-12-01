@@ -216,7 +216,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     view.stop.hidden=!state.runs.some(running);
     view.stop.disabled=busy;
     const next=replyState(state.runs);
-    view.send.textContent=state.loading?'Loading…':next.active?'Direct':'Send';
+    view.send.textContent=state.loading?'Loading…':next.active?'Direct':running(next.run)&&!next.canSend?'Waiting…':'Send';
     view.send.disabled=busy||state.loading||Boolean(item&&!state.runs.length)||state.attachmentsPending||bucket!=='active'||!next.canSend;
     view.input.disabled=bucket!=='active'||state.managing;
     view.input.placeholder=bucket==='active'?'Message BLACKICE…':'Restore this conversation to reply';
@@ -548,6 +548,8 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
         catch(error){showError(error);notify(error.message,true);return;}
       }
     }
+    const next=replyState(state.runs);
+    if(running(next.run)&&!next.canSend){hint('Waiting for the agent to open or finish. Your draft is saved here.');return;}
     const submittedOwner=state.inputOwner,submittedRevision=state.inputRevision,submittedContextOwner=root();
     state.pending=true;updateHead();hint('Sending your message…');
     const previous=state.selected,current=state.runs,submittedFolder=newFolderId;
@@ -661,6 +663,8 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     if(event.type==='node.updated'){
       const node=currentRun.nodes?.[event.nodeId],updated=data.node||data.state||data;
       if(node){
+        // A node can finish or open for direction before the next run snapshot.
+        for(const field of ['status','runtimePhase','threadId','turnId'])if(Object.hasOwn(updated,field))node[field]=updated[field];
         if(updated.contextStatus)node.contextStatus=contextStatistics(updated.contextStatus);
         if(updated.lastCompaction)node.lastCompaction=compactionStatistics(updated.lastCompaction);
         if(concreteChatModel(updated.resolvedModel))node.resolvedModel=updated.resolvedModel;
