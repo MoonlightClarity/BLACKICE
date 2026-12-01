@@ -51,10 +51,11 @@ test('advertised field inputs and pure admission agree on actionable and invalid
 test('action-specific input branches retain every unrelated browser action', () => {
   for (const action of BROWSER_ACTIONS.filter(action => !['fill', 'type', 'press'].includes(action))) {
     const dependent=BROWSER_DEPENDENT_ACTIONS.includes(action);
-    const request=dependent?{action,tabId:'one',observationMode:'initial',...(action==='navigate'?{url:identity.expectedUrl}:action==='upload'?{paths:['C:\\resume.pdf'],ref:'file-input'}:['click','hover'].includes(action)?{ref:'observed-control'}:{})}:{action};
+    const request=action==='recording'?{action,operation:'status'}:dependent?{action,tabId:'one',observationMode:'initial',...(action==='navigate'?{url:identity.expectedUrl}:action==='upload'?{paths:['C:\\resume.pdf'],ref:'file-input'}:['click','hover'].includes(action)?{ref:'observed-control'}:{})}:{action};
     assert.equal(validDirectArguments(request, BROWSER_TOOL.inputSchema), true, action);
     if(dependent)assert.equal(validDirectArguments({action},BROWSER_TOOL.inputSchema),false,action+' requires an explicit lifecycle basis');
   }
+  assert.equal(validDirectArguments({ action: 'recording' }, BROWSER_TOOL.inputSchema), false, 'Recording requires an explicit operation');
   assert.equal(validDirectArguments({ action: 'imaginary-action' }, BROWSER_TOOL.inputSchema), false);
 });
 
@@ -84,7 +85,20 @@ test('direct browser actions share field contracts while retaining connector lim
   assert.equal(direct.properties.key.maxLength, 40, 'Connector transport bounds remain effective');
   assert.equal(validDirectArguments({ action: 'fill', text: '' }, direct), false, 'requestId remains required');
   const read = tools.find(tool => tool.name === 'blackice_browser_read').inputSchema;
-  assert.equal(read.oneOf, undefined, 'Read-only connector surface is unchanged');
+  const recordingRead = input => ({ requestId: 'contract-recording-read', action: 'recording', ...input });
+  for (const input of [
+    { operation: 'status' },
+    { operation: 'events', recordingId: 'contract-recording' },
+    { operation: 'frame', recordingId: 'contract-recording', atMs: 0 },
+  ]) assert.equal(validDirectArguments(recordingRead(input), read), true, 'Read-only recording: ' + input.operation);
+  for (const input of [
+    { operation: 'start', tabId: 'one', durationMs: 30000 },
+    { operation: 'stop', recordingId: 'contract-recording' },
+    { operation: 'delete', recordingId: 'contract-recording' },
+  ]) {
+    assert.equal(validDirectArguments(recordingRead(input), direct), true, 'Valid recording mutation: ' + input.operation);
+    assert.equal(validDirectArguments(recordingRead(input), read), false, 'Read-only recording rejects: ' + input.operation);
+  }
   assert.equal(validDirectArguments({ requestId: 'contract-read', action: 'snapshot', tabId: 'one' }, read), true);
 });
 

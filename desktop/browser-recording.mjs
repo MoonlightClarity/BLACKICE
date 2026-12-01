@@ -66,11 +66,13 @@ export async function decodeBrowserRecordingFrame({ filePath, atMs = 0, runtime 
 /** Explicit, bounded debugging capture. The media helper has its own temporary
  * Session; ordinary tabs' media permissions and debugger ownership are unchanged. */
 export class BrowserTabRecorder extends EventEmitter {
-  constructor({ BrowserWindow, session, ipcMain, runtime, startupTimeoutMs = 15000, stopTimeoutMs = 15000 } = {}) {
+  constructor({ BrowserWindow, session, ipcMain, runtime, startupTimeoutMs = 15000, stopTimeoutMs = 15000, eventLimit = 1000 } = {}) {
     super();
     this.runtime = runtime || (BrowserWindow && session && ipcMain
       ? async () => ({ BrowserWindow, session, ipcMain }) : async () => import('electron'));
     this.startupTimeoutMs = startupTimeoutMs; this.stopTimeoutMs = stopTimeoutMs;
+    if (!Number.isSafeInteger(eventLimit) || eventLimit < 1 || eventLimit > 10000) throw fail('Choose a recording event limit from 1 to 10000.');
+    this.eventLimit = eventLimit;
     this.active = null; this.last = null; this.disposed = false; this.frames = new Set();
   }
   status() {
@@ -101,18 +103,20 @@ export class BrowserTabRecorder extends EventEmitter {
     if (this.disposed) throw fail('The browser recorder has closed.', 'BROWSER_RECORDING_CLOSED');
     if (this.active !== record || record.contents.isDestroyed()) throw fail('The recorded browser tab has closed.', 'BROWSER_RECORDING_TAB_CLOSED');
   }
-  async start({ tabId, webContents, outputPath, metadata = {}, durationMs = 60000 } = {}) {
+  async start({ tabId, webContents, outputPath, metadata = {}, durationMs = 60000, recordingId = randomUUID() } = {}) {
     if (this.disposed) throw fail('The browser recorder has closed.', 'BROWSER_RECORDING_CLOSED');
     if (this.active) throw fail('A browser-tab recording is already active.', 'BROWSER_RECORDING_ACTIVE');
     if (typeof tabId !== 'string' || !tabId || tabId.length > 200 || !webContents || webContents.isDestroyed())
       throw fail('Choose a current browser tab to record.', 'BROWSER_RECORDING_TAB_CLOSED');
+    if (typeof recordingId !== 'string' || !/^[a-zA-Z0-9_.:-]{1,200}$/.test(recordingId)) throw fail('Choose a valid recording identity.');
     if (typeof outputPath !== 'string' || !path.isAbsolute(outputPath) || path.extname(outputPath).toLowerCase() !== '.webm')
       throw fail('Use an absolute .webm recording destination.');
     const record = {
-      id: randomUUID(), tabId, contents: webContents, outputPath, timelinePath: outputPath + '.json',
+      id: recordingId, tabId, contents: webContents, outputPath, timelinePath: outputPath + '.json',
       partialPath: outputPath + '.partial', durationMs: recordingDurationMs(durationMs), startMetadata: metadataOf(metadata),
       stopMetadata: [], requestedAt: timestamp(), requestedMono: performance.now(), status: 'starting',
-      chunks: [], bytes: 0, hash: createHash('sha256'), writeTail: Promise.resolve(),
+      chunks: [], bytes: 0, hash: createHash('sha256'), writeTail: Promise.resolve(), timelineTail: Promise.resolve(),
+      events: [], eventSequence: 0, eventsDropped: 0,
     };
     this.active = record; this.changed();
     record.startPromise = this.begin(record).catch(async cause => {
@@ -193,6 +197,16 @@ export class BrowserTabRecorder extends EventEmitter {
     catch (cause) { record.captureError = cause; throw cause; }
     return true;
   }
+  async recordEvent(detail) {
+    const record = this.active;
+    if (!record || record.status !== 'recording' || record.finalized) return null;
+    const event = { ...metadataOf(detail), sequence: ++record.eventSequence, at: timestamp(),
+      elapsedMs: rounded(performance.now() - record.startedMono) };
+    record.events.push(event);
+    if (record.events.length > this.eventLimit) { record.events.shift(); record.eventsDropped++; }
+    await this.writeTimeline(record);
+    return structuredClone(event);
+  }
   stop(metadata = {}) {
     const detail = metadataOf(metadata), record = this.active;
     if (!record) return Promise.resolve(this.status());
@@ -226,7 +240,13 @@ export class BrowserTabRecorder extends EventEmitter {
     });
     return record.finishPromise;
   }
-  async writeTimeline(record) {
+  writeTimeline(record) {
+    const pending = record.timelineTail.then(() => this.persistTimeline(record));
+    // Recover serialization only; the caller still receives the original failure.
+    record.timelineTail = pending.catch(() => {});
+    return pending;
+  }
+  async persistTimeline(record) {
     // A failed rewrite must not expose the hash of an older timeline.
     delete record.timelineArtifact;
     const value = { version: 1, recordingId: record.id, tabId: record.tabId, status: record.status,
@@ -235,6 +255,7 @@ export class BrowserTabRecorder extends EventEmitter {
       durationLimitMs: record.durationMs, elapsedMs: record.elapsedMs ?? null, rendererElapsedMs: record.rendererElapsedMs ?? null,
       mimeType: record.mimeType || null, videoSettings: record.settings || null,
       startMetadata: record.startMetadata, stopMetadata: record.stopMetadata, chunks: record.chunks,
+      events: record.events, eventsDropped: record.eventsDropped, eventSequence: record.eventSequence,
       timing: { correlation: 'approximate', note: timingNote, utcFormat: 'ISO 8601', chunkClock: 'BlobEvent.timecode milliseconds',
         receivedElapsedClock: 'main-process performance.now() since start request' },
       artifact: record.artifact || null, error: record.error || null };

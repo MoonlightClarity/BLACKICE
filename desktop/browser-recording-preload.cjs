@@ -72,8 +72,9 @@ async function frame({ fileUrl, atMs }) {
       await mediaEvent(video, 'durationchange', () => { video.currentTime = 1e10; }, () => Number.isFinite(video.duration));
     }
     if (!video.videoWidth || !video.videoHeight || !(video.duration > 0)) throw Error('The saved file has no decodable video frames.');
-    const target = Math.min(atMs / 1000, Math.max(0, video.duration - 0.001));
+    const target = Math.min(atMs / 1000, video.duration);
     if (Math.abs(video.currentTime - target) > 0.0001) await mediaEvent(video, 'seeked', () => { video.currentTime = target; });
+    else if (video.seeking) await mediaEvent(video, 'seeked', () => {});
     else if (video.readyState < 2) await mediaEvent(video, 'loadeddata', () => {});
     video.pause();
     const scale = Math.min(1, 1600 / video.videoWidth);

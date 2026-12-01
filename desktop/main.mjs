@@ -40,6 +40,7 @@ import { nativeOwnershipPossible, assertNativeParentUnowned, createNativeParentR
 import { createLiveBrowserWindow, performBrowserSurface } from './browser-surface.mjs';
 import { createFrontendDevtools } from './frontend-devtools.mjs';
 import { BrowserTabRecorder } from './browser-recording.mjs';
+import { createBrowserRecordingService } from './browser-recording-service.mjs';
 import { createBrowserRecordingDevtools } from './browser-recording-devtools.mjs';
 import { bindInterfaceReloadShortcuts } from './interface-reload-shortcut.mjs';
 import { resolveDesktopIcon, repairDesktopShortcut } from './app-icon.mjs';
@@ -69,9 +70,14 @@ const browserRecordings = createBrowserRecordingDevtools({
   getDriver: () => liveBrowserDriver(), createRecorder: () => new BrowserTabRecorder({ BrowserWindow, session, ipcMain }),
   outputDirectory: () => path.join(app.getPath('userData'), 'data', 'frontend-development', 'recordings'),
 });
+const browserRecoveryRecordings = createBrowserRecordingService({
+  getDriver: () => liveBrowserDriver(), createRecorder: () => new BrowserTabRecorder({ BrowserWindow, session, ipcMain }),
+  outputDirectory: () => path.join(app.getPath('userData'), 'data', 'frontend-development', 'recordings', 'browser'),
+});
 const frontendDevtools = createFrontendDevtools({ getWindow: () => mainWindow, getAppMetrics: () => app.getAppMetrics(), browserRecording: browserRecordings });
 app.on('will-quit', () => {
   void browserRecordings.close().catch(error => console.error('BLACKICE recording cleanup:', error.message));
+  void browserRecoveryRecordings.close().catch(error => console.error('BLACKICE browser recording cleanup:', error.message));
   try { frontendDevtools.close(); } catch (error) { console.error('BLACKICE frontend developer cleanup:', error.message); }
 });
 // Native Applications was retired: no external window manager, COM host or
@@ -253,7 +259,9 @@ async function shutdown() {
     // Normal shutdown drains queues and cancels active work through harness.close().
     // Persisting a pause is reserved for an explicit stop or a fatal failure.
     await savingWindow;
-    try { await browserRecordings.close(); } catch (error) { await diagnostics.recordError('desktop', 'stop_failed', error); }
+    for (const recordings of [browserRecoveryRecordings, browserRecordings]) {
+      try { await recordings.close(); } catch (error) { await diagnostics.recordError('desktop', 'stop_failed', error); }
+    }
     try { await startup.drainAfter(() => harness?.close()); session.defaultSession?.flushStorageData();await session.defaultSession?.cookies.flushStore().catch(()=>{});await diagnostics.record({ component: 'desktop', event: 'stopped' }); }
     catch (error) { await diagnostics.recordError('desktop', 'stop_failed', error); throw error; }
     finally { try { await runtimeWriteChain; runtimeRecord = null; await fs.rm(path.join(app.getPath('userData'), 'desktop-runtime.json'), { force: true }); } finally { await diagnostics.close(); } }
@@ -358,7 +366,7 @@ async function startLocalHarness(dataDir, defaultCwd) {
     }).init());
     const driver = new BrowserRouter({ independent });
     independent.personalBrowser = await createBrowserPersonalRuntime({ driver: independent, router: driver, dataDir, getHostWindow: () => mainWindow, shell, dialog });
-    const browser = new BrowserWorkspace({ driver });
+    const browser = new BrowserWorkspace({ driver, recordings: browserRecoveryRecordings });
     const secretStorage = safeStorage.isEncryptionAvailable() ? {
       encryptSecret: value => safeStorage.encryptString(value).toString('base64'),
       decryptSecret: value => safeStorage.decryptString(Buffer.from(value, 'base64')),

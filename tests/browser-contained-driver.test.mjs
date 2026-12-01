@@ -4819,3 +4819,60 @@ for (const removal of ['explicit close', 'native destruction']) test('closing a 
   assert.equal(driver.surface.status().attached, true);
   assert.deepEqual(effects, [['attach', second.id]]);
 });
+
+
+test('structured snapshots use real frame-local DOM ancestry and retire a changed child before publication', async t => {
+  const {driver}=await fixture(t),tab=driver.newTab('https://structure.example/');await tab.loading;
+  const main=tab.window.webContents.mainFrame;
+  const makeElement=(tag,name='',children=[],attributes={})=>{
+    const childNodes=[...(name?[{nodeType:3,textContent:name}]:[]),...children];
+    const node={nodeType:1,tagName:tag.toUpperCase(),children,childNodes,tabIndex:-1,isConnected:true,
+      getAttribute:key=>Object.hasOwn(attributes,key)?attributes[key]:null,
+      getBoundingClientRect:()=>({left:0,top:0,right:100,bottom:24,width:100,height:24}),
+      get textContent(){return childNodes.map(child=>child.textContent||'').join('');}};
+    for(const child of children)child.parentElement=node;
+    return node;
+  };
+  const contextFor=(url,label)=>{
+    const input=makeElement('input','',[],{id:'field',type:'text','aria-label':label});input.type='text';input.value='';
+    const labelNode=makeElement('label',label,[input],{for:'field'});
+    const form=makeElement('form','',[labelNode],{id:'form'}),root=makeElement('html','',[makeElement('body','',[form])]);
+    const document={documentElement:root,title:label,readyState:'complete',forms:[],getElementById:()=>null,querySelectorAll:()=>[],elementFromPoint:()=>input};
+    return vm.createContext({document,location:{href:url},TextEncoder,innerWidth:1280,innerHeight:900,
+      getComputedStyle:()=>({display:'block',visibility:'visible'})});
+  };
+  const bind=(frame,label)=>{
+    const context=contextFor(frame.url,label);
+    frame.executeJavaScript=async code=>JSON.parse(JSON.stringify(vm.runInContext(code,context)));
+    return frame;
+  };
+  main.url=tab.url;bind(main,'Main field');
+  const child=bind({processId:2,routingId:2,parent:main,url:'https://child.structure.example/'},'Child field');
+  const nested=bind({processId:3,routingId:3,parent:child,url:'https://nested.structure.example/'},'Nested field');
+  main.framesInSubtree=[main,child,nested];driver.frameEmbeddingVisibility=async()=>({state:'visible'});
+  const plain=await driver.perform({action:'snapshot',tabId:tab.id},{source:'user'});
+  assert.equal(plain.frames.length,3);
+  assert.ok(plain.frames.every(frame=>!Object.hasOwn(frame,'structure')&&!Object.hasOwn(frame,'parentFrame')));
+  const structured=await driver.perform({action:'snapshot',tabId:tab.id,view:'structure'},{source:'user'});
+  assert.equal(structured.view,'structure');
+  assert.deepEqual(structured.frames.map(frame=>[frame.frame,frame.parentFrame]),[['1-1',null],['2-2','1-1'],['3-3','2-2']]);
+  for(const frame of structured.frames){
+    const control=frame.elements.find(element=>element.tag==='input');
+    const field=frame.structure.nodes.find(node=>node.ref===control.ref),label=frame.structure.nodes.find(node=>node.id===field.parentId);
+    assert.equal(label.tag,'label');
+    assert.equal(frame.structure.nodes.find(node=>node.id===label.parentId).tag,'form');
+    assert.equal(driver.referenceCurrent(tab,control.ref),true);
+  }
+  assert.ok(structured.frames.reduce((sum,frame)=>sum+frame.structure.used.nodes,0)<=structured.structureLimits.maxNodes);
+  assert.ok(structured.frames.reduce((sum,frame)=>sum+frame.structure.used.bytes,0)<=structured.structureLimits.maxBytes);
+  const childRef=structured.frames[1].elements[0].ref,readChild=child.executeJavaScript;
+  child.executeJavaScript=async code=>{const value=await readChild(code);main.framesInSubtree=[main];return value;};
+  const changed=await driver.perform({action:'snapshot',tabId:tab.id,view:'structure'},{source:'user'});
+  assert.deepEqual(changed.frames.map(frame=>frame.frame),['1-1']);
+  assert.ok(changed.frameErrors.some(error=>error.frame==='2-2'));
+  assert.equal(driver.referenceCurrent(tab,childRef),false);
+  assert.equal(changed.frames.some(frame=>frame.structure.nodes.some(node=>node.ref===childRef)),false);
+  tab.providerKeyProtected=true;
+  const protectedPage=await driver.perform({action:'snapshot',tabId:tab.id,view:'structure'},{source:'user'});
+  assert.equal(protectedPage.protectedContent,true);assert.deepEqual(protectedPage.frames,[]);
+});

@@ -63,7 +63,7 @@ async function fixture(t, options = {}) {
     if (options.runtimeGate) await options.runtimeGate.promise;
     return { BrowserWindow, session, ipcMain };
   };
-  const recorder = new BrowserTabRecorder({ runtime, startupTimeoutMs: options.timeoutMs || 1000, stopTimeoutMs: options.timeoutMs || 1000 });
+  const recorder = new BrowserTabRecorder({ runtime, startupTimeoutMs: options.timeoutMs || 1000, stopTimeoutMs: options.timeoutMs || 1000, eventLimit: options.eventLimit || 1000 });
   const file = path.join(directory, 'clip.webm');
   t.after(async () => { await recorder.dispose().catch(() => {}); await fs.rm(directory, { recursive: true, force: true }); });
   return { recorder, target, directory, file, windows, sessions, handlers, runtimeCalls: () => runtimeCalls,
@@ -228,4 +228,27 @@ test('Disposal aborts an outstanding frame decode without starting or retaining 
   assert.equal(f.windows[0].destroyed, true); assert.equal(f.recorder.frames.size, 0);
   assert.equal(f.recorder.status().status, 'idle');
   await assert.rejects(f.recorder.frame({ filePath: f.file, atMs: 0 }), { code: 'BROWSER_RECORDING_CLOSED' });
+});
+
+test('Action timeline writes are ordered, bounded, and retain the exact capture identity', async t => {
+  const f = await fixture(t, { eventLimit: 2 });
+  const started = await f.start({ recordingId: 'capture-action-timeline' });
+  assert.equal(started.recordingId, 'capture-action-timeline');
+  const results = await Promise.all([
+    f.recorder.recordEvent({ action: 'fill', phase: 'requested', operationId: 'fill-one' }),
+    f.recorder.recordEvent({ action: 'fill', phase: 'returned', operationId: 'fill-one', inputDispatched: true }),
+    f.recorder.recordEvent({ action: 'click', phase: 'error', operationId: 'submit-one', code: 'OBSERVATION_FAILED', inputDispatched: true }),
+  ]);
+  assert.deepEqual(results.map(value => value.sequence), [1, 2, 3]);
+  const active = JSON.parse(await fs.readFile(started.timelinePath, 'utf8'));
+  assert.deepEqual(active.events.map(value => value.sequence), [2, 3]);
+  assert.equal(active.eventsDropped, 1); assert.equal(active.eventSequence, 3);
+  assert.ok(active.events.every(value => Number.isFinite(value.elapsedMs) && Date.parse(value.at)));
+  assert.equal(f.recorder.status().timelineArtifact, undefined);
+  const completed = await f.recorder.stop({ operationId: 'stop-one' });
+  const bytes = await fs.readFile(completed.timelinePath), final = JSON.parse(bytes);
+  assert.equal(final.status, 'completed'); assert.deepEqual(final.events, active.events);
+  assert.equal(completed.timelineArtifact.sha256, createHash('sha256').update(bytes).digest('hex'));
+  assert.equal(await f.recorder.recordEvent({ action: 'fill', phase: 'requested' }), null);
+  assert.deepEqual(await fs.readFile(completed.timelinePath), bytes);
 });

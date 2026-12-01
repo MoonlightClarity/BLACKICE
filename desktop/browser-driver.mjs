@@ -24,6 +24,7 @@ import { BrowserTabDiagnostics, diagnosticText } from '../lib/browser-tab-diagno
 import { BrowserProtection, protectionOrigin } from '../lib/browser-protection.mjs';
 import { BrowserSurfaceHost } from './browser-surface.mjs';
 import { browserControlRole, browserControlDescriptor, browserPointerHitMatches, browserAssociatedFileInput } from './browser-control-identity.mjs';
+import { browserPageStructure, BROWSER_STRUCTURE_LIMITS } from './browser-page-structure.mjs';
 import { performProviderKeySource } from './provider-key-source.mjs';
 import { inspectObservedFormControl, observePageReceiptRecords } from './browser-operation-observation.mjs';
 import { decorateStoppedTabAdoption } from '../lib/browser-stopped-adoption.mjs';
@@ -154,7 +155,7 @@ const bounded = (promise, signal, ms = 12000) => new Promise((resolve, reject) =
 
 // The same function executes inside each frame, including cross-origin frames.
 // No Node APIs, keys or local application handles are exposed to the page.
-function pageSnapshot(key, prefix, query, readContext = false, describeControl, associatedFileInput, pointerHitMatches, controlRole, editRead) {
+function pageSnapshot(key, prefix, query, readContext = false, describeControl, associatedFileInput, pointerHitMatches, controlRole, editRead, structureOptions, collectStructure) {
   let editedField;
   let state = globalThis[key];
   if (!state || state.document !== document || state.prefix !== prefix) state = globalThis[key] = { document, prefix, documentId: Math.random().toString(36).slice(2), elements: new Map(), identities: new Map(), descriptors: new WeakMap(), ids: new WeakMap(), next: 0 };
@@ -408,7 +409,8 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   }));
   const validation = [...document.querySelectorAll('input,select,textarea')].filter(field => (field.validity?.valid === false || field.getAttribute('aria-invalid') === 'true')).slice(0, 100)
     .map(field => ({ name: String(field.name || field.id || '').slice(0, 256), message: String(field.validationMessage || field.getAttribute('aria-errormessage') || '').slice(0, 1000) }));
-  return { ...(editedField ? { editedField } : {}), title: document.title, url: location.href, elements: items, text: text.join('\n').slice(0, 22000), truncated, ...(!items.length && matchedPassage ? {matchedPassage} : {}), ...(visibleControlsUnderHiddenAncestor ? { observationDiagnostics: { visibleControlsUnderHiddenAncestor } } : {}), ...(semanticRecords.length ? { semanticRecords, semanticTruncated } : {}), ...(forms.length ? { forms } : {}), ...(validation.length ? { validation } : {}), readyState: document.readyState, ...(contextual ? { textContext: { matches, before: 1, after: 8 } } : {}) };
+  const structure = structureOptions ? collectStructure(document.documentElement, { query, controls: items, refForElement: element => state.ids.get(element), limits: structureOptions }) : null;
+  return { ...(structure ? { structure } : {}), ...(editedField ? { editedField } : {}), title: document.title, url: location.href, elements: items, text: text.join('\n').slice(0, 22000), truncated, ...(!items.length && matchedPassage ? {matchedPassage} : {}), ...(visibleControlsUnderHiddenAncestor ? { observationDiagnostics: { visibleControlsUnderHiddenAncestor } } : {}), ...(semanticRecords.length ? { semanticRecords, semanticTruncated } : {}), ...(forms.length ? { forms } : {}), ...(validation.length ? { validation } : {}), readyState: document.readyState, ...(contextual ? { textContext: { matches, before: 1, after: 8 } } : {}) };
 }
 
 async function smoothPageScroll(target, top, left, inspectDiagnostics) {
@@ -1826,7 +1828,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       return unknown('inspection-unavailable');
     }
   }
-  async snapshot(tab, query, signal, { readContext = false, fieldEdit } = {}) {
+  async snapshot(tab, query, signal, { readContext = false, fieldEdit, view } = {}) {
     if (tab.pendingInteraction?.automatic && tab.alertAcknowledgement) await bounded(tab.alertAcknowledgement, signal, 8500);
     if (tab.providerKeyProtected) return { tabId: tab.id, url: this.tabURL(tab), documentId: inputDocumentId(tab), frames: [], protectedContent: true, hint: 'This API-key page is masked for tools. Use protected provider key inspection or the local human browser view.' };
     if (tab.pendingInteraction?.status === 'pending') return this.interactionReceipt(tab, { frames: [] });
@@ -1837,6 +1839,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     for (let attempt = 0; attempt < 2; attempt++) {
       cancel(signal);
       const frames = [], errors = [], captured = [], embeddingCache = { frames: new Map() }; let remainingElements = 400, remainingText = 24000, frameDisposed = false, mainFrame, allFrames;
+      const structureBudget = view === 'structure' ? { ...BROWSER_STRUCTURE_LIMITS } : null;
       const observedDocumentId = inputDocumentId(tab), observedUrl = tab.window.webContents.getURL();
       let mainStamp, changedRead = false, captureDeadline = deadline, totalFrames = 0, skippedByTimeLimit = 0;
       try {
@@ -1888,6 +1891,7 @@ export class ElectronBrowserDriver extends EventEmitter {
               this.retireReference(tab, ref, { reason: 'control-changed' });
             captured.push({ stamp, elements: [] });
             frames.push({ frame: frameLabel, url: stamp.url, title: '', elements: [], text: '',
+              ...(structureBudget ? { parentFrame: stamp.lineage[1]?.key ?? null, structure: { nodes: [], truncated: false, limits: { ...structureBudget, scope: 'remaining-page', depthRoot: 0, shadowRoots: 'open' }, used: { nodes: 0, bytes: 0, scanned: 0 } } } : {}),
               truncated: false, observation: 'not-rendered', embeddingVisibility });
             continue;
           }
@@ -1897,7 +1901,7 @@ export class ElectronBrowserDriver extends EventEmitter {
           const prefix = `${stamp.mainRevision}-${stamp.lineage.map(value => value.revision).join('_')}-${frameLabel}`;
           const editRead = fieldEdit && tab.refs.get(fieldEdit.ref) === frame
             ? { ref: fieldEdit.ref, limit: Math.min(16384, Math.max(300, fieldEdit.expected.length + 1)) } : null;
-          const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()},${JSON.stringify(editRead)})`), signal, Math.max(1, Math.min(captureDeadline - Date.now(), frame === mainFrame ? 5000 : 500)));
+          const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()},${JSON.stringify(editRead)},${JSON.stringify(structureBudget)},${structureBudget ? browserPageStructure.toString() : 'null'})`), signal, Math.max(1, Math.min(captureDeadline - Date.now(), frame === mainFrame ? 5000 : 500)));
           if (!this.frameStampCurrent(tab, stamp)) {
             if (frame === mainFrame) { changedRead = true; break; }
             frameDisposed = true; errors.push({ frame: frameLabel, ...(this.frameNavigationPending(tab, frame) ? { navigationUnsettled: true } : {}), error: 'Child frame changed during inspection.' }); continue;
@@ -1905,6 +1909,14 @@ export class ElectronBrowserDriver extends EventEmitter {
           if (value.elements.length > remainingElements || value.text.length > remainingText) value.truncated = true;
           value.elements = value.elements.slice(0, remainingElements); value.text = value.text.slice(0, remainingText);
           remainingElements -= value.elements.length; remainingText -= value.text.length;
+          if (structureBudget && value.structure) {
+            const delivered = new Set(value.elements.map(element => element.ref));
+            for (const node of value.structure.nodes) if (node.ref && !delivered.has(node.ref)) delete node.ref;
+            value.structure.used.bytes = value.structure.nodes.reduce((sum, node) => sum + Buffer.byteLength(JSON.stringify(node), 'utf8'), 0);
+            structureBudget.maxNodes -= value.structure.nodes.length;
+            structureBudget.maxBytes -= value.structure.used.bytes;
+            structureBudget.maxScanned -= value.structure.used.scanned;
+          }
           const editedField = value.editedField;
           delete value.editedField;
           captured.push({ stamp, elements: value.elements, editedField });
@@ -1912,7 +1924,7 @@ export class ElectronBrowserDriver extends EventEmitter {
           // describes this capture only, not visibility of the embedding frame.
           const observation = query || value.truncated || value.readyState !== 'complete' ? 'unknown'
             : value.elements.length || value.text.trim() ? 'content-observed' : 'no-content-observed';
-          frames.push({ frame: frameLabel, ...value, observation, ...(embeddingVisibility ? { embeddingVisibility } : {}) });
+          frames.push({ frame: frameLabel, ...value, observation, ...(structureBudget ? { parentFrame: stamp.lineage[1]?.key ?? null } : {}), ...(embeddingVisibility ? { embeddingVisibility } : {}) });
           if (query && frame === mainFrame && value.elements.length) {
             // Duplicate labels can belong to different documents. Give fast
             // child reads the same chance to publish their own refs without
@@ -1970,7 +1982,7 @@ export class ElectronBrowserDriver extends EventEmitter {
             passage.match.length + passage.followingText.length <= remainingText) publishPassage = false;
         else delete frame.matchedPassage;
       }
-      return { tabId: tab.id, url: observedUrl, documentId: observedDocumentId, title: this.tabTitle(tab), frames, ...(frameCoverage ? { frameCoverage } : {}), ...(tab.siteNotices?.length ? { siteNotices: structuredClone(tab.siteNotices) } : {}), ...(frames.some(f => f.truncated) ? { hint: 'Large page: supply query to narrow the controls/text, or scroll a virtualized region and inspect again.' } : {}), ...(errors.length ? { frameErrors: errors } : {}), ...(tab.loadError ? { navigationError: tab.loadError } : {}), ...(tab.inputWarning ? { inputWarning: tab.inputWarning } : {}), ...(tab.pendingInteraction ? { pendingInteraction: structuredClone(tab.pendingInteraction) } : {}) };
+      return { ...(view === 'structure' ? { view, structureLimits: BROWSER_STRUCTURE_LIMITS } : {}), tabId: tab.id, url: observedUrl, documentId: observedDocumentId, title: this.tabTitle(tab), frames, ...(frameCoverage ? { frameCoverage } : {}), ...(tab.siteNotices?.length ? { siteNotices: structuredClone(tab.siteNotices) } : {}), ...(frames.some(f => f.truncated) ? { hint: 'Large page: supply query to narrow the controls/text, or scroll a virtualized region and inspect again.' } : {}), ...(errors.length ? { frameErrors: errors } : {}), ...(tab.loadError ? { navigationError: tab.loadError } : {}), ...(tab.inputWarning ? { inputWarning: tab.inputWarning } : {}), ...(tab.pendingInteraction ? { pendingInteraction: structuredClone(tab.pendingInteraction) } : {}) };
     }
   }
   async element(tab, args, action, signal, extra = {}) {
@@ -3512,7 +3524,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       if (tab.loadError) throw navigationFailure(tab);
       observedMainRevision = tab.mainRevision;
       try {
-        result = await this.snapshot(tab, args.query, signal, { readContext: args.action === 'read', fieldEdit });
+        result = await this.snapshot(tab, args.query, signal, { readContext: args.action === 'read', fieldEdit, ...(args.action === 'snapshot' && args.view === 'structure' ? { view: args.view } : {}) });
         if (guardedRead) this.assertInputDocument(tab, args);
       }
       catch (cause) {

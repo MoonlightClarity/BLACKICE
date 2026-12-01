@@ -579,6 +579,7 @@ export function paintHistory(view, runs, { count=12, markdown, onOlder, onStop, 
     }
     if(state){
       if(Array.isArray(state.artifacts)&&state.artifacts.length){
+        const {node:details,summary}=disclosure(section,run.id+':files','next-chat-details');
         summary.textContent='Files · '+state.artifacts.length;
         populate(details,()=>{
           for(const artifact of state.artifacts){

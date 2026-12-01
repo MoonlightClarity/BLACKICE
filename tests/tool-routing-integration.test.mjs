@@ -13,6 +13,31 @@ import { TaskStateStore } from '../lib/task-state.mjs';
 import { WORKSPACE_TOOL } from '../lib/workspace-tools.mjs';
 import { capabilityGuidance } from '../lib/tool-routing.mjs';
 import { estimateContextTokens } from '../lib/context.mjs';
+import { BROWSER_TOOL } from '../lib/browser.mjs';
+
+test('browser guidance exposes proactive recording and structure only when the attached schema supports them',()=>{
+  const contextTool={name:'relay_context_page',inputSchema:{properties:{}}};
+  const guidance=capabilityGuidance([BROWSER_TOOL,contextTool]);
+  assert.match(guidance,/Before multi-step form input/);
+  assert.match(guidance,/recording.*verification or recovery/);
+  assert.match(guidance,/recordingId.*events.*frame.*atMs/);
+  assert.match(guidance,/status after an uncertain recording reply/);
+  assert.match(guidance,/view:"structure"/);
+  assert.match(guidance,/structure node IDs/);
+  assert.match(guidance,/relay_context_page.*omitted structure|omitted structure.*relay_context_page/);
+  assert.doesNotMatch(guidance,/enable debug|debug mode|only after.*error|ask.*permission/i);
+  const old=structuredClone(BROWSER_TOOL);
+  old.inputSchema.properties.action.enum=old.inputSchema.properties.action.enum.filter(action=>action!=='recording');
+  delete old.inputSchema.properties.view;
+  const oldGuidance=capabilityGuidance([old,contextTool]);
+  assert.doesNotMatch(oldGuidance,/recording|view:"structure"|structure node IDs/);
+  const partial=structuredClone(BROWSER_TOOL);
+  partial.inputSchema.properties.operation.enum=['status','frame'];
+  assert.doesNotMatch(capabilityGuidance([partial]),/Before multi-step form input|start recording/);
+  const edited=capabilityGuidance([BROWSER_TOOL],{editedDescriptions:['relay_browser']});
+  assert.doesNotMatch(edited,/relay_browser:|Before multi-step form input|view:"structure"/,
+    'owner instructions must not acquire a conflicting baked-in browser behavior');
+});
 
 const until=async(check,label='routing condition')=>{const end=Date.now()+5000;while(Date.now()<end){const result=check();if(result)return result;await new Promise(resolve=>setTimeout(resolve,5));}assert.fail(`${label} did not settle`);};
 const graph=model=>({id:'routing-workflow',name:'Tool routing protocol test',nodes:[{id:'input',type:'input'},{id:'agent',type:'agent',name:'Worker',prompt:'Answer the current request using attached capabilities when needed.',model},{id:'output',type:'output'}],edges:[{source:'input',target:'agent'},{source:'agent',target:'output'}],settings:{maxParallel:1,planningMode:'off'}});
@@ -131,6 +156,10 @@ test('the legacy relay history setting preserves native continuation and contain
   assert.match(firstReceipt.instructions, /Current user directions replace conflicting behavioral defaults, skill instructions and earlier assistant plans/);
   const browserDefinition=(await wire()).find(record=>record.method==='thread/start').params.dynamicTools.find(tool=>tool.name==='relay_browser');
   assert.match(firstReceipt.instructions,/relay_browser:.*stopped-task-recovery/);
+  assert.ok(browserDefinition.inputSchema.properties.action.enum.includes('recording'));
+  assert.equal(browserDefinition.inputSchema.properties.view.const,'structure');
+  assert.match(firstReceipt.instructions,/Before multi-step form input/);
+  assert.match(firstReceipt.instructions,/recordingId.*events.*frame.*atMs/);
   assert.match(browserDefinition.description, /BLACKICE's contained browser/);
   assert.match(browserDefinition.description, /expectedUrl, expectedDocumentId and x\/y in CSS pixels/);
   assert.match(browserDefinition.description, /tabs lists this task's visible pages; an empty list does not mean the profile is signed out/);
