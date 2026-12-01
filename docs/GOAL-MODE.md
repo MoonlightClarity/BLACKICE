@@ -2,7 +2,7 @@
 
 Goal mode is **Off by default**. You can calibrate a chat through ordinary conversation, then turn on autonomous execution without starting a new chat. The existing Goal engine gives that conversation a saved objective and keeps it moving through successive agent turns. Each continuation stays in the same task and conversation, with its saved history, model, working context, and accepted user directions. An ordinary assistant reply is a checkpoint; the goal remains open until completion is recorded or continuation is stopped.
 
-BLACKICE must be running and the Windows host must be awake for work or timed waits to advance. Closing a chat view does not pause its goal. Goal mode does not launch a closed app or replace Cronjobs for recurring schedules. The retired automatic Planning/Directory layer is not required. Ordinary conversation compaction and on-demand same-task context archives remain available. Start a new chat for unrelated work; existing saved task threads remain accessible as individual chats.
+BLACKICE must be running and the Windows host must be awake for work or timed waits to advance. Closing a chat view does not pause its goal. Goals handle ongoing work; the separate Cronjobs executor is retired. Saved schedules and results remain available in **Config → Storage & Data → Schedule history**. Goals do not launch a closed app or automatically recreate old calendar, interval, or webhook triggers. The retired automatic Planning/Directory layer is not required. Ordinary conversation compaction and on-demand same-task context archives remain available. Start a new chat for unrelated work; existing saved task threads remain accessible as individual chats.
 
 ## Start in Chat, then enable Goal mode
 
@@ -59,6 +59,10 @@ A turn is an admitted agent run, not an individual tool call or message. The ini
 
 BLACKICE checks the allowance before starting another automatic continuation. Reaching it shows **Turn limit reached** and preserves the goal; it does not abort a running turn. **Resume** resets the current allowance counter to zero while retaining the objective, progress, and cumulative turn count. For example, resuming a goal with `maxTurns: 5` permits another allowance of five goal turns.
 
+There is no default limit on tool calls within a turn. Successful calls do not spend a separate application call quota. Explicit provider step or time settings, Goal limits and deadlines, cancellation, actual model and runtime capacity, and repeated tool-failure handling still apply.
+
+Long native Goals can use a compact working context that omits repeated automatic continuation instructions. The complete original transcript remains retrievable, and user directions, assistant reports, and selected tool evidence retain their original provenance.
+
 Unlimited continuation can consume additional model tokens or provider charges. Existing model settings, tool permissions, and execution limits still apply.
 
 ## Completion, waits, and recovery
@@ -69,7 +73,7 @@ This is an evidence-bearing **model report**, not an independent verification mo
 
 A repeated handoff is not new progress. If sign-in or another human prerequisite is genuinely needed, save the prepared result and one concrete required action. Once the prerequisite changes, recheck current state and resume the first unmet step.
 
-An agent can enter **Waiting** for an observed active BLACKICE run or a real future retry time. BLACKICE checks that dependency and resumes when it is ready, without spending model turns merely to poll. Temporary execution failures use delayed retries. Repeated identical failures or three consecutive turns without tool work or recorded progress can produce **Needs attention**; the saved goal remains available for adjustment and Resume.
+An agent can enter **Waiting** for an observed active BLACKICE run or a real future retry time. BLACKICE checks that dependency and resumes when it is ready, without spending model turns merely to poll. Temporary execution failures use delayed retries. Three consecutive execution failures with the same recorded error can produce **Needs attention**; the saved goal remains available for adjustment and Resume. No-progress counters remain diagnostic and do not impose an additional turn cap.
 
 Goals persist with conversation metadata. After an app restart, a goal at a clean, successfully settled boundary can recover and continue, including applying a saved valid completion report. For a goal still enabled at shutdown, an uncertain dispatch, unfinished/failed/cancelled run, or unavailable wait handle instead leaves it **Interrupted**. Choose **Resume** after reviewing its saved state. Resumption instructs the agent to inspect saved receipts and current effects before retrying; it does not blindly replay the interrupted turn.
 

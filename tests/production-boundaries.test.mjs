@@ -6,6 +6,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createHarnessServer } from '../server.mjs';
+import { OperationsStore } from '../lib/operations.mjs';
 import { fixtureDeploymentReadiness } from './fixture-deployment-readiness.mjs';
 
 const SECRET = 'PRIVATE_SUPPORT_BOUNDARY_MARKER';
@@ -13,7 +14,7 @@ const deferred = () => { let resolve; const promise = new Promise(done => { reso
 const until = async (check, label = 'production boundary condition') => { const deadline = Date.now() + 5000; while (Date.now() < deadline) { const result = await check(); if (result) return result; await new Promise(resolve => setTimeout(resolve, 5)); } assert.fail(`${label} did not settle`); };
 const workflow = () => ({ id: 'production-boundary', name: `Workflow ${SECRET}`, nodes: [{ id: 'input', type: 'input' }, { id: 'agent', type: 'agent', name: 'Agent', model: 'fixture-model', prompt: `Private instructions ${SECRET}` }, { id: 'output', type: 'output' }], edges: [{ source: 'input', target: 'agent' }, { source: 'agent', target: 'output' }], settings: { maxParallel: null, planningMode: 'off' } });
 
-async function fixture(t, { hold = false } = {}) {
+async function fixture(t, { hold = false, operationsFactory } = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), 'relay-production-boundaries-')), dataDir = path.join(directory, 'data'), cwd = path.join(directory, 'workspace');
   const calls = [], readinessCalls = [], waiting = [], apps = [], effects = { browser: 0, desktop: 0, reconnects: 0 }; let app, url, cookie, runtime;
   class Runtime extends EventEmitter {
@@ -41,7 +42,7 @@ async function fixture(t, { hold = false } = {}) {
   class Desktop extends EventEmitter { status() { return { enabled: false, available: false, path: SECRET }; } async setEnabled() { return this.status(); } async perform() { effects.desktop++; return {}; } }
   class Browser extends EventEmitter { status() { return { available: false, tabs: [{ url: `https://${SECRET}.invalid/` }] }; } async perform() { effects.browser++; return {}; } async cancel() {} async close() {} }
   async function boot() {
-    runtime = new Runtime(); app = await createHarnessServer({ port: 0, dataDir, defaultCwd: cwd, runtime, desktop: new Desktop(), browser: new Browser() }); apps.push(app);
+    runtime = new Runtime(); app = await createHarnessServer({ port: 0, dataDir, defaultCwd: cwd, runtime, desktop: new Desktop(), browser: new Browser(), ...(operationsFactory ? {operationsFactory} : {}) }); apps.push(app);
      url = await app.listen();
     const home = await fetch(url); cookie = home.headers.get('set-cookie').split(';', 1)[0]; await home.arrayBuffer();
     await until(() => effects.reconnects >= apps.length, 'initial provider startup'); return app;
@@ -136,8 +137,8 @@ test('maintenance atomically blocks direct engine and delayed HTTP admission, re
   } finally { releasePause.resolve(); pendingRequest.end(); app.inbox.pause = originalPause; app.endMaintenance(); }
 });
 
-test('maintenance rejects valid webhook deliveries before they mutate durable jobs', async t => {
-  const context = await fixture(t), { app, request } = context;
+test('legacy webhook fixture preserves maintenance rejection before durable job mutation', async t => {
+  const context = await fixture(t, {operationsFactory: options => new OperationsStore(options)}), { app, request } = context;
   const created = await request('/api/operations/deployments', { method: 'POST', body: { name: 'Fixture webhook', input: 'Do not dispatch during maintenance.', cwd: context.cwd, workflow: workflow(), enabled: true, trigger: { type: 'webhook' } } });
   assert.equal(created.status, 201, JSON.stringify(created.data));
   const deployment = created.data;

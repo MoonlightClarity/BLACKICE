@@ -47,7 +47,7 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
     '<div id="storage-pending-notice" class="storage-notice" hidden><strong id="storage-pending-title"></strong>',
     '<p class="next-help" id="storage-pending"></p><button type="button" id="storage-cancel" hidden>Cancel scheduled cleanup</button></div>',
     '<p id="storage-feedback" class="next-help" role="status" aria-live="polite"></p></section>',
-    '<section class="next-card" id="storage-saved-usage"><h3>Your saved data</h3><div id="storage-usage" class="storage-usage-list"></div>',
+    '<section class="next-card" id="storage-saved-usage"><h3>Your saved data</h3><p><a href="#schedule-history">Open saved schedule history</a> · Cronjobs are retired; use Goals for ongoing work.</p><div id="storage-usage" class="storage-usage-list"></div>',
     '<p id="storage-empty" class="next-help storage-empty" hidden>Saved chats and files will appear here as you use BLACKICE.</p>',
     '<p class="next-help">Usage covers the app-managed categories shown here.</p>',
     '<details id="storage-details" class="storage-details"><summary>Other app data &amp; technical details</summary>',

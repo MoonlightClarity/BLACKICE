@@ -5,7 +5,7 @@
 1. Browse the web while your agent works in another tab. You can automate some tasks. Not all agents are smart when it comes to navigating sites.
 2. Sovereignty over security - the design does not break workflows for security reasons.
 3. Zealously auditable. All tool failures are auditable in receipts. The entire runtime is editable. This makes it MUCH easier to develop. If you see a bug, you can ask your agent to fix it.
-4. Long-horizon: goal mode and cronjobs. Can run overnight.
+4. Long-horizon: Goals keep working across turns and can run overnight.
 5. Bidirectional. Codex, Claude, and so on can call it.
 6. Actively being developed. Not stable. Will probably be stable in about a week.
 
@@ -25,7 +25,7 @@ The guiding principle is **user sovereignty**: follow the user's intent, make de
 4. Open **Chat**, select a model, and give it a task. Saved chats keep their own model selection and task history.
 5. For work that should continue automatically, select **Goal: Off** beside the composer and define the objective, completion criteria, and optional limits.
 
-BLACKICE and the Windows computer must remain running and awake for Goals, schedules, and remote tools to execute.
+BLACKICE and the Windows computer must remain running and awake for Goals and remote tools to execute.
 
 ## Models
 
@@ -47,7 +47,7 @@ See [API providers](docs/API-PROVIDERS.md), [local models](docs/local-models.md)
 | --- | --- |
 | **Chat** | Work with a selected model, attachments, tools, saved history, and on-demand context archives. |
 | **Goal mode** | Keep a chat working toward an explicit objective, record progress, and set an optional turn limit or absolute stop time. |
-| **Cronjobs** | Schedule recurring or triggered work and inspect saved results and execution history. |
+| **Schedule history** | Inspect saved schedules and job results from **Config → Storage & Data**. The separate Cronjobs executor is retired. |
 | **Browser** | Browse directly or inspect the agent's pages; use bookmarks, downloads, search, zoom, and add-ons. |
 | **Runtime** | Edit common instructions, execution guidance, skills, and model-facing internal tool definitions. |
 | **Config** | Manage models, the working folder, GitHub CLI, passwords, storage, troubleshooting, and incoming app connections. |

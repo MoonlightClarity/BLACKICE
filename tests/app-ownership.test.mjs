@@ -47,16 +47,20 @@ async function fixture(api) {
   return { ...app, calls, notices:()=>context.notices||[], runRefreshes:()=>context.runRefreshes||[], mountCommandList:({rows,query,active})=>{context.document.querySelectorAll=()=>rows;context.document.querySelector=()=>query;context.document.activeElement=active;return{focus:element=>{context.document.activeElement=element;},active:()=>context.document.activeElement};},commandActions:()=>context.commandActions||[],commandChats:value=>{context.commandChats=value;},readSelection:()=>context.__selection,historyRefreshes:()=>context.historyRefreshes||0, openedConversations:()=>context.openedConversations||[],mountRunForm:form=>{context.document.querySelector=selector=>selector==='#run-form'?form:null;app.state.modal='run';},selection: value => { context.__selection = value; } };
 }
 
-test('Make repeatable resolves one original admitted recipe and ignores unsent composer overrides', async () => {
-  const original={...run('root'),cwd:'C:\\original',input:'The full original task.',attachmentIds:['admitted-file']},completed={...run('followup'),status:'completed',settled:true,taskId:'root',cwd:'C:\\later',input:'A later narrow follow-up.',attachmentIds:['later-file'],taskState:{steps:[{status:'done'}]}};
-  const f=await fixture(async url=>url==='/api/runs/followup'?completed:assert.fail('Unexpected API request '+url));f.state.runs=[original,completed];f.state.currentRun=completed;const seeds=[];f.stubRepeatSetup(seed=>seeds.push(seed));
-  await f.repeatMissionTask({runId:'followup',task:'UNSENT',model:'UNSENT_MODEL',cwd:'C:\\unsent',attachmentIds:['UNSENT_FILE']});assert.equal(seeds.length,1);assert.equal(seeds[0].input,original.input);assert.equal(seeds[0].cwd,original.cwd);assert.deepEqual(seeds[0].workflow,original.workflow);assert.deepEqual(seeds[0].attachmentIds,original.attachmentIds);assert.equal(seeds[0].repeatTask,true);assert.equal(f.calls.filter(call=>call.method==='POST').length,0);
+test('retired Make repeatable requests cannot fetch an old recipe, open setup, or admit work',async()=>{
+  const f=await fixture(()=>assert.fail('Retired repeat setup must not request a run.')),before=structuredClone(f.state),seeds=[];
+  f.stubRepeatSetup(seed=>seeds.push(seed));
+  await f.repeatMissionTask({runId:'original',task:'UNSENT',model:'UNSENT_MODEL',cwd:'C:\\unsent'});
+  assert.equal(seeds.length,0);assert.equal(f.calls.length,0);
+  assert.deepEqual(structuredClone(f.state),before);assert.match(f.notices().at(-1).message,/retired.*Goal/);
 });
-
-test('a delayed repeat setup cannot replace a view opened while its run was loading', async () => {
-  const pending=held(),f=await fixture(()=>pending.promise),seeds=[];f.stubRepeatSetup(seed=>seeds.push(seed));const opening=f.repeatMissionTask({runId:'original'});await turn();f.showConfigure();pending.resolve({...run('original'),status:'completed',settled:true,cwd:'C:\\fixture',input:'Task'});await opening;assert.equal(seeds.length,0);assert.equal(f.state.screen,'configure');
+test('retired repeat setup preserves the selected settings view and unfinished workflow',async()=>{
+  const f=await fixture(()=>assert.fail('Retired repeat setup must not read or write.')),seeds=[];f.stubRepeatSetup(seed=>seeds.push(seed));
+  f.showConfigure();f.state.workflow.name='Keep this unsaved workflow';f.markDirty();
+  await f.repeatMissionTask({runId:'original'});
+  assert.equal(f.state.screen,'configure');assert.equal(f.state.workflow.name,'Keep this unsaved workflow');assert.equal(f.state.dirty,true);
+  assert.equal(seeds.length,0);assert.equal(f.calls.length,0);assert.match(f.notices().at(-1).message,/Goal/);
 });
-
 test('a late task admission is cataloged without replacing a workflow edited after the user changed modes', async () => {
   const pending = held();
   const f = await fixture(async (url, method, body) => url === '/api/workflows' ? body : pending.promise);
@@ -229,7 +233,7 @@ test('the ordinary canvas submit retains its workflow destination',async()=>{
 
 test('global commands find schedule, swarm and provider setup using everyday search terms',async()=>{
   const f=await fixture(()=>({})),ids=query=>[...f.matchingCommands(query)].map(command=>command.id);
-  assert.ok(ids('cron').includes('schedule'));assert.ok(ids('cronjobs').includes('operations'));assert.ok(ids('team').includes('swarm'));
+  assert.equal(ids('cron').includes('schedule'),false);assert.ok(ids('cron').includes('operations'));assert.ok(ids('cronjobs').includes('operations'));assert.ok(ids('team').includes('swarm'));
   for(const query of ['API key','OpenRouter','default model','custom endpoint'])assert.ok(ids(query).includes('models-connections'),query);
   assert.ok(ids('preferences').includes('configure'));assert.ok(ids('keyboard').includes('shortcuts'));
   assert.equal(f.calls.length,0,'searching commands does not make requests');
@@ -242,12 +246,12 @@ test('the initial conversation command list omits canvas tools while a specific 
   f.showWorkflow();assert.ok(f.matchingCommands().some(command=>command.id==='fit'));
 });
 
-test('command actions open task setup directly without a matching page button or admitting work',async()=>{
+test('current command actions open setup or history while retired schedule commands remain absent',async()=>{
   const f=await fixture(()=>({})),selection=f.readSelection(),workflow=structuredClone(f.state.workflow);f.stubCommandActions();
-  for(const id of ['schedule','swarm','operations','models-connections']){f.state.modal='commands';await f.executeCommand(id);assert.equal(f.state.modal,id);assert.equal(f.readSelection(),selection);assert.deepEqual(f.state.workflow,workflow);}
-  assert.deepEqual([...f.commandActions()],['schedule','swarm','operations','models-connections']);assert.equal(f.calls.length,0);assert.equal(f.openedConversations().length,0);
+  f.state.modal='commands';await f.executeCommand('schedule');assert.equal(f.state.modal,'commands');assert.deepEqual([...f.commandActions()],[]);
+  for(const id of ['swarm','operations','models-connections']){f.state.modal='commands';await f.executeCommand(id);assert.equal(f.state.modal,id);assert.equal(f.readSelection(),selection);assert.deepEqual(f.state.workflow,workflow);}
+  assert.deepEqual([...f.commandActions()],['swarm','operations','models-connections']);assert.equal(f.calls.length,0);assert.equal(f.openedConversations().length,0);
 });
-
 test('chat command search opens the exact result while unrelated commands cannot execute from stale results',async()=>{
   const f=await fixture(()=>({}));f.commandChats([{runId:'chosen',title:'Release checklist',state:'archived'},{runId:'other',title:'Chess project',state:'active'}]);
   f.state.paletteCommands=f.matchingCommands('release');assert.equal(f.state.paletteCommands[0].id,'chat:chosen');
@@ -273,8 +277,8 @@ test('palette keyboard activation respects a tabbed result and arrows follow its
 test('command search ranks titles before descriptive matches and preserves chat relevance and stable ties',async()=>{
   const f=await fixture(()=>({})),ids=query=>[...f.matchingCommands(query)].map(command=>command.id);
   assert.deepEqual(ids('learning'),[],'retired learning commands are absent');assert.equal(f.commandCatalog().some(command=>command.id==='learning'||command.id==='knowledge'),false);
-  assert.equal(ids('api')[0],'models-connections');assert.deepEqual(ids('cron'),['operations','schedule'],'the named cronjobs manager outranks a task-creation keyword match');
-  assert.equal(ids('file changes')[0],'file-patches');assert.deepEqual(ids('history'),['history','operations','file-patches'],'title substring outranks descriptive matches, which retain catalog order on equal ranks');
+  assert.equal(ids('api')[0],'models-connections');assert.deepEqual(ids('cron'),['operations'],'Cronjob searches expose only saved history');
+  assert.equal(ids('file changes')[0],'file-patches');assert.deepEqual(ids('history'),['operations','history','file-patches'],'history titles rank before descriptive matches and retain catalog order');
   for(const query of ['learning','api','cron'])assert.equal(f.matchingCommands(query).some(command=>command.studio),false,query);
   assert.equal(f.matchingCommands().some(command=>command.studio),false);
   f.commandChats([{runId:'most-relevant',title:'Learning release notes',state:'active'},{runId:'next-relevant',title:'Learning checklist',state:'archived'}]);

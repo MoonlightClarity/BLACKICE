@@ -18,30 +18,20 @@ const graph=(id='controlled-workflow')=>({id,name:'Configured through chat',node
 const unpack=result=>JSON.parse(result.contentItems.find(item=>item.type==='inputText').text);
 const call=async(options,args,success=true)=>{const result=await options.onToolCall({name:'relay_control',arguments:args});assert.equal(result.success,success,JSON.stringify(unpack(result)));return unpack(result);};
 
-test('scheduled agent workers cannot recursively mutate or trigger cronjobs',async()=>{
+test('scheduled workers can read saved receipts but cannot restart retired Cronjobs',async()=>{
   let called=0;
-  const operations={
-    snapshot:()=>({status:{paused:false},deployments:[],jobs:[]}),
-    trigger:async()=>{called++;return{id:'should-not-admit'};},
-    resume:async()=>{called++;return{paused:false};},
-    pause:async()=>{called++;return{paused:true};}
-  };
-  const engine={listWorkflows:()=>[],runtime:{status:()=>({models:[],defaultModel:'gpt-6-luna'})}};
-  const handler=createControlToolHandler({engine,getOperations:()=>operations,validateWorkflow,
-    run:{id:'scheduled-agent',cwd:'C:\\scheduled',metadata:{managedBy:'operations'}},
-    nodeId:'agent',signal:new AbortController().signal});
-  const invoke=action=>handler({name:'relay_control',arguments:{action,id:'a'}});
-  for(const action of ['deployment_save','deployment_update','deployment_run','job_retry','operations_pause','operations_resume']){
-    const receipt=await invoke(action);
-    assert.equal(receipt.success,false,action);
-    assert.match(unpack(receipt).error,/Scheduled executions cannot mutate or trigger recurring jobs/);
+  const operations={snapshot:()=>({retired:true,status:{retired:true,paused:true},deployments:[],jobs:[]}),
+    trigger:async()=>{called++;},resume:async()=>{called++;},pause:async()=>{called++;}};
+  const handler=createControlToolHandler({engine:{},getOperations:()=>operations,run:{id:'saved-agent',metadata:{managedBy:'operations'}},nodeId:'agent'});
+  for(const action of ['schedule_preview','deployment_save','deployment_update','deployment_run','job_retry','operations_pause','operations_resume']){
+    const receipt=await handler({name:'relay_control',arguments:{action,id:'saved'}});
+    assert.equal(receipt.success,false);assert.equal(unpack(receipt).code,'CRONJOBS_RETIRED');
+    assert.equal(unpack(receipt).actionDispatched,false);
   }
-  assert.equal(called,0,'cron itself did not fire a second job or resume the scheduler');
-  const read=await invoke('operations_list');
-  assert.equal(read.success,true);
-  assert.equal(unpack(read).status.paused,false);
+  assert.equal(called,0);
+  const read=await handler({name:'relay_control',arguments:{action:'operations_list'}});
+  assert.equal(read.success,true);assert.equal(unpack(read).retired,true);
 });
-
 
 
 
@@ -84,29 +74,38 @@ test('the actual engine attaches the configuration gateway; saved revisions and 
   const disk=JSON.parse(await readFile(path.join(context.dataDir,'workflows.json'),'utf8'));assert.equal(disk.find(item=>item.id===saved.id).nodes[1].name,'Verifier');
 });
 
-test('the actual agent schema previews a calendar schedule before persisting its real trigger and receipt',async t=>{
-  let saved;
+test('the actual agent schema replaces cron creation with saved history and Goal guidance',async t=>{
   const context=await fixture(t,async options=>{
-    const tool=options.dynamicTools.find(item=>item.name===CONTROL_TOOL.name);assert.ok(tool.inputSchema.properties.action.enum.includes('schedule_preview'));assert.ok(tool.inputSchema.properties.deployment.properties.trigger.properties.type.enum.includes('cron'));assert.match(tool.inputSchema.properties.deployment.properties.trigger.properties.timezone.description,/IANA timezone required/);
-    const trigger={type:'cron',expression:'0 9 * * MON-FRI',timezone:'America/New_York'},before=context.app.operations.snapshot();
-    const preview=await call(options,{action:'schedule_preview',trigger,count:2});assert.ok(preview.nextAt>Date.now());assert.equal(preview.occurrences.length,2);assert.deepEqual(context.app.operations.snapshot(),before,'preview is read-only');
-    await call(options,{action:'schedule_preview',trigger:{...trigger,expression:'* * * * * *'}},false);
-    saved=await call(options,{action:'deployment_save',deployment:{name:'Weekday fixture',input:'Run the independently configured weekday task.',cwd:context.cwd,workflow:graph('weekday-fixture'),enabled:true,trigger}});assert.deepEqual(saved.trigger,trigger);assert.ok(saved.nextAt>Date.now());assert.equal(saved.overlap,'parallel');
-    const status=await call(options,{action:'operations_list'});assert.equal(status.deployments.length,1);assert.equal(status.jobs.length,0);return{output:'Saved the weekday task with its returned next occurrence.',threadId:'calendar-configuration-thread'};
+    const tool=options.dynamicTools.find(item=>item.name===CONTROL_TOOL.name);
+    for(const action of ['schedule_preview','deployment_save','deployment_update','deployment_run','job_retry','operations_pause','operations_resume'])assert.equal(tool.inputSchema.properties.action.enum.includes(action),false,action);
+    assert.equal(Object.hasOwn(tool.inputSchema.properties,'deployment'),false);
+    assert.match(options.prompt,/Cronjobs have been retired.*Goal/);
+    const description=await call(options,{action:'describe'});assert.equal(Object.hasOwn(description,'deployment'),false);
+    const value=await call(options,{action:'schedule_preview',trigger:{type:'cron',expression:'0 9 * * MON-FRI',timezone:'America/New_York'},count:2},false);
+    assert.equal(value.code,'CRONJOBS_RETIRED');
+    const history=await call(options,{action:'operations_list'});assert.equal(history.retired,true);assert.deepEqual(history.jobs,[]);
+    return{output:'Cronjobs are retired; use a Goal for ongoing work.',threadId:'retired-calendar'};
   });
-  const run=context.app.engine.startRun({workflow:graph('calendar-configuring-chat'),input:'Schedule an independent weekday task at 9 AM New York time.'});assert.equal((await context.settled(run.id)).status,'completed');assert.equal(context.calls.length,1);assert.ok(saved?.id);const disk=JSON.parse(await readFile(path.join(context.dataDir,'operations.json'),'utf8'));assert.equal(disk.deployments[0].nextAt,saved.nextAt);assert.deepEqual(disk.deployments[0].trigger,saved.trigger);
+  const started=context.app.engine.startRun({workflow:graph('retired-calendar'),input:'Inspect scheduled work options.'});
+  const done=await context.settled(started.id);assert.equal(done.status,'completed',done.error);
+  assert.equal(context.calls.length,1);await assert.rejects(readFile(path.join(context.dataDir,'operations.json')),error=>error.code==='ENOENT');
 });
-
-test('agents configure optional operation lifetimes and receive explicit reached-limit errors through the real control gateway',async t=>{
-  let saved,receipt;const context=await fixture(t,async options=>{
-    const description=await call(options,{action:'describe'}),schema=description.tool.inputSchema.properties.deployment.properties.limits;assert.deepEqual(schema.type,['object','null']);assert.equal(schema.properties.maxIterations.maximum,Number.MAX_SAFE_INTEGER);assert.match(description.notes.join('\n'),/retries and repeated idempotency keys do not count/);assert.match(options.prompt,/Deployment limits govern new admissions/);
-    saved=await call(options,{action:'deployment_save',deployment:{name:'Agent finite operation',input:'Repeat the authorized fixture task.',cwd:context.cwd,workflow:graph('finite-tool-worker'),trigger:{type:'manual'},limits:{maxIterations:1,runForSeconds:3600,endAt:'2030-01-05T17:30:00-05:00'}}});assert.equal(saved.admittedJobs,0);assert.equal(saved.activatedAt,null);
-    receipt=await call(options,{action:'deployment_run',id:saved.id,idempotencyKey:'one-finite-request'});const duplicate=await call(options,{action:'deployment_run',id:saved.id,idempotencyKey:'one-finite-request'});assert.equal(duplicate.id,receipt.id);const blocked=await call(options,{action:'deployment_run',id:saved.id,idempotencyKey:'second-finite-request'},false);assert.match(blocked.error,/Stopped after 1 admitted job/);
-    const listed=await call(options,{action:'operations_list'}),current=listed.deployments.find(item=>item.id===saved.id);assert.equal(current.admittedJobs,1);assert.equal(current.limitStatus.reached,true);assert.ok(current.activatedAt);assert.equal(listed.jobs.length,1);
-    const cleared=await call(options,{action:'deployment_update',id:saved.id,deployment:{expectedRevision:current.revision,limits:null}});assert.equal(cleared.admittedJobs,1);assert.equal(cleared.limitStatus.reached,false);assert.equal(cleared.activatedAt,current.activatedAt);return{output:'Saved and inspected the finite operation receipts.',threadId:'finite-agent-configuration'};
-  });await context.app.operations.pause('Keep agent-created finite receipts queued for inspection.');const started=context.app.engine.startRun({workflow:graph('finite-configuring-chat'),input:'Set up one finite operation and inspect its receipts.'}),done=await context.settled(started.id);assert.equal(done.status,'completed',done.error);assert.ok(saved?.id);assert.ok(receipt?.id);assert.equal(context.calls.length,1);const disk=JSON.parse(await readFile(path.join(context.dataDir,'operations.json'),'utf8'));assert.equal(disk.deployments[0].admittedJobs,1);assert.equal(disk.jobs.length,1);
+test('stale finite-operation requests return retirement without saving limits or admitting a job',async t=>{
+  const context=await fixture(t,async options=>{
+    for(const args of [
+      {action:'deployment_save',deployment:{name:'Old finite request',cwd:context.cwd,workflow:graph(),trigger:{type:'manual'},limits:{maxIterations:1}}},
+      {action:'deployment_update',id:'old',deployment:{expectedRevision:1,limits:null}},
+      {action:'deployment_run',id:'old',idempotencyKey:'old-finite-request'}
+    ]){
+      const result=await call(options,args,false);assert.equal(result.code,'CRONJOBS_RETIRED');assert.equal(result.actionDispatched,false);
+    }
+    const listed=await call(options,{action:'operations_list'});assert.deepEqual(listed.deployments,[]);assert.deepEqual(listed.jobs,[]);
+    return{output:'The retired request admitted no work.',threadId:'retired-finite'};
+  });
+  const started=context.app.engine.startRun({workflow:graph('retired-finite'),input:'Inspect a saved old scheduling request.'}),done=await context.settled(started.id);
+  assert.equal(done.status,'completed',done.error);assert.equal(context.calls.length,1);
+  await assert.rejects(readFile(path.join(context.dataDir,'operations.json')),error=>error.code==='ENOENT');
 });
-
 test('independent agent handlers cannot overwrite a newer saved workflow with the same stale revision',async t=>{
   const {app,cwd}=await fixture(t);await app.engine.saveWorkflow(graph());
   const run={id:'parallel-control-fixture',cwd,workflowId:'controlled-workflow'},make=()=>createControlToolHandler({engine:app.engine,getOperations:()=>app.operations,getJournal:()=>app.liveEdits,validateWorkflow,validatePresentation:validateObservePresentation,run,nodeId:'agent',signal:new AbortController().signal});
@@ -116,21 +115,23 @@ test('independent agent handlers cannot overwrite a newer saved workflow with th
   const saved=app.engine.listWorkflows().find(item=>item.id==='controlled-workflow');assert.equal(saved.nodes[1].name,'First writer');assert.equal(saved.nodes[1].prompt,'Verify the original requested result.');
 });
 
-test('an agent creates and triggers an actual durable operation, receives its job receipt, and runs the side effect once',async t=>{
-  let receipt,deployment;
-  const context=await fixture(t,async(options,index)=>{
-    if(index===1){
-      deployment=await call(options,{action:'deployment_save',deployment:{name:'Configured operation',input:'Write and independently read the fixture proof.',cwd:context.cwd,workflow:graph('deployed-control-worker'),enabled:false,trigger:{type:'manual'},retry:{maxAttempts:0,backoffSeconds:1}}});
-      receipt=await call(options,{action:'deployment_run',id:deployment.id,idempotencyKey:'one-agent-request',input:'fixture payload'});assert.equal(receipt.status,'queued');assert.equal(receipt.definition.workflow.id,'deployed-control-worker');
-      const duplicate=await call(options,{action:'deployment_run',id:deployment.id,idempotencyKey:'one-agent-request',input:'fixture payload'});assert.equal(duplicate.id,receipt.id);assert.equal((await call(options,{action:'job_get',id:receipt.id})).id,receipt.id);await until(()=>context.calls.length===2,'operation starts independently of its configuring chat');
-      return{output:'Created the configured operation and captured its real receipt.',threadId:'control-configurator'};
+test('retired deployment requests cannot spawn another run while ordinary foreground file work still succeeds',async t=>{
+  const context=await fixture(t,async options=>{
+    for(let attempt=0;attempt<2;attempt++){
+      const receipt=await call(options,{action:'deployment_run',id:'saved-deployment',idempotencyKey:'old-request'},false);
+      assert.equal(receipt.code,'CRONJOBS_RETIRED');assert.equal(receipt.actionDispatched,false);
     }
-    const result=await options.onToolCall({name:'relay_workspace',arguments:{action:'write',path:'control-operation.txt',text:'One verified side effect.\n'}});assert.equal(result.success,true);const read=await options.onToolCall({name:'relay_workspace',arguments:{action:'read',path:'control-operation.txt'}});assert.equal(read.success,true);return{output:'Verified one operation side effect.',threadId:'control-worker'};
+    const wrote=await options.onToolCall({name:'relay_workspace',arguments:{action:'write',path:'foreground-proof.txt',text:'One foreground result.\n'}});
+    assert.equal(wrote.success,true);
+    const read=await options.onToolCall({name:'relay_workspace',arguments:{action:'read',path:'foreground-proof.txt'}});
+    assert.equal(read.success,true);
+    return{output:'Verified the foreground result.',threadId:'foreground-with-retired-cron'};
   });
-  const first=context.app.engine.startRun({workflow:graph('configure-operation'),input:'Create and run a durable operation.'});const done=await context.settled(first.id);assert.equal(done.status,'completed',done.error);assert.ok(receipt?.id,'gateway returned an actual durable job ID');await until(()=>context.app.operations.getJob(receipt.id).status==='completed','agent-created operation');
-  assert.equal(context.calls.length,2);assert.equal(await readFile(path.join(context.cwd,'control-operation.txt'),'utf8'),'One verified side effect.\n');const job=context.app.operations.getJob(receipt.id);assert.equal(job.attempts.length,1);assert.ok(job.attempts[0].runId);assert.equal(context.app.operations.getDeployment(deployment.id).enabled,false,'manual authorization does not enable periodic execution');
+  const started=context.app.engine.startRun({workflow:graph(),input:'Write and verify a foreground result.'}),done=await context.settled(started.id);
+  assert.equal(done.status,'completed',done.error);assert.equal(context.calls.length,1);
+  assert.equal(await readFile(path.join(context.cwd,'foreground-proof.txt'),'utf8'),'One foreground result.\n');
+  assert.deepEqual(context.app.operations.snapshot().jobs,[]);
 });
-
 test('Observe accepts presentation only; an agent cannot inject file evidence or alter its execution snapshot',async t=>{
   const emitted=[];
   const context=await fixture(t,async options=>{
@@ -141,29 +142,34 @@ test('Observe accepts presentation only; an agent cannot inject file evidence or
   context.app.engine.on('event',event=>emitted.push(event));const started=context.app.engine.startRun({workflow:graph(),input:'Focus Observe on actual file changes.'}),run=await context.settled(started.id);assert.equal(run.status,'completed',run.error);assert.equal(context.app.liveEdits.runs.size,0);assert.equal(run.observePresentation.title,'Current file changes');assert.equal(run.events.filter(event=>event.type==='run.edit'||event.data?.type==='run.edit').length,0);assert.equal(emitted.filter(event=>event.type==='observe.presentation').length,1);assert.equal(run.workflow.nodes[1].prompt,'Verify the original requested result.');
 });
 
-test('the configuration gateway rejects nonexistent folders and attachments before saving or updating an operation',async t=>{
-  let deployment;
+test('legacy operation arguments cannot reach folder or attachment validation after retirement',async t=>{
   const context=await fixture(t,async options=>{
-    const definition={name:'Validated deployment',input:'Use this valid isolated folder.',cwd:context.cwd,workflow:graph('validated-deployment'),attachmentIds:[],enabled:false,trigger:{type:'manual'}};
-    for(const invalid of [{cwd:path.join(context.cwd,'missing-folder')},{cwd:path.join(context.cwd,'ordinary-file.txt')},{attachmentIds:['file_missing']}])await call(options,{action:'deployment_save',deployment:{...definition,...invalid}},false);
-    assert.equal((await call(options,{action:'operations_list'})).deployments.length,0);deployment=await call(options,{action:'deployment_save',deployment:definition});
-    for(const invalid of [{cwd:path.join(context.cwd,'missing-folder')},{cwd:path.join(context.cwd,'ordinary-file.txt')},{attachmentIds:['file_missing']}])await call(options,{action:'deployment_update',id:deployment.id,deployment:{...invalid,expectedRevision:deployment.revision}},false);
-    const current=(await call(options,{action:'operations_list'})).deployments[0];assert.equal(current.revision,deployment.revision);assert.equal(current.cwd,context.cwd);assert.deepEqual(current.attachmentIds,[]);return{output:'Rejected invalid operation setup before committing.',threadId:'validation-thread'};
+    for(const deployment of [{cwd:path.join(context.cwd,'missing-folder')},{attachmentIds:['file_missing']},{name:'Previously valid',cwd:context.cwd,workflow:graph(),trigger:{type:'manual'}}]){
+      for(const action of ['deployment_save','deployment_update']){
+        const result=await call(options,{action,id:'old',deployment},false);
+        assert.equal(result.code,'CRONJOBS_RETIRED');assert.match(result.error,/Goal/);
+      }
+    }
+    assert.deepEqual((await call(options,{action:'operations_list'})).deployments,[]);
+    return{output:'Old operation arguments cannot change saved data.',threadId:'retired-validation'};
   });
-  await writeFile(path.join(context.cwd,'ordinary-file.txt'),'This is a regular file, not a working folder.');const started=context.app.engine.startRun({workflow:graph(),input:'Check operation configuration validation.'}),run=await context.settled(started.id);assert.equal(run.status,'completed',run.error);assert.ok(deployment?.id);assert.equal(context.app.operations.snapshot().jobs.length,0);assert.equal(context.calls.length,1);
+  const started=context.app.engine.startRun({workflow:graph(),input:'Inspect compatibility for an old operation request.'}),done=await context.settled(started.id);
+  assert.equal(done.status,'completed',done.error);assert.equal(context.calls.length,1);
 });
-
-test('the actual agent gateway pauses operations and explicitly resumes both operations and the stopped inbox',async t=>{
+test('retired pause and resume agent actions cannot change the independent inbox stop state',async t=>{
   const context=await fixture(t,async options=>{
-    const registered=options.dynamicTools.find(tool=>tool.name==='relay_control');for(const action of ['operations_pause','operations_resume','job_retry'])assert.ok(registered.inputSchema.properties.action.enum.includes(action));assert.equal(registered.inputSchema.properties.resumeInbox.type,'boolean');
-    const described=await call(options,{action:'describe'});assert.ok(described.tool.inputSchema.properties.action.enum.includes('job_retry'));
-    const paused=await call(options,{action:'operations_pause',reason:'Pause these configured tasks through chat.'});assert.equal(paused.paused,true);assert.equal(paused.pauseReason,'Pause these configured tasks through chat.');assert.equal((await call(options,{action:'operations_list'})).status.paused,true);assert.equal(context.app.operations.status().paused,true);
-    const resumedOnlyOperations=await call(options,{action:'operations_resume',resumeInbox:false});assert.equal(resumedOnlyOperations.paused,false);assert.equal(context.app.inbox.status().paused,true,'resuming operations alone preserves the independent inbox stop');assert.ok(resumedOnlyOperations.blockedReason);
-    await call(options,{action:'operations_pause'});const resumed=await call(options,{action:'operations_resume',resumeInbox:true});assert.equal(resumed.paused,false);assert.equal(resumed.blockedReason,null);assert.equal(context.app.inbox.status().paused,false);assert.equal((await call(options,{action:'operations_list'})).status.paused,false);return{output:'Paused and resumed the actual schedulers through chat.',threadId:'scheduler-control-thread'};
+    for(const args of [{action:'operations_pause',reason:'Old request'},{action:'operations_resume',resumeInbox:false},{action:'operations_resume',resumeInbox:true},{action:'job_retry',id:'old'}]){
+      const result=await call(options,args,false);assert.equal(result.code,'CRONJOBS_RETIRED');
+      assert.equal(context.app.inbox.status().paused,true);
+    }
+    const history=await call(options,{action:'operations_list'});assert.equal(history.status.retired,true);assert.equal(history.status.paused,true);
+    return{output:'The independent inbox stop remains unchanged.',threadId:'retired-stop'};
   });
-  await context.app.inbox.pause('Explicit fixture Stop before resuming through chat.');const started=context.app.engine.startRun({workflow:graph(),input:'Pause operations, then resume operations and the task inbox.'}),run=await context.settled(started.id);assert.equal(run.status,'completed',run.error);assert.equal(context.calls.length,1);assert.equal(context.app.operations.status().paused,false);assert.equal(context.app.inbox.status().paused,false);const stored=JSON.parse(await readFile(path.join(context.dataDir,'operations.json'),'utf8'));assert.equal(stored.settings.paused,false);
+  await context.app.inbox.pause('Explicit fixture Stop');
+  const started=context.app.engine.startRun({workflow:graph(),input:'Check retired pause controls.'}),done=await context.settled(started.id);
+  assert.equal(done.status,'completed',done.error);assert.equal(context.app.inbox.status().paused,true);
+  assert.equal(context.calls.length,1);
 });
-
  test('agent-facing execution settings preserve user choices and reject invalid or interrupted writes',async t=>{const{app,cwd}=await fixture(t),handler=createControlToolHandler({engine:app.engine,getOperations:()=>app.operations,validateWorkflow,run:{id:'execution-control',cwd},nodeId:'agent',signal:new AbortController().signal}),invoke=async args=>handler({name:'relay_control',arguments:args});assert.equal(unpack(await invoke({action:'execution_get'})).maxConcurrentRuns,null);const limited=await invoke({action:'execution_set',execution:{maxConcurrentRuns:64}});assert.equal(limited.success,true);assert.equal(unpack(limited).maxConcurrentRuns,null);assert.equal(app.engine.executionStatus().capacity,null);assert.equal((await invoke({action:'execution_set',execution:{maxConcurrentRuns:0}})).success,false);assert.equal(app.engine.executionStatus().capacity,null);const unlimited=await invoke({action:'execution_set',execution:{maxConcurrentRuns:null}});assert.equal(unlimited.success,true);assert.equal(app.engine.executionStatus().unlimited,true);const stopped=new AbortController();stopped.abort();const cancelHandler=createControlToolHandler({engine:app.engine,validateWorkflow,run:{id:'cancelled-control',cwd},nodeId:'agent',signal:stopped.signal}),receipt=await cancelHandler({name:'relay_control',arguments:{action:'execution_set',execution:{maxConcurrentRuns:1}}});assert.equal(receipt.success,false);assert.equal(app.engine.executionSettings().maxConcurrentRuns,null);});
 
 test('agents read persistent history and legacy preference input cannot change active admission or re-enable temporary sessions',async t=>{

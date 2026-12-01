@@ -58,6 +58,12 @@ async function evaluate(expression){
   if(result.exceptionDetails)throw Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text||'Page script failed');
   return result.result?.value;
 }
+async function openWorkflowManager(){
+  await evaluate('location.hash="schedule-history";true');
+  await until(()=>evaluate('Boolean(document.querySelector("#schedule-history-workflows")) && !document.querySelector("[data-workspace=\\\"schedule-history\\\"]").hidden'),'Saved history ready for workflow navigation');
+  await evaluate('document.querySelector("#schedule-history-workflows").click();true');
+  await until(()=>evaluate('Boolean(document.querySelector("#next-workflows-back")) && !document.querySelector("[data-workspace=workflows]").hidden'),'Saved workflow manager open');
+}
 try {
   await new Promise(resolve=>fixture.server.listen(0,'127.0.0.1',resolve));
   const port=fixture.server.address().port;
@@ -200,44 +206,18 @@ try {
   await evaluate('document.querySelector(".pb-conversation").click();true');
   await exerciseVisualPlanning({evaluate,send,until,fixture,counts});
   if(process.env.BLACKICE_NEXT_SCREENSHOT_PATH){const image=await send("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});await writeFile(process.env.BLACKICE_NEXT_SCREENSHOT_PATH.replace(/\.png$/i,"-planning.png"),Buffer.from(image.data,"base64"));}
-  }else counts.scope='Cronjobs, workflow manager and Chat lifecycle integration only';
-  await evaluate('document.querySelector(".next-tab[data-space=cronjobs]").click(); true');
-  await until(()=>evaluate('Boolean(document.querySelector("#next-tasks-form"))'),'Cronjobs workspace');
-  assert.equal(await evaluate('document.querySelector("#next-tasks-tab-schedules").getAttribute("aria-selected")'),'true');
-  assert.equal(await evaluate('document.querySelector("#next-tasks-tab-board")'),null);
-  assert.equal(await evaluate('document.querySelector("#next-tasks-tab-timeline")'),null);
-  assert.equal(await evaluate('document.querySelector("#next-tasks-tab-workflows")'),null);
-  assert.equal(await evaluate('document.querySelector("#next-tasks-create").hidden'),true);
-  await evaluate('document.querySelector("#next-tasks-new-schedule").click();true');
-  assert.equal(await evaluate('document.activeElement === document.querySelector("#next-tasks-form [name=input]")'),true);
-  assert.equal(await evaluate('document.querySelector("#next-tasks-create-options").open'),false);
-  assert.equal(await evaluate('document.querySelector("#next-tasks-form [name=trigger]").value'),'daily');
-  await until(()=>fixture.state.workflowIndexRequests>=1,'Tasks workflow metadata loaded without graph catalog');
-  assert.equal(fixture.state.workflowFullListRequests,0,'Tasks startup must not download all saved workflow graphs.');
-  assert.equal(fixture.state.workflowDetailRequests.length,0,'Tasks must not fetch any full workflow before scheduling.');
-  if(process.env.BLACKICE_NEXT_WORKFLOW_CATALOG_HEAVY==='yes'){
-    await until(()=>evaluate('document.querySelectorAll("#next-tasks-form [name=workflow] option").length===80'),'Tasks saved workflow selector bounded at 80 options');
-    await evaluate('document.querySelector("#next-tasks-workflow-more").click();true');
-    await until(()=>evaluate('document.querySelectorAll("#next-tasks-form [name=workflow] option").length===160'),'Tasks workflow catalog pagination');
-    await evaluate('(()=>{const search=document.querySelector("#next-tasks-workflow-search");search.value="Needle saved workflow 4599";search.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
-    await until(()=>evaluate('document.querySelectorAll("#next-tasks-form [name=workflow] option").length===1 && document.querySelector("#next-tasks-form [name=workflow]").value==="workflow-catalog-4599"'),'Tasks full-catalog metadata search');
-    assert.equal(fixture.state.workflowDetailRequests.length,0,'Tasks search must not fetch full graph data.');
-    await evaluate('(()=>{const search=document.querySelector("#next-tasks-workflow-search");search.value="";search.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
-    await until(()=>evaluate('document.querySelector("#next-tasks-form [name=workflow]").value==="workflow-catalog-4599" && document.querySelectorAll("#next-tasks-form [name=workflow] option").length===81'),'Tasks deep selection pinned');
-    counts.tasksCatalogWindowed=true;
-  }
-  await until(()=>evaluate('Boolean(document.querySelector("#next-tasks-form [name=workflow] option[value=sample-workflow]"))'),'Tasks workflow choices hydrated before submitting the schedule');
-  await evaluate('(()=>{const form=document.querySelector("#next-tasks-form");document.querySelector("#next-tasks-create-options").open=true;form.elements.taskType.value="workflow";form.elements.taskType.dispatchEvent(new Event("change"));form.elements.workflow.value="sample-workflow";form.elements.name.value="Fixture scheduled review";form.elements.input.value="Review saved evidence";form.elements.cwd.value="C:\\\\fixture";form.elements.enabled.checked=false;form.requestSubmit();return true})()');
-  await until(()=>fixture.state.scheduledWrites.length===1,'Tasks schedule full graph fetched only on explicit Save');
-  const scheduled=fixture.state.scheduledWrites[0];
-  assert.equal(scheduled.workflow.id,'sample-workflow');
-  assert.equal(scheduled.workflow.nodes.length,3);
-  assert.equal(scheduled.workflow.edges.length,2);
-  assert.equal(scheduled.input,'Review saved evidence');
-  assert.deepEqual(fixture.state.workflowDetailRequests,['sample-workflow']);
-  assert.equal(fixture.state.workflowFullListRequests,0);
-  counts.tasksScheduledWithSelectedGraph=true;
-  counts.cronjobs=true;
+  }else counts.scope='Saved schedule history, workflow manager and Chat lifecycle integration only';
+  // Seed original receipts directly in the disposable fixture; UI inspection must not write them.
+  const savedScheduleId='retired-schedule-fixture';
+  fixture.state.deployments.push({id:savedScheduleId,revision:1,name:'Fixture saved review',input:'Review saved evidence',
+    enabled:false,savedEnabled:true,retired:true,historical:true,executable:false,nextAt:null,savedNextAt:1794474000000,
+    trigger:{type:'cron',expression:'0 9 * * *',timezone:'UTC'},workflow:structuredClone(fixture.state.workflows.find(item=>item.id==='sample-workflow'))});
+  fixture.state.jobs.push(...Array.from({length:40},(_,i)=>({id:'retired-job-'+i,deploymentId:savedScheduleId,deploymentName:'Fixture saved review',
+    deploymentRevision:1,status:i===0?'running':'completed',source:'schedule',createdAt:'2026-11-11T12:00:00Z',
+    retired:true,historical:true,executionActive:false,attempts:[{number:1,runId:'sample-run-49',status:i===0?'running':'completed'}],
+    ...(i===0?{delivery:{destination:'local-inbox',state:'available',revision:1,sourceRunId:'sample-run-49',preview:'Verified saved cronjob result'}}:{}),
+    ...(i===39?{error:'saved failure 39'}:{})})));
+  await evaluate('location.hash="cronjobs";true');
   await exerciseCronjobs({evaluate,send,until,fixture,counts});
   if(!cronjobsOnly){
   await evaluate('document.querySelector(".next-tab[data-space=browser]").click(); true');
@@ -376,7 +356,7 @@ try {
     await writeFile(process.env.BLACKICE_NEXT_BROWSER_SCREENSHOT_PATH,Buffer.from(capture.data,'base64'));
   }
   }
-  await evaluate('document.querySelector(".next-tab[data-space=cronjobs]").click();document.querySelector("#next-cronjobs-manage-workflows").click(); true');
+  await openWorkflowManager();
   await until(()=>evaluate('Boolean(document.querySelector("#next-workflows-back"))'),'Activity workspace');
   counts.workflowManager=true;
   await until(()=>evaluate('Boolean(document.querySelector("#next-workflow-outline .next-workflow-node"))'),'Saved workflow graph');
@@ -494,7 +474,7 @@ try {
   assert.equal(fixture.state.postedWorkflows.length,beforeWrites,'Pressing Enter while editing must not trigger an implicit workflow save');
   await evaluate('document.querySelector(".next-tab[data-space=settings]").click();true');
   await until(()=>evaluate('Boolean(document.querySelector("#next-settings-model"))'),'Settings before workflow draft restore');
-  await evaluate('document.querySelector(".next-tab[data-space=cronjobs]").click();document.querySelector("#next-cronjobs-manage-workflows").click();true');
+  await openWorkflowManager();
   await until(()=>evaluate('document.querySelector("#next-workflow-edit-name")?.value==="Revised workflow" && document.querySelector("#next-workflow-edit-prompt")?.value==="Analyze the case and report sources."'),'Unsaved workflow changes preserved across navigation');
   await until(()=>evaluate('document.querySelector("#next-workflow-choice")?.value==="sample-workflow" && document.querySelector("#next-workflow-edit-node option[value=agent]") && document.querySelector("#next-workflow-edit-save")?.disabled===false'),'Selected workflow details fully hydrated before Save');
   await until(()=>evaluate('document.querySelector("#next-workflow-edit-model")?.value==="codex-test" && document.querySelector("#next-workflow-edit-effort")?.value==="high" && document.querySelector("#next-workflow-edit-context-tokens")?.value==="120000"'),'Advanced settings draft retained across navigation');
@@ -623,7 +603,7 @@ try {
   await until(()=>evaluate('document.querySelector("#next-graph-readiness")?.dataset.ready==="true" && document.querySelectorAll("#next-workflow-connections .next-workflow-link").length===2'),'Completed unsaved workflow graph');
   await evaluate('document.querySelector(".next-tab[data-space=settings]").click();true');
   await until(()=>evaluate('Boolean(document.querySelector("#next-settings-model"))'),'Settings during new graph draft');
-  await evaluate('document.querySelector(".next-tab[data-space=cronjobs]").click();document.querySelector("#next-cronjobs-manage-workflows").click();true');
+  await openWorkflowManager();
   await until(()=>evaluate('document.querySelector("#next-workflow-choice")?.value==='+JSON.stringify(newGraphId)+' && document.querySelector("#next-graph-readiness")?.dataset.ready==="true"'),'New graph draft survives navigation');
   assert.equal(fixture.state.postedWorkflows.length,graphWrites,'Navigation must not persist a workflow draft.');
   await evaluate('document.querySelector("#next-graph-save").click();document.querySelector("#next-graph-save").click();true');
@@ -734,9 +714,7 @@ try {
   assert.equal(agent?.serviceTier,'fast');
   counts.reasoningAndSpeedSent=true;
   }
-  await evaluate('document.querySelector(".next-tab[data-space=cronjobs]").click();true');
-  await until(()=>evaluate('Boolean(document.querySelector("#next-cronjobs-manage-workflows"))'),"Cronjobs workspace lazily mounted after shell reload");
-  await evaluate('document.querySelector("#next-cronjobs-manage-workflows").click();true');
+  await openWorkflowManager();
   await until(()=>evaluate('Boolean(document.querySelector("#next-workflows-back"))'),'Activity views mounted after reload');
   await evaluate('document.querySelector("#next-workflow-launch").open=true;true');
   await until(()=>evaluate('Boolean(document.querySelector("#next-workflow-outline .next-workflow-node"))'),'Workflow execution ready');

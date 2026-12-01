@@ -33,8 +33,30 @@ export function initAdvancedUI({api,showModal,closeModal,toast,escape,icon,getWo
    const stopped=d.limitStatus?.reached,state=d.scheduleError?'attention':stopped||!d.enabled?'paused':'ready';
    return `<article class="operation-row" data-state="${state}"><div class="operation-row-summary"><div><strong>${escape(d.name)}</strong><small>${escape(scheduleLabel(d.trigger))} · ${stopped?'stopped':d.enabled?'on':'off'}</small></div>${d.enabled&&d.nextAt?`<span class="operation-next">Next: ${escape(when(d.nextAt,d.trigger.timezone))}${snapshot.status.paused?' · paused':''}</span>`:''}<button class="button subtle" data-op="edit" data-id="${escape(d.id)}">Edit</button></div>${d.scheduleError?`<p class="operation-recovery">${escape(d.scheduleError)}</p>`:''}${stopped?`<p class="operation-recovery">${escape(d.limitStatus.reason)}</p>`:''}<details class="operation-row-details" data-op-detail="schedule:${escape(d.id)}"><summary>Details &amp; actions</summary><div class="operation-row-extra"><small>${d.overlap==='queue'?'Queue in order':d.overlap==='skip'?'Skip overlaps':'Run together'}${d.skippedOverlaps?' · '+d.skippedOverlaps+' overlaps skipped':''}</small>${limitsSummary(d)}<div class="operation-row-actions"><button class="button subtle" data-op="jobs" data-id="${escape(d.id)}">View jobs</button><button class="button" data-op="run" data-id="${escape(d.id)}">Run now</button>${d.trigger.type==='webhook'?`<button class="button subtle" data-op="webhook" data-id="${escape(d.id)}">Webhook</button>`:''}</div></div></details></article>`;
  }
+ function renderArchivedOperations(view){
+  const s=snapshot.status||{},deployments=snapshot.deployments||[],jobs=snapshot.jobs||[],removed=snapshot.removedDeployments||[];
+  view.innerHTML='<h3>Cronjobs have been retired</h3><p>Use a Goal in a chat for ongoing work. Saved statuses describe historical records; no Cronjob is executing.</p>'+
+    '<p id="operations-error" role="alert">'+escape(refreshError||s.error||'')+'</p>'+
+    '<button class="button" data-op="refresh">Refresh history</button><h3>Saved schedules</h3>'+
+    (deployments.map(item=>'<article class="operation-row"><strong>'+escape(item.name)+'</strong><p>Saved state: '+((item.savedEnabled??item.enabled)?'enabled':'disabled')+'. Execution retired.</p></article>').join('')||'<p>No saved schedules.</p>')+
+    removed.map(item=>'<article class="operation-row"><strong>'+escape(item.name)+'</strong><p>Saved state: removed.</p></article>').join('')+
+    '<h3>Saved jobs and results</h3>'+jobs.slice(0,jobLimit).map(job=>{
+      const runId=job.delivery?.sourceRunId||job.attempts?.at(-1)?.runId;
+      return '<article class="operation-job" data-job="'+escape(job.id)+'"><strong>'+escape(job.deploymentName||job.deploymentId)+'</strong>'+
+        '<p>Saved status: '+escape(job.status)+'. Execution retired.</p>'+
+        (job.error?'<p>'+escape(job.error)+'</p>':'')+(job.delivery?.preview?'<p>'+escape(job.delivery.preview)+'</p>':'')+
+        (runId?'<button class="button" data-op="open" data-id="'+escape(runId)+'">Open saved run</button>':'')+'</article>';
+    }).join('')+(jobs.length>jobLimit?'<button class="button" data-op="more">Show more saved jobs</button>':'');
+  view.onchange=null;
+  view.onclick=event=>{const button=event.target.closest('[data-op]');if(!button)return;
+    if(button.dataset.op==='open')return onOpenRun(button.dataset.id);
+    if(button.dataset.op==='refresh')return refresh();
+    if(button.dataset.op==='more'){jobLimit+=40;renderOperations();}
+  };
+ }
  function renderOperations(){
   const view=$('#operations-view');if(!view)return;const signature=JSON.stringify([snapshot,jobFilter,deploymentFilter,jobLimit,operationsSection,refreshError]);if(renderedOperations.get(view)===signature)return;
+  if(snapshot.retired||snapshot.status?.retired){clearInterval(timer);renderArchivedOperations(view);renderedOperations.set(view,signature);return;}
   const s=snapshot.status,model=operationsViewModel(snapshot,{filter:jobFilter,deploymentId:deploymentFilter,limit:jobLimit}),allModel=operationsViewModel(snapshot),scheduleNames=new Map([...snapshot.jobs.toReversed().map(job=>[job.deploymentId,job.deploymentName]),...snapshot.deployments.map(d=>[d.id,d.name])]),selectedSchedule=scheduleNames.get(deploymentFilter)||'Removed schedule',scroll=view.scrollTop||0,details=[...view.querySelectorAll?.('[data-op-detail]')||[]].map(node=>({key:node.dataset.opDetail,open:node.open})),active=document.activeElement,focused=view.contains?.(active)?{op:active.dataset?.op,key:active.dataset?.opKey,id:active.dataset?.id,filter:active.dataset?.opFilter,detail:active.closest?.('[data-op-detail]')?.dataset.opDetail}:null;
   view.innerHTML=`<nav class="operations-sections" aria-label="Schedule sections"><button type="button" data-op="section" data-id="schedules" aria-controls="operations-schedules" aria-pressed="${operationsSection==='schedules'}">Saved schedules <span>${snapshot.deployments.length}</span></button><button type="button" data-op="section" data-id="jobs" aria-controls="operations-jobs" aria-pressed="${operationsSection==='jobs'}">Job history <span>${snapshot.jobs.length}</span></button></nav>
    <div class="operations-toolbar"><span class="operations-state" data-state="${refreshError?'attention':allModel.state}"><strong>${refreshError?'Updates unavailable':allModel.label}</strong> · ${s.running||0} running · ${s.queued||0} queued</span><button class="button" data-op="${s.paused||s.blockedReason?'resume':'pause'}">${s.paused||s.blockedReason?'Resume':'Pause'}</button><button class="button subtle" data-op="refresh" aria-label="Refresh schedules and jobs">Refresh</button><button class="button primary" data-op="schedule">${icon('plus',13)}Schedule a task</button></div>
@@ -81,17 +103,19 @@ export function initAdvancedUI({api,showModal,closeModal,toast,escape,icon,getWo
   if(embedded){
    const mount=getTasksMount();if(!mount)throw Error('Tasks workspace is unavailable.');
    closeModal({restoreFocus:false});
-   mount.innerHTML='<header class="tasks-workspace-heading"><h1>Tasks</h1><p>Scheduled jobs, recurring tasks, and their execution history.</p></header><div id="operations-view" class="advanced-panel"></div>';
+   mount.innerHTML='<header class="tasks-workspace-heading"><h1>Schedule history</h1><p>Saved schedules, jobs, and local results.</p></header><div id="operations-view" class="advanced-panel"></div>';
   } else {
-   showModal('operations',header('Schedules & cronjobs')+coordinationNavigation('schedules')+'<div id="operations-view" class="advanced-panel"></div>',true);
+   showModal('operations',header('Schedule history')+coordinationNavigation('schedules')+'<div id="operations-view" class="advanced-panel"></div>',true);
    $('#modal-root .modal')?.classList.add('advanced-modal');
   }
-  const owner=capture();await refresh();if(!owns(owner))return;
+  const owner=capture();await refresh();if(!owns(owner)||!snapshot||snapshot.retired||snapshot.status?.retired)return;
   timer=setInterval(()=>{if(!owns(owner)||!$('#operations-view'))return clearInterval(timer);if(!isBusy())return refresh({silent:true,background:true}).catch(()=>{});},3000);
  }
  function deployWorkflow(){return editDeployment(null);}
  function openSchedule(seed){return editDeployment(null,{standalone:true,seed:seed?.repeatTask===true?seed:null});}
  async function editDeployment(existing,{standalone=false,seed=null}={}){
+  const entryOwner=capture(),history=await request('/api/operations','GET',undefined,()=>owns(entryOwner));if(!owns(entryOwner))return;
+  if(history.retired||history.status?.retired)return openOperations();
   modalIntent++;const pending=capture(),defaults=standalone?structuredClone(getTaskDefaults()||{}):{},workflow=existing?.workflow||seed?.workflow||(standalone?null:await getWorkflow());if((!standalone&&!workflow)||!owns(pending))return;clearInterval(timer);
   const d=existing||{name:standalone?'':workflow.name,input:seed?.input||'',cwd:seed?.cwd||defaults.cwd||getCwd(),trigger:seed?{type:'manual'}:standalone?{type:'cron',expression:'0 9 * * *',timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'}:{type:'manual'},retry:{maxAttempts:0,backoffSeconds:30},overlap:'parallel',enabled:seed?false:standalone},draft=scheduleDraftFromTrigger(d.trigger),option=(value,label)=>`<option value="${value}"${draft.trigger===value?' selected':''}>${label}</option>`,choices=[{id:'default',displayName:'Default model'},...getModels()].filter((m,index,all)=>all.findIndex(v=>(v.id||v.model)===(m.id||m.model))===index),selectedModel=defaults.model||'default',limits=d.limits||{},durationUnit=[86400,3600,60,1].find(unit=>limits.runForSeconds&&limits.runForSeconds%unit===0)||3600,localZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'local time';
   const draftKey=existing?'schedule:'+existing.id:seed?'repeat:'+workflow?.id+':'+seed.input:standalone?'task':'workflow:'+workflow.id,savedDraft=scheduleDrafts.get(draftKey),draftRevision=savedDraft?.revision??existing?.revision;

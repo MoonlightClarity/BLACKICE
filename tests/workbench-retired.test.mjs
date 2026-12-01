@@ -49,7 +49,7 @@ test('current navigation omits retired Workbench and Skills tabs and retains one
   const server = read('server.mjs');
   const spaces = [...index.matchAll(/data-space="([^"]+)"/g)].map(match => match[1]);
   // Retained deep links do not restore retired top-level controls.
-  const retained = ['chat','cronjobs','browser','runtime','settings'];
+  const retained = ['chat','browser','runtime','settings'];
   assert.deepEqual(spaces.filter(name=>retained.includes(name)),retained);
   assert.deepEqual(spaces,retained);
   assert.equal(spaces.includes('swarm'),false);assert.equal(spaces.includes('knowledge'),false);
@@ -64,34 +64,34 @@ test('current navigation omits retired Workbench and Skills tabs and retains one
   assert.doesNotMatch(app,/createWorkbenchWorkspace|workspaces\/workbench\.mjs/);
 });
 
-test('retained Cronjobs routes preserve the workflow manager and legacy Tasks and Activity aliases', async () => {
+test('saved schedule history retains the workflow manager and retired route aliases', async () => {
   const source=read('public/next/app.mjs').replace(/\r\n/g,'\n');
   const routes=source.slice(source.indexOf('function updateTabs('),source.indexOf("for(const tab of tabs){\n  tab.addEventListener"));
   assert.ok(routes.includes('async function show('));
-  assert.match(source,/cronjobs:.*createCronjobsWorkspace/);
+  assert.match(source,/'schedule-history':.*createScheduleHistoryWorkspace/);
   assert.match(source,/workflows:.*createWorkflowWorkspace/);
-  const manager=read('public/next/workspaces/tasks.mjs');
-  assert.match(manager,/manager\.id='next-cronjobs-manage-workflows'/);
-  assert.match(manager,/manager\.textContent='Manage saved workflows'/);
-  assert.match(manager,/manager\.addEventListener\('click',\(\)=>onNavigate\?\.\('workflows'\)\)/);
+  const manager=read('public/next/workspaces/schedule-history.mjs');
+  assert.match(manager,/id="schedule-history-workflows"/);
+  assert.match(manager,/Saved workflows/);
+  assert.ok(manager.includes("onNavigate?.('workflows')"));
 
   const opened=[],hashes=[];
   const element=()=>({children:[],dataset:{},hidden:false,setAttribute(name,value){this[name]=value;},append(...items){this.children.push(...items);},querySelector(){return null;},querySelectorAll(){return [];}});
-  const tabs=['chat','cronjobs','browser','runtime','settings'].map(name=>Object.assign(element(),{dataset:{space:name}}));
-  const modules=Object.fromEntries(['cronjobs','workflows'].map(name=>[name,async()=>()=>({enter(){opened.push(name);},leave(){},updateStatus(){}})]));
+  const tabs=['chat','browser','runtime','settings'].map(name=>Object.assign(element(),{dataset:{space:name}}));
+  const modules=Object.fromEntries(['schedule-history','workflows'].map(name=>[name,async()=>()=>({enter(){opened.push(name);},leave(){},updateStatus(){}})]));
   const app=new Function('modules','document','stage','tabs','history','updateWorkspaceTabs',
     'let current=null,revision=0,status=null;const spaces=new Map(),api=()=>{},events={},notify=()=>{};'+routes+';return{show,spaces};'
   )(modules,{createElement:element},element(),tabs,{replaceState(_state,_title,hash){hashes.push(hash);}},updateWorkspaceTabs);
 
-  await app.show('tasks');await app.spaces.get('cronjobs').loading;
-  assert.deepEqual(opened,['cronjobs']);assert.equal(hashes.at(-1),'#cronjobs');
+  await app.show('tasks');await app.spaces.get('schedule-history').loading;
+  assert.deepEqual(opened,['schedule-history']);assert.equal(hashes.at(-1),'#schedule-history');
   assert.equal(app.spaces.has('tasks'),false);
   await app.show('workflows');await app.spaces.get('workflows').loading;
   assert.equal(opened.at(-1),'workflows');assert.equal(hashes.at(-1),'#workflows');
   assert.deepEqual(tabs.filter(tab=>tab['aria-selected']==='true').map(tab=>tab.dataset.space),[]);
   await app.show('activity');
-  assert.equal(opened.at(-1),'cronjobs');assert.equal(hashes.at(-1),'#cronjobs');
-  assert.deepEqual([...app.spaces.keys()],['cronjobs','workflows']);
+  assert.equal(opened.at(-1),'schedule-history');assert.equal(hashes.at(-1),'#schedule-history');
+  assert.deepEqual([...app.spaces.keys()],['schedule-history','workflows']);
 });
 
 test('Windows installer validation and release workflow do not require VM companions', () => {

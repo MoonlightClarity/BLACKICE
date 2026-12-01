@@ -12,7 +12,7 @@ const spaces=new Map(), notifications=new Set();
 const modules={
   chat:()=>import('./chat/chat.mjs').then(m=>m.createChatWorkspace),
   planning:()=>import('./workspaces/planning-current.mjs').then(m=>m.createPlanningWorkspace),
-  cronjobs:()=>import('./workspaces/tasks.mjs').then(m=>m.createCronjobsWorkspace),
+  'schedule-history':()=>import('./workspaces/schedule-history.mjs').then(m=>m.createScheduleHistoryWorkspace),
   workflows:()=>import('./workspaces/workflow-execution.mjs').then(m=>m.createWorkflowWorkspace),
   browser:()=>import('./workspaces/browser.mjs').then(m=>m.createBrowserWorkspace),
   runtime:()=>import('./workspaces/runtime.mjs').then(m=>m.createRuntimeWorkspace),
@@ -54,8 +54,8 @@ function openWorkspaceTarget(space){
   else if(conversationId)space?.instance?.openConversationId?.(conversationId);
 }
 async function show(name,{conversationId,requestId,nodeId,modelProviderId,knowledgeId,settingsSection}={}){
-  // Legacy Tasks/Activity hashes now open scheduled automation rather than a task dashboard.
-  if(name==='activity'||name==='tasks'){name='cronjobs';try{history.replaceState(null,'','#cronjobs');}catch{}}
+  // Retired scheduling links retain access to the saved records.
+  if(name==='activity'||name==='tasks'||name==='cronjobs'){name='schedule-history';try{history.replaceState(null,'','#schedule-history');}catch{}}
   // Old Skills bookmarks and deep links resolve to the single Runtime editor.
   if(name==='skills'){name='runtime';try{history.replaceState(null,'','#runtime');}catch{}}
   if(!modules[name])return;
@@ -114,7 +114,7 @@ for(const tab of tabs){
 }
 window.addEventListener('hashchange',()=>{
   const name=location.hash.slice(1);
-  if(name==='activity'||name==='tasks'||name==='skills'||(modules[name]&&current!==name))void show(name);
+  if(name==='activity'||name==='tasks'||name==='cronjobs'||name==='skills'||(modules[name]&&current!==name))void show(name);
 });
 // Tear down only after navigation is accepted; a dirty editor can veto beforeunload.
 window.addEventListener('pagehide',()=>{
@@ -126,7 +126,7 @@ window.addEventListener('pagehide',()=>{
 globalThis.blackiceNextGuard?.ready();
 events.start();
 const requested=location.hash.slice(1);
-const first=requested==='activity'||requested==='tasks'?'cronjobs':requested==='skills'?'runtime':modules[requested]?requested:'chat';
+const first=requested==='activity'||requested==='tasks'||requested==='cronjobs'?'schedule-history':requested==='skills'?'runtime':modules[requested]?requested:'chat';
 void show(first);
 void api('/api/status','GET',undefined,{deadlineMs:60000}).then(info=>{
   status=info;spaces.get(current)?.instance?.updateStatus?.(status);

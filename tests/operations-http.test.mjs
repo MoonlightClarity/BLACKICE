@@ -6,6 +6,7 @@ import { mkdtemp,readFile,writeFile,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createHarnessServer } from '../server.mjs';
+import { OperationsStore } from '../lib/operations.mjs';
 import { fixtureDeploymentReadiness } from './fixture-deployment-readiness.mjs';
 import {createScheduledChatWorkflow} from '../public/next/workspaces/schedule-inspection-model.mjs';
 
@@ -49,7 +50,8 @@ async function fixture(t,{execute,readinessFailure,modelStatus,modelResolver,run
     }
   }
   async function boot(){
-    app=await createHarnessServer({port:0,dataDir,defaultCwd:cwd,maxConcurrentRuns,runtime:new Runtime(),desktop:new Desktop()});
+    // This suite exercises the preserved legacy receipt implementation, not production scheduling.
+    app=await createHarnessServer({port:0,dataDir,defaultCwd:cwd,maxConcurrentRuns,runtime:new Runtime(),desktop:new Desktop(),operationsFactory:options=>new OperationsStore(options)});
     apps.push(app);
     // Exercise the real poll path without spending a production polling interval per fixture tick.
     app.operations.pollMs=50;

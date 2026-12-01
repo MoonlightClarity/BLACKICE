@@ -13,10 +13,10 @@ import { layoutWorkflowCanvas,canvasEdgePath,CANVAS_NODE_WIDTH,CANVAS_NODE_HEIGH
 export function createWorkflowWorkspace(context) {
   const {mount,onNavigate}=context;
   mount.innerHTML='<div class="next-panel next-workflows-workspace next-visual-workspace"><div class="next-panel-inner">'+
-    '<header class="next-panel-head"><div><h1>Saved workflows</h1><p>Build reusable multi-agent workflows. Run one now, or use it in a cronjob.</p></div>'+
-    '<button type="button" id="next-workflows-back">Open Cronjobs</button></header>'+
+    '<header class="next-panel-head"><div><h1>Saved workflows</h1><p>Build reusable multi-agent workflows and run them when needed. Use Goals in chat for ongoing work.</p></div>'+
+    '<button type="button" id="next-workflows-back">Open schedule history</button></header>'+
     '<section id="next-workflows-editor" aria-label="Saved workflow management"></section></div></div>';
-  mount.querySelector('#next-workflows-back').addEventListener('click',()=>onNavigate?.('cronjobs'));
+  mount.querySelector('#next-workflows-back').addEventListener('click',()=>onNavigate?.('schedule-history'));
   const editor=createWorkflowActivityUI({...context,mount:mount.querySelector('#next-workflows-editor')});
   return {...editor,destroy(){editor.destroy();mount.innerHTML='';}};
 }

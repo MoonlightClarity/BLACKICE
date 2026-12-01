@@ -134,17 +134,34 @@ test('document-change uncertain or dispatched effects retain strict cap', async 
     assert.equal(f.cancellations.length, 1);
   }
 });
-test('per-turn call quota also protects against a pipelined flood of successful calls', async () => {
+test('successful native tools continue beyond the former 2048-call ceiling', async () => {
   let dispatched = 0;
   const f = fixture(async () => { dispatched++; return goodReceipt; });
-  for (let i = 0; i < CODEX_DYNAMIC_TOOL_LIMITS.callsPerTurn; i++) await f.invoke(i);
-  assert.equal(dispatched, CODEX_DYNAMIC_TOOL_LIMITS.callsPerTurn);
+  for (let i = 0; i < 2052; i++) {
+    if (i % 64 === 0) f.notifyItem('reasoning', i);
+    await f.invoke(i);
+  }
+  assert.equal(dispatched, 2052);
   assert.equal(f.cancellations.length, 0);
-  await f.invoke(CODEX_DYNAMIC_TOOL_LIMITS.callsPerTurn);
-  assert.equal(f.state.cancelError?.code, 'CODEX_TOOL_CALL_LIMIT');
-  assert.equal(dispatched, CODEX_DYNAMIC_TOOL_LIMITS.callsPerTurn);
+  assert.equal(f.state.cancelError, undefined);
+  assert.equal(f.state.dynamicToolCallCount, 2052);
+  assert.equal(f.replies.length, 2052);
+  assert.equal(f.events.filter(event => event.type === 'tool.result' && event.success).length, 2052);
+});
+
+test('a long productive native turn still stops a real repeated failure and refuses later calls', async () => {
+  let dispatched = 0, fail = false;
+  const f = fixture(async () => { dispatched++; return fail ? errorReceipt : goodReceipt; });
+  for (let i = 0; i < 2052; i++) await f.invoke(i);
+  assert.equal(f.cancellations.length, 0);
+  fail = true;
+  for (let i = 0; i < CODEX_DYNAMIC_TOOL_LIMITS.repeatedFailure; i++) await f.invoke(2052 + i);
+  assert.equal(f.state.cancelError?.code, 'CODEX_TOOL_FAILURE_LOOP');
   assert.equal(f.cancellations.length, 1);
-  assert.equal(f.state.dynamicToolCallCount, CODEX_DYNAMIC_TOOL_LIMITS.callsPerTurn);
+  assert.equal(dispatched, 2052 + CODEX_DYNAMIC_TOOL_LIMITS.repeatedFailure);
+  await f.invoke(9999);
+  assert.equal(dispatched, 2052 + CODEX_DYNAMIC_TOOL_LIMITS.repeatedFailure);
+  assert.equal(f.cancellations.length, 1);
 });
 
 test('parallel distinct workspace read failures allow receipt feedback and corrected reads', async () => {

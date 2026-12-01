@@ -50,7 +50,9 @@ export async function exerciseTaskManagement({evaluate,send,until,fixture,counts
     assert.equal(fixture.calls.slice(catalogCalls).some(call=>call==='GET /api/runs'),false,'Lifecycle management stays metadata-only');
     counts.chatLifecycle={archive:true,trash:true,restore:true,bulk:true,metadataOnly:true};
     await bucket('active');
-    await click('[data-space="cronjobs"]');await click('#next-cronjobs-manage-workflows');
+    await evaluate('location.hash="schedule-history";true');
+    await until(()=>evaluate('Boolean(document.querySelector("#schedule-history-workflows")) && !document.querySelector("[data-workspace=schedule-history]").hidden'),'Saved history navigation');
+    await click('#schedule-history-workflows');
     await until(()=>evaluate('Boolean(document.querySelector("#next-workflow-refresh"))'),'Workflow manager for explicit template deletion');
     await click('#next-workflow-refresh');
     await until(()=>evaluate('Boolean(document.querySelector('+JSON.stringify('#next-workflow-choice option[value="'+templateId+'"]')+'))'),'Disposable workflow appears in bounded catalog');
@@ -81,7 +83,12 @@ export async function exerciseTaskManagement({evaluate,send,until,fixture,counts
     await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:geometry.x,y:geometry.y});
     await send('Input.dispatchMouseEvent',{type:'mousePressed',x:geometry.x,y:geometry.y,button:'left',clickCount:1});
     await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:geometry.x,y:geometry.y,button:'left',clickCount:1});
+    await until(()=>evaluate('document.querySelector("#next-chat-trash-dialog").open'),'Pointer Archive opens confirmation');
+    assert.equal(fixture.state.taskHistoryStates[ids[0]],'active','Pointer selection waits for explicit confirmation');
+    const pointerArchives=fixture.calls.filter(call=>call==='POST /api/conversations/'+ids[0]+'/archive').length;
+    await click('#next-chat-trash-confirm');
     await until(()=>fixture.state.taskHistoryStates[ids[0]]==='archived','Pointer archive in Chat');
+    assert.equal(fixture.calls.filter(call=>call==='POST /api/conversations/'+ids[0]+'/archive').length,pointerArchives+1,'Pointer archive is confirmed exactly once');
     counts.taskManagementMinimumGeometry={width:780,height:560,scale:1.5,actionHit:true,pointerArchive:true};
   } finally {
     if(emulated)await send('Emulation.clearDeviceMetricsOverride');

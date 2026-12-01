@@ -37,7 +37,7 @@ test('Tasks mounts recurring schedules and job history in its own workspace, not
   const f=fixture(t);
   await f.ui.openOperations({embedded:true});
   assert.match(f.tasksMount.innerHTML,/id="operations-view"/);
-  assert.match(f.tasksMount.innerHTML,/Scheduled jobs, recurring tasks/);
+  assert.match(f.tasksMount.innerHTML,/Saved schedules, jobs, and local results/);
   assert.match(f.tasksView.innerHTML,/Saved schedules/);
   assert.match(f.tasksView.innerHTML,/Job history/);
   assert.equal(f.modals.length,0);
@@ -152,13 +152,13 @@ test('swarm submit is exclusive while saving and failed validation leaves its fo
 });
 
 test('waiting for a workflow never replaces a newer modal or a newer workspace view',async t=>{
-  let release;const f=fixture(t,{getWorkflow:()=>new Promise(resolve=>{release=resolve;})});const pending=f.ui.deployWorkflow();f.replaceModal('other','Another dialog');release(workflow());await pending;assert.equal(f.modals.at(-1).id,'other');assert.equal(f.modals.filter(modal=>modal.id==='deployment').length,0);
-  const next=f.ui.deployWorkflow();f.navigate();release(workflow());await next;assert.equal(f.modals.at(-1).id,'other');assert.equal(f.modals.filter(modal=>modal.id==='deployment').length,0);
+  let release;const f=fixture(t,{getWorkflow:()=>new Promise(resolve=>{release=resolve;})});const pending=f.ui.deployWorkflow();await new Promise(resolve=>setImmediate(resolve));assert.equal(typeof release,'function');f.replaceModal('other','Another dialog');release(workflow());await pending;assert.equal(f.modals.at(-1).id,'other');assert.equal(f.modals.filter(modal=>modal.id==='deployment').length,0);
+  const next=f.ui.deployWorkflow();await new Promise(resolve=>setImmediate(resolve));f.navigate();release(workflow());await next;assert.equal(f.modals.at(-1).id,'other');assert.equal(f.modals.filter(modal=>modal.id==='deployment').length,0);
 });
 
 for(const failure of [false,true])test(`a late operation save ${failure?'failure':'success'} cannot replace or report errors in a newer swarm dialog`,async t=>{
-  let release,reject;const f=fixture(t,{api:(path,method)=>method==='POST'?new Promise((resolve,no)=>{release=resolve;reject=no;}):undefined});await f.ui.deployWorkflow();const form=f.elements.get('#deployment-form'),saving=f.submit(form);f.ui.openSwarm();const newForm=f.elements.get('#swarm-form');
-  if(failure)reject(new Error('Old operation save failed.'));else release({});await saving;assert.equal(f.modals.at(-1).id,'swarm');assert.strictEqual(f.elements.get('#swarm-form'),newForm);assert.equal(f.requests.filter(request=>request.path==='/api/operations').length,0);assert.deepEqual(f.messages,[]);
+  let release,reject;const f=fixture(t,{api:(path,method)=>method==='POST'?new Promise((resolve,no)=>{release=resolve;reject=no;}):undefined});await f.ui.deployWorkflow();const archiveReads=f.requests.filter(request=>request.path==='/api/operations').length;const form=f.elements.get('#deployment-form'),saving=f.submit(form);f.ui.openSwarm();const newForm=f.elements.get('#swarm-form');
+  if(failure)reject(new Error('Old operation save failed.'));else release({});await saving;assert.equal(f.modals.at(-1).id,'swarm');assert.strictEqual(f.elements.get('#swarm-form'),newForm);assert.equal(f.requests.filter(request=>request.path==='/api/operations').length,archiveReads,'late completion cannot refresh another view');assert.deepEqual(f.messages,[]);
   await f.submit(newForm);assert.equal(f.created.length,1,'a pending or completed older modal cannot lock an unrelated form');assert.equal(f.closed(),1);
 });
 
@@ -209,7 +209,7 @@ test('schedule previews are read only, keep the newest choice and cannot update 
 
 test('saved schedules describe local recurrence, next time and pause state in the manager',async t=>{
   const deployment={id:'calendar',name:'Morning task',revision:1,input:'Read actual work',cwd:'C:\\fixture',workflow:workflow(),trigger:{type:'cron',expression:'0 9 * * 1-5',timezone:'America/New_York'},overlap:'parallel',retry:{maxAttempts:0,backoffSeconds:30},enabled:true,nextAt:Date.UTC(2026,9,19,13)},f=fixture(t,{deployments:[deployment],api:path=>path==='/api/operations'?{status:{paused:true,running:0,queued:0},deployments:[deployment],jobs:[]}:undefined});
-  await f.ui.openOperations();const html=f.elements.get('#operations-view').innerHTML;assert.match(html,/Weekdays at 9:00 AM/);assert.match(html,/America\/New_York/);assert.match(html,/Next:/);assert.match(html,/Schedules are paused/);assert.match(html,/data-op="schedule"/);assert.match(f.modals.at(-1).html,/Schedules &amp; cronjobs/);
+  await f.ui.openOperations();const html=f.elements.get('#operations-view').innerHTML;assert.match(html,/Weekdays at 9:00 AM/);assert.match(html,/America\/New_York/);assert.match(html,/Next:/);assert.match(html,/Schedules are paused/);assert.match(html,/data-op="schedule"/);assert.match(f.modals.at(-1).html,/Schedule history/);
 });
 
 test('swarm creation starts from a single goal and hands that task directly to the run callback',async t=>{

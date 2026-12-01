@@ -51,8 +51,8 @@ export async function exerciseWorkflowManager({evaluate,send,until,fixture,count
   const draft='Unsubmitted workflow manager navigation draft';
   await evaluate('(()=>{document.querySelector("#next-workflow-launch").open=true;const field=document.querySelector("#next-workflow-prompt");field.value='+JSON.stringify(draft)+';field.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
   await click("#next-workflows-back");
-  await until(()=>evaluate('!document.querySelector("[data-workspace=cronjobs]").hidden'),"Back to Cronjobs");
-  await click("#next-cronjobs-manage-workflows");
+  await until(()=>evaluate('!document.querySelector("[data-workspace=schedule-history]").hidden'),"Back to saved schedule history");
+  await click("#schedule-history-workflows");
   await until(()=>evaluate('document.querySelectorAll("#next-workflow-map [data-stage-id]").length===3'),'Workflow map returns');
   assert.equal(await evaluate('document.querySelector("#next-workflow-prompt").value'),draft,'Launch draft survives panel and workspace navigation.');
   assert.deepEqual(writes(),before);
@@ -78,85 +78,51 @@ export async function exerciseWorkflowManager({evaluate,send,until,fixture,count
 export async function exerciseCronjobs({evaluate,send,until,fixture,counts}) {
   const click=selector=>evaluate('document.querySelector('+JSON.stringify(selector)+').click();true');
   const field=(selector,value)=>evaluate('(()=>{const f=document.querySelector('+JSON.stringify(selector)+');f.value='+JSON.stringify(value)+';f.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
-  const selected=tab=>until(()=>evaluate('document.querySelector("#next-tasks-tab-'+tab+'")?.getAttribute("aria-selected")==="true"'),'Cronjobs '+tab);
-  const id=fixture.state.deployments[0].id;
-  await until(()=>evaluate('Boolean(document.querySelector("[data-schedule-inspect]"))'),'Saved cronjob visible');
-  assert.equal(await evaluate('document.querySelector(".next-tab[data-space=cronjobs]").textContent.trim()'),'Cronjobs');
-  assert.equal(await evaluate('document.querySelectorAll(".next-tab[data-space=tasks],.next-tab[data-space=activity]").length'),0);
-  await field('#next-tasks-form [name=input]','Unsubmitted cronjob draft');
-  const writes=fixture.state.scheduledWrites.length;
-  await click('#next-tasks-preview');
-  await until(()=>evaluate('document.querySelector("#next-tasks-preview-output").textContent.includes("2026-11-12 09:00 UTC")'),'Actual preview occurrence shown');
-  for(const hash of ['tasks','activity','tasks']){
+  const writes=()=>({creates:fixture.state.scheduledWrites.length,mutations:fixture.state.scheduleMutations.length,acknowledgements:fixture.state.resultAcknowledgements.length,runs:fixture.state.submittedRuns.length});
+  const before=writes(),saved=JSON.stringify({deployments:fixture.state.deployments,jobs:fixture.state.jobs});
+  await until(()=>evaluate('Boolean(document.querySelector("#schedule-history-heading"))'),'Saved history module served and mounted');
+  assert.equal(await evaluate('document.querySelector(".next-tab[data-space=cronjobs]")'),null);
+  assert.equal(await evaluate('Boolean(document.querySelector("#next-tasks-form"))'),false);
+  assert.match(await evaluate('document.querySelector(".next-schedule-history").textContent'),/Cronjobs have been retired.*Goal/);
+  assert.ok(await evaluate('performance.getEntriesByType("resource").some(entry=>entry.name.includes("/next/workspaces/schedule-history.mjs"))'),'Browser imported the served history module');
+  for(const hash of ['tasks','activity','cronjobs']){
     await evaluate('location.hash='+JSON.stringify(hash)+';true');
-    await until(()=>evaluate('location.hash==="#cronjobs"'),'Legacy hash normalized');
-    assert.equal(await evaluate('document.querySelector("#next-tasks-form [name=input]").value'),'Unsubmitted cronjob draft');
+    await until(()=>evaluate('location.hash==="#schedule-history"'),'Retired hash normalized to history');
   }
-  await click('#next-tasks-close-create');await click('#next-tasks-new-schedule');
-  assert.equal(await evaluate('document.querySelector("#next-tasks-form [name=input]").value'),'Unsubmitted cronjob draft');
-  await click('[data-space="settings"]');await click('[data-space="cronjobs"]');
-  await until(()=>evaluate('!document.querySelector("[data-workspace=cronjobs]").hidden'),'Cronjobs reentry');
-  assert.equal(await evaluate('document.querySelector("#next-tasks-form [name=input]").value'),'Unsubmitted cronjob draft');
-  assert.equal(fixture.state.scheduledWrites.length,writes);
-  await click('[data-schedule-inspect="'+id+'"]');await click('[data-schedule-edit-open="'+id+'"]');
-  const edit='[data-schedule-edit="'+id+'"]';
-  await field(edit+' [name=name]','Unsaved cronjob edit');
-  await click('[data-space="chat"]');await click('[data-space="cronjobs"]');
-  assert.equal(await evaluate('document.querySelector('+JSON.stringify(edit+' [name=name]')+').value'),'Unsaved cronjob edit','Schedule draft survives workspace navigation');
-  await click('[data-schedule-cancel="'+id+'"]');
-  assert.equal(fixture.state.deployments[0].name,'Fixture scheduled review','Cancel must discard edits without persistence');
-  await click('[data-schedule-edit-open="'+id+'"]');
-  await field(edit+' [name=name]','Revised scheduled review');
-  await field(edit+' [name=input]','Revised saved evidence instructions');
-  await evaluate('document.querySelector('+JSON.stringify(edit)+').requestSubmit();document.querySelector('+JSON.stringify(edit)+').requestSubmit();true');
-  await until(()=>fixture.state.scheduleMutations.length===1,'Explicit schedule edit saved once');
-  assert.equal(fixture.state.deployments[0].name,'Revised scheduled review');
-  assert.equal(fixture.state.deployments[0].input,'Revised saved evidence instructions');
-  assert.equal(fixture.state.scheduleMutations[0].body.expectedRevision,1);
-  await until(()=>evaluate('document.querySelector('+JSON.stringify('[data-schedule-toggle="'+id+'"]')+')?.disabled===false'),'Enable available');
-  await click('[data-schedule-toggle="'+id+'"]');
-  await until(()=>fixture.state.deployments[0].enabled,'Cronjob enabled');
-  await until(()=>evaluate('!document.querySelector("#next-tasks-pause").disabled'),'Pause available');
-  await click('#next-tasks-pause');await until(()=>fixture.state.operationsPaused,'Scheduler paused');
-  await until(()=>evaluate('document.querySelector("#next-tasks-info").textContent.includes("Schedules paused")'),'Pause receipt visible');
-  await click('#next-tasks-resume');await until(()=>!fixture.state.operationsPaused,'Scheduler resumed');
-  await until(()=>evaluate('document.querySelector("#next-tasks-info").textContent.includes("Schedules ready")'),'Resume receipt visible');
-  fixture.state.jobs.push(...Array.from({length:40},(_,i)=>({id:'cronjob-result-'+i,deploymentId:id,deploymentName:'Revised scheduled review',
-    deploymentRevision:2,status:'completed',source:'schedule',createdAt:'2026-11-11T12:00:00Z',
-    runId:'sample-run-49',attempts:[{number:1,runId:'sample-run-49',status:'completed'}],
-    ...(i===0?{delivery:{state:'available',revision:1,sourceRunId:'sample-run-49',outcome:'completed',availableAt:'2026-11-11T12:01:00Z',preview:'Verified synthetic cronjob result'}}:{})})));
-  await click('#next-tasks-refresh');
-  await evaluate('document.querySelector("#next-tasks-tab-schedules").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));true');
-  await selected('results');
-  await until(()=>evaluate('document.querySelector("#next-tasks-results").textContent.includes("Verified synthetic cronjob result")'),'Local Results receipt');
-  assert.equal(await evaluate('document.querySelectorAll(".next-task-panel:not([hidden])").length'),1);
-  await click('[data-result-acknowledge="cronjob-result-0"]');
-  await until(()=>fixture.state.resultAcknowledgements.length===1,'Result explicitly acknowledged once');
-  await until(()=>evaluate('document.querySelector("#next-tasks-results").textContent.includes("Reviewed")'),'Reviewed receipt visible');
-  await evaluate('document.querySelector("#next-tasks-tab-results").dispatchEvent(new KeyboardEvent("keydown",{key:"End",bubbles:true}));true');
-  await selected('jobs');
-  await until(()=>evaluate('document.querySelectorAll("#next-tasks-jobs [data-job-id]").length===35'),'Bounded job history');
-  await click('#next-tasks-jobs-more');
-  assert.equal(await evaluate('document.querySelectorAll("#next-tasks-jobs [data-job-id]").length'),40);
-  await evaluate('document.querySelector("[data-job-inspect]").open=true;true');
-  assert.match(await evaluate('document.querySelector("[data-job-inspect]").textContent'),/Schedule revision.*2/);
-  await click('[data-job-run-id="sample-run-49"]');
-  await until(()=>evaluate('document.querySelector(".next-tab[data-space=chat]").getAttribute("aria-selected")==="true"'),'History opens saved run in Chat');
-  await click('[data-space="cronjobs"]');await selected('jobs');
-  await evaluate('document.querySelector("#next-tasks-tab-jobs").dispatchEvent(new KeyboardEvent("keydown",{key:"Home",bubbles:true}));true');await selected('schedules');
-  await click('#next-tasks-close-create');
-  await capture(send,'cronjobs-desktop');
+  assert.equal(await evaluate('document.querySelectorAll("[data-workspace=\\\"schedule-history\\\"]").length'),1);
+  await click('[data-space="settings"]');
+  await until(()=>evaluate('Boolean(document.querySelector("#next-settings-section-storage"))'),'Storage settings navigation');
+  await click('#next-settings-section-storage');
+  await until(()=>evaluate('Boolean(document.querySelector("#storage-saved-usage a[href=\\\"#schedule-history\\\"]"))'),'Saved history link in Storage');
+  await click('#storage-saved-usage a[href="#schedule-history"]');
+  await until(()=>evaluate('!document.querySelector("[data-workspace=\\\"schedule-history\\\"]").hidden'),'History reentry from Settings');
+  await until(()=>evaluate('document.querySelectorAll("[data-history-job]").length===25'),'Bounded saved jobs page');
+  await click('#schedule-history-next');
+  assert.equal(await evaluate('document.querySelectorAll("[data-history-job]").length'),15);
+  await field('#schedule-history-search','saved failure 39');
+  assert.equal(await evaluate('document.querySelectorAll("[data-history-job]").length'),1);
+  await field('#schedule-history-search','');
+  await click('[data-history-job="retired-job-0"]');
+  assert.match(await evaluate('document.querySelector("#schedule-history-detail").textContent'),/Saved status: running. Execution retired/);
+  assert.match(await evaluate('document.querySelector("#schedule-history-detail").textContent'),/Verified saved cronjob result/);
+  await click('[data-history-run="sample-run-49"]');
+  await until(()=>evaluate('document.querySelector(".next-tab[data-space=chat]").getAttribute("aria-selected")==="true"'),'Saved result opens Chat');
+  await until(()=>evaluate('Boolean(document.querySelector("[data-run-id=sample-run-49]"))'),'Exact recorded run visible');
+  await evaluate('location.hash="schedule-history";true');
+  await until(()=>evaluate('!document.querySelector("[data-workspace=\\\"schedule-history\\\"]").hidden'),'Return to saved history');
+  await capture(send,'cronjobs-retired-history-desktop');
   for(const width of [780,390]){
-  await send('Emulation.setDeviceMetricsOverride',{width,height:560,deviceScaleFactor:1.5,mobile:false});
-  try{
-    await evaluate('document.querySelector("#next-toast").replaceChildren();true');
-    for(const selector of ['#next-cronjobs-manage-workflows','#next-tasks-new-schedule','#next-tasks-tab-results']){
-      const geometry=await evaluate('(()=>{const n=document.querySelector('+JSON.stringify(selector)+');n.scrollIntoView({block:"center"});const r=n.getBoundingClientRect();return {hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===n,top:r.top,bottom:r.bottom,overflow:document.documentElement.scrollWidth>innerWidth+1}})()');
-      assert.ok(geometry.hit&&geometry.top>=0&&geometry.bottom<=560&&!geometry.overflow,selector+' is reachable at minimum size');
-    }
-    if(width===390)await capture(send,'cronjobs-narrow');
-  }finally{await send('Emulation.clearDeviceMetricsOverride');}
+    await send('Emulation.setDeviceMetricsOverride',{width,height:560,deviceScaleFactor:1.5,mobile:false});
+    try{
+      await evaluate('document.querySelector("#next-toast").replaceChildren();true');
+      for(const selector of ['#schedule-history-chat','#schedule-history-workflows','#schedule-history-search','#schedule-history-next']){
+        const geometry=await evaluate('(()=>{const n=document.querySelector('+JSON.stringify(selector)+');n.scrollIntoView({block:"center"});const r=n.getBoundingClientRect();return {hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===n,top:r.top,bottom:r.bottom,overflow:document.documentElement.scrollWidth>innerWidth+1}})()');
+        assert.ok(geometry.hit&&geometry.top>=0&&geometry.bottom<=560&&!geometry.overflow,selector+' reachable at '+width+'px');
+      }
+      if(width===390)await capture(send,'cronjobs-retired-history-narrow');
+    }finally{await send('Emulation.clearDeviceMetricsOverride');}
   }
-  assert.equal(fixture.state.scheduledWrites.length,writes,'Navigation and inspection never create additional cronjobs');
-  counts.cronjobsLifecycle={legacyHashes:true,draftPreserved:true,edit:true,cancel:true,enable:true,pauseResume:true,results:true,acknowledgeOnce:true,historyPagination:true,keyboard:true,narrow:true};
+  assert.deepEqual(writes(),before,'History navigation cannot create, edit, acknowledge, retry or start work');
+  assert.equal(JSON.stringify({deployments:fixture.state.deployments,jobs:fixture.state.jobs}),saved,'Saved record states remain unchanged');
+  counts.cronjobsRetired={legacyHashes:true,settingsLink:true,servedModule:true,historicalStates:true,readOnly:true,exactRun:true,pagination:true,search:true,narrow:true};
 }

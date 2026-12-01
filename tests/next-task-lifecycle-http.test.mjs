@@ -5,6 +5,7 @@ import { mkdtemp,readFile,rm } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHarnessServer } from '../server.mjs';
+import { OperationsStore } from '../lib/operations.mjs';
 import { fixtureDeploymentReadiness } from './fixture-deployment-readiness.mjs';
 import { changeTaskState,createTaskHistory } from '../public/next/workspaces/task-lifecycle.mjs';
 import { planningDOM } from './fixture-planning-dom.mjs';
@@ -24,12 +25,12 @@ class QuietRuntime extends EventEmitter{
     assert.fail('Managing saved work must not start an operational model turn.');
   }
 }
-async function fixture(t,{allowReadiness=false}={}){
+async function fixture(t,{allowReadiness=false,operationsFactory}={}){
   const directory=await mkdtemp(path.join(tmpdir(),'blackice-v2-task-lifecycle-')),dataDir=path.join(directory,'data'),cwd=path.join(directory,'workspace'),apps=[];
   let app,origin,cookie,runtime;
   async function boot(){
     runtime=new QuietRuntime();runtime.allowReadiness=allowReadiness;runtime.readinessCalls=[];
-    app=await createHarnessServer({port:0,dataDir,defaultCwd:cwd,runtime,autoAttachDesktop:false});apps.push(app);
+    app=await createHarnessServer({port:0,dataDir,defaultCwd:cwd,runtime,autoAttachDesktop:false,...(operationsFactory?{operationsFactory}:{})});apps.push(app);
     await app.operations.pause('Disposable lifecycle verification.');
     origin=await app.listen();const response=await fetch(origin);cookie=response.headers.get('set-cookie').split(';',1)[0];await response.arrayBuffer();
   }
@@ -114,8 +115,8 @@ test('real project Archive/Restore guards organization revisions and keeps its t
   listed=(await f.api('/api/projects')).projects.find(item=>item.id===project.id);assert.equal(listed.archived,false);assert.deepEqual(listed.tasks,project.tasks);
 });
 
-test('schedule removal and template deletion retain actual job history and saved run/workflow copies',async t=>{
-  const f=await fixture(t),template=await f.api('/api/workflows','POST',workflow());
+test('legacy schedule fixture retains actual job history and saved run/workflow copies after removal and template deletion',async t=>{
+  const f=await fixture(t,{operationsFactory:options=>new OperationsStore(options)}),template=await f.api('/api/workflows','POST',workflow());
   await f.seed('template-run');
   const schedule=await f.api('/api/operations/deployments','POST',{name:'Disposable scheduled work',input:'Retain original task',cwd:f.cwd,workflow:template,trigger:{type:'manual'},enabled:false});
   const scheduleCopy=structuredClone(f.app.operations.state.deployments.find(item=>item.id===schedule.id).workflow);

@@ -23,7 +23,7 @@ import {handleNativeWriteRecoveryHttp} from './lib/native-write-recovery-http.mj
 import { handleConversationGoalsHttp } from './lib/conversation-goals-http.mjs';
 import { conversationGoalsDirectTool } from './lib/conversation-goals-direct-tool.mjs';
 import { createActivityService } from './lib/activity.mjs';
-import { OperationsStore } from './lib/operations.mjs';
+import { createOperationsService, isRetiredCronRoute, cronRetiredError } from './lib/retired-operations.mjs';
 import {ProjectStore} from './lib/projects.mjs';
 import {MethodStore} from './lib/methods.mjs';
 import {CapabilityStore} from './lib/capabilities.mjs';
@@ -226,11 +226,9 @@ export async function createHarnessServer(options = {}) {
   engine.responseCycle=responseCycle;
   const planningDiagnostics=responseCycle?new PlanningDiagnostics({store:planningBrowser,cycles:responseCycle,runner:planningBrowserRuntime,getSettings:()=>runtimeSettings.get(),readRun:async id=>{try{return engine.getRun(id);}catch{return conversations.get(id);}}}):null;
   let providerStartupPending=true;
-  const operations=options.operations||new OperationsStore({dataDir,inbox,engine,conversationArchive:conversations,providerStartupPending:()=>providerStartupPending});
-  // Restore an intentionally unpaused scheduler after a clean host restart.
-  // OperationsStore still fails closed on conflicting, interrupted or uncertain receipts,
-  // preserves explicit Stop, and journals overdue occurrences instead of replaying them.
-  // Start the scheduler only after native task admission and connector authority are ready.
+  const operations=options.operations||(options.operationsFactory||createOperationsService)({dataDir,inbox,engine,conversationArchive:conversations,providerStartupPending:()=>providerStartupPending});
+  // Preserve saved schedule history without initializing the retired executor.
+  // Goals own ongoing work; this service starts no scheduler or outbound delivery.
   engine.operations=operations;
   const projects=await new ProjectStore({dataDir,engine,isPaused:()=>Boolean(engine.maintenanceRequested)}).init();
   guardArchivedProjectExecution(projects, planningOrganization);
@@ -585,6 +583,7 @@ export async function createHarnessServer(options = {}) {
         res.once('close',()=>{clearInterval(heartbeat);releaseObserver(run.id,res,group);});
         try{const snapshot=await group.starting;if(!res.destroyed&&!group.controller.signal.aborted)writeObserver(run.id,res,`data: ${JSON.stringify({type:'observe.ready',runId:run.id,data:{runId:run.id,sequence:snapshot.sequence,cwd:snapshot.cwd,coverage:snapshot.coverage,presentation:engine.getRun(run.id).observePresentation}})}\n\n`);}catch(error){if(!res.destroyed){if(writeObserver(run.id,res,`data: ${JSON.stringify({type:'observe.error',runId:run.id,data:{error:error.message}})}\n\n`))res.end();}}return;
       }
+      if(isRetiredCronRoute(operations,pathname,req.method))throw cronRetiredError();
       const hookMatch=pathname.match(/^\/hooks\/([a-zA-Z0-9_-]+)$/);
       if(hookMatch&&req.method==='POST'){
         if(closePromise||maintenanceRequested)return json(res,503,{error:'Relay is closing for maintenance.'});
@@ -1538,7 +1537,7 @@ export async function createHarnessServer(options = {}) {
         'chat/activity-inspector.mjs','chat/turn-receipts-inspector.mjs','chat/action-directory.mjs','chat/options-model.mjs','chat/artifacts.mjs','parity.css',
         'chat/reader-model.mjs','chat/reader-worker.mjs','chat/reader-client.mjs','chat/tool-failure.mjs','chat/browser-failure-diagnostic.mjs',
         // Native hosting UI assets are registered at the public root below.
-        'workspaces/planning.mjs','workspaces/planning-browser.mjs','workspaces/planning-current.mjs','workspaces/planning-current-model.mjs','workspaces/response-cycle-ui.mjs','workspaces/tradecraft-timeline.mjs','workspaces/planning-visual.mjs','workspaces/intelligence-planning-model.mjs','workspaces/intelligence-planning-ui.mjs','workspaces/intelligence-map-model.mjs','workspaces/intelligence-map-ui.mjs','workspaces/tasks.mjs','workspaces/schedule-folders.mjs','workspaces/schedule-inspection-model.mjs','workspaces/tasks-visual-model.mjs','workspaces/task-lifecycle.mjs','workspaces/workflow-execution.mjs',
+        'workspaces/planning.mjs','workspaces/planning-browser.mjs','workspaces/planning-current.mjs','workspaces/planning-current-model.mjs','workspaces/response-cycle-ui.mjs','workspaces/tradecraft-timeline.mjs','workspaces/planning-visual.mjs','workspaces/intelligence-planning-model.mjs','workspaces/intelligence-planning-ui.mjs','workspaces/intelligence-map-model.mjs','workspaces/intelligence-map-ui.mjs','workspaces/tasks.mjs','workspaces/schedule-history.mjs','workspaces/schedule-folders.mjs','workspaces/schedule-inspection-model.mjs','workspaces/tasks-visual-model.mjs','workspaces/task-lifecycle.mjs','workspaces/workflow-execution.mjs',
         'workspaces/workflow-editor.mjs','workspaces/workflow-edit-model.mjs',
         'workspaces/workflow-overview-model.mjs','workspaces/workflow-canvas-model.mjs','workspaces/workflow-canvas.mjs','workspaces/workflow-graph-author.mjs',
         'workspaces/workflow-graph-edit.mjs','workspaces/browser-folders.mjs','workspaces/browser-model.mjs','workspaces/browser-ownership-ui.mjs','workspaces/browser-usage-ui.mjs','workspaces/browser-scoped-cleanup-ui.mjs','workspaces/browser-native.mjs','workspaces/browser-personal.mjs',
@@ -1576,8 +1575,9 @@ export async function createHarnessServer(options = {}) {
       const emailDeliveryError = /^\/api\/email\/(?:compose|send|deliveries(?:\/[a-zA-Z0-9_-]+)?)$/.test(pathname) && typeof error.code === 'string' && /^[A-Z0-9_]{1,100}$/.test(error.code);
       const scheduleReadinessError = /^\/api\/operations\/deployments(?:\/[A-Za-z0-9_-]+(?:\/(?:readiness|trigger))?)?$/.test(pathname) && /^TASK_VIABILITY_[A-Z_]+$/.test(error.code || '');
       const planningRetirementError = ['PLANNING_CYCLE_RETIRED', 'PLANNING_EXECUTION_MODE_RETIRED'].includes(error.code);
+      const cronError = (pathname.startsWith('/hooks/') || pathname === '/api/operations' || pathname.startsWith('/api/operations/')) && ['CRONJOBS_RETIRED', 'CRON_HISTORY_UNAVAILABLE'].includes(error.code);
       const swarmError = pathname.startsWith('/api/swarm') && /^SWARM_[A-Z_]+$/.test(error.code || '');
-      if (!res.headersSent) json(res, error.status || (/not found/i.test(error.message) ? 404 : 400), { error: error.message, ...(emailRegistrationConflict ? { code: 'EMAIL_OAUTH_REVISION_CONFLICT' } : emailDeliveryError || scheduleReadinessError || planningRetirementError || swarmError || pathname === '/api/chatgpt-connector/prepare' && error.code === 'REMOTE_TAILSCALE_MISSING' ? { code: error.code } : {}), ...(swarmError && Number.isSafeInteger(error.currentRevision) ? { currentRevision: error.currentRevision } : {}) });
+      if (!res.headersSent) json(res, error.status || (/not found/i.test(error.message) ? 404 : 400), { error: error.message, ...(emailRegistrationConflict ? { code: 'EMAIL_OAUTH_REVISION_CONFLICT' } : emailDeliveryError || scheduleReadinessError || planningRetirementError || cronError || swarmError || pathname === '/api/chatgpt-connector/prepare' && error.code === 'REMOTE_TAILSCALE_MISSING' ? { code: error.code } : {}), ...(cronError && error.actionDispatched === false ? { actionDispatched: false } : {}), ...(swarmError && Number.isSafeInteger(error.currentRevision) ? { currentRevision: error.currentRevision } : {}) });
       else res.end();
     }
   });

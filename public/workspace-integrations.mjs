@@ -15,9 +15,17 @@ export function workspaceIntegrations(status = {}) {
       description: 'Shared dependencies, specialist work, review criteria and saved results.',
       state: projects.healthy === false ? 'Projects need attention' : projects.blockedReason ? 'Execution paused · plans and history available' : 'Plans and execution history',
       ready: projects.healthy !== false && !projects.blockedReason },
-    { id: 'schedules', action: 'operations', icon: 'clock', title: 'Schedules & jobs',
-      description: 'Calendar cron, timezones, pause controls and durable job receipts.',
-      state: operations.healthy === false ? 'Scheduler needs attention' : operations.blockedReason ? 'Paused · open schedules for details' : operations.paused ? 'Paused · runs while BLACKICE is open' : 'Runs while BLACKICE is open',
-      ready: operations.healthy !== false && !operations.paused && !operations.blockedReason },
+    { id: 'schedules', action: 'operations', icon: 'clock',
+      ...(operations.retired === true ? {
+        title: 'Schedule history',
+        description: 'Read saved schedules, job results and their original conversations. Use Goals for ongoing work.',
+        state: operations.available === true && operations.healthy !== false ? 'Read-only history' : 'Schedule history unavailable',
+        ready: operations.available === true && operations.healthy !== false,
+      } : {
+        title: 'Schedules & jobs',
+        description: 'Calendar cron, timezones, pause controls and durable job receipts.',
+        state: operations.healthy === false ? 'Scheduler needs attention' : operations.blockedReason ? 'Paused · open schedules for details' : operations.paused ? 'Paused · runs while BLACKICE is open' : 'Runs while BLACKICE is open',
+        ready: operations.healthy !== false && !operations.paused && !operations.blockedReason,
+      }) },
   ];
 }
