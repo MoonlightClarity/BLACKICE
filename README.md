@@ -15,7 +15,7 @@ BLACKICE gives models a contained browser, local files and commands, document to
 
 The guiding principle is **user sovereignty**: follow the user's intent, make delegated choices, recover from errors, and carry authorized work through to an observable result.
 
-[Download for Windows](https://github.com/MoonlightClarity/BLACKICE/releases/latest) · [Release notes](RELEASE-NOTES.md) · [Report an issue](https://github.com/MoonlightClarity/BLACKICE/issues)
+[Download for Windows](https://github.com/MoonlightClarity/BLACKICE/releases/latest) · [Release notes](RELEASE-NOTES.md) · [Report an issue](https://github.com/MoonlightClarity/BLACKICE/issues) · [Staging workflow demo](https://gist.github.com/MoonlightClarity/99cb6ae88a411391b9892c7c7c73b0d0)
 
 ## Get started
 
