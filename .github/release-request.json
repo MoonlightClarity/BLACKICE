@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.93",
+  "version": "2.40.94",
   "publish": true,
-  "appFingerprint": "8899a5d29618b33bd67f56d31866c810e278a5d13c3d818b883f0206f2dff21e",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.93.json",
+  "appFingerprint": "2f084ddb47cc2bfc1702ef6ac011b9e67a2fb9a83029d9da1c828613edba42af",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.94.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.93",
-    "reviewedAppFingerprint": "8899a5d29618b33bd67f56d31866c810e278a5d13c3d818b883f0206f2dff21e",
+    "reviewedVersion": "2.40.94",
+    "reviewedAppFingerprint": "2f084ddb47cc2bfc1702ef6ac011b9e67a2fb9a83029d9da1c828613edba42af",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Operator-reviewed product source ed09a853 includes published 2.40.92, incoming main feb96429, independently accepted development 15d9927a, and canonical HEAD 74372062. The canonical checkout retains 89 uncommitted entries; those unaccepted bytes remain preserved and are not asserted included. Owner SOUL and job-search profile edits and deletion tombstones are preserved separately for installation. This acknowledgement binds the observed lineage warning and accepted ancestry to this version and application fingerprint; source and exact-installer verification gates remain required."
+    "note": "Operator-reviewed product source f73f0d45 and its unchanged runtime include published 2.40.93, incoming main d5d2fcff, independently accepted development 15d9927a, and canonical HEAD 74372062. The canonical checkout retains 89 uncommitted entries; those unaccepted working bytes remain preserved and are not asserted included. Installation must preserve the current Relay profile, paused Goals, owner edits, deletion tombstones, and the three recovered Runtime Skills. This acknowledgement binds the observed lineage warning and accepted ancestry to this version and application fingerprint; the complete Windows source suite has passed, and exact-installer verification remains required."
   }
 }
