@@ -269,3 +269,25 @@ test('attachment PDF character ranges explicitly retain one-page behavior while 
   const ranged=await read({startPage:1,pageCount:2,startChar:0,charCount:200});assert.equal(ranged.pages.length,1);assert.equal(ranged.pages[0].text,'First page');assert.equal(ranged.nextPage,2);
   const next=await read({startPage:ranged.nextPage,charCount:200});assert.equal(next.pages[0].text,'Second page');assert.equal(next.nextPage,null);
 });
+
+test('workspace literal search returns compressed PDF page addresses and a usable continuation', async t => {
+  const directory = await fs.mkdtemp(path.join(tmpdir(), 'blackice-pdf-search-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'Search.pdf');
+  await fs.writeFile(file, pdf(Array.from({ length: 21 }, (_, i) => ({ text: i === 20 ? 'Page marker [.*]' : 'Earlier text' }))));
+  const handler = createWorkspaceToolHandler({ cwd: directory });
+  async function invoke(arguments_) {
+    const result = await handler({ name: 'relay_workspace', arguments: arguments_ });
+    assert.equal(result.success, true, result.contentItems[0].text);
+    return JSON.parse(result.contentItems[0].text);
+  }
+  const first = await invoke({ action: 'search', path: file, query: '[.*]' });
+  assert.deepEqual(first.matches, []);
+  assert.equal(first.truncated, true);
+  const next = first.partialDocuments[0].nextSearch;
+  assert.equal(next.startPage, 21);
+  const found = await invoke(next);
+  assert.equal(found.matches[0].page, 21);
+  assert.equal(found.matches[0].matchText, '[.*]');
+  assert.equal(found.truncated, false);
+});

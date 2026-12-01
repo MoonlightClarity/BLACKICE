@@ -433,3 +433,42 @@ test('an ENOENT text-search target suggests bounded rediscovery without claiming
  assert.equal(found.success,true);
  assert(parsed(found).matches.some(m=>path.basename(m.path)==='ledger-current.md'));
 });
+
+test('BOM-tagged UTF-16 preserves Unicode in reads and returns a clipped excerpt containing a late match', async t => {
+  const { handler, cwd } = await harness(t, { rgCommand: '__missing_rg__' });
+  const line = 'x'.repeat(620) + '東京 😀 LATE_MATCH';
+  const bytes = Buffer.from('\ufeffintro\n' + line, 'utf16le');
+  for (const [file, content] of [['little.txt', bytes], ['big.txt', Buffer.from(bytes).swap16()]]) {
+    await writeFile(path.join(cwd, file), content);
+    const read = parsed(await handler(call({ action: 'read', path: file, startLine: 2 })));
+    assert.equal(read.content, '2: ' + line);
+    const found = parsed(await handler(call({ action: 'search', path: file, query: '東京 😀 late_match' })));
+    assert.equal(found.matches[0].line, 2);
+    assert.equal(found.matches[0].truncated, true);
+    assert.equal(found.truncated, false);
+    assert.match(found.matches[0].text, /東京 😀 LATE_MATCH/);
+  }
+  await writeFile(path.join(cwd, 'broken.txt'), Buffer.from([255, 254, 65]));
+  assert.equal((await handler(call({ action: 'read', path: 'broken.txt' }))).success, false);
+  await writeFile(path.join(cwd, 'slides.pptx'), Buffer.from([80,75,0,0]));
+  const slides = parsed(await handler(call({ action: 'read', path: 'slides.pptx' })));
+  assert.equal(slides.code, 'WORKSPACE_PRESENTATION_CONVERSION');
+  assert.match(slides.error, /PowerPoint.*PDF.*startPage/);
+});
+
+test('an exact file with clipped ripgrep output returns a match-centered excerpt', async t => {
+  const { cwd } = await harness(t);
+  const script = path.join(cwd, 'fake-rg.cjs');
+  await writeFile(script, 'process.stdout.write("x".repeat(55000) + "LATE_MATCH")');
+  const handler = createWorkspaceToolHandler({ cwd, rgCommand: [process.execPath, script] });
+  const file = path.join(cwd, 'late.txt');
+  await writeFile(file, 'x'.repeat(55000) + 'LATE_MATCH');
+  const exact = parsed(await handler(call({ action: 'search', path: file, query: 'LATE_MATCH' })));
+  assert.equal(exact.matches[0].line, 1);
+  assert.match(exact.matches[0].text, /LATE_MATCH/);
+  assert.equal(exact.matches[0].truncated, true);
+  assert.equal(exact.truncated, false);
+  const folder = parsed(await handler(call({ action: 'search', path: cwd, query: 'LATE_MATCH' })));
+  assert.equal(folder.truncated, true);
+  assert.match(folder.captureNote, /can end before its match/);
+});

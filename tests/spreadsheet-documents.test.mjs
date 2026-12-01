@@ -156,3 +156,27 @@ test('direct connector advertises workbook parameters and returns stored metadat
   assert.equal(page.rows[0].cells[0].formula.text, 'NOW()');
   assert.equal(page.rows[0].cells[0].cachedValue, null);
 });
+
+test('workspace literal search resolves sparse XLSX cells, long strings, and stored formulas across sheets', async t => {
+  const directory = await fs.mkdtemp(path.join(tmpdir(), 'blackice-xlsx-search-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'Workbook.XLSX');
+  const sparse = prefix + '<row r="1048576"><c r="XFD1048576" t="inlineStr"><is><t>' +
+    'x'.repeat(2500) + 'Late marker</t></is></c></row>' + suffix;
+  await fs.writeFile(file, book({ 'data/sub/empty.xml': sparse }));
+  const handler = createWorkspaceToolHandler({ cwd: directory });
+  async function search(query) {
+    const result = await handler({ name: 'relay_workspace', arguments: { action: 'search', path: file, query } });
+    assert.equal(result.success, true, result.contentItems[0].text);
+    return JSON.parse(result.contentItems[0].text);
+  }
+  const late = await search('late MARKER');
+  assert.equal(late.matches[0].sheet, 'Hidden');
+  assert.equal(late.matches[0].cell, 'XFD1048576');
+  assert.equal(late.matches[0].field, 'value');
+  assert.match(late.matches[0].text, /Late marker/);
+  assert.equal(late.matches[0].truncated, true);
+  assert.deepEqual(late.partialDocuments[0].skippedSheets, ['External']);
+  assert.equal((await search('Café 🦊 & 水')).matches[0].cell, 'A1');
+  assert.equal((await search('1+1')).matches[0].field, 'formula');
+});

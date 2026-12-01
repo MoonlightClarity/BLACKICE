@@ -153,3 +153,43 @@ test('relay_find_files discovered DOCX reads directly by path, paginates extract
   const { evidence } = await normalizeHostOperationResult(await workspace(call), { call, descriptor: await workspace.describeOperation(call) });
   assert.ok(!evidence.some(row => row.kind === 'source-coverage'), 'extracted DOCX lines are not raw-file coverage');
 });
+
+test('workspace searches the extracted Word lines by exact path and folder through both search backends', async t => {
+  const { dir } = await fixture(t);
+  const folder = path.join(dir, 'documents');
+  await fs.mkdir(folder);
+  const file = path.join(folder, 'Extract.DOCX');
+  await fs.writeFile(file, word());
+  const fake = path.join(dir, 'rg.cjs');
+  await fs.writeFile(fake, "if (process.argv.includes('--files')) process.stdout.write(" + JSON.stringify(file) + "+'\\0');else process.exitCode=1");
+  for (const rgCommand of ['__missing_rg__', [process.execPath, fake]]) {
+    const handler = createWorkspaceToolHandler({ cwd: folder, rgCommand });
+    for (const selected of [file, folder]) {
+      const result = await handler({ name: 'relay_workspace', arguments: { action: 'search', path: selected, query: 'Contact header' } });
+      assert.equal(result.success, true, result.contentItems[0].text);
+      const body = JSON.parse(result.contentItems[0].text);
+      assert.equal(body.matches.length, 1);
+      const { line, text, path: matchedFile } = body.matches[0];
+      assert.equal(matchedFile, file);
+      assert.equal(text, 'Contact header');
+      const read = await handler({ name: 'relay_workspace', arguments: { action: 'read', path: file, startLine: line, lineCount: 1 } });
+      assert.equal(JSON.parse(read.contentItems[0].text).content, line + ': ' + text);
+    }
+  }
+});
+
+test('ripgrep document discovery honors ignore rules with uppercase extensions', async t => {
+  const { spawnSync } = await import('node:child_process');
+  if (spawnSync('rg', ['--version'], { windowsHide: true }).status !== 0) return t.skip('ripgrep unavailable');
+  const { dir } = await fixture(t);
+  const folder = path.join(dir, 'ignored-documents');
+  await fs.mkdir(folder);
+  await fs.writeFile(path.join(folder, '.ignore'), 'Ignore.DOCX\n');
+  for (const name of ['Keep.DOCX', 'Ignore.DOCX']) await fs.writeFile(path.join(folder, name), word());
+  const handler = createWorkspaceToolHandler({ cwd: folder });
+  const result = await handler({ name: 'relay_workspace', arguments: { action: 'search', path: folder, query: 'Contact header' } });
+  assert.equal(result.success, true, result.contentItems[0].text);
+  const body = JSON.parse(result.contentItems[0].text);
+  assert.equal(body.engine, 'rg');
+  assert.deepEqual(body.matches.map(hit => path.basename(hit.path)), ['Keep.DOCX']);
+});
