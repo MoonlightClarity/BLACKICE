@@ -125,7 +125,10 @@ test('ordinary desktop quit closes the harness without persisting an emergency p
   const main = await readFile(new URL('../desktop/main.mjs', import.meta.url),'utf8');
   const source = main.slice(main.indexOf('async function detachDesktop('), main.indexOf('function profileMaintenance('));
   const diag={record:async()=>{},recordError:async()=>{},close:async()=>{}};
-  const {shutdown} = new Function('harness','diagnostics','profile',`
+  const recordingCalls = [], recoveryStarted = held(), recoveryClosed = held(), developerStarted = held(), developerClosed = held();
+  const browserRecoveryRecordings = { close: async () => { recordingCalls.push('recovery-start'); recoveryStarted.resolve(); await recoveryClosed.promise; recordingCalls.push('recovery-closed'); } };
+  const browserRecordings = { close: async () => { recordingCalls.push('developer-start'); developerStarted.resolve(); await developerClosed.promise; recordingCalls.push('developer-closed'); } };
+  const {shutdown} = new Function('harness','diagnostics','profile','browserRecoveryRecordings','browserRecordings',`
     let shutdownPromise, runtimeRecord, windowSaveTimer, restartReady, desktopRestart, rendererRecovery;
     const runtimeWriteChain=Promise.resolve(), restartClosing=false;
     const noop=()=>{};
@@ -136,11 +139,28 @@ test('ordinary desktop quit closes the harness without persisting an emergency p
     const app={getPath:()=>profile}, session={};
     ${source}
     return {shutdown};
-  `)(f.app,diag,f.directory);
+  `)(f.app,diag,f.directory,browserRecoveryRecordings,browserRecordings);
   const beforeOperations=f.app.operations.status(),beforeInbox=f.app.inbox.status();
   assert.equal(beforeOperations.paused,false);
   assert.equal(beforeInbox.paused,false);
-  await shutdown();
+  let settled = false;
+  const pending = shutdown();
+  pending.then(() => { settled = true; }, () => { settled = true; });
+  try {
+    await recoveryStarted.promise;
+    assert.equal(settled, false);
+    assert.deepEqual(recordingCalls, ['recovery-start']);
+    assert.equal(f.effects.includes('close'), false, 'Harness close must wait for the ordinary recording service.');
+    recoveryClosed.resolve();
+    await developerStarted.promise;
+    assert.equal(settled, false);
+    assert.deepEqual(recordingCalls, ['recovery-start', 'recovery-closed', 'developer-start']);
+    assert.equal(f.effects.includes('close'), false, 'Harness close must also wait for developer recordings.');
+  } finally {
+    recoveryClosed.resolve(); developerClosed.resolve();
+    await pending;
+  }
+  assert.deepEqual(recordingCalls, ['recovery-start', 'recovery-closed', 'developer-start', 'developer-closed']);
   const dir=path.join(f.directory,'data');
   for(const file of ['operations.json','inbox.json']){
     const {settings}=JSON.parse(await readFile(path.join(dir,file),'utf8'));

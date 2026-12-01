@@ -39,14 +39,15 @@ class Driver extends EventEmitter {
   async close() {}
 }
 
-function fixture(t) {
-  const driver = new Driver(), router = new BrowserRouter({ independent: driver }), browser = new BrowserWorkspace({ driver: router });
+function fixture(t, { recordings } = {}) {
+  const driver = new Driver(), router = new BrowserRouter({ independent: driver }), browser = new BrowserWorkspace({ driver: router, recordings });
   t.after(() => browser.close());
   return { driver, router, browser, handler: createBrowserToolHandler({ browser }) };
 }
 
 function request(action, tabId = 'chat') {
   return { action, browser: 'relay', tabId,
+    ...(action === 'recording' ? { operation: 'start' } : {}),
     ...(action === 'tab_mark' ? {inUse:true} : {}),
     ...(['open', 'navigate'].includes(action) ? { url: 'https://example.test/' } : {}),
     ...(['fill', 'select', 'click', 'hover', 'upload'].includes(action) ? { ref: 'observed-ref' } : {}),
@@ -59,7 +60,12 @@ function request(action, tabId = 'chat') {
 }
 
 test('every tool action rejects an explicit human ChatGPT tab before reaching its adapter', async t => {
-  const { driver, browser, handler } = fixture(t);
+  const recordingCalls = [];
+  const recordings = {
+    execute: async args => { recordingCalls.push(args); assert.fail('A reserved human tab reached the recording adapter.'); },
+    recordEvent: async () => {},
+  };
+  const { driver, browser, handler } = fixture(t, { recordings });
   for (const action of BROWSER_ACTIONS.filter(action => action !== 'interaction')) {
     await assert.rejects(browser.perform(request(action)), { code: 'BROWSER_HUMAN_CHAT_RESERVED', actionDispatched: false }, action);
     const result = await handler(call(request(action)));
@@ -67,6 +73,7 @@ test('every tool action rejects an explicit human ChatGPT tab before reaching it
     assert.doesNotMatch(JSON.stringify(result), new RegExp(privateMarker));
   }
   assert.deepEqual(driver.calls, []);
+  assert.deepEqual(recordingCalls, []);
 });
 
 test('active human tab defaults are denied while listing and ordinary new tabs stay usable', async t => {

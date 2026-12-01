@@ -29,10 +29,45 @@ const withoutDescriptions = value => Array.isArray(value) ? value.map(withoutDes
   ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'description').map(([key, item]) => [key, withoutDescriptions(item)])) : value;
 // The frozen 28f8 contract remains immutable. Assert each reviewed input-contract
 // change before projecting only those fields and the added causality receipts.
+const reviewedRecordingFields = {
+  recordingId: { type: 'string', minLength: 1, maxLength: 200, pattern: '^[a-zA-Z0-9_.:-]{1,200}$' },
+  durationMs: { type: 'integer', minimum: 1000, maximum: 300000 },
+  atMs: { type: 'integer', minimum: 0, maximum: 300000 },
+};
+const reviewedRecordingBranch = (operation, fields, required = []) => ({
+  type: 'object',
+  properties: { action: { const: 'recording' }, operation: { const: operation },
+    browser: {}, requestId: {}, conversationId: {},
+    ...Object.fromEntries(fields.map(key => [key, {}])) },
+  required: ['action', 'operation', ...required],
+  additionalProperties: false,
+});
 const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).map(tool => {
-  if (!['blackice_browser_action', 'blackice_browser_upload'].includes(tool.name)) return tool;
-  const { observationReceipt, ...properties } = tool.inputSchema.properties;
+  if (!['blackice_browser_read', 'blackice_browser_action', 'blackice_browser_upload'].includes(tool.name)) return tool;
   const previous = withoutDescriptions(frozenCatalog.tools.find(item => item.name === tool.name).inputSchema);
+  if (tool.name === 'blackice_browser_read') {
+    const { operation, recordingId, atMs, view, ...properties } = tool.inputSchema.properties;
+    assert.deepEqual(properties.action, { ...previous.properties.action,
+      enum: [...previous.properties.action.enum, 'recording'] }, 'Only recording is added to read actions');
+    assert.deepEqual(previous.properties.operation, { const: 'status' }, 'The legacy read operation permitted protection status only');
+    assert.deepEqual(operation, { enum: ['status', 'events', 'frame'] }, 'Recording inspection remains read-only');
+    assert.deepEqual(recordingId, reviewedRecordingFields.recordingId);
+    assert.deepEqual(atMs, reviewedRecordingFields.atMs);
+    assert.deepEqual(view, { type: 'string', const: 'structure' }, 'The reviewed snapshot view is bounded structure');
+    const expected = withoutDescriptions(withTaskContext({ oneOf: [
+      reviewedRecordingBranch('status', ['recordingId']),
+      reviewedRecordingBranch('events', ['recordingId', 'after', 'limit'], ['recordingId']),
+      reviewedRecordingBranch('frame', ['recordingId', 'atMs'], ['recordingId']),
+      { type: 'object', properties: { action: previous.properties.action } },
+    ] }));
+    assert.deepEqual(tool.inputSchema.oneOf, expected.oneOf, 'Read branches retain exact operation fields and task context');
+    const { oneOf, ...historicalSchema } = tool.inputSchema;
+    return { ...tool, inputSchema: { ...historicalSchema, properties: {
+      ...properties, action: { ...properties.action, enum: properties.action.enum.filter(name => name !== 'recording') },
+      operation: previous.properties.operation,
+    } } };
+  }
+  const { observationReceipt, ...properties } = tool.inputSchema.properties;
   if (tool.name === 'blackice_browser_upload') {
     // Target exclusivity now lives in DirectExecutionAPI's pre-admission validation.
     assert.equal(tool.inputSchema.oneOf, undefined, 'Upload alternatives are validated by the direct adapter');
@@ -41,10 +76,18 @@ const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).ma
     })).oneOf, 'Project only the reviewed historical upload alternatives');
     return { ...tool, inputSchema: { ...tool.inputSchema, properties, oneOf: previous.oneOf } };
   }
+  const { recordingId, durationMs, atMs, deltaX, deltaY, ...historicalProperties } = properties;
+  assert.deepEqual({ recordingId, durationMs, atMs }, reviewedRecordingFields);
+  assert.deepEqual({ deltaX, deltaY }, { deltaX: { type: 'number' }, deltaY: { type: 'number' } },
+    'Both wheel axes retain signed numeric movement');
+  assert.deepEqual(properties.action, { ...previous.properties.action,
+    enum: ['recording', ...previous.properties.action.enum] }, 'Only recording is added to write actions');
+  assert.deepEqual(properties.operation, { ...previous.properties.operation,
+    enum: [...previous.properties.operation.enum, 'start', 'stop', 'delete'] }, 'Recording mutation operations are explicit');
   const action = name => ({ type: 'string', const: name });
-  // Review the pointer split explicitly while preserving the frozen catalog.
+  // Review the pointer split and new shared fields before preserving the frozen catalog.
   const pointerProperties = excluded => Object.fromEntries(
-    [...Object.keys(previous.properties), 'observationReceipt']
+    [...Object.keys(previous.properties), 'observationReceipt', 'recordingId', 'durationMs', 'atMs', 'deltaX', 'deltaY']
       .filter(key => !excluded.includes(key)).map(key => [key, {}]));
   const expected = withoutDescriptions(withTaskContext({
     properties: {
@@ -70,6 +113,9 @@ const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).ma
           expectedUrl: { type: 'string', minLength: 1, maxLength: 20000 },
         }, required: ['action', 'x', 'y', 'expectedDocumentId', 'expectedUrl'], additionalProperties: false },
       { ...browserPressArgumentsSchema, properties: { action: action('press') }, required: ['action', 'key'] },
+      reviewedRecordingBranch('start', ['tabId', 'durationMs'], ['tabId']),
+      reviewedRecordingBranch('stop', ['recordingId'], ['recordingId']),
+      reviewedRecordingBranch('delete', ['recordingId'], ['recordingId']),
       { type: 'object', properties: { action: { type: 'string', enum: previous.properties.action.enum.filter(name => !['fill', 'type', 'press', 'click', 'hover'].includes(name)) } },
         required: ['action'] },
     ],
@@ -79,7 +125,9 @@ const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).ma
   assert.deepEqual(properties.modifiers, expected.properties.modifiers, 'Published modifiers must use the shared keyboard contract');
   const { oneOf, ...historicalSchema } = tool.inputSchema;
   return { ...tool, inputSchema: { ...historicalSchema, properties: {
-    ...properties, key: previous.properties.key, modifiers: previous.properties.modifiers,
+    ...historicalProperties, key: previous.properties.key, modifiers: previous.properties.modifiers,
+    action: { ...properties.action, enum: properties.action.enum.filter(name => name !== 'recording') },
+    operation: { ...properties.operation, enum: properties.operation.enum.filter(name => !['start', 'stop', 'delete'].includes(name)) },
   } } };
 });
 

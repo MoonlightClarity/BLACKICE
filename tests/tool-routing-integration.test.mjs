@@ -162,7 +162,7 @@ test('the legacy relay history setting preserves native continuation and contain
   assert.match(firstReceipt.instructions,/recordingId.*events.*frame.*atMs/);
   assert.match(browserDefinition.description, /BLACKICE's contained browser/);
   assert.match(browserDefinition.description, /expectedUrl, expectedDocumentId and x\/y in CSS pixels/);
-  assert.match(browserDefinition.description, /tabs lists this task's visible pages; an empty list does not mean the profile is signed out/);
+  assert.match(browserDefinition.description, /tabs lists this task's pages; empty does not mean signed out/);
   assert.match(browserDefinition.description, /foreign ownershipCandidates are not readable/);
   assert.doesNotMatch(browserDefinition.description, /relevant job boards|educated inference|First decompose/);
   const originalBrowserAudit=one.nodes.agent.instructionAudit.sections.find(item=>item.layer==='tool-definition'&&item.toolName==='relay_browser');

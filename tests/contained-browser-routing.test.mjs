@@ -6,14 +6,31 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {HarnessEngine} from '../lib/engine.mjs';
 import {BROWSER_TOOL} from '../lib/browser.mjs';
+import {validDirectArguments} from '../lib/direct-execution-api.mjs';
 import {BLACKICE_HARNESS_INSTRUCTIONS} from '../lib/harness-identity.mjs';
 import {createMissionWorkflow} from '../public/mission-model.mjs';
 
 test('contained browser exposes screenshot-relative visual control input with its document guard', () => {
  const fields=BROWSER_TOOL.inputSchema.properties;
- assert.match(fields.x.description,/visible page control/);
- assert.match(fields.x.description,/screenshot-relative CSS pixels/);
+ assert.match(fields.x.description,/CSS pixels.*current page viewport/);
+ assert.match(fields.x.description,/image X.*imageScale\.x/);
+ assert.match(fields.y.description,/CSS pixels.*current page viewport/);
+ assert.match(fields.y.description,/image Y.*imageScale\.y/);
+ assert.match(fields.y.description,/never use physical desktop coordinates/);
+ assert.ok(BROWSER_TOOL.description.includes('x=imageX/imageScale.x'));
+ assert.ok(BROWSER_TOOL.description.includes('y=imageY/imageScale.y'));
+ assert.match(BROWSER_TOOL.description,/expectedUrl, expectedDocumentId and x\/y in CSS pixels \(viewport\)/);
+ assert.match(BROWSER_TOOL.description,/fresh screenshot after scrolling, zooming or resizing/);
  assert.match(fields.expectedDocumentId.description,/coordinate input.*current screenshot's documentId and matching URL/);
+ for(const action of ['click','hover']){
+  const request={action,browser:'relay',tabId:'observed-tab',x:12.5,y:24.5,
+   expectedUrl:'https://example.test/visual',expectedDocumentId:'observed-document',observationMode:'initial'};
+  assert.equal(validDirectArguments(request,BROWSER_TOOL.inputSchema),true);
+  for(const key of ['expectedUrl','expectedDocumentId']){
+   const incomplete={...request};delete incomplete[key];
+   assert.equal(validDirectArguments(incomplete,BROWSER_TOOL.inputSchema),false,action+' requires '+key);
+  }
+ }
 });
 
 test('contained ownership and sign-in pause retain BLACKICE-only task browser routing',async t=>{
@@ -32,9 +49,9 @@ test('contained ownership and sign-in pause retain BLACKICE-only task browser ro
    const browserTool=options.dynamicTools.find(tool=>tool.name==='relay_browser');
    assert.equal(browserTool.description,BROWSER_TOOL.description);
    assert.match(browserTool.description,/foreign ownershipCandidates are not readable through this tool/);
-   assert.match(browserTool.description,/take_ownership adopts an eligible stopped task's page/);
-   assert.match(browserTool.description,/copy ownerKey to expectedOwnerKey, url to expectedUrl and documentId to expectedDocumentId from the same ownershipCandidates entry/);
-   assert.match(browserTool.description,/tabs lists this task's visible pages; an empty list does not mean the profile is signed out/);
+   assert.match(browserTool.description,/take_ownership: pass its tabId/);
+   assert.match(browserTool.description,/ownerKey to expectedOwnerKey, url to expectedUrl and documentId to expectedDocumentId from one eligible stopped-task ownershipCandidates row/);
+   assert.match(browserTool.description,/tabs lists this task's pages; empty does not mean signed out/);
    assert.doesNotMatch(browserTool.description,/First decompose|critical-path|relevant job boards|known webmail service/);
    assert.doesNotMatch(options.prompt,/Do not call (?:host )?Chrome|Preserve an in-progress form/);
    assert.equal(options.dynamicTools.some(tool=>tool.name==='relay_connections'),false);
