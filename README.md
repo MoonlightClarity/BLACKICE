@@ -8,6 +8,7 @@
 4. Long-horizon: goal mode and cronjobs. Can run overnight.
 5. Bidirectional. Codex, Claude, and so on can call it.
 6. Actively being developed. Not stable. Will probably be stable in about a week.
+7. Tested on GPT-6 Luna Medium. Performance is not guaranteed on models worse than that.
 
 **An open-source Windows desktop agent for carrying out your work with AI.**
 
