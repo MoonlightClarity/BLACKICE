@@ -191,3 +191,78 @@ test('possibly dispatched failures neither offer a corrected mutation nor create
  assert.equal(failed.success,false);assert.equal(failed.actionDispatched,true);
  assert.equal(body(failed).recovery?.argumentPatch,undefined);assert.equal(failed.browserRecovery,undefined);
 });
+
+
+for(const [name,action,input] of [
+ ['coordinate click','click',{x:25,y:40}],
+ ['coordinate hover','hover',{x:25,y:40}],
+ ['coordinate wheel','scroll',{x:25,y:40,deltaX:0,deltaY:80}],
+ ['directional scroll','scroll',{direction:'down',amount:80}],
+ ['key press','press',{key:'Tab'}],
+]){
+ test(name+' gets an exact current receipt correction without dispatching or replaying input',async t=>{
+  const f=fixture(t),token=await selected(f);
+  const original={...input,expectedUrl:url,expectedDocumentId:documentId};
+  const before=f.calls.filter(call=>call.action===action).length;
+  const failed=await f.handler(invoke(action,original,'missing-'+name));
+  assert.equal(failed.code,'BROWSER_REOBSERVE_REQUIRED');
+  assert.equal(failed.actionDispatched,false);assert.equal(failed.inputDispatched,false);
+  assert.equal(f.calls.filter(call=>call.action===action).length,before);
+  const recovery=body(failed).recovery;
+  assert.deepEqual(recovery.argumentPatch,{browser:'relay',tabId:'one',
+   expectedUrl:url,expectedDocumentId:documentId,observationReceipt:token});
+  assert.equal(recovery.observationReceiptPreserved,true);assert.equal(recovery.replayOriginal,false);
+  const corrected=invoke(action,{...original,...recovery.argumentPatch},'corrected-'+name);
+  assert.equal(validDirectArguments(corrected.arguments,BROWSER_TOOL.inputSchema),true);
+  const result=await f.next()(corrected);
+  assert.equal(result.success,true,JSON.stringify(result));
+  assert.deepEqual(result.browserRecovery.recoveredCallIds,['missing-'+name]);
+  assert.equal(f.calls.filter(call=>call.action===action).length,before+1);
+  const replay=await f.handler(corrected);
+  assert.equal(replay.success,false);assert.equal(body(replay).recovery?.argumentPatch,undefined);
+  assert.equal(f.calls.filter(call=>call.action===action).length,before+1,'old receipt cannot repeat input');
+ });
+}
+
+test('coordinate and key corrections never supply missing or mismatched caller page identity',async t=>{
+ for(const [action,inputs] of [['click',{x:20,y:30}],['scroll',{x:20,y:30,deltaX:0,deltaY:80}],['press',{key:'Tab'}]]){
+  for(const mode of ['missing','wrong-url','wrong-document','wrong-receipt','loading','changed-page']){
+   const f=fixture(t);await selected(f);
+   const guards=mode==='missing'?{}:{expectedUrl:url,expectedDocumentId:documentId};
+   if(mode==='wrong-url')guards.expectedUrl='https://other.test';
+   if(mode==='wrong-document')guards.expectedDocumentId='other:1';
+   if(mode==='wrong-receipt')guards.observationReceipt='obs-foreign';
+   if(mode==='loading')f.tab.loading=true;
+   if(mode==='changed-page')f.tab.documentId='one:2';
+   const before=f.calls.length;
+   const failed=await f.handler(invoke(action,{...inputs,...guards},action+'-'+mode));
+   assert.equal(failed.success,false,action+' '+mode);
+   assert.equal(body(failed).recovery?.argumentPatch,undefined,action+' '+mode);
+   assert.equal(f.calls.length,before,action+' '+mode);
+  }
+ }
+});
+
+test('receipt correction does not legitimize incomplete or contradictory wheel input',async t=>{
+ for(const invalid of [{x:undefined},{y:undefined},{deltaX:undefined},{deltaY:undefined},{x:-1},
+  {deltaX:0,deltaY:0},{ref:'field'},{direction:'down'},{amount:120}]){
+  const f=fixture(t);await selected(f);const before=f.calls.length;
+  const failed=await f.handler(invoke('scroll',{x:25,y:40,deltaX:0,deltaY:80,
+   expectedUrl:url,expectedDocumentId:documentId,...invalid},'invalid-wheel'));
+  assert.equal(failed.success,false);assert.equal(failed.actionDispatched,false);
+  assert.equal(body(failed).recovery?.argumentPatch,undefined);
+  assert.equal(f.calls.length,before);
+ }
+});
+
+
+test('receipt correction never recommends a malformed directional scroll',async t=>{
+ for(const invalid of [{direction:'diagonal'},{direction:null},{amount:'80'},{amount:null},{amount:Infinity}]){
+  const f=fixture(t);await selected(f);const before=f.calls.length;
+  const failed=await f.handler(invoke('scroll',{direction:'down',amount:80,
+   expectedUrl:url,expectedDocumentId:documentId,...invalid},'invalid-directional-scroll'));
+  assert.equal(failed.success,false);assert.equal(failed.actionDispatched,false);
+  assert.equal(body(failed).recovery?.argumentPatch,undefined);
+  assert.equal(f.calls.length,before);
+ }
+});

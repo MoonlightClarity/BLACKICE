@@ -16,6 +16,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ConversationArchive } from './lib/conversations.mjs';
+import { createConversationHistorySource } from './lib/conversation-history-source.mjs';
 import { ConversationFolders } from './lib/conversation-folders.mjs';
 import { ConversationGoals } from './lib/conversation-goals.mjs';
 import {handleNativeWriteRecoveryHttp} from './lib/native-write-recovery-http.mjs';
@@ -206,6 +207,7 @@ export async function createHarnessServer(options = {}) {
   engine.applicationWorkspace=applicationWorkspace;
   engine.nativeWindows=nativeWindows;
   const conversations=await startupPhase(diagnostics, 'conversations', () => new ConversationArchive({dataDir,engine}).init());
+  engine.historySource=createConversationHistorySource(conversations);
   const conversationFolders=await startupPhase(diagnostics, 'conversation-folders', () => new ConversationFolders({dataDir,conversations}).init());
   browserConversations = conversations;
   browser.setConversationArchive?.(conversations);

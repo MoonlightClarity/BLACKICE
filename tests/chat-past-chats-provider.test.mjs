@@ -37,7 +37,7 @@ test('Past Chats Off denies unrelated local history/model output; On demand enab
   const oldMarker='unrelated-output-past-chats-fixture-7531';
   const continuityMarker='same-chat-continuity-fixture-4397';
   const titleMarker='Prior title marker 20581';
-  let phase='old',step=0,oldRun,activeRun,app,runtime,currentTurn;
+  let phase='old',step=0,oldRun,activeRun,app,runtime,currentTurn,historySourceCalls=0;
   const requests=new Map();
   const beginTurn=task=>(currentTurn={task,workers:[],all:[]});
   const counts={old:1,off:2,on:2,post:1,'legacy-off':2,'legacy-retry':2,'legacy-on':2};
@@ -88,6 +88,9 @@ test('Past Chats Off denies unrelated local history/model output; On demand enab
     return runAgent(options);
   };
   app=await createHarnessServer({runtime,remoteAccess:false,dataDir:path.join(dir,'data'),defaultCwd:cwd,port:0});await app.listen();
+  const historySource=app.engine.historySource;
+  assert.ok(historySource,'the production server wires the saved archive source');
+  app.engine.historySource={list:()=>{historySourceCalls++;return historySource.list();},read:id=>{historySourceCalls++;return historySource.read(id);}};
   const api=async(route,_method,body)=>route==='/api/workflows'?app.engine.saveWorkflow(body):route==='/api/runs'?app.engine.startRun(body):
     app.engine.continueRun(route.split('/')[3],body);
   const run=async(task,runs=[],pastChats)=>{
@@ -115,6 +118,9 @@ test('Past Chats Off denies unrelated local history/model output; On demand enab
   const offRequests=requests.get('off');
   assert.equal(available(offRequests[0],'relay_history'),true);
   assert.deepEqual(offRequests[0].tools.find(t=>t.function?.name==='relay_history').function.parameters.properties.action.enum,['previous_turn_diagnostics']);
+  const offInstructions=offRequests[0].messages.find(message=>message.role==='system')?.content;
+  assert.match(offInstructions,/Past Chats search\/read is Off/);
+  assert.doesNotMatch(offInstructions,/Use search to find other saved chats/);
   assert.equal(available(offRequests[0],'relay_agents'),true);
   assert.match(receipt(offRequests[1],'off-history'),/Past Chats is Off/i);
   assert.match(receipt(offRequests[1],'off-search'),/Past Chats is Off/i);
@@ -126,11 +132,16 @@ test('Past Chats Off denies unrelated local history/model output; On demand enab
   assert.match(receipt(offRequests[1],'off-catalog'),/Authored workflow 39056/);
   assert.match(receipt(offRequests[1],'off-workflow'),/Workflow not found/i);
   assert.match(receipt(offRequests[1],'off-authored'),/Authored workflow 39056/);
+  assert.equal(historySourceCalls,0,'Past Chats Off blocks before any history source access');
 
   phase='on';activeRun=off;
   const on=await run('Look up the separate previous chat.',[off],'on');
   const onRequests=requests.get('on');
   assert.equal(on.pastChats,'on');
+  const onInstructions=onRequests[0].messages.find(message=>message.role==='system')?.content;
+  assert.match(onInstructions,/Use search to find other saved chats/);
+  assert.match(onInstructions,/Use read with a returned run ID/);
+  assert.doesNotMatch(onInstructions,/This tool does not provide Past Chats search\/read/);
   assert.equal(on.taskId,off.taskId);
   assert.equal(on.modelHandoff?.reason,'past-chats-scope');
   assert.notEqual(on.nodes.agent.threadId,off.nodes.agent.threadId);
@@ -193,4 +204,65 @@ test('Past Chats Off denies unrelated local history/model output; On demand enab
   assert.equal((await run('Existing Off stays Off.',[next])).pastChats,'off');
   await app.runtimeSettings.update({chatDefaults:{pastChats:'off'}});
   assert.equal((await run('Existing On stays On.',[onDefault])).pastChats,'on');
+});
+
+test('On demand history search and read deliver an evicted archived chat to the actual provider', {timeout:25000}, async t=>{
+  const root=await realpath(tmpdir()),dir=await mkdtemp(path.join(root,'blackice-past-chats-archive-test-')),cwd=path.join(dir,'workspace');
+  await mkdir(cwd);
+  const marker='ARCHIVED_PROVIDER_ANSWER_9713',requests=[];
+  let phase='save',step=0,old,app,runtime;
+  const provider=http.createServer(async(req,res)=>{
+    const send=value=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value));};
+    try{
+      let raw='';for await(const part of req)raw+=part;
+      const body=JSON.parse(raw);requests.push({phase,body});
+      const calls=phase==='lookup'&&step++===0?[
+        toolCall('relay_history',{action:'search',query:marker},'archive-search'),
+        toolCall('relay_history',{action:'read',id:old.id,query:marker},'archive-read'),
+      ]:[];
+      send({choices:[{index:0,finish_reason:calls.length?'tool_calls':'stop',message:calls.length?{role:'assistant',content:null,tool_calls:calls}:{role:'assistant',content:phase==='save'?marker:'Saved history received.'}}]});
+    }catch(error){res.statusCode=500;send({error:{message:error.message}});}
+  });
+  t.after(async()=>{
+    if(app)await app.close();else await runtime?.close();
+    provider.closeAllConnections();if(provider.listening)await new Promise(resolve=>provider.close(resolve));
+    const resolved=await realpath(dir);assert.equal(path.dirname(resolved),root);assert.match(path.basename(resolved),/^blackice-past-chats-archive-test-/);
+    await rm(resolved,{recursive:true,force:true});
+  });
+  await new Promise(resolve=>provider.listen(0,'127.0.0.1',resolve));
+  runtime=new ProviderRuntime({codex:new Native(),dataDir:path.join(dir,'data'),modelLimitResolver:{enrich:async(_config,model)=>model}});
+  await runtime.store.init();
+  await runtime.saveProvider({id:'archivefixture',type:'compatible',baseUrl:'http://127.0.0.1:'+provider.address().port+'/v1',models:[{id:'fixture',contextWindowTokens:196608,maxOutputTokens:4096}]},{preserveDefault:true});
+  app=await createHarnessServer({runtime,remoteAccess:false,dataDir:path.join(dir,'data'),defaultCwd:cwd,port:0});await app.listen();
+  const api=async(route,_method,body)=>route==='/api/workflows'?app.engine.saveWorkflow(body):app.engine.startRun(body);
+  const run=async(task,pastChats)=>{
+    const started=await submitChat({api,runs:[],task,model:'archivefixture::fixture',cwd,pastChats});
+    for(let i=0;i<1000;i++){
+      const value=app.engine.getRun(started.run.id);if(value.settled){assert.equal(value.status,'completed',value.error);return value;}
+      await delay(10);
+    }
+    throw Error('Archive provider fixture did not settle.');
+  };
+  old=await run('Save a standalone archive fixture answer.','off');
+  await app.conversations.chain;
+  assert.ok(app.conversations.entries.has(old.id));
+  for(let i=0;i<99;i++){
+    const filler=structuredClone(old),id='archive-ring-filler-'+i;
+    Object.assign(filler,{id,taskId:id,input:'Unrelated recent execution '+i,output:'',events:[]});
+    filler.nodes.agent.output='';
+    app.engine.runs.set(id,filler);
+  }
+  assert.equal(app.engine.runs.size,100);
+  phase='lookup';
+  const current=await run('Find the saved answer from the earlier conversation.','on');
+  assert.equal(app.engine.runs.has(old.id),false,'the normal admission path evicted the old run');
+  assert.equal(current.pastChats,'on');
+  const lookup=requests.filter(row=>row.phase==='lookup').map(row=>row.body);
+  assert.equal(lookup.length,2);
+  const search=JSON.parse(receipt(lookup[1],'archive-search')),read=JSON.parse(receipt(lookup[1],'archive-read'));
+  assert.equal(search.results[0].id,old.id);assert.equal(search.historyWindowTruncated,false);
+  assert.equal(search.historyCoverage.availableRuns,101);
+  assert.equal(read.run.id,old.id);assert.ok(read.run.messages.some(row=>row.text.includes(marker)));
+  assert.equal(read.run.historySource,'saved-conversation');
+  assert.match(receipt(lookup[1],'archive-read'),new RegExp(marker),'the saved answer reaches the provider tool response');
 });

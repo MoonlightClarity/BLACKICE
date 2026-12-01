@@ -14,6 +14,18 @@ import { WORKSPACE_TOOL } from '../lib/workspace-tools.mjs';
 import { capabilityGuidance } from '../lib/tool-routing.mjs';
 import { estimateContextTokens } from '../lib/context.mjs';
 import { BROWSER_TOOL } from '../lib/browser.mjs';
+import {historyToolForTurn} from '../lib/retrieval-tools.mjs';
+
+test('history guidance follows the attached search/read/diagnostics catalog',()=>{
+  const on=capabilityGuidance([historyToolForTurn(true)]),off=capabilityGuidance([historyToolForTurn(false)]);
+  assert.match(on,/Use search to find other saved chats/);assert.match(on,/Use read with a returned run ID/);
+  assert.match(on,/scope:"global"/);assert.doesNotMatch(on,/does not provide Past Chats|search\/read is Off/);
+  assert.match(off,/search\/read is Off/);assert.match(off,/previous_turn_diagnostics/);
+  assert.doesNotMatch(off,/Use search|Use read/);
+  const readOnly=structuredClone(historyToolForTurn(true));readOnly.inputSchema.properties.action.enum=['read'];
+  assert.match(capabilityGuidance([readOnly]),/Use read/);assert.doesNotMatch(capabilityGuidance([readOnly]),/Use search|previous_turn_diagnostics/);
+  assert.doesNotMatch(capabilityGuidance([historyToolForTurn(true)],{editedDescriptions:['relay_history']}),/relay_history:|Use search/);
+});
 
 test('browser guidance exposes proactive recording and structure only when the attached schema supports them',()=>{
   const contextTool={name:'relay_context_page',inputSchema:{properties:{}}};
@@ -161,7 +173,7 @@ test('the legacy relay history setting preserves native continuation and contain
   assert.match(firstReceipt.instructions,/Before multi-step form input/);
   assert.match(firstReceipt.instructions,/recordingId.*events.*frame.*atMs/);
   assert.match(browserDefinition.description, /BLACKICE's contained browser/);
-  assert.match(browserDefinition.description, /expectedUrl, expectedDocumentId and x\/y in CSS pixels/);
+  assert.match(browserDefinition.description, /expectedUrl, expectedDocumentId and x\/y in CSS viewport pixels/);
   assert.match(browserDefinition.description, /tabs lists this task's pages; empty does not mean signed out/);
   assert.match(browserDefinition.description, /foreign ownershipCandidates are not readable/);
   assert.doesNotMatch(browserDefinition.description, /relevant job boards|educated inference|First decompose/);
