@@ -6,6 +6,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { createBrowserRecordingService } from '../desktop/browser-recording-service.mjs';
+import { BrowserWorkspace } from '../lib/browser.mjs';
+import { browserBlockerInterruption } from '../lib/browser-signin.mjs';
 
 const owner = { taskId: 'form-task', nodeId: 'worker-one', runId: 'run-one' };
 const foreign = { taskId: 'other-task', nodeId: 'worker-one', runId: 'run-two' };
@@ -116,6 +118,62 @@ test('ordinary recording is proactive, binds the owned page, and exposes real fr
   assert.match(frame.imageUrl, /^data:image\/png;base64,/); assert.equal(frame.frame.actualTimeMs, 250);
   assert.equal(frame.tabId, undefined); assert.equal(frame.observationReceipt, undefined); assert.equal(frame.frame.ref, undefined);
   assert.equal(f.calls.filter(([type]) => type === 'start').length, 1);
+});
+
+test('a sign-in blocker preserves owned recording metadata, deletion, and explicit ordinary tab cleanup', async t => {
+  const f = await fixture(t), closed = [];
+  const signIn = { status: 'awaiting-user', reason: 'sign-in', origin: 'https://login.example.com', hostname: 'login.example.com' };
+  const tabs = new Map([
+    ['first', { tabId: 'first', owner, url: 'https://work.example.net/result' }],
+    ['second', { tabId: 'second', owner, url: signIn.origin + '/login' }],
+    ['protected', { tabId: 'protected', owner, protectedContent: true, url: signIn.origin }],
+    ['marked', { tabId: 'marked', owner, inUse: true, url: signIn.origin }],
+  ]);
+  const driver = {
+    status: () => ({ contained: true, tabs: [...tabs.values()] }),
+    perform: async request => {
+      assert.equal(request.action, 'close');
+      closed.push(request.tabId); tabs.delete(request.tabId);
+      return driver.status();
+    },
+  };
+  const browser = new BrowserWorkspace({ driver, recordings: f.service });
+  t.after(() => browser.close());
+  async function perform(request, who = owner) {
+    const pause = browserBlockerInterruption(signIn, request, browser.status());
+    assert.equal(pause, null, pause);
+    return browser.perform(request, { owner: who });
+  }
+  const ids = [];
+  for (const tabId of ['first', 'second']) {
+    const id = (await start(f, tabId)).recording.recordingId;
+    await assert.rejects(perform(args('delete', { recordingId: id })), { code: 'BROWSER_RECORDING_ACTIVE' });
+    await stop(f, id); ids.push(id);
+  }
+  // The work tab is now blank. A historical recording has no live page target.
+  tabs.get('first').url = 'about:blank';
+  assert.deepEqual((await perform(args('status'))).recordings.map(recording => recording.recordingId), ids);
+  assert.deepEqual((await perform(args('status'), foreign)).recordings, []);
+  for (const recordingId of ids) {
+    for (const operation of ['status', 'events', 'delete']) {
+      await assert.rejects(perform(args(operation, { recordingId }), foreign), { code: 'BROWSER_RECORDING_NOT_FOUND' });
+    }
+    assert.equal((await perform(args('status', { recordingId }))).recording.status, 'completed');
+    assert.deepEqual((await perform(args('events', { recordingId }))).events, []);
+    assert.equal((await perform(args('delete', { recordingId }))).deleted, true);
+  }
+  assert.deepEqual((await perform(args('status'))).recordings, []);
+  for (const request of [args('start', { tabId: 'second' }), args('frame', { recordingId: ids[1] }),
+    args('stop', { recordingId: ids[1] }), { action: 'click', tabId: 'second' },
+    { action: 'close' }, { action: 'close', tabId: 'protected' }]) {
+    assert.match(browserBlockerInterruption(signIn, request, browser.status()), /sign-in was reported/);
+  }
+  await assert.rejects(perform({ action: 'close', tabId: 'marked' }), { code: 'BROWSER_TAB_IN_USE' });
+  for (const tabId of ['first', 'second']) {
+    await assert.rejects(perform({ action: 'close', tabId }, foreign), { code: 'BROWSER_TAB_OWNERSHIP' });
+    await perform({ action: 'close', tabId });
+  }
+  assert.deepEqual(closed, ['first', 'second']);
 });
 
 test('ordinary action events retain causal IDs and outcome booleans without page inputs or content', async t => {
