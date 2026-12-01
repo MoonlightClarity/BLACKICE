@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { BROWSER_CLEANUP_PROTOCOL } from '../lib/browser-cleanup-policy.mjs';
 import { legacyBrowserCleanupProtocol, legacyToolCatalogVersion, legacyToolCatalogSha256 } from './fixtures/chatgpt-tool-catalog-legacy-policy.mjs';
 import { createChatGPTToolCatalog } from '../lib/chatgpt-tool-catalog.mjs';
-import { DirectExecutionAPI } from '../lib/direct-execution-api.mjs';
+import { DirectExecutionAPI, validDirectArguments } from '../lib/direct-execution-api.mjs';
 import { browserPressKeySchema, browserKeyboardModifiersSchema, browserPressArgumentsSchema } from '../lib/browser-key-contract.mjs';
 import { withTaskContext } from '../lib/direct-task-context-schema.mjs';
 import { ChatGPTPlanningAPI } from '../lib/chatgpt-planning.mjs';
@@ -116,8 +116,18 @@ const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).ma
       reviewedRecordingBranch('start', ['tabId', 'durationMs'], ['tabId']),
       reviewedRecordingBranch('stop', ['recordingId'], ['recordingId']),
       reviewedRecordingBranch('delete', ['recordingId'], ['recordingId']),
-      { type: 'object', properties: { action: { type: 'string', enum: previous.properties.action.enum.filter(name => !['fill', 'type', 'press', 'click', 'hover'].includes(name)) } },
-        required: ['action'] },
+      // Review the identity split explicitly; historical snapshots stay unchanged.
+      ...[
+        { actions: ['take_ownership', 'transfer_ownership', 'debug_reset', 'stop',
+          'navigate', 'select', 'scroll', 'wait', 'interaction'], excluded: [] },
+        { actions: ['tab_mark', 'open', 'back', 'forward', 'reload', 'close',
+          'folder_create', 'folder_rename', 'folder_close', 'tab_move', 'tab_select',
+          'suspend', 'protection'], excluded: ['expectedUrl', 'expectedDocumentId'] },
+      ].map(({ actions, excluded }) => ({
+        type: 'object', properties: {
+          ...pointerProperties(excluded), action: { type: 'string', enum: actions },
+        }, required: ['action'], additionalProperties: false,
+      })),
     ],
   }));
   assert.deepEqual(tool.inputSchema.oneOf, expected.oneOf, 'Published action branches must retain their reviewed constraints and task context');
@@ -129,6 +139,52 @@ const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).ma
     action: { ...properties.action, enum: properties.action.enum.filter(name => name !== 'recording') },
     operation: { ...properties.operation, enum: properties.operation.enum.filter(name => !['start', 'stop', 'delete'].includes(name)) },
   } } };
+});
+
+test('published direct action groups preserve page identity exclusions and bounded task context', () => {
+  const execution = new DirectExecutionAPI({ dataDir: '/unused-catalog-fixture' });
+  const catalog = createChatGPTToolCatalog({ providers: [execution], version: '2.40.8' });
+  const schema = catalog.tools().find(tool => tool.name === 'blackice_browser_action').inputSchema;
+  const common = { requestId: 'reviewed-action-contract', browser: 'relay',
+    conversationId: 'reviewed-conversation', taskContext: 'observed-task-context' };
+  const identity = { expectedUrl: 'https://example.test/form', expectedDocumentId: 'observed-document' };
+  const identityFree = [
+    { action: 'tab_mark', tabId: 'one', inUse: true },
+    { action: 'open', url: 'https://example.test/' },
+    ...['back', 'forward', 'reload', 'close'].map(action => ({ action, tabId: 'one' })),
+    { action: 'folder_create', name: 'Reviewed folder' },
+    { action: 'folder_rename', folderId: 'folder-one', name: 'Reviewed folder' },
+    { action: 'folder_close', folderId: 'folder-one' },
+    { action: 'tab_move', tabId: 'one', folderId: 'folder-one' },
+    { action: 'tab_select', tabId: 'one' },
+    { action: 'suspend', tabId: 'one' },
+    { action: 'protection', operation: 'global', enabled: true },
+  ];
+  for (const input of identityFree) {
+    const args = { ...common, ...input };
+    assert.equal(validDirectArguments(args, schema), true, input.action + ' retains its task context');
+    for (const fields of [{ expectedUrl: identity.expectedUrl }, { expectedDocumentId: identity.expectedDocumentId }, identity])
+      assert.equal(validDirectArguments({ ...args, ...fields }, schema), false, input.action + ' rejects page identity');
+  }
+  const ownership = ['take_ownership', 'transfer_ownership'].map(action => ({
+    ...common, action, tabId: 'one', ...identity,
+  }));
+  for (const args of ownership)
+    assert.equal(validDirectArguments(args, schema), true, args.action + ' retains identity and task context');
+  for (const action of ['back', 'forward', 'reload', 'suspend'])
+    assert.equal(validDirectArguments({ ...common, action, tabId: 'one', observationReceipt: 'observed-receipt' }, schema), true,
+      action + ' retains the observation receipt route');
+  for (const args of [{ ...common, action: 'back', tabId: 'one' }, ownership[0]]) {
+    assert.equal(validDirectArguments({ ...args, unsupported: true }, schema), false, 'Action branches remain closed');
+    assert.equal(validDirectArguments({ ...args, taskContext: 'x'.repeat(257) }, schema), false, 'Task context remains bounded');
+    const { requestId, ...missingRequestId } = args;
+    assert.equal(validDirectArguments(missingRequestId, schema), false, 'Request identity remains required');
+  }
+  assert.equal(validDirectArguments({ ...ownership[0], expectedDocumentId: 'x'.repeat(201) }, schema), false);
+  assert.equal(validDirectArguments({ ...ownership[0], expectedUrl: 'x'.repeat(20001) }, schema), false);
+  for (const action of ['describe', 'handoff'])
+    assert.equal(validDirectArguments({ ...common, action, tabId: 'one', ...identity }, schema), false,
+      'Native-only ' + action + ' is not added to the direct catalog');
 });
 
 test('current catalog matches its live provider schemas and preserves runtime contracts', () => {

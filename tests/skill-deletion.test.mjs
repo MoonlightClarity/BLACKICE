@@ -27,7 +27,10 @@ test('bundled deletion persists, excludes model access, restores unchanged defau
  assert.equal(trash.length,1);assert.equal(trash[0].id,id);assert.equal(trash[0].deleted,true);assert.equal('content' in trash[0],false);
  const handler=createRetrievalToolHandler({cwd:root,dataDir:root});
  const found=JSON.parse((await handler({name:'relay_skills',arguments:{action:'search'}})).contentItems[0].text);
- assert.ok(!found.entries.some(x=>x.id===id));await assert.rejects(handler({name:'relay_skills',arguments:{action:'read',id}}),{status:404});
+ assert.ok(!found.entries.some(x=>x.id===id));
+ const missing=await handler({name:'relay_skills',arguments:{action:'read',id}});
+ assert.equal(missing.success,false);assert.equal(missing.code,'SKILL_NOT_FOUND');
+ assert.equal(JSON.parse(missing.contentItems[0].text).status,404);
  for(const action of ['remove','delete','restore'])await assert.rejects(handler({name:'relay_skills',arguments:{action,id}}));
  await assert.rejects(fresh.save({id,value:{expectedRevision:1,content:'stale'}}),{status:409});
  await assert.rejects(fresh.save({id,value:{expectedRevision:2,content:'cannot resurrect'}}),{status:409});

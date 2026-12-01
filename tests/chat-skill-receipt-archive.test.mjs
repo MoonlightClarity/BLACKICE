@@ -53,8 +53,10 @@ test('skill receipt requires delivery of a body read in the same turn and surviv
       before();
       const metadata=await onToolCall(search);
       onToolResultDelivered({call:search,result:metadata});
-      await assert.rejects(onToolCall(invalid));
-      onToolResultDelivered({call:invalid,result:{success:false,contentItems:[]}});
+      const missing=await onToolCall(invalid);
+      assert.equal(missing.success,false);
+      assert.equal(missing.code,'SKILL_NOT_FOUND');
+      onToolResultDelivered({call:invalid,result:missing});
       before();
       const result=await onToolCall(read);
       assert.equal(JSON.parse(result.contentItems[0].text).entry.content,catalogBody);

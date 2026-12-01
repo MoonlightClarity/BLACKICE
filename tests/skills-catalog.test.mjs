@@ -25,6 +25,8 @@ test('model sees Runtime skill lookup, creation and edits without legacy memory 
  const found=JSON.parse((await invoke({action:'search',query:'dependent'})).contentItems[0].text);assert.ok(found.entries.some(e=>e.id==='builtin-decomposition'));assert.ok(!('content' in found.entries[0]));
  const read=JSON.parse((await invoke({action:'read',id:'builtin-decomposition'})).contentItems[0].text);assert.match(read.entry.content,/For one obvious action, act directly/);
  for(const action of ['save','patch','remove','remember'])await assert.rejects(invoke({action,id:'builtin-decomposition'}));
- await assert.rejects(invoke({action:'read',id:'legacy'}),{status:404});
+ const missing=await invoke({action:'read',id:'legacy'});
+ assert.equal(missing.success,false);assert.equal(missing.code,'SKILL_NOT_FOUND');
+ assert.equal(JSON.parse(missing.contentItems[0].text).status,404);
  await assert.rejects(handler({name:'relay_memory',arguments:{action:'search'}}));
 });
