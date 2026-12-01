@@ -287,3 +287,69 @@ test('removing a connection removes every persisted grant and permits a clean sa
   await assert.rejects(manager.toolsForChat('chat-b', 'docs'), { code: 'MCP_GRANT_REQUIRED' });
   await manager.close(); const restored = await create(); assert.equal(restored.grants.size, 0);
 });
+
+test('chat save keeps its scoped grant when a public display ID overlaps an environment value', async t => {
+  const { manager, config, create } = await harness(t, { managerOptions: vault });
+  const id = 'public-demo-connector';
+  const run = (action, extra = {}) => executeToolConnection({ manager, conversationId: 'chat-a', action, ...extra });
+  await manager.saveForChat('chat-a', { ...config, id }, { tools: ['echo'] });
+  await manager.grant('chat-b', id);
+  const saved = await run('save', { connection: { id, transport: 'http', url: config.url + '-updated', env: { EXAMPLE_KEY: 'demo' } } });
+  assert.equal(saved.success, true, JSON.stringify(saved.contentItems));
+  assert.ok(!JSON.stringify(saved.contentItems).includes('demo'));
+  assert.deepEqual(manager.assertGrant('chat-a', id).tools, ['echo']);
+  assert.deepEqual(manager.connectionsForChat('chat-b'), []);
+  assert.equal((await run('call', { connectionId: id, name: 'echo', arguments: { text: 'valid' } })).success, true);
+  await manager.close();
+  const restored = await create();
+  assert.deepEqual(restored.assertGrant('chat-a', id).tools, ['echo']);
+  assert.equal(restored.assertGrant('chat-a', id).connectionId, id);
+  assert.equal((await restored.callForChat('chat-a', id, 'echo', { text: 'restored' })).content[0].text, 'restored');
+});
+
+test('invalid and unwritable updates preserve previous settings, credentials and chat grant revision', async t => {
+  const { manager, config, create } = await harness(t, { managerOptions: vault });
+  await manager.saveForChat('chat-a', { ...config, headers: { Authorization: 'Bearer synthetic-prior' } }, { tools: ['echo'] });
+  await manager.grant('chat-b', config.id);
+  const before = await readFile(manager.file, 'utf8');
+  const revisions = ['chat-a', 'chat-b'].map(id => manager.assertGrant(id, config.id).revision);
+  const original = manager.file;
+  await assert.rejects(manager.saveForChat('chat-a', { id: config.id, timeoutMs: 15 }), /timeout/i);
+  manager.file = path.join(path.dirname(original), 'missing-subfolder', 'settings.json');
+  try {
+    await assert.rejects(manager.saveForChat('chat-a', { id: config.id, url: config.url + '-changed', headers: {} }), { code: 'ENOENT' });
+  } finally { manager.file = original; }
+  assert.equal(await readFile(original, 'utf8'), before);
+  assert.equal(manager.configs.get(config.id).url, config.url);
+  assert.equal(manager.secrets.get(config.id).headers.Authorization, 'Bearer synthetic-prior');
+  assert.deepEqual(['chat-a', 'chat-b'].map(id => manager.assertGrant(id, config.id).revision), revisions);
+  assert.equal((await manager.callForChat('chat-a', config.id, 'echo', { text: 'preserved' })).content[0].text, 'preserved');
+  await manager.close();
+  const restored = await create();
+  assert.deepEqual(['chat-a', 'chat-b'].map(id => restored.assertGrant(id, config.id).revision), revisions);
+});
+
+test('stdio startup reports distinct bounded causes, discovery stage and child exit status', async t => {
+  const { manager, dataDir } = await harness(t);
+  const sdkScript = path.join(dataDir, 'local-sdk.cjs');
+  await writeFile(sdkScript, [
+    "require('node:readline').createInterface({ input: process.stdin }).on('line', line => {",
+    "  const { id, method } = JSON.parse(line);",
+    "  if (method === 'initialize') console.log(JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} } } }));",
+    "  if (method === 'tools/list') { process.stderr.write('AttributeError: ' + process.env.EXAMPLE_VALUE); process.exitCode = 46; process.stdin.destroy(); }",
+    "});",
+  ].join('\n'));
+  for (const [id, args, exitCode, phase, cause] of [
+    ['launcher', ['-e', "process.stderr.write('Executable not found: ' + process.env.EXAMPLE_VALUE); process.exitCode = 33;"], 33, 'initialize', 'entry-point-missing'],
+    ['local-sdk', [sdkScript], 46, 'tools/list', 'dependency-error'],
+  ]) {
+    await manager.saveForChat('chat-a', { id, transport: 'stdio', command: process.execPath, args, env: { EXAMPLE_VALUE: 'public-test-value' } });
+    const result = await executeToolConnection({ manager, conversationId: 'chat-a', action: 'tools', connectionId: id });
+    assert.equal(result.code, 'MCP_STDIO_STARTUP_FAILED', JSON.stringify(result.contentItems));
+    assert.deepEqual(result.startup, { phase, cause, exitCode });
+    assert.deepEqual(payload(result).startup, result.startup);
+    assert.equal(result.actionDispatched, false);
+    assert.ok(!JSON.stringify(result).includes('public-test-value'));
+    assert.ok(!JSON.stringify(manager.connectionsForChat('chat-a')).includes('public-test-value'));
+  }
+});

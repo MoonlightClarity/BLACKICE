@@ -15,7 +15,7 @@ const config = normalizeConnection({ id: 'docs', transport: 'http', url: endpoin
 test('Bearer challenge preserves actionable OAuth fields without opaque header forwarding', () => {
   const value = mcpAuthenticationChallenge(response(401), endpoint);
   assert.deepEqual(value, {
-    type: 'oauth', scheme: 'Bearer', statusCode: 401, resourceUrl: endpoint, action: 'reauthorize',
+    type: 'oauth', scheme: 'Bearer', statusCode: 401, resourceUrl: endpoint, action: 'reauthorize', actionSupported: false, interactiveOAuthSupported: false,
     resourceMetadataUrl: 'https://fixture.test/.well-known/oauth-protected-resource', scope: 'docs.read', error: 'invalid_token',
   });
   assert.equal(mcpAuthenticationChallenge(response(401, 'Basic realm="account", Bearer resource_metadata="https://fixture.test/resource", scope="docs.read docs.write"'), endpoint).scope, 'docs.read docs.write');
@@ -42,7 +42,8 @@ test('MCPClient preserves an initial auth challenge and retains ordinary HTTP fa
 
 test('generic registry and native gateway retain typed auth through their catch boundaries', async t => {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'blackice-mcp-auth-'));
-  const manager = await new ToolConnectionManager({ dataDir, fetchImpl: async () => response(401) }).init();
+  let header = challenge;
+  const manager = await new ToolConnectionManager({ dataDir, fetchImpl: async () => response(401, header) }).init();
   t.after(async () => { await manager.close(); await rm(dataDir, { recursive: true, force: true }); });
   await manager.saveForChat('chat-a', config);
   await assert.rejects(manager.connect('docs'), error => error.code === 'MCP_AUTH_REQUIRED' && error.status === 401 && error.authChallenge.action === 'reauthorize');
@@ -50,6 +51,19 @@ test('generic registry and native gateway retain typed auth through their catch 
   assert.equal(result.success, false); assert.equal(result.code, 'MCP_AUTH_REQUIRED'); assert.equal(result.actionDispatched, false);
   assert.equal(result.authChallenge.connectionId, 'docs'); assert.equal(result.authChallenge.scope, 'docs.read');
   assert.ok(result.contentItems.some(item => item.type === 'inputText' && item.text.includes('resourceMetadataUrl')));
+  for (const [action, reason] of [['reauthorize', /renewed authorization/], ['sign_in', /requires authentication/]]) {
+    header = action === 'sign_in' ? 'Bearer' : challenge;
+    const denied = await executeToolConnection({ manager, conversationId: 'chat-a', action: 'tools', connectionId: 'docs' });
+    const { message, authChallenge } = JSON.parse(denied.contentItems[0].text);
+    assert.match(message, reason);
+    assert.match(message, /Client-bound interactive OAuth is unavailable/);
+    assert.match(message, /If the provider accepts a separately issued Authorization header/);
+    assert.equal(authChallenge.action, action);
+    assert.equal(authChallenge.actionSupported, false);
+    assert.equal(authChallenge.interactiveOAuthSupported, false);
+    assert.deepEqual(authChallenge.alternative, { condition: 'provider-accepts-separately-issued-authorization-header',
+      tool: 'relay_mcp', action: 'save', field: 'connection.headers.Authorization', afterSave: { action: 'tools', connectionId: 'docs' } });
+  }
 });
 
 test('specialized browser catches preserve the same typed challenge without broadening registration', async t => {
