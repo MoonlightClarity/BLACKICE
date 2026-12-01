@@ -643,7 +643,7 @@ export function paintHistory(view, runs, { count=12, markdown, onOlder, onStop, 
   for(const key of disclosures.keys())if(!shown.some(run=>key.startsWith(run.id+':')))disclosures.delete(key);
   if(restoreFocus&&doc.activeElement!==focused)restoreFocus.focus({preventScroll:true});
 }
-export function paintModels(view,status,selected={},context,restoreEffortLabel) {
+export function paintModels(view,status,selected={},context,restoreEffortLabel,restoreTierLabel) {
   const canonical=chatOptionChoices(status||{},typeof selected==='string'?{model:selected}:selected);
   const choices=context===undefined?canonical:modelContextChoices(status||{},canonical,context);
   const fill=(select,items,value,{retain=false}={})=>{
@@ -679,7 +679,8 @@ export function paintModels(view,status,selected={},context,restoreEffortLabel) 
     ? [{id:'inherit',label:restoreEffortLabel},...choices.efforts] : choices.efforts;
   fill(view.effort,effortRows,choices.selected.effort,{retain:true});
   if(view.effort)view.effort.disabled=!adjustable;
-  fill(view.tier,choices.tiers,choices.selected.serviceTier);
+  const tierRows=restoreTierLabel ? [{id:'inherit',label:restoreTierLabel},...choices.tiers] : choices.tiers;
+  fill(view.tier,tierRows,choices.selected.serviceTier,{retain:true});
   if(view.executionMode)view.executionMode.value=choices.selected.planningExecutionMode;
   return choices;
 }

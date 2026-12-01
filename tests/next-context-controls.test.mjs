@@ -390,6 +390,72 @@ test('Chat restores reasoning by conversation and keeps an unsent reset across r
   await f.click('#next-chat-new');assert.equal(select().value,'medium');
 });
 
+test('Chat restores saved speed, keeps unsent overrides with their chat, and sends explicit Standard once',async t=>{
+  let rejectNext=false;
+  const f=await chatFixture(t,{continueResponse:({route,body,families})=>{
+    if(rejectNext){rejectNext=false;throw Error('Fixture rejected the reply.');}
+    const run=families.get(route.split('/')[3]).runs[0];
+    if(body.serviceTier!==undefined)run.workflow.nodes[0].serviceTier=body.serviceTier;
+    return run;
+  }});
+  const tier=()=>f.$('#next-chat-tier');
+  const choose=async value=>{tier().value=value;await tier().dispatch('change');};
+  const reply=async(message,expected)=>{
+    await f.input('#next-chat-input',message);await f.$('#next-chat-form').dispatch('submit');
+    await until(()=>f.$('#next-chat-hint').textContent.includes(expected));
+    return f.calls.filter(call=>call.route.endsWith('/continue')).at(-1).body;
+  };
+  f.status.models.find(row=>row.id==='gpt-6-luna').serviceTiers=['priority'];
+  f.status.runtimeSettings.defaultServiceTier='fast';f.workspace.updateStatus(f.status);
+  assert.equal(tier().value,'fast');
+  await choose('default');assert.equal(tier().value,'default');
+  await choose('inherit');assert.equal(tier().value,'fast');
+  f.families.get('a').runs[0].workflow.nodes[0].serviceTier='fast';
+  f.families.get('a').runs[0].nodes.agent.serviceTier='default';
+  f.families.get('b').runs[0].nodes.agent.serviceTier='fast';
+  await f.open('a');assert.equal(tier().value,'fast');
+  await choose('default');await f.open('b');assert.equal(tier().value,'fast');
+  assert.equal(Object.hasOwn(await reply('Inherit saved speed','Message sent.'),'serviceTier'),false);
+  await f.refresh();await f.open('a');assert.equal(tier().value,'default');
+  rejectNext=true;
+  assert.equal((await reply('Try Standard','Fixture rejected the reply.')).serviceTier,'default');
+  await f.open('b');await f.open('a');assert.equal(tier().value,'default');
+  assert.equal((await reply('Reset speed','Message sent.')).serviceTier,'default');
+  assert.equal(Object.hasOwn(await reply('Inherit Standard','Message sent.'),'serviceTier'),false);
+});
+
+test('Chat keeps unavailable saved Fast visible until Standard is selected explicitly',async t=>{
+  const f=await chatFixture(t,{continueResponse:({families})=>families.get('a').runs[0]});
+  f.families.get('a').runs[0].workflow.nodes[0].serviceTier='fast';
+  await f.open('a');
+  const tier=f.$('#next-chat-tier');
+  assert.equal(tier.value,'fast');assert.equal(tier.children.find(option=>option.value==='fast').disabled,true);
+  await f.input('#next-chat-input','Continue this chat');await f.$('#next-chat-form').dispatch('submit');
+  await until(()=>f.$('#next-chat-hint').textContent.includes('Choose Standard'));
+  assert.equal(f.calls.some(call=>call.route.endsWith('/continue')),false);
+  tier.value='default';await tier.dispatch('change');await f.$('#next-chat-form').dispatch('submit');
+  await until(()=>f.calls.some(call=>call.route.endsWith('/continue')));
+  assert.equal(f.calls.find(call=>call.route.endsWith('/continue')).body.serviceTier,'default');
+});
+
+test('Goal resume inherits saved speed and includes an explicit Standard reset',async t=>{
+  const paused={id:'speed-goal',status:'paused',objective:'Continue the saved task',revision:1,generation:1};
+  const f=await chatFixture(t,{goalResponse:()=>({goal:paused})});
+  f.status.models.find(row=>row.id==='gpt-6-luna').serviceTiers=['priority'];
+  f.families.get('a').runs[0].nodes.agent.serviceTier='fast';
+  await f.open('a');assert.equal(f.$('#next-chat-tier').value,'fast');
+  const resume=async count=>{
+    await until(()=>!f.$('#next-chat-goal-resume').hidden&&!f.$('#next-chat-goal-resume').disabled);
+    await f.click('#next-chat-goal-resume');
+    const requests=()=>f.calls.filter(call=>call.route==='/api/conversations/a/goal'&&call.body?.action==='resume');
+    await until(()=>requests().length===count);
+    return requests().at(-1).body;
+  };
+  assert.equal(Object.hasOwn(await resume(1),'serviceTier'),false);
+  const tier=f.$('#next-chat-tier');tier.value='default';await tier.dispatch('change');
+  assert.equal((await resume(2)).serviceTier,'default');
+});
+
 test('Chat can return to the application preference or the saved chat setting after choosing an override',async t=>{
   const f=await chatFixture(t,{continueResponse:({families})=>families.get('a').runs[0]});
   const select=()=>f.$('#next-chat-effort');

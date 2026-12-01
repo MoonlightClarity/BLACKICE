@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createChatEffortSelection,chatEffortRequest} from '../public/next/chat/effort-selection.mjs';
+import {createChatEffortSelection,chatEffortRequest,createChatServiceTierSelection,chatServiceTierRequest} from '../public/next/chat/effort-selection.mjs';
 import {submitChat} from '../public/next/chat/send.mjs';
 import {projectFamily} from '../public/next/chat/reader-model.mjs';
 
@@ -38,6 +38,32 @@ test('saved reasoning uses the actual reply target and projects only supported v
   assert.equal(chatEffortRequest(choice,status,'test'),undefined);
   assert.equal(chatEffortRequest(choice,{models:[{id:'fixed',supportsReasoningSelection:false}]},'fixed'),'default','Switching to a fixed route resets the incompatible retained effort');
 });
+test('new chat speed previews eligible defaults and only writes an explicit workflow override',async()=>{
+  const status={defaultModel:'native',runtimeSettings:{defaultServiceTier:'fast'},models:[{id:'native',serviceTiers:['priority']},{id:'other'}]};
+  const disk=storage(),drafts=createChatServiceTierSelection(disk);
+  assert.equal(drafts.read('new',[],status,'other').serviceTier,'default');
+  assert.equal(drafts.read('older-chat',[],status,'native').serviceTier,'default');
+  const start=async()=>{
+    const choice=drafts.read('new',[],status,'native'),writes=[];
+    await submitChat({api:async(route,_method,body)=>{writes.push(body);return route==='/api/workflows'?body:{id:'new'};},
+      runs:[],cwd:'C:/fixture',task:'Start a chat',serviceTier:chatServiceTierRequest(choice,choice.serviceTier)});
+    return writes[0].nodes.find(node=>node.type==='agent');
+  };
+  assert.equal(drafts.read('new',[],status,'native').serviceTier,'fast');
+  assert.equal(Object.hasOwn(await start(),'serviceTier'),false);
+  drafts.choose('new','default');assert.equal((await start()).serviceTier,'default');
+  drafts.choose('new','fast');assert.equal((await start()).serviceTier,'fast');
+});
+
+test('legacy Fast migrates to the new chat draft without overriding another chat',()=>{
+  const disk=storage();disk.setItem('blackice.next.chatOptions',JSON.stringify({serviceTier:'fast'}));
+  const migrated=createChatServiceTierSelection(disk);
+  assert.equal(migrated.read('new',[]).draft.serviceTier,'fast');
+  assert.equal(migrated.read('a',[]).draft,undefined);
+  disk.setItem('blackice.next.chatOptions','{}');
+  assert.equal(createChatServiceTierSelection(disk).read('new',[]).draft.serviceTier,'fast');
+});
+
 test('acknowledgment only consumes the submitted reply draft, even on repeated edits to the same value',()=>{
   const draft=createChatEffortSelection(storage());
   const read=owner=>draft.read(owner,[],status,'test');
