@@ -2,7 +2,7 @@
 
 ## THE BLUF
 
-1. Browse the web while your agent works in another tab. You can automate some tasks. Not all agents are smart when it comes to navigating sites.
+1. Browse the web while your agent works in another tab. You can automate some tasks. Not all agents are smart when it comes to navigating sites. The agents are smarter though when you let them write their own instructions.
 2. Sovereignty over security - the design does not break workflows for security reasons.
 3. Zealously auditable. All tool failures are auditable in receipts. The entire runtime is editable. This makes it MUCH easier to develop. If you see a bug, you can ask your agent to fix it.
 4. Long-horizon: Goals keep working across turns and can run overnight.
