@@ -100,6 +100,61 @@ test('the fixed covered-target receipt distinguishes unissued pointer input from
   }
 });
 
+test('Goal uses a native browser correction on the same observed page', () => {
+  const target = {browser:'relay', tabId:'form', expectedUrl:'https://example.test/form', expectedDocumentId:'form:1'};
+  const patch = {...target, observationReceipt:'obs-123'};
+  const recovery = {nextCall:{action:'snapshot', browser:'relay', tabId:'form'}, argumentPatch:patch,
+    retainFields:['action','key'], observationReceiptPreserved:true, replayOriginal:false};
+  const operation = call('relay_browser', {action:'press', key:'Enter', ...target});
+  const response = (code, changes = {}) => result(false, code, {code, actionDispatched:false, inputDispatched:false,
+    recovery:{...recovery, ...changes}});
+
+  for (const code of ['BROWSER_REOBSERVE_REQUIRED', 'BROWSER_VALIDATION']) {
+    const outcome = observeGoalToolOutcome(operation, response(code));
+    assert.equal(outcome.kind, 'recoverable_no_dispatch');
+    assert.match(outcome.guidance, /merge.*argumentPatch.*once/i);
+    assert.match(outcome.guidance, /page changes/i);
+    assert.doesNotMatch(outcome.guidance, /returned observation|Enter|obs-123/);
+  }
+  const code = 'BROWSER_REOBSERVE_REQUIRED';
+  for (const [request, failed] of [
+    [operation, response(code, {argumentPatch:undefined})],
+    [operation, response(code, {observationReceiptPreserved:false})],
+    [operation, response(code, {argumentPatch:{...patch, expectedDocumentId:'form:2'}})],
+    [operation, response(code, {argumentPatch:{...patch, tabId:'another-tab'}})],
+    [operation, response(code, {argumentPatch:{...patch, key:'Escape'}})],
+    [operation, response('GENERIC_FAILURE')],
+    [{...operation, namespace:'external'}, response(code)],
+  ]) {
+    const outcome = observeGoalToolOutcome(request, failed);
+    assert.doesNotMatch(outcome.guidance, /merge.*argumentPatch|inspect the returned observation/i);
+    assert.match(outcome.guidance, /snapshot/);
+  }
+  const contradictory = observeGoalToolOutcome(operation, {...response(code), inputDispatched:true});
+  assert.equal(contradictory.kind, 'uncertain_external_effect');
+  assert.doesNotMatch(contradictory.guidance, /argumentPatch/);
+});
+
+test('a covered target uses the attached observation before requesting another snapshot', () => {
+  const code = 'BROWSER_TARGET_COVERED';
+  const operation = call('relay_browser', {action:'click', tabId:'form', ref:'continue'});
+  const observation = {tabId:'form', documentId:'form:2', frames:[{frame:'main', elements:[{ref:'modal'}]}]};
+  const recovery = {nextCall:{action:'snapshot', browser:'relay', tabId:'form'}, observation};
+  for (const dispatch of [{}, {actionDispatched:false}]) {
+    const response = attached => result(false, code, {code, inputDispatched:false, ...dispatch,
+      recovery:{...recovery, observation:attached}});
+    const outcome = observeGoalToolOutcome(operation, response(observation));
+    assert.equal(outcome.kind, dispatch.actionDispatched === false ? 'recoverable_no_dispatch' : 'recoverable_no_input');
+    assert.match(outcome.guidance, /attached observation.*covering control/i);
+    assert.doesNotMatch(outcome.guidance, /take a fresh snapshot/i);
+    for (const missing of [undefined, {...observation, tabId:'another-tab'}, {...observation, frames:[]}]) {
+      const fallback = observeGoalToolOutcome(operation, response(missing));
+      assert.doesNotMatch(fallback.guidance, /attached observation|returned observation/i);
+      assert.match(fallback.guidance, /snapshot/i);
+    }
+  }
+});
+
 test('the fixed embedded-frame receipt preserves unissued pointer input with frame-specific recovery', () => {
   const code = 'BROWSER_FRAME_IDENTITY_AMBIGUOUS';
   for (const action of ['click', 'hover']) {
