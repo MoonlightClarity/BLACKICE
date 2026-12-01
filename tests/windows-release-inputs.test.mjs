@@ -200,6 +200,7 @@ test('every explicit installer file is approved for the current release', async 
   assert.ok(files.includes('RELEASE-NOTES.md'), 'the installer includes current release notes');
   assert.ok(files.includes('docs/GOAL-MODE.md'), 'the installer includes the Goal mode guide');
   assert.ok(files.includes('docs/instruction-audit.md'), 'the installer includes the instruction audit guide');
+  assert.ok(files.includes('docs/GEMINI-CONNECTOR.md'), 'the Gemini setup link in REMOTE-ACCESS opens in the installed app files');
   for (const file of files) assert.equal(approvedWindowsPackageFile(file, version), true, file);
   for (const file of ['docs/private.md', 'docs/GOAL-MODE.md.bak', 'docs/instruction-audit.md.bak', 'docs/instruction-audit-private.md', 'docs/nested/instruction-audit.md']) assert.equal(approvedWindowsPackageFile(file, version), false, file);
 });

@@ -40,6 +40,7 @@ files:
   - '!desktop/build-icon.mjs'
   - docs/instruction-audit.md
   - docs/GOAL-MODE.md
+  - docs/GEMINI-CONNECTOR.md
   - REMOTE-ACCESS.md
   - desktop/icon.ico
   - '!desktop/upgrade-preflight.ps1'
