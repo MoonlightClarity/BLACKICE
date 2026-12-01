@@ -28,6 +28,17 @@ test('actual native Luna priority metadata leaves the Fast default selectable', 
   assert.match(html, /<option value="fast" selected>Fast<\/option>/);
   assert.doesNotMatch(html, /Fast · unavailable/);
 });
+test('reasoning preferences show unavailable saved levels and disable a fixed model’s only choice',()=>{
+ const status={defaultModel:'fixed',models:[{id:'fixed',providerId:'google-account',fixedEffort:'high',supportsReasoningSelection:false}]};
+ const fixed=renderResponseDefaults(status);
+ assert.match(fixed,/data-response-default="defaultEffort" disabled>.*?<option value="default" selected>[^<]*high/i);
+ const saved=renderResponseDefaults({...status,runtimeSettings:{defaultEffort:'low'}});
+ assert.match(saved,/data-response-default="defaultEffort">/);
+ assert.match(saved,/value="low" selected disabled>Low · unavailable for this model/);
+ const unknown=renderResponseDefaults({defaultModel:'api::custom',models:[{id:'api::custom'}]});
+ assert.match(unknown,/value="default" selected>No override<\/option>/);
+});
+
 test('invalid context input never reaches API and a failed save keeps the draft editable',async()=>{
  let requests=0;const editor=createResponseDefaults({getSettings:()=>initial,api:async()=>{requests++;throw Error('Endpoint offline');}});
  editor.input(target('preset','custom'));editor.input(target('windowTokens','4095'));await editor.save();assert.equal(requests,0);assert.match(editor.state.error,/4,096/);

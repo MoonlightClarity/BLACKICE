@@ -1,4 +1,4 @@
-import {REASONING_LEVELS,reasoningChoices,reasoningLabel} from './reasoning-model.mjs';
+import {REASONING_LEVELS,reasoningChoices} from './reasoning-model.mjs';
 import {serviceTierSupport} from './service-tier-model.mjs';
 const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const clone=value=>structuredClone(value);
@@ -6,6 +6,7 @@ export function responseDefaults(settings={}){return{defaultEffort:['default',..
 export function renderResponseDefaults(status={},state={}) {
  const values={...responseDefaults(status.runtimeSettings),...(state.draft||{})};
  const context=values.defaultContext||{},busy=state.loading||state.saving,disabled=busy?' disabled':'',fast=serviceTierSupport(status,'default','fast');
+ const efforts=reasoningChoices(status,'default',values.defaultEffort);
  const window=context.preset==='900k'?'900k':context.preset==='custom'?Number(context.windowTokens||0).toLocaleString()+' tokens':'Model default';
  return `<details class="configure-disclosure response-defaults" data-configure-section="response-defaults"${state.open?' open':''}>
    <summary>Agent preferences</summary>
@@ -13,7 +14,7 @@ export function renderResponseDefaults(status={},state={}) {
      <p class="response-pref-intro">Set how BLACKICE works by default. You can still give different instructions in any conversation.</p>
      <div class="response-default-grid">
        <label for="configure-default-effort">Reasoning
-         <select id="configure-default-effort" data-response-default="defaultEffort"${disabled}>${reasoningChoices(status,'default',values.defaultEffort).map(item=>`<option value="${escape(item.value)}"${item.value===values.defaultEffort?' selected':''}>${escape(item.label)}${item.available?'':' · unavailable for this model'}</option>`).join('')}</select>
+         <select id="configure-default-effort" data-response-default="defaultEffort"${busy||efforts.length===1?' disabled':''}>${efforts.map(item=>`<option value="${escape(item.value)}"${item.value===values.defaultEffort?' selected':''}${item.available?'':' disabled'}>${escape(item.label)}${item.available?'':' · unavailable for this model'}</option>`).join('')}</select>
        </label>
        <label for="configure-default-service-tier">Fast mode
          <select id="configure-default-service-tier" data-response-default="defaultServiceTier" aria-describedby="configure-service-tier-note"${disabled}><option value="default"${values.defaultServiceTier==='default'?' selected':''}>Standard</option><option value="fast"${values.defaultServiceTier==='fast'?' selected':''}${fast.available?'':' disabled'}>Fast${fast.available?'':' · unavailable for this model'}</option></select>

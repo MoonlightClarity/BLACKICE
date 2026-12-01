@@ -971,6 +971,73 @@ for (const type of ['openai', 'compatible']) test(`${type}: ultra is forwarded e
   assert.equal(requests.length, 4, 'effort changes never restart or replay a task implicitly');
 });
 
+test('compatible reasoning follows the selected model parameter through refresh and reset', async t => {
+  let parameters = ['temperature', 'include_reasoning'];
+  const { runtime, baseUrl, cwd, requests } = await harness(t, (request, response) => {
+    if (request.method === 'GET') return json(response, { data: [{ id: 'model', supported_parameters: parameters }] });
+    json(response, { choices: [{ message: { content: 'Done' }, finish_reason: 'stop' }] });
+  }, { catalog: true });
+  await runtime.saveProvider({ id: 'gateway', type: 'compatible', baseUrl, models: ['model'] });
+  const model = 'gateway::model';
+  const run = effort => runtime.runAgent({ model, effort, cwd, prompt: 'Hello.' });
+  const generations = () => requests.filter(r => r.method === 'POST');
+  await assert.rejects(run('high'), { code: 'UNSUPPORTED_REASONING_EFFORT' });
+  assert.equal(generations().length, 0);
+
+  parameters = ['reasoning'];
+  await runtime.discoverModels('gateway', { refresh: true });
+  assert.deepEqual(runtime.status().models.find(item => item.id === model).supportedParameters, parameters);
+  await run('high');
+  let body = generations().at(-1).body;
+  assert.deepEqual(body.reasoning, { effort: 'high' });
+  assert.equal(Object.hasOwn(body, 'reasoning_effort'), false);
+
+  parameters = ['reasoning', 'reasoning_effort'];
+  await runtime.discoverModels('gateway', { refresh: true });
+  await run('medium');
+  body = generations().at(-1).body;
+  assert.equal(body.reasoning_effort, 'medium');
+  assert.equal(Object.hasOwn(body, 'reasoning'), false);
+
+  await run('default');
+  body = generations().at(-1).body;
+  assert.equal(Object.hasOwn(body, 'reasoning_effort') || Object.hasOwn(body, 'reasoning'), false);
+});
+
+test('OpenRouter catalog effort levels reach status and the generation request', async t => {
+  let fixtureAddress;
+  let reasoning = { supported_efforts: ['medium', 'low'], default_effort: 'low', default_enabled: true };
+  const { runtime, baseUrl, cwd, requests } = await harness(t, (request, response) => {
+    if (request.method === 'GET') return json(response, { data: [{ id: 'fixture/model', reasoning }] });
+    json(response, { choices: [{ message: { content: 'Done' }, finish_reason: 'stop' }] });
+  }, { catalog: true, fetchImpl: (url, init) => {
+    const source = new URL(url);
+    assert.equal(source.hostname, 'openrouter.ai');
+    return fetch(fixtureAddress + source.pathname.slice('/api/v1'.length) + source.search, init);
+  } });
+  fixtureAddress = baseUrl;
+  await runtime.saveProvider({ id: 'router', type: 'compatible', baseUrl: 'https://openrouter.ai/api/v1',
+    apiKey: 'fixture-key', models: ['fixture/model'] });
+  const model = 'router::fixture/model';
+  const summary = () => runtime.status().models.find(item => item.id === model);
+  assert.deepEqual(summary().supportedReasoningEfforts, ['medium', 'low']);
+  assert.equal(summary().defaultReasoningEffort, 'low');
+  assert.equal(runtime.store.get('router').models[0].defaultReasoningEffort, 'low');
+  await assert.rejects(runtime.runAgent({ model, effort: 'high', cwd, prompt: 'Hello.' }), { code: 'UNSUPPORTED_REASONING_EFFORT' });
+  assert.equal(requests.some(request => request.method === 'POST'), false);
+  await runtime.runAgent({ model, effort: 'medium', cwd, prompt: 'Hello.' });
+  assert.deepEqual(requests.find(request => request.method === 'POST').body.reasoning, { effort: 'medium' });
+
+  reasoning = { supported_efforts: ['high', 'medium'], default_effort: 'high', default_enabled: true };
+  await runtime.discoverModels('router', { refresh: true });
+  assert.deepEqual(summary().supportedReasoningEfforts, ['high', 'medium']);
+  assert.equal(summary().defaultReasoningEffort, 'high');
+  reasoning = undefined;
+  await runtime.discoverModels('router', { refresh: true });
+  assert.deepEqual(summary().supportedReasoningEfforts, []);
+  assert.equal(summary().defaultReasoningEffort, null);
+});
+
 test('unsupported Messages effort rejects before HTTP, history creation, or thread events', async t => {
   const { runtime, baseUrl, cwd, dataDir, requests } = await harness(t);
   await runtime.saveProvider({ id: 'messages', type: 'anthropic', baseUrl, apiKey: 'private-messages-effort-fixture', models: ['model'] });

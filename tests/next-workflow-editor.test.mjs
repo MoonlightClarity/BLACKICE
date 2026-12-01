@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {planningDOM} from './fixture-planning-dom.mjs';
+import {createWorkflowEditor} from '../public/next/workspaces/workflow-editor.mjs';
 import {applyWorkflowStageEdits,workflowSnapshot} from '../public/next/workspaces/workflow-edit-model.mjs';
 
 const sample=()=>({
@@ -32,6 +34,53 @@ test('editing agent instructions retains saved workflow identity, parallel graph
   assert.deepEqual(next.settings,original.settings);
   assert.deepEqual(next.unknownMetadata,original.unknownMetadata);
   assert.deepEqual(original,before,'The editor cannot mutate original server data before Save');
+});
+
+test('workflow reasoning follows the stage model and retains inherited and unavailable selections across repaint',async t=>{
+  const dom=planningDOM(t);
+  const status={defaultModel:'wide',models:[
+    {id:'wide',defaultReasoningEffort:'medium',supportedReasoningEfforts:['medium','high']},
+    {id:'narrow',supportedReasoningEfforts:['low']},
+  ]};
+  const workflow=sample();
+  Object.assign(workflow.nodes[1],{model:'wide',effort:'high'});
+  let stored=structuredClone(workflow);
+  const requests=[];
+  const editor=createWorkflowEditor({mount:dom.mount,getStatus:()=>status,api:async(route,method='GET',body)=>{
+    requests.push(method);
+    if(method==='POST')stored=structuredClone(body);
+    return structuredClone(stored);
+  }});
+  t.after(()=>editor.destroy());
+  editor.show(workflow);
+  const effort=dom.$('#next-workflow-edit-effort');
+  const option=value=>effort.children.find(row=>row.value===value);
+  assert.equal(effort.value,'high');
+  assert.equal(option('inherit').textContent,'Use application default');
+  assert.match(option('default').textContent,/medium/i);
+  await dom.input('#next-workflow-edit-model','narrow');
+  assert.equal(option('default').textContent,'No override');
+  assert.ok(option('low'));
+  assert.equal(effort.value,'high');
+  assert.equal(option('high').disabled,true);
+  assert.match(option('high').textContent,/unavailable/i);
+  effort.value='inherit';
+  await effort.dispatch('change');
+  editor.selectStage('second');
+  editor.selectStage('first');
+  assert.equal(effort.value,'inherit');
+  assert.equal(option('high'),undefined);
+  assert.deepEqual(requests,[]);
+  await dom.$('#next-workflow-edit-form').dispatch('submit');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(requests,['GET','POST']);
+  assert.equal(Object.hasOwn(stored.nodes[1],'effort'),false);
+  assert.equal(stored.nodes[1].model,'narrow');
+  effort.value='default';
+  await effort.dispatch('change');
+  await dom.$('#next-workflow-edit-form').dispatch('submit');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(stored.nodes[1].effort,'default');
 });
 
 test('changing multiple agent stages preserves edges and node identifiers',()=>{

@@ -28,7 +28,7 @@ export function providerModelsForSave(modelText, capacityText = '', knownModels 
   }
   return ids.map(id => {
     const known = previous.get(id), value = { id, displayName: known?.displayName || known?.name || id };
-    for (const key of ['supportsTools', 'aliases', 'publisher', 'isFree', 'freeSource', 'maxOutputTokens', 'maxOutputTokensSource', 'maxOutputObservedAt', 'maxOutputEvidence', 'maxContextWindowTokens', 'runtimeDefaultContextWindowTokens', 'modelLimitLookup', 'inputModalities', 'outputModalities', 'supportedParameters', 'freeVariant', 'pricing', 'pricingSource', 'pricingObservedAt', 'pricingIncomplete']) if (known?.[key] !== undefined) value[key] = copyMetadata(known[key]);
+    for (const key of ['supportsTools', 'aliases', 'publisher', 'isFree', 'freeSource', 'maxOutputTokens', 'maxOutputTokensSource', 'maxOutputObservedAt', 'maxOutputEvidence', 'maxContextWindowTokens', 'runtimeDefaultContextWindowTokens', 'modelLimitLookup', 'inputModalities', 'outputModalities', 'supportedParameters', 'supportedReasoningEfforts', 'supportsReasoningSelection', 'defaultReasoningEffort', 'reasoningDefaultEnabled', 'freeVariant', 'pricing', 'pricingSource', 'pricingObservedAt', 'pricingIncomplete']) if (known?.[key] !== undefined) value[key] = copyMetadata(known[key]);
     const before = baseline.get(id), entered = capacities.get(id);
     // An untouched visible capacity must not replace a newer catalog report.
     const unchangedReportedLine = capacities.has(id) && entered === before?.contextWindowTokens && retrievedLimitSource(before?.contextWindowSource) && retrievedLimitSource(known?.contextWindowSource);

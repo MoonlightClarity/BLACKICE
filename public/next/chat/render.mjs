@@ -59,7 +59,7 @@ export function createChatFrame(mount) {
     '<textarea id="next-chat-input" class="next-chat-input" aria-label="Message BLACKICE" placeholder="Message BLACKICE…" rows="2"></textarea>',
     '<div id="next-chat-attachments"></div>',
     '<div class="next-chat-options"><div class="next-chat-model"><span>Model</span><select id="next-chat-model" aria-label="Model"><option value="default">Default</option></select></div>',
-    '<label>Reasoning <select id="next-chat-effort"><option value="default">Model default</option></select></label>',
+    '<label>Reasoning <select id="next-chat-effort"><option value="default">No override</option></select></label>',
     '<label>Speed <select id="next-chat-tier"><option value="default">Standard</option></select></label>',
     '<label title="Allow explicit BLACKICE lookups into other saved chats. This does not change the current conversation, browser state, local files, or model-provider memory. Saves when you send.">Search other chats <select id="next-chat-past-chats" aria-label="Search other BLACKICE chats"><option value="off">Off</option><option value="on">On demand</option></select></label>',
     '<label title="Save detailed local diagnostics for the next response. Sensitive values are redacted. This does not change the task.">Debug trace <select id="next-chat-debug-trace" aria-label="Debug trace for the next response"><option value="off">Off</option><option value="on">On</option></select></label>',
@@ -643,7 +643,7 @@ export function paintHistory(view, runs, { count=12, markdown, onOlder, onStop, 
   for(const key of disclosures.keys())if(!shown.some(run=>key.startsWith(run.id+':')))disclosures.delete(key);
   if(restoreFocus&&doc.activeElement!==focused)restoreFocus.focus({preventScroll:true});
 }
-export function paintModels(view,status,selected={},context) {
+export function paintModels(view,status,selected={},context,restoreEffortLabel) {
   const canonical=chatOptionChoices(status||{},typeof selected==='string'?{model:selected}:selected);
   const choices=context===undefined?canonical:modelContextChoices(status||{},canonical,context);
   const fill=(select,items,value,{retain=false}={})=>{
@@ -674,7 +674,11 @@ export function paintModels(view,status,selected={},context) {
     view.model.title=detail;
     view.model.setAttribute('aria-label','Model. '+detail);
   }
-  fill(view.effort,choices.efforts,choices.selected.effort);
+  const adjustable=choices.efforts.length>1;
+  const effortRows=restoreEffortLabel && adjustable
+    ? [{id:'inherit',label:restoreEffortLabel},...choices.efforts] : choices.efforts;
+  fill(view.effort,effortRows,choices.selected.effort,{retain:true});
+  if(view.effort)view.effort.disabled=!adjustable;
   fill(view.tier,choices.tiers,choices.selected.serviceTier);
   if(view.executionMode)view.executionMode.value=choices.selected.planningExecutionMode;
   return choices;

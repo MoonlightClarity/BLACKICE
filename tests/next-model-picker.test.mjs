@@ -118,6 +118,39 @@ test('Chat paints retain unavailable and missing native values instead of select
   paintModels({model:select},{models:[{id:'hidden::selected',available:true}],runtimeSettings:{hiddenModelProviders:['hidden']}},{model:'hidden::selected'});assert.equal(select.value,'hidden::selected');
 });
 
+
+test('Chat reasoning preserves a conflicting saved effort across repaint and shows fixed model controls as read-only',()=>{
+  const ownerDocument={
+    createDocumentFragment(){return {children:[],append(node){this.children.push(node);}};},
+    createElement(){return {};},
+  };
+  const effort={ownerDocument,value:'',options:[],replaceChildren(fragment){this.options=fragment.children;}};
+  const status={models:[
+    {id:'adjustable',supportedReasoningEfforts:['low','high'],defaultReasoningEffort:'low'},
+    {id:'fixed',providerId:'google-account',supportsReasoningSelection:false,fixedEffort:'high'},
+    {id:'unknown'},
+  ]};
+  paintModels({effort},status,{model:'adjustable',effort:'ultra'});
+  const unavailable=effort.options.find(option=>option.value==='ultra');
+  assert.equal(effort.value,'ultra');
+  assert.equal(unavailable.disabled,true);
+  assert.match(unavailable.textContent,/unavailable/);
+  assert.throws(()=>validateChatOptions(status,{model:'adjustable',effort:effort.value}),/Ultra/);
+  paintModels({effort},status,{model:'adjustable',effort:'default'});
+  assert.equal(effort.disabled,false);
+  assert.equal(effort.options[0].textContent,'Automatic (Low)');
+  assert.equal(validateChatOptions(status,{model:'adjustable',effort:effort.value}).effort,'default');
+  paintModels({effort},status,{model:'fixed',effort:'ultra'});
+  assert.equal(effort.disabled,true);
+  assert.equal(effort.value,'default');
+  assert.equal(effort.options.length,1);
+  assert.equal(effort.options[0].textContent,'High (fixed)');
+  paintModels({effort},status,{model:'unknown',effort:'default'});
+  assert.equal(effort.disabled,false);
+  assert.equal(effort.options[0].textContent,'No override');
+  assert.match(effort.options.find(option=>option.value==='high').textContent,/unverified/);
+});
+
 test('picker shows model names and providers without capability, pricing or context details',async t=>{
   const sourced=model('alpha::referenced',{contextWindowTokens:400000,maxOutputTokens:64000,contextWindowSource:'model-reference',contextWindowObservedAt:'2026-10-30T12:00:00Z',contextWindowEvidence:{label:'Official catalog',modelId:'underlying-model',url:'https://models.example/model',endpointSpecific:false},supportsTools:true,inputModalities:['text','image'],...free});
   const f=fixture(t,{models:[sourced],selected:'default'});await f.open();await f.expand('alpha');

@@ -327,7 +327,7 @@ function chatDOM(t){
   return dom;
 }
 
-async function chatFixture(t,{compress,continueResponse,cancel,steerResponse,attachments=[]}={}){
+async function chatFixture(t,{compress,continueResponse,cancel,steerResponse,attachments=[],goalResponse}={}){
   const dom=chatDOM(t),status=info(),families=new Map(['a','b'].map(id=>[id,{rootId:id,state:'active',runs:[saved(id,id==='a'?{preset:'extended',autoCompact:true}:{preset:'custom',windowTokens:96000,autoCompact:false})]}])),calls=[],listeners=new Set(),storage=new Map();
   if(attachments.length)storage.set('blackice.next.attachments',JSON.stringify({a:attachments}));
   const oldWorker=globalThis.Worker,oldStorage=globalThis.localStorage;
@@ -341,6 +341,7 @@ async function chatFixture(t,{compress,continueResponse,cancel,steerResponse,att
   const api=async(route,method='GET',body)=>{calls.push({route,method,body});
     if(route.startsWith('/api/conversations?'))return{conversations:[]};if(route==='/api/attachments')return[];
     if(route==='/api/status')return status;if(route.endsWith('/compact'))return compress(route,body);
+    if(route.endsWith('/goal')&&goalResponse)return goalResponse(route,method,body);
     if(route.endsWith('/retry'))return families.get('b').runs[0];
     if(route.endsWith('/cancel')&&cancel)return cancel(route,body);
     if(route.endsWith('/continue')&&continueResponse)return continueResponse({route,body,families});
@@ -355,6 +356,82 @@ async function chatFixture(t,{compress,continueResponse,cancel,steerResponse,att
   const refresh=async()=>{workspace.destroy();workspace=create();workspace.enter();await tick();};
   return {...dom,status,families,calls,get workspace(){return workspace;},open,storage,refresh,emit:event=>{for(const listener of listeners)listener(event);}};
 }
+
+test('Chat restores reasoning by conversation and keeps an unsent reset across reloads and rejected sends',async t=>{
+  let rejectNext=false;
+  const f=await chatFixture(t,{continueResponse:({route,body,families})=>{
+    if(rejectNext){rejectNext=false;throw Error('Fixture rejected the reply.');}
+    const run=families.get(route.split('/')[3]).runs[0];
+    if(body.effort!==undefined)run.workflow.nodes[0].effort=body.effort;
+    return run;
+  }});
+  const select=()=>f.$('#next-chat-effort');
+  const reply=async(message,expected)=>{
+    await f.input('#next-chat-input',message);
+    await f.$('#next-chat-form').dispatch('submit');
+    await until(()=>f.$('#next-chat-hint').textContent.includes(expected));
+    return f.calls.filter(call=>call.route.endsWith('/continue')).at(-1).body;
+  };
+  f.families.get('a').runs[0].workflow.nodes[0].effort='high';
+  f.families.get('b').runs[0].workflow.nodes[0].effort='low';
+  f.status.runtimeSettings.defaultEffort='medium';
+  f.workspace.updateStatus(f.status);
+  assert.equal(select().value,'medium');
+  await f.open('a');assert.equal(select().value,'high');
+  select().value='default';await select().dispatch('change');
+  await f.open('b');assert.equal(select().value,'low');
+  assert.equal(Object.hasOwn(await reply('Continue with saved settings','Message sent.'),'effort'),false);
+  await f.refresh();await f.open('a');assert.equal(select().value,'default');
+  rejectNext=true;
+  assert.equal((await reply('Keep this reset','Fixture rejected the reply.')).effort,'default');
+  await f.open('b');await f.open('a');assert.equal(select().value,'default');
+  assert.equal((await reply('Reset now','Message sent.')).effort,'default');
+  assert.equal(Object.hasOwn(await reply('Inherit reset','Message sent.'),'effort'),false);
+  await f.click('#next-chat-new');assert.equal(select().value,'medium');
+});
+
+test('Chat can return to the application preference or the saved chat setting after choosing an override',async t=>{
+  const f=await chatFixture(t,{continueResponse:({families})=>families.get('a').runs[0]});
+  const select=()=>f.$('#next-chat-effort');
+  const choose=async value=>{select().value=value;await select().dispatch('change');};
+  const inheritRow=()=>select().children.find(option=>option.value==='inherit');
+  f.status.runtimeSettings.defaultEffort='medium';f.workspace.updateStatus(f.status);
+  await choose('high');assert.equal(inheritRow().textContent,'Use application preference');
+  await choose('inherit');assert.equal(inheritRow(),undefined);assert.equal(select().value,'medium');
+  f.status.runtimeSettings.defaultEffort='low';f.workspace.updateStatus(f.status);
+  assert.equal(select().value,'low');
+  f.families.get('a').runs[0].workflow.nodes[0].effort='high';
+  await f.open('a');await choose('default');assert.equal(inheritRow().textContent,'Use saved chat setting');
+  await choose('inherit');assert.equal(inheritRow(),undefined);assert.equal(select().value,'high');
+  await f.input('#next-chat-input','Inherit this chat');await f.$('#next-chat-form').dispatch('submit');
+  await until(()=>f.calls.some(call=>call.route.endsWith('/continue')));
+  assert.equal(Object.hasOwn(f.calls.find(call=>call.route.endsWith('/continue')).body,'effort'),false);
+});
+
+test('fixed-route replies and Goal resume reset stale provider effort even when legacy workflow effort is missing',async t=>{
+  const paused={id:'fixed-goal',status:'paused',objective:'Continue the saved task',revision:1,generation:1};
+  const f=await chatFixture(t,{goalResponse:()=>({goal:paused}),continueResponse:({route,families})=>families.get(route.split('/')[3]).runs[0]});
+  const fixed='gateway::fixture';
+  f.status.models.push({id:fixed,providerType:'compatible',supportedParameters:['tools'],available:true});
+  f.status.providers=[{id:'gateway',configured:true}];
+  for(const [id,stored] of [['a','high'],['b',undefined]]){
+    const run=f.families.get(id).runs[0];
+    Object.assign(run.workflow.nodes[0],{model:fixed,effort:stored,context:{preset:'model'}});
+    run.nodes.agent.resolvedModel=fixed;
+    await f.open(id);assert.equal(f.$('#next-chat-effort').disabled,true);
+    await f.input('#next-chat-input','Continue saved work');
+    await f.$('#next-chat-form').dispatch('submit');
+    await until(()=>!f.$('#next-chat-new').disabled);
+    const request=f.calls.find(call=>call.route==='/api/runs/'+id+'/continue');
+    assert.ok(request,f.$('#next-chat-hint').textContent);assert.equal(request.body.effort,'default');
+    await until(()=>f.$('#next-chat-hint').textContent.includes('Message sent.'));
+  }
+  await until(()=>!f.$('#next-chat-goal-resume').hidden && !f.$('#next-chat-goal-resume').disabled);
+  await f.click('#next-chat-goal-resume');
+  await until(()=>f.calls.some(call=>call.body?.action==='resume'));
+  const resumed=f.calls.find(call=>call.body?.action==='resume');
+  assert.equal(resumed.route,'/api/conversations/b/goal');assert.equal(resumed.body.effort,'default');
+});
 
 function selectedChatModelLabel(f){
   const select=f.$('#next-chat-model');
@@ -484,10 +561,11 @@ test('Stop compression stays scoped to the original operation and a cancel ackno
 
 test('saved default context round-trips only on explicit runtime Save and keeps unrelated preferences',async t=>{
   const dom=planningDOM(t),status=info(),calls=[],runtime={defaultEffort:'high',defaultServiceTier:'default',providerIdleTimeoutMs:300000,runTimeoutMs:null,maxSubagents:3,subagentsEnabled:false,connectedGmail:true,executionGuardrails:false,defaultContext:{preset:'900k',autoCompact:false,headroomTokens:2048}};
+  let savedWrite;
   const dataDir=await mkdtemp(path.join(tmpdir(),'blackice-context-default-roundtrip-'));
   const store=await new RuntimeSettingsStore({dataDir}).init();await store.update(runtime);
   t.after(async()=>{await store.close();await rm(dataDir,{recursive:true,force:true});});
-  const api=async(route,method='GET',body)=>{calls.push({route,method,body});if(route==='/api/status')return{...status,runtimeSettings:structuredClone(runtime)};if(route==='/api/runtime/settings'){if(method==='POST')Object.assign(runtime,await store.update(body));return structuredClone(runtime);}if(route==='/api/execution/settings')return{maxConcurrentRuns:null};throw Error('Unexpected default-context fixture route');};
+  const api=async(route,method='GET',body)=>{calls.push({route,method,body});if(route==='/api/status')return{...status,runtimeSettings:structuredClone(runtime)};if(route==='/api/runtime/settings'){if(method==='POST'){savedWrite=store.update(body);Object.assign(runtime,await savedWrite);}return structuredClone(runtime);}if(route==='/api/execution/settings')return{maxConcurrentRuns:null};throw Error('Unexpected default-context fixture route');};
   const workspace=createSettingsWorkspace({mount:dom.mount,api,getStatus:()=>status,events:{subscribe:()=>()=>{}}});t.after(()=>workspace.destroy());workspace.enter();
   await until(()=>dom.$('#next-runtime-context-preset').value==='900k');
   assert.equal(dom.$('#next-runtime-context-body').hidden,true,'Settings context starts collapsed.');
@@ -496,7 +574,9 @@ test('saved default context round-trips only on explicit runtime Save and keeps 
   workspace.updateStatus({...status,runtimeSettings:{...runtime,defaultContext:{preset:'model'}}});assert.equal(preset.value,'extended');
   const enter=await dom.$('#next-runtime-context-window').dispatch('keydown',{key:'Enter'},true);assert.equal(enter.defaultPrevented,true);
   assert.equal(calls.filter(call=>call.method!=='GET').length,0);
-  await dom.$('#next-runtime-settings-form').dispatch('submit');await until(()=>dom.$('#next-runtime-feedback').textContent==='Saved.');
+  await dom.$('#next-runtime-settings-form').dispatch('submit');
+  await until(()=>savedWrite);await savedWrite;
+  await until(()=>dom.$('#next-runtime-feedback').textContent==='Saved.');
   const writes=calls.filter(call=>call.method==='POST');assert.equal(writes.length,1);
   assert.deepEqual(writes[0].body.defaultContext,{preset:'extended',windowTokens:null,autoCompact:false,headroomTokens:2048,compactAtTokens:null,keepRecentTokens:null,outputReserveTokens:null});
   assert.equal(Object.hasOwn(writes[0].body,'connectedGmail'),false,'Settings does not submit the retired Gmail preference.');

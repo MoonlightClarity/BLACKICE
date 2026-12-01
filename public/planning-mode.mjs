@@ -1,4 +1,4 @@
-import { REASONING_LEVELS, reasoningModel } from './reasoning-model.mjs';
+import { REASONING_LEVELS, reasoningSupport } from './reasoning-model.mjs';
 
 /** One user-facing Planning choice; legacy records retain their existing execution contract. */
 export const PLANNING_MODES = Object.freeze(['ontology', 'off']);
@@ -37,14 +37,7 @@ export function selectPlanningEffort({ mode, status, model, requestedEffort, def
   // The Planning switch does not select or amplify model reasoning effort.
   // Older maximal records still read as Planning On, but effort is independent.
   let effort = requestedEffort ?? defaultEffort ?? 'default';
-  if (requested === null && effort !== 'default') {
-    const advertised = (reasoningModel(status, model)?.supportedReasoningEfforts || [])
-      .map(item => typeof item === 'string' ? item : item?.reasoningEffort)
-      .filter(Boolean);
-    // An application default unsupported by the selected model must not make
-    // Planning On/Off silently select a different maximum. Use model default.
-    if (advertised.length && !advertised.includes(effort)) effort = 'default';
-  }
+  if (requested === null && !reasoningSupport(status, model, effort).available) effort = 'default';
   return { effort, source: requested === null ? 'application-default' : 'request', requestedEffort: requested };
 }
 

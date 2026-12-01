@@ -784,23 +784,23 @@ export function initMissionUI({ mount, getSnapshot, onStart, onQueue, onStopAll,
   const effectiveServiceTier = mode => { const agent = mode.agent || mode.run?.workflow?.nodes?.find(node => node.type === 'agent'); return selectedConversationServiceTier(draft(), agent, mode.run, getSnapshot().status, selectedConversationModel(draft(), state.prefs, agent)); };
   const effectivePlanDetail = mode => selectedConversationPlanDetail(draft(), state.prefs, mode.run);
   const effectivePlanningMode = mode => selectedConversationPlanningMode(draft(), state.prefs, mode.run);
-  function renderContextSummary(effort, context, routeManaged = false) {
+  function renderContextSummary(effortLabel, context, routeManaged) {
     const requested = context?.preset === '900k' ? 900000 : context?.preset === 'custom' && Number.isFinite(context.windowTokens) ? context.windowTokens : 0;
     const windowLabel = requested > 0 ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(requested).toLowerCase() : '';
-    const label = [effort !== 'default' ? reasoningLabel(effort) : '', windowLabel].filter(Boolean).join(' · ') || 'Reasoning';
+    const value = [effortLabel, windowLabel].filter(Boolean).join(' · ');
     const summary = $('#mission-context').querySelector('summary');
-    const value = routeManaged ? 'Model default' : label === 'Reasoning' ? 'Default' : label;
     if (summary.dataset.value !== value) { summary.dataset.value = value; summary.innerHTML = `<span class="conversation-setting-label">Reasoning</span><span class="conversation-setting-value">${escape(value)}</span>`; }
-    const description = routeManaged ? 'This model does not expose reasoning selection.' : `Reasoning settings${label === 'Reasoning' ? '' : `: ${label}`}${requested > 0 ? ` · ${requested.toLocaleString('en-US')} tokens requested` : ''}`;
+    const description = routeManaged ? 'This model does not expose reasoning selection.' : `Reasoning settings: ${value}${requested > 0 ? ` · ${requested.toLocaleString('en-US')} tokens requested` : ''}`;
     summary.title = description; summary.setAttribute('aria-label', description);
   }
   function renderComposerContext(snapshot, mode, actualModel) {
     const choice = reasoningChoice(mode), effort = choice.effort, selectedEffort = effort;
     const routeManaged = !reasoningSelectionSupported(snapshot.status, actualModel);
     const support = reasoningSupport(snapshot.status, actualModel, effort), reasoning = { ...support, effort, selectedEffort, unsupported: !support.available, choices: reasoningChoices(snapshot.status, actualModel, selectedEffort) }, select = $('#mission-effort');
-    renderContextSummary(effort, effectiveContext(mode), routeManaged);
+    const selectedLabel = reasoning.choices.find(option => option.value === effort)?.label || reasoningLabel(effort);
+    renderContextSummary(selectedLabel, effectiveContext(mode), routeManaged);
     const reasoningSignature = JSON.stringify([reasoning, state.key, mode.agent?.id]);
-    if (select.dataset.signature !== reasoningSignature) { select.dataset.signature = reasoningSignature; select.innerHTML = reasoning.choices.map(option => `<option value="${escape(option.value)}"${option.value === reasoning.selectedEffort ? ' selected' : ''}>${escape(option.label)}${option.available ? '' : ' · unavailable'}</option>`).join(''); }
+    if (select.dataset.signature !== reasoningSignature) { select.dataset.signature = reasoningSignature; select.innerHTML = reasoning.choices.map(option => `<option value="${escape(option.value)}"${option.value === reasoning.selectedEffort ? ' selected' : ''}${option.available ? '' : ' disabled'}>${escape(option.label)}${!option.available ? ' · unavailable' : option.verified ? '' : ' · unverified'}</option>`).join(''); }
     select.disabled = state.sending || state.capturing || routeManaged;
     const planning = $('#mission-planning-mode'), planningMode = effectivePlanningMode(mode), planningNote = planningModeDescription(planningMode) + (mode.run ? ' Applies to your next response; saved notes are kept.' : '');
     if (planning.value !== planningMode) planning.value = planningMode;
@@ -813,7 +813,7 @@ export function initMissionUI({ mount, getSnapshot, onStart, onQueue, onStopAll,
     const fastNote = fastSupport.available ? 'Use the faster service tier. Reasoning stays unchanged. Applies to the next response.' : fastSupport.error;
     $('#mission-fast-choice').title = fastNote; $('#mission-fast-note').textContent = fastNote;
     const tierWarning = $('#mission-service-tier-warning'); tierWarning.hidden = serviceTier !== 'fast' || fastSupport.available; tierWarning.textContent = tierWarning.hidden ? '' : `${fastSupport.error} Turn Fast off to use Standard.`;
-    $('#mission-effort-note').textContent = routeManaged ? 'This model does not expose reasoning selection.' : effort === 'default' ? 'Uses the model’s own default.' : reasoning.verified ? 'Options reported by this model.' : 'Provider support is unverified; the exact choice is sent.';
+    $('#mission-effort-note').textContent = routeManaged ? 'This model does not expose reasoning selection.' : effort === 'default' ? '' : reasoning.verified ? 'Options reported by this model.' : 'Provider support is unverified; the exact choice is sent.';
     const toolCapability=modelToolCapability(snapshot.status,actualModel);
     const warning = $('#mission-reasoning-warning'), warningText = reasoning.unsupported ? reasoning.error : state.contextErrors[state.key] || (toolCapability.available===false?toolCapability.message:''); warning.hidden = !warningText; warning.textContent = warningText ? `${warningText}${toolCapability.available===false?' Choose a tool-capable model to perform actions.':' Open Reasoning to change it.'}` : '';
     const contextError = $('#mission-context-error'); contextError.hidden = !state.contextErrors[state.key]; contextError.textContent = state.contextErrors[state.key] || '';

@@ -3,6 +3,7 @@ import { recordedChatModels,projectCyclePlanning,chatErrorText,projectConversati
 import { projectPlanningActivity } from './planning-timeline.mjs';
 import { chatToolFailure,projectToolFailureHistory,projectDiagnosticAlarms } from './tool-failure.mjs';
 import { contextOptions, contextStatistics, compactionStatistics } from '../core/context-controls.mjs';
+import { isChatEffort } from './effort-selection.mjs';
 import { ordinaryChatRun } from '../../chat-turn-defaults.mjs';
 const records = value => Array.isArray(value) ? value.filter(item => item && typeof item === 'object' && !Array.isArray(item)) : [];
 // Saved run failures are user-facing diagnostics, not internal event traces.
@@ -49,6 +50,7 @@ export function projectFamily(family) {
       workflow:{id:run.workflow?.id,name:run.workflow?.name,
         settings:{...(run.workflow?.settings?.context?{context:contextOptions(run.workflow.settings.context)}:{}),codexHistory:run.workflow?.settings?.codexHistory,planningExecutionMode:run.workflow?.settings?.planningExecutionMode},
         nodes:(run.workflow?.nodes||[]).map(n=>({id:n.id,type:n.type,name:n.name,model:n.model,codexHistory:n.codexHistory,
+          ...(isChatEffort(n.effort)?{effort:n.effort}:{}),
           ...(n.context?{context:contextOptions(n.context)}:{})}))},
       // The worker returns bounded task metadata, never an entire state history
       // or tool/agent trace. Artifacts themselves are fetched only on click.

@@ -1,28 +1,81 @@
 import { isChatModeModel } from './model-routes.mjs';
 
-export const REASONING_LEVELS = ['none','minimal','low','medium','high','xhigh','max','ultra'];
-export const reasoningLabel = value => value === 'default' ? 'Model default' : value === 'xhigh' ? 'Extra high' : String(value || '').replace(/^./, letter => letter.toUpperCase());
+export const REASONING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+const MESSAGES_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
+export const reasoningLevelsForProtocol = type => type === 'anthropic' ? MESSAGES_LEVELS : REASONING_LEVELS;
+
+export function reasoningLabel(value) {
+  if (value === 'default') return 'No override';
+  if (value === 'xhigh') return 'Extra high';
+  return String(value || '').replace(/^./, letter => letter.toUpperCase());
+}
+
 export function reasoningModel(status = {}, selection = 'default') {
   const id = selection === 'default' ? status.defaultModel : selection === 'codex' ? (status.codex || status).defaultModel : selection;
-  return (status.models || []).find(model => (model.id || model.model) === id || model.model === id);
+  if (!id) return undefined;
+  const models = status.models || [];
+  return models.find(model => model.id === id) || models.find(model => model.model === id);
 }
-export const reasoningSelectionSupported = (status = {}, selection = 'default') => !isChatModeModel(selection, status) && reasoningModel(status, selection)?.supportsReasoningSelection !== false;
+
+export function modelReasoningAdjustable(model, providerType = model?.providerType) {
+  if (model?.supportsReasoningSelection === false || REASONING_LEVELS.includes(model?.fixedEffort)) return false;
+  const parameters = model?.supportedParameters;
+  if (providerType !== 'compatible' || !Array.isArray(parameters)) return true;
+  return parameters.some(name => ['reasoning', 'reasoning_effort', 'reasoning.effort'].includes(name));
+}
+
+function reasoningCapabilities(status, selection) {
+  const model = reasoningModel(status, selection);
+  const advertised = (model?.supportedReasoningEfforts || [])
+    .map(item => typeof item === 'string' ? item : item?.reasoningEffort)
+    .filter(Boolean);
+  const protocol = reasoningLevelsForProtocol(model?.providerType);
+  const levels = advertised.length ? [...new Set(advertised.filter(level => protocol.includes(level)))] : protocol;
+  const fixed = REASONING_LEVELS.includes(model?.fixedEffort) ? model.fixedEffort : null;
+  const retired = isChatModeModel(selection, status);
+  const adjustable = !retired && modelReasoningAdjustable(model);
+  const declared = levels.includes(model?.defaultReasoningEffort) ? model.defaultReasoningEffort : null;
+  return { model, fixed, retired, adjustable, declared, levels, advertised };
+}
+
+export function reasoningSelectionSupported(status = {}, selection = 'default') {
+  return reasoningCapabilities(status, selection).adjustable;
+}
+
+function automaticLabel({ fixed, declared, adjustable, model }) {
+  if (fixed) return reasoningLabel(fixed) + ' (fixed)';
+  if (model?.reasoningDefaultEnabled === false) return adjustable ? 'Automatic (Off)' : 'Off by default (no effort control)';
+  if (!adjustable) return declared ? reasoningLabel(declared) + ' (fixed)' : 'Not adjustable';
+  return declared ? 'Automatic (' + reasoningLabel(declared) + ')' : 'No override';
+}
+
+export function defaultReasoningLabel(status = {}, selection = 'default') {
+  return automaticLabel(reasoningCapabilities(status, selection));
+}
+
+function supportFor(capabilities, effort) {
+  if (effort === 'default' || effort == null) return { available: true, verified: true, error: '' };
+  if (!capabilities.adjustable) return { available: false, verified: true, error: 'Reasoning effort is not adjustable for this model.' };
+  if (!REASONING_LEVELS.includes(effort)) return { available: false, verified: true, error: 'Choose a valid reasoning level.' };
+  if (!capabilities.levels.includes(effort)) {
+    const model = capabilities.model;
+    const name = model?.displayName || model?.id || model?.model || 'This model';
+    return { available: false, verified: true, error: `${name} does not offer ${reasoningLabel(effort)} reasoning. Choose another level or model.` };
+  }
+  return { available: true, verified: capabilities.advertised.length > 0, error: '' };
+}
+
 export function reasoningSupport(status = {}, selection = 'default', effort = 'default') {
-  if (!reasoningSelectionSupported(status, selection)) return effort === 'default' || effort == null
-    ? { available: true, verified: true, error: '' }
-    : { available: false, verified: true, error: 'This model does not expose reasoning selection. Use the model default.' };
-  if (effort === 'default' || effort == null) return { available:true, verified:true, error:'' };
-  if (!REASONING_LEVELS.includes(effort)) return {available:false,verified:true,error:'Choose a valid reasoning level.'};
-  const model=reasoningModel(status,selection),supported=(model?.supportedReasoningEfforts || []).map(item=>typeof item==='string'?item:item.reasoningEffort).filter(Boolean);
-  if (!supported.length) return {available:true,verified:false,error:''};
-  return supported.includes(effort) ? {available:true,verified:true,error:''} : {available:false,verified:true,error:`${model.displayName || model.id || model.model} does not offer ${reasoningLabel(effort)} reasoning. Choose another level or model.`};
+  return supportFor(reasoningCapabilities(status, selection), effort);
 }
+
 export function reasoningChoices(status = {}, selection = 'default', selected = 'default') {
-  const fixed = reasoningModel(status,selection)?.fixedEffort;
-  if (fixed && reasoningModel(status,selection)?.providerId === 'google-account') return [{value:'default',label:reasoningLabel(fixed)+' (selected model)',available:true,verified:true,error:''}];
-  if (!reasoningSelectionSupported(status, selection)) return [{ value: 'default', label: 'Model default', available: true, verified: true, error: '' }];
-  const model=reasoningModel(status,selection),advertised=(model?.supportedReasoningEfforts || []).map(item=>typeof item==='string'?item:item.reasoningEffort).filter(value=>REASONING_LEVELS.includes(value));
-  const levels=advertised.length?advertised:REASONING_LEVELS;
-  const values=['default',...levels,...(selected && selected!=='default' && !levels.includes(selected)?[selected]:[])];
-  return values.map(value=>({value,label:reasoningLabel(value),...reasoningSupport(status,selection,value)}));
+  const capabilities = reasoningCapabilities(status, selection);
+  const values = capabilities.adjustable ? ['default', ...capabilities.levels] : ['default'];
+  if (!capabilities.retired && selected && !values.includes(selected)) values.push(selected);
+  return values.map(value => ({
+    value,
+    label: value === 'default' ? automaticLabel(capabilities) : reasoningLabel(value),
+    ...supportFor(capabilities, value),
+  }));
 }

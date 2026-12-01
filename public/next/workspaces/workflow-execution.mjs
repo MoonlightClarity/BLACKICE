@@ -79,7 +79,7 @@ export function createWorkflowActivityUI({mount,api,events,notify=()=>{},getStat
   let catalogLimit=80,catalogQuery='',catalogTimer=null,runDisplayId='',visibleRunStages=80;
   const selected=()=>workflows.find(item=>item.id===ui.choice.value);
   let graphAuthor=null;
-  const editor=createWorkflowEditor({mount:$('next-workflow-editor-host'),api,
+  const editor=createWorkflowEditor({mount:$('next-workflow-editor-host'),api,getStatus,
     getBusy:()=>busy||Boolean(graphAuthor?.hasDraft()),notify,
     onSaved:updated=>{
       workflows=workflows.map(item=>item.id===updated.id?updated:item);
@@ -485,7 +485,11 @@ export function createWorkflowActivityUI({mount,api,events,notify=()=>{},getStat
     leave(){active=false;revision++;catalogEpoch++;clearTimeout(catalogTimer);catalogTimer=null;readController?.abort();deletionController?.abort();
       for(const controller of loadingFull.values())controller.abort();loadingFull.clear();
       unsubscribe?.();unsubscribe=null;clearTimeout(timer);},
-    updateStatus(status){if(active&&!ui.cwd.dataset.edited&&status?.cwd)ui.cwd.value=status.cwd;},
+    updateStatus(status){
+      if(!active)return;
+      if(!ui.cwd.dataset.edited&&status?.cwd)ui.cwd.value=status.cwd;
+      editor.refreshReasoning();
+    },
     destroy(){this.leave();clearTimeout(catalogTimer);reader.close();mapObserver?.disconnect();editor.destroy();graphAuthor.destroy();mount.innerHTML='';},
   };
 }

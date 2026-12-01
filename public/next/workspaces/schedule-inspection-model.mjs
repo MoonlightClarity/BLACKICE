@@ -248,7 +248,8 @@ export function initScheduleChatOptions(mount,{getStatus=()=>({}),options=DEFAUL
       planningExecutionMode:f.execution.value};
     const choices=chatOptionChoices(getStatus()||{},old);
     fill(f.model,choices.models,old.model);
-    fill(f.effort,choices.efforts,old.effort);
+    fill(f.effort,choices.efforts,choices.selected.effort);
+    f.effort.disabled=choices.efforts.length===1;
     fill(f.tier,choices.tiers,old.serviceTier);
     const info=contextModelInfo(getStatus()||{},f.model.value);
     for(const option of f.preset.querySelectorAll('option')){

@@ -15,6 +15,7 @@ import {diagnosticAlarmCopy,latestDiagnosticAlarms} from './tool-failure.mjs';
 import { initAttachmentsUI } from '../../attachments-ui.mjs';
 import { escapeHTML, stableId } from '../core/dom.mjs';
 import { normalizeChatOptions, validateChatOptions, savedChatExecutionMode } from './options-model.mjs';
+import { createChatEffortSelection, chatEffortRequest } from './effort-selection.mjs';
 import { modelContextSelection } from './model-context-options.mjs';
 import { createConversationModelSelection, concreteChatModel } from './model.mjs';
 import { createArtifactViewer } from './artifacts.mjs';
@@ -46,7 +47,9 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   const reader = createConversationReader({api});
   const artifacts = createArtifactViewer({mount,api,notify});
   view.shell.dataset.reader=reader.usingWorker?'worker':'fallback';
-  const modelSelections=createConversationModelSelection({storage:{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}});
+  const storage={getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)};
+  const modelSelections=createConversationModelSelection({storage});
+  const effortSelections=createChatEffortSelection(storage);
   const state = { active:false, selected:null, list:[], runs:[], bucket:'active', count:12,
     loading:false, pending:false, broken:false, connected:false, markdown:null, generation:0,
     refreshing:false, inputOwner:'new', drafts:new Map(), stream:[], liveTimer:null, listTimer:null,
@@ -129,19 +132,23 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       lastCompaction:saved.lastCompaction,contextOrigin:saved.contextOrigin,target:saved.target,reason:saved.reason,
       busy:state.pending||state.managing,loading:state.loading,readonly:selectedBucket()!=='active'});
   }
+  const currentEffort=()=>effortSelections.read(root(),state.runs,runtimeStatus,state.options.model);
   let modelChoices;
   const refreshChoices=(status=getStatus?.()||runtimeStatus)=>{
     runtimeStatus=status;
     state.options.model=modelSelections.read(root(),state.runs).model;
+    const effortChoice=currentEffort();
+    state.options.effort=effortChoice.effort;
     if(!state.selected&&!contextControls.dirty)contextControls.reconcile(runtimeStatus.runtimeSettings?.defaultContext);
-    const choices=modelChoices=paintModels(view,status,state.options,contextControls.value);
+    const restoreEffortLabel=effortChoice.draft && (effortChoice.owner==='new'?'Use application preference':'Use saved chat setting');
+    const choices=modelChoices=paintModels(view,status,state.options,contextControls.value,restoreEffortLabel);
     modelPicker.update({models:choices.models,status,selected:choices.modelValue});
     // Picker variants are UI identities; provider requests keep the canonical model.
     state.options=normalizeChatOptions({model:choices.selected.model,effort:view.effort.value,
       serviceTier:view.tier.value,planningExecutionMode:view.executionMode.value});
     syncContext();
   };
-  const persistOptions=()=>{try{const general=normalizeChatOptions(state.options);localStorage.setItem('blackice.next.chatOptions',JSON.stringify({...general,model:'default',planningExecutionMode:newPlanningExecutionMode}));}catch{}};
+  const persistOptions=()=>{try{const general=normalizeChatOptions(state.options);localStorage.setItem('blackice.next.chatOptions',JSON.stringify({...general,effort:undefined,model:'default',planningExecutionMode:newPlanningExecutionMode}));}catch{}};
   try{const saved=JSON.parse(localStorage.getItem('blackice.next.drafts')||'{}');
     for(const [key,value] of Object.entries(saved))if(typeof value==='string'&&value.length<=10000)state.drafts.set(key,value);
   }catch{}
@@ -218,10 +225,14 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       if(state.selected&&root()===owner)state.selected={...state.selected,goal:compact};
       indexPaint();updateHead();
     },
-    getContext:()=>({conversationId:root(),runId:state.runs.at(-1)?.id,draft:view.input.value,
-      calibration:{firstTask:state.runs.find(item=>!item.parentRunId&&typeof item.input==='string')?.input||state.selected?.originalTask||state.selected?.title||'',turns:state.runs.length},
-      executionOptions:{...state.options,...(modelSelections.read(root(),state.runs).explicit?{}:{model:undefined}),
-        ...(!state.runs.some(running)?{context:contextControls.read()}:{})}}),
+    getContext:()=>{
+      const explicitModel=modelSelections.read(root(),state.runs).explicit;
+      return {conversationId:root(),runId:state.runs.at(-1)?.id,draft:view.input.value,
+        calibration:{firstTask:state.runs.find(item=>!item.parentRunId&&typeof item.input==='string')?.input||state.selected?.originalTask||state.selected?.title||'',turns:state.runs.length},
+        executionOptions:{...state.options,model:explicitModel?state.options.model:undefined,
+          effort:chatEffortRequest(currentEffort(),runtimeStatus,state.options.model),
+          ...(!state.runs.some(running)?{context:contextControls.read()}:{})}};
+    },
     onStart:async(goal,options)=>{const result=await send({goal,taskOverride:goal.objective,consumeDraft:options.consumeDraft});if(!result)throw Error(view.hint.textContent||'Could not start the goal.');return result;},
     onResult:async(result,owner)=>{
       if(state.destroyed||!state.active||root()!==owner||state.pending||!state.selected)return;
@@ -534,15 +545,17 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     const submittedOwner=state.inputOwner,submittedRevision=state.inputRevision,submittedContextOwner=root();
     state.pending=true;updateHead();hint('Sending your message…');
     const previous=state.selected,current=state.runs,submittedFolder=newFolderId;
+    const submittedEffort=currentEffort();
     try {
       let status=getStatus?.();
       if(!status?.cwd)status=await api('/api/status');
       const submittedModel=modelSelections.read(submittedContextOwner,current),active=replyState(current).active;
-      const options=active?normalizeChatOptions(state.options):validateChatOptions(status||{},state.options);
+      const selectedOptions={...state.options,effort:submittedEffort.effort};
+      const options=active?normalizeChatOptions(selectedOptions):validateChatOptions(status||{},selectedOptions);
       const context=active?undefined:contextControls.read();
       const submittedContextRevision=contextControls.revision;
       const result=await submitChat({api,runs:current,task,model:previous&&!submittedModel.explicit?undefined:options.model,
-        effort:options.effort,serviceTier:options.serviceTier,context,goal,pastChats:active?undefined:pastChatsDrafts.get(submittedContextOwner),
+        effort:chatEffortRequest(submittedEffort,status,options.model),serviceTier:options.serviceTier,context,goal,pastChats:active?undefined:pastChatsDrafts.get(submittedContextOwner),
         debugTrace:active?undefined:current.length?selectedDebugTrace(submittedContextOwner,current):debugTraceDrafts.get(submittedContextOwner),
         planningMode:options.planningMode,planningExecutionMode:options.planningExecutionMode,attachmentIds:[...(state.attachmentIds.get(root())||[])],
         cwd:(()=>{try{return localStorage.getItem('blackice.next.cwd')||status?.cwd||'';}catch{return status?.cwd||'';}})()});
@@ -554,6 +567,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
         hint(result.receipt.delivery==='rejected'?'Direction saved; live delivery was rejected.':result.receipt.delivery==='uncertain'?'Direction saved; live delivery is uncertain.':(result.receipt.queued===true||result.receipt.delivery==='queued')?'Direction queued.':'Direction delivered.');
       } else if(result.run?.id) {
         modelSelections.consume(submittedModel);
+        effortSelections.consume(submittedEffort);
         pastChatsDrafts.delete(submittedContextOwner);debugTraceDrafts.delete(submittedContextOwner);
         const run=result.run;
         if(context!==undefined)contextControls.commit(submittedContextOwner,context,submittedContextRevision);
@@ -724,6 +738,9 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
           state.options.model=modelSelections.choose(root(),selection.model,runtimeStatus);
           if(selection.contextPreset)contextControls.selectPreset(selection.contextPreset);
         }catch(error){refreshChoices();showError(error);return;}
+      }else if(key==='effort'){
+        if(element.value==='inherit')effortSelections.clear(root());
+        else effortSelections.choose(root(),element.value);
       }else state.options[key]=element.value;
       refreshChoices();persistOptions();
     });

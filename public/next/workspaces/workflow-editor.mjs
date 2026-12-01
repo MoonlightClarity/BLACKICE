@@ -1,10 +1,11 @@
-import {applyWorkflowStageEdits,workflowSnapshot,WORKFLOW_REASONING_EFFORTS} from './workflow-edit-model.mjs';
+import {reasoningChoices} from '../../reasoning-model.mjs';
+import {applyWorkflowStageEdits,workflowSnapshot} from './workflow-edit-model.mjs';
 import {workflowStageIndex} from './workflow-overview-model.mjs';
 
 /** V2 stage editor for existing saved workflows. Only descriptive fields are
  * editable here; all graph edges, IDs and advanced node metadata are retained.
  */
-export function createWorkflowEditor({mount,api,getBusy=()=>false,onSaved=()=>{},notify=()=>{}}={}) {
+export function createWorkflowEditor({mount,api,getStatus=()=>({}),getBusy=()=>false,onSaved=()=>{},notify=()=>{}}={}) {
   mount.innerHTML = [
     '<details id="next-workflow-edit-details" class="next-workflow-editor"><summary>Edit saved workflow and stage settings</summary>',
     '<form id="next-workflow-edit-form" class="next-stack" novalidate>',
@@ -31,9 +32,7 @@ export function createWorkflowEditor({mount,api,getBusy=()=>false,onSaved=()=>{}
     '<p class="next-help">Unavailable models or speed tiers are rejected before a run. Omitted options follow application defaults.</p>',
     '<fieldset id="next-workflow-edit-agent-options" class="next-workflow-editor-fields"><legend>Selected agent</legend>',
     '<label class="next-label">Model identifier<input id="next-workflow-edit-model" class="next-field" maxlength="400" placeholder="default"></label>',
-    '<label class="next-label">Reasoning effort<select id="next-workflow-edit-effort" class="next-field"><option value="inherit">Use application default</option>',
-    ...WORKFLOW_REASONING_EFFORTS.map(value=>'<option value="'+value+'">'+value+'</option>'),
-    '</select></label>',
+    '<label class="next-label">Reasoning effort<select id="next-workflow-edit-effort" class="next-field"></select></label>',
     '<label class="next-label">Speed tier<select id="next-workflow-edit-tier" class="next-field"><option value="inherit">Use application default</option><option value="default">Standard</option><option value="fast">Fast</option></select></label>',
     '<label class="next-label">Context window<select id="next-workflow-edit-context" class="next-field"><option value="inherit">Use application default</option><option value="model">Model default</option><option value="extended">Extended (model’s supported maximum)</option><option value="900k">Legacy 900k request (capped by provider)</option><option value="custom">Custom window</option></select></label>',
     '<label class="next-label">Custom context tokens<input type="number" id="next-workflow-edit-context-tokens" class="next-field" min="4096" max="4000000" step="1" disabled></label>',
@@ -81,6 +80,22 @@ export function createWorkflowEditor({mount,api,getBusy=()=>false,onSaved=()=>{}
     ui.contextTokens.disabled=!active||!custom;
     ui.compact.disabled=!active;
   }
+  function paintReasoning(selected){
+    const choices=reasoningChoices(getStatus()||{},ui.model.value.trim()||'default',selected==='inherit'?'default':selected);
+    const signature=JSON.stringify(choices);
+    if(ui.effort.dataset.choices!==signature){
+      ui.effort.dataset.choices=signature;
+      ui.effort.replaceChildren();
+      for(const choice of [{value:'inherit',label:'Use application default',available:true},...choices]){
+        const option=ui.effort.ownerDocument.createElement('option');
+        option.value=choice.value;
+        option.textContent=choice.label+(choice.available?'':' · unavailable');
+        option.disabled=!choice.available;
+        ui.effort.append(option);
+      }
+    }
+    ui.effort.value=selected;
+  }
   function paintStage(){
     const node=findNode();
     const update=node?drafts.get(current.id)?.nodes?.[node.id]:null;
@@ -91,7 +106,8 @@ export function createWorkflowEditor({mount,api,getBusy=()=>false,onSaved=()=>{}
     ui.prompt.disabled=!agent;
     ui.prompt.value=agent?(update?.prompt??node.prompt??''):'';
     ui.model.value=agent?(update?.model===null?'':update?.model??node.model??''):'';
-    ui.effort.value=agent?(update?.effort??node.effort??'inherit'):'inherit';
+    const effort=update&&Object.hasOwn(update,'effort')?update.effort:node?.effort;
+    paintReasoning(agent?(effort??'inherit'):'inherit');
     ui.tier.value=agent?(update?.serviceTier??node.serviceTier??'inherit'):'inherit';
     const context=agent?(update?.context===undefined?node.context:update.context):null;
     ui.context.value=context?.preset??'inherit';
@@ -186,7 +202,10 @@ export function createWorkflowEditor({mount,api,getBusy=()=>false,onSaved=()=>{}
     staged.nodes[node.id][field]=value;
     modified();
   }
-  ui.model.addEventListener('input',()=>setAgentOption('model',ui.model.value.trim()||null));
+  ui.model.addEventListener('input',()=>{
+    setAgentOption('model',ui.model.value.trim()||null);
+    paintReasoning(ui.effort.value);
+  });
   ui.effort.addEventListener('change',()=>setAgentOption('effort',ui.effort.value==='inherit'?null:ui.effort.value));
   ui.tier.addEventListener('change',()=>setAgentOption('serviceTier',ui.tier.value==='inherit'?null:ui.tier.value));
   const changeContext=()=>{
@@ -271,7 +290,7 @@ export function createWorkflowEditor({mount,api,getBusy=()=>false,onSaved=()=>{}
   });
   ui.form.addEventListener('submit',event=>{event.preventDefault();void save();});
   show(null);
-  return {show,isSaving:()=>saving,
+  return {show,refreshReasoning(){if(findNode()?.type==='agent')paintReasoning(ui.effort.value);},isSaving:()=>saving,
     hasDraft:()=>Boolean(current&&drafts.has(current.id)),
     selectedStageId:()=>findNode()?.id||'',
     selectStage(id){
