@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.92",
+  "version": "2.40.93",
   "publish": true,
-  "appFingerprint": "c86b3a2f3f8d74260d724ff4d8d9970acc273bf3e66629bf0a17309a9ee50321",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.92.json",
+  "appFingerprint": "8899a5d29618b33bd67f56d31866c810e278a5d13c3d818b883f0206f2dff21e",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.93.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.92",
-    "reviewedAppFingerprint": "c86b3a2f3f8d74260d724ff4d8d9970acc273bf3e66629bf0a17309a9ee50321",
+    "reviewedVersion": "2.40.93",
+    "reviewedAppFingerprint": "8899a5d29618b33bd67f56d31866c810e278a5d13c3d818b883f0206f2dff21e",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Operator-reviewed source ff6121a8 includes published 2.40.91 source f0b4695b, independently accepted development 15d9927a, and canonical HEAD 74372062. The canonical checkout retains 89 uncommitted entries; those unaccepted bytes remain preserved and are not asserted included. Owner SOUL and job-search profile edits and deletion tombstones are preserved separately for installation. This acknowledgement binds the observed lineage warning and accepted ancestry to this version and application fingerprint; source and exact-installer verification gates remain required."
+    "note": "Operator-reviewed product source ed09a853 includes published 2.40.92, incoming main feb96429, independently accepted development 15d9927a, and canonical HEAD 74372062. The canonical checkout retains 89 uncommitted entries; those unaccepted bytes remain preserved and are not asserted included. Owner SOUL and job-search profile edits and deletion tombstones are preserved separately for installation. This acknowledgement binds the observed lineage warning and accepted ancestry to this version and application fingerprint; source and exact-installer verification gates remain required."
   }
 }
