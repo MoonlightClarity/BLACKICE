@@ -8,7 +8,7 @@ import {createHarnessServer} from '../server.mjs';
 import {coordinationNavigation} from '../public/coordination-navigation.mjs';
 
 
-test('the real server serves navigation assets and the complete Planning, Swarms and Schedules module graphs',async t=>{
+test('the real server serves navigation assets and the complete Planning, Swarms and Schedule history module graphs',async t=>{
   const directory=await mkdtemp(path.join(tmpdir(),'blackice-navigation-http-'));let app,workerCalls=0;
   t.after(async()=>{await app?.close();assert.match(path.basename(directory),/^blackice-navigation-http-/);await rm(directory,{recursive:true,force:true});});
   class Runtime extends EventEmitter{
@@ -46,25 +46,25 @@ test('coordination navigation names the same destinations with exactly one curre
     const html=coordinationNavigation(current);
     assert.deepEqual([...html.matchAll(/data-action="([^"]+)"/g)].map(match=>match[1]),['planning','projects','operations']);
     assert.equal([...html.matchAll(/aria-current="page" disabled/g)].length,1);
-    assert.match(html,/aria-label="Planning, swarms and schedules"/);
+    assert.match(html,/aria-label="Planning, swarms and schedule history"/);
     assert.doesNotMatch(html,/data-op="run"|data-project="start"|type="submit"/);
   }
 });
 
-test('five classic workspace tabs remain reachable alongside on-demand peer work areas',async()=>{
+test('four classic workspace tabs remain reachable alongside on-demand peer work areas',async()=>{
   const app=await readFile(new URL('../public/app.js',import.meta.url),'utf8'),css=await readFile(new URL('../public/coordination-navigation.css',import.meta.url),'utf8');
   const tabs=/<nav role="tablist" aria-label="Workspace mode">([\s\S]*?)<\/nav>/.exec(app)[1];
-  assert.deepEqual([...tabs.matchAll(/data-mode="([^"]+)"/g)].map(match=>match[1]),['view','observe','planning','tasks','configure']);
+  assert.deepEqual([...tabs.matchAll(/data-mode="([^"]+)"/g)].map(match=>match[1]),['view','observe','planning','configure']);
   assert.doesNotMatch(app,/class="workspace-projects"|class="workspace-schedules"/);
   const menu=/<details class="workspace-menu">([\s\S]*?)<\/details>/.exec(app)[1];
   assert.match(menu,/<button data-action="projects">Swarms<\/button>/);
   assert.match(menu,/<button data-action="planning">Planning workspace<\/button>/);
-  assert.match(menu,/<button data-action="operations">Tasks &amp; schedules<\/button>/);
+  assert.match(menu,/<button data-action="operations">Saved schedule history<\/button>/);
   for(const area of ['planning','swarms','schedules']){
     const chooser=coordinationNavigation(area),details=/<details\b([^>]*)>/.exec(chooser);
     assert.ok(details,'work-area chooser is a keyboard-operable native disclosure');
     assert.doesNotMatch(details[1],/\bopen\b/,'peer destinations stay closed until requested');
-    assert.match(chooser,/aria-label="Work area: (Planning|Swarms|Schedules)"/);
+    assert.match(chooser,/aria-label="Work area: (Planning|Swarms|Schedule history)"/);
   }
   assert.match(css,/summary:focus-visible/);
 });

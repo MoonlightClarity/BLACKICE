@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {HarnessEngine,assertCurrentNativeCatalog} from '../lib/engine.mjs';
 import * as control from '../lib/control-tools.mjs';
+import {NATIVE_AGENT_TOOL,NATIVE_AGENT_SCHEMA_VERSION} from '../lib/native-agent-control.mjs';
 const graph={name:'Current',nodes:[{id:'i',type:'input'},{id:'a',type:'agent',name:'Agent',model:'fixture-model',prompt:'Do task'},{id:'o',type:'output'}],edges:[{source:'i',target:'a'},{source:'a',target:'o'}],settings:{maxParallel:1,planningMode:'off'}};
 class Runtime extends EventEmitter {
  calls=[];status(){return {connected:true,authenticated:true,defaultModel:'fixture-model',models:[{id:'fixture-model',supportsTools:true}]};}
@@ -61,4 +62,97 @@ test('current failed native turn retries with its current schema and original ta
  t.after(async()=>{await engine.close();await rm(root,{recursive:true,force:true});});
  const run=engine.startRun({workflow:graph,input:'Current retry task'});await engine.executions.get(run.id);assert.equal(engine.getRun(run.id).status,'failed');
  const next=engine.retryRun(run.id);await engine.executions.get(next.id);assert.equal(engine.getRun(next.id).status,'completed',engine.getRun(next.id).error);assert.equal(runtime.calls.length,2);assert.deepEqual(runtime.calls[1].dynamicTools.find(t=>t.name==='relay_control'),control.CONTROL_TOOL);
+});
+
+const retiredCronActions=['schedule_preview','operations_pause','operations_resume','job_retry','deployment_save','deployment_update','deployment_run'];
+
+for(const action of ['continue','retry'])test('native control schema 14 '+action+' preserves the saved task and uses a fresh current session',async t=>{
+ const root=await mkdtemp(path.join(tmpdir(),'blackice-retired-cron-catalog-')),runtime=new Runtime();
+ const originalRequest='Preserve the original native migration request and its observed receipt.';
+ const receiptPath=path.join(root,'native-migration-receipt.txt');
+ await writeFile(receiptPath,'ORIGINAL NATIVE RECEIPT\n');
+ runtime.runAgent=async function(options){
+  this.calls.push(options);const threadId='native-catalog-thread-'+this.calls.length;
+  options.onEvent?.({type:'thread',threadId});
+  if(this.calls.length===1){
+   const call={name:'relay_workspace',arguments:{action:'stat',path:receiptPath},callId:'original-file-stat'};
+   const observed=await options.onToolCall(call);
+   assert.equal(observed.success,true);
+   await options.onToolResultDelivered?.({call,result:observed});
+   if(action==='retry')throw Object.assign(Error('Fixture interruption after the saved receipt.'),{code:'FIXTURE_PROVIDER_INTERRUPTION'});
+   return{output:'Original completed result remains in saved history.',threadId};
+  }
+  return{output:'Continued with current native tools.',threadId};
+ };
+ const engine=await new HarnessEngine({runtime,dataDir:root,defaultCwd:root}).init();
+ t.after(async()=>{await engine.close();await rm(root,{recursive:true,force:true});});
+ const started=engine.startRun({workflow:graph,input:originalRequest});await engine.executions.get(started.id);
+ const original=engine.runs.get(started.id);
+ assert.equal(original.status,action==='retry'?'failed':'completed',original.error);
+ original.nodes.a.controlSchemaVersion=14;
+ original.metadata={...original.metadata,migrationMarker:'preserve-original-metadata'};
+ const goalDispatch=action==='continue'?{conversationId:original.taskId,goalId:'saved-native-goal',generation:4,epoch:2}:null;
+ if(goalDispatch){
+  original.goalDispatch=structuredClone(goalDispatch);
+  original.goal={id:goalDispatch.goalId,generation:goalDispatch.generation,objective:originalRequest,automatic:true};
+  if(!original.nodes.a.toolNames.includes('relay_goal'))original.nodes.a.toolNames.push('relay_goal');
+ }
+ const before=structuredClone(original);
+ assert.ok(before.toolContinuity?.records?.length,'The first run retained a real native tool receipt.');
+ const next=action==='continue'
+  ?engine.continueRun(original.id,{nodeId:'a',message:'Use the saved receipt to finish the remaining migration check.'},{historyRuns:[original],goalDispatch})
+  :engine.retryRun(original.id,{historyRuns:[original]});
+ await engine.executions.get(next.id);const done=engine.getRun(next.id);
+ assert.equal(done.status,'completed',done.error);
+ assert.equal(runtime.calls.length,2);
+ assert.equal(done.taskId,before.taskId);
+ assert.equal(done.parentRunId,before.id);
+ if(action==='continue'){
+  assert.deepEqual(done.goalDispatch,goalDispatch,'The automatic Goal dispatch identity survives the provider-session change.');
+  assert.deepEqual(done.continuedFrom,{runId:before.id,nodeId:'a',threadId:before.nodes.a.threadId});
+ }else{
+  assert.equal(done.retryOf,before.id);
+  assert.equal(done.input,before.input);
+  assert.equal(done.userRequestRunId,before.userRequestRunId||before.id);
+ }
+ const handoff=action==='continue'?done.modelHandoff:done.nodeHandoffs.a;
+ assert.equal(handoff.reason,'retired-tool-catalog');
+ assert.equal(handoff.sourceRunId,before.id);
+ assert.equal(handoff.sourceThreadId,before.nodes.a.threadId);
+ assert.ok(handoff.context.includes(originalRequest));
+ assert.equal(runtime.calls[1].threadId,undefined,'A provider thread with retired cron tools must never resume.');
+ assert.notEqual(done.nodes.a.threadId,before.nodes.a.threadId);
+ assert.equal(done.nodes.a.controlSchemaVersion,control.CONTROL_SCHEMA_VERSION);
+ const current=runtime.calls[1].dynamicTools.find(tool=>tool.name==='relay_control');
+ assert.deepEqual(current,control.CONTROL_TOOL);
+ for(const action of retiredCronActions)assert.equal(current.inputSchema.properties.action.enum.includes(action),false,action);
+ assert.deepEqual(engine.runs.get(before.id),before,'Migration must not rewrite the source request, metadata, receipts, or thread identity.');
+ assert.equal(await readFile(receiptPath,'utf8'),'ORIGINAL NATIVE RECEIPT\n');
+});
+
+test('only the exact retired control versions receive native catalog migration admission',()=>{
+ const make=(version,{resume=false,nativeCatalogVersion=1,unrelatedMismatch=false}={})=>({
+  workflow:graph,nodes:{a:{
+   ...(resume?{resumeThreadId:'saved-native-thread',resumeToolNames:['relay_control'],resumeControlSchemaVersion:version,resumeNativeCatalogVersion:nativeCatalogVersion}
+    :{threadId:'saved-native-thread',toolNames:['relay_control'],controlSchemaVersion:version,nativeCatalogVersion}),
+   ...(unrelatedMismatch?{toolNames:['relay_control',NATIVE_AGENT_TOOL.name],nativeAgentSchemaVersion:NATIVE_AGENT_SCHEMA_VERSION+1}:{}),
+  }},
+ });
+ for(const version of [13,14,control.CONTROL_SCHEMA_VERSION])for(const resume of [false,true]){
+  const saved=make(version,{resume}),before=structuredClone(saved);
+  assert.doesNotThrow(()=>assertCurrentNativeCatalog(saved));
+  assert.deepEqual(saved,before);
+ }
+ for(const version of [0,11,12,control.CONTROL_SCHEMA_VERSION+1,null,'14']){
+  const saved=make(version),before=structuredClone(saved);
+  assert.throws(()=>assertCurrentNativeCatalog(saved),{code:'NATIVE_CATALOG_UNSUPPORTED'});
+  assert.deepEqual(saved,before);
+ }
+ for(const version of [13,14]){
+  for(const options of [{nativeCatalogVersion:0},{unrelatedMismatch:true}]){
+   const saved=make(version,options),before=structuredClone(saved);
+   assert.throws(()=>assertCurrentNativeCatalog(saved),{code:'NATIVE_CATALOG_UNSUPPORTED'});
+   assert.deepEqual(saved,before,'The retirement exception cannot suppress another native schema mismatch.');
+  }
+ }
 });

@@ -50,8 +50,8 @@ async function fixture({pauseModule,apiResponse,desktop=true}={}){
     '/planning-workspace-ui.mjs':{initPlanningWorkspaceUI:callbacks=>{planningCallbacks=callbacks;return{async enter(seed){opened.push('planning');effects.push({planningSeed:seed});},leave(){},handleEvent(){}};}},
     '/email-ui.mjs':{initEmailUI:()=>ui('email')},'/identity-ui.mjs':{openIdentity:()=>ui('identity').open()},'/file-patches-ui.mjs':{initFilePatchesUI:()=>ui('file-patches')},'/connections-ui.mjs':{openConnections:()=>ui('connections').open()},'/browser-ui.mjs':{openBrowserWorkspace:()=>ui('browser').open()},'/projects-ui.mjs':{initProjectsUI:()=>ui('projects')},'/inbox-ui.mjs':{initInboxUI:callbacks=>{inboxCallbacks=callbacks;return ui('inbox');}},'/advanced-ui.mjs':{initAdvancedUI:()=>({openOperations:()=>ui('operations').open(),openSchedule:()=>ui('schedule').open(),openSwarm:()=>ui('swarm').open(),deployWorkflow:()=>ui('deployment').open()})},
   };
-  const pending=pauseModule?held():null;
-  const context=vm.createContext({document,window:{relayDesktop:desktop?{}:undefined},structuredClone,crypto:webcrypto,requestAnimationFrame:fn=>frames.push(fn),clearTimeout(id){timers.delete(id);},setTimeout(callback,milliseconds){const id=++timerId;timers.set(id,{callback,at:clock+milliseconds});return id;},console,__effects:effects,__draft:draft,__settingsDraft:settingsDraft,__messages:messages,__load:async name=>{if(name===pauseModule)await pending.promise;return modules[name]||{};}});
+  const pending=pauseModule?held():null,loaded=[];
+  const context=vm.createContext({document,window:{relayDesktop:desktop?{}:undefined},structuredClone,crypto:webcrypto,requestAnimationFrame:fn=>frames.push(fn),clearTimeout(id){timers.delete(id);},setTimeout(callback,milliseconds){const id=++timerId;timers.set(id,{callback,at:clock+milliseconds});return id;},console,__effects:effects,__draft:draft,__settingsDraft:settingsDraft,__messages:messages,__load:async name=>{loaded.push(name);if(name===pauseModule)await pending.promise;return modules[name]||{};}});
   const adapted=source.replace(/import\('([^']+)'\)/g,(_,name)=>`__load(${JSON.stringify(name)})`).replace(/\n  init\(\);\s*\n\}\)\(\);\s*$/,()=>`
     const renderToast=toast;
     renderHeader=()=>{};renderGraph=()=>{};renderInspector=()=>{};markDirty=()=>{state.dirty=true;};saveWorkflow=()=>__effects.push('save');showRun=()=>__effects.push('run');restoreHistory=direction=>__effects.push(direction);toast=(message,error)=>__messages.push({message,error});
@@ -61,7 +61,7 @@ async function fixture({pauseModule,apiResponse,desktop=true}={}){
   })();`);
   await vm.runInContext(adapted,context);
   const app=context.app;app.state.workflow={id:'draft',name:'Unfinished workflow',nodes:[],edges:[],settings:{cwd:'C:\\fixture'}};app.state.dirty=false;
-  return{...app,configureCallbacks:()=>configureCallbacks,observeCallbacks:()=>observeCallbacks,observedEntries,planningCallbacks:()=>planningCallbacks,inboxCallbacks:()=>inboxCallbacks,modal:()=>modal,activateAction(action){const button={tagName:'BUTTON',dataset:{action},isConnected:true,closest(selector){return selector==='[data-action]'?this:null;}};document.activeElement=button;return listeners.get('click')({target:button,detail:0});},toastRoot,pendingTimers:()=>timers.size,advance(milliseconds){const target=clock+milliseconds;for(;;){const next=[...timers].filter(([,item])=>item.at<=target).sort((a,b)=>a[1].at-b[1].at||a[0]-b[0])[0];if(!next)break;clock=next[1].at;timers.delete(next[0]);next[1].callback();}clock=target;},tabs,actions,menu,mount,document,skip,destinations,canvas,world,effects,setFocusables(items){focusables=items;},key(key,options={}){const event={key,code:key===' '?'Space':key,preventDefault(){this.defaultPrevented=true;},...options};app.handleGlobalKey(event);return event;},opened,cancelled,messages,draft,settingsDraft,release:()=>pending?.resolve(),flush(){while(frames.length)frames.shift()();}};
+  return{...app,configureCallbacks:()=>configureCallbacks,observeCallbacks:()=>observeCallbacks,observedEntries,planningCallbacks:()=>planningCallbacks,inboxCallbacks:()=>inboxCallbacks,modal:()=>modal,activateAction(action){const button={tagName:'BUTTON',dataset:{action},isConnected:true,closest(selector){return selector==='[data-action]'?this:null;}};document.activeElement=button;return listeners.get('click')({target:button,detail:0});},toastRoot,pendingTimers:()=>timers.size,advance(milliseconds){const target=clock+milliseconds;for(;;){const next=[...timers].filter(([,item])=>item.at<=target).sort((a,b)=>a[1].at-b[1].at||a[0]-b[0])[0];if(!next)break;clock=next[1].at;timers.delete(next[0]);next[1].callback();}clock=target;},tabs,actions,menu,mount,document,skip,destinations,canvas,world,effects,setFocusables(items){focusables=items;},key(key,options={}){const event={key,code:key===' '?'Space':key,preventDefault(){this.defaultPrevented=true;},...options};app.handleGlobalKey(event);return event;},opened,cancelled,messages,draft,settingsDraft,loaded,release:()=>pending?.resolve(),flush(){while(frames.length)frames.shift()();}};
 }
 
 test('the legacy Desktop route is not exposed by the current UI',async()=>{
@@ -125,25 +125,25 @@ test('selecting the already active Chat tab still dismisses its open subconfigur
 
 test('the advanced menu focuses its canvas and retains a reachable primary tab without selecting it',async()=>{
   const f=await fixture();f.selectWorkspaceMode('configure');f.flush();await f.activateAction('workflow');f.flush();
-  assert.equal(f.state.screen,'workflow');assert.equal(f.actions.hidden,false);assert.deepEqual(f.tabs.map(tab=>tab.dataset.mode),['view','observe','planning','tasks','configure']);assert.ok(f.tabs.every(tab=>tab.attributes['aria-selected']==='false'));
-  assert.deepEqual(f.tabs.map(tab=>tab.tabIndex),[-1,-1,-1,-1,0],'the last primary tab remains reachable while the separate canvas is open');assert.equal(f.document.activeElement,f.canvas);assert.equal(f.canvas.tabIndex,-1);assert.equal(f.canvas.focusOptions.preventScroll,true);
-  f.renderMode();assert.deepEqual(f.tabs.map(tab=>tab.tabIndex),[-1,-1,-1,-1,0],'status renders retain the same single tab stop');
+  assert.equal(f.state.screen,'workflow');assert.equal(f.actions.hidden,false);assert.deepEqual(f.tabs.map(tab=>tab.dataset.mode),['view','observe','planning','configure']);assert.ok(f.tabs.every(tab=>tab.attributes['aria-selected']==='false'));
+  assert.deepEqual(f.tabs.map(tab=>tab.tabIndex),[-1,-1,-1,0],'the last primary tab remains reachable while the separate canvas is open');assert.equal(f.document.activeElement,f.canvas);assert.equal(f.canvas.tabIndex,-1);assert.equal(f.canvas.focusOptions.preventScroll,true);
+  f.renderMode();assert.deepEqual(f.tabs.map(tab=>tab.tabIndex),[-1,-1,-1,0],'status renders retain the same single tab stop');
   f.updateSkipLink();assert.equal(f.skip.href,'#canvas');assert.equal(f.menu.open,false);
-  f.selectWorkspaceMode('view');f.flush();assert.equal(f.state.screen,'mission');assert.equal(f.actions.hidden,true);assert.deepEqual(f.tabs.map(tab=>tab.tabIndex),[0,-1,-1,-1,-1]);assert.equal(f.document.activeElement.dataset.mode,'view');
+  f.selectWorkspaceMode('view');f.flush();assert.equal(f.state.screen,'mission');assert.equal(f.actions.hidden,true);assert.deepEqual(f.tabs.map(tab=>tab.tabIndex),[0,-1,-1,-1]);assert.equal(f.document.activeElement.dataset.mode,'view');
 });
 
 test('the advanced canvas restores the first primary tab when no previous tab stop exists',async()=>{
   const f=await fixture();for(const tab of f.tabs)tab.tabIndex=-1;await f.activateAction('workflow');f.flush();
-  assert.deepEqual(f.tabs.map(tab=>tab.tabIndex),[0,-1,-1,-1,-1]);assert.ok(f.tabs.every(tab=>tab.attributes['aria-selected']==='false'));assert.equal(f.document.activeElement,f.canvas);
+  assert.deepEqual(f.tabs.map(tab=>tab.tabIndex),[0,-1,-1,-1]);assert.ok(f.tabs.every(tab=>tab.attributes['aria-selected']==='false'));assert.equal(f.document.activeElement,f.canvas);
   let prevented=false;f.handleWorkspaceModeKey({target:f.tabs[0],key:'ArrowRight',preventDefault(){prevented=true;}});f.flush();
-  assert.equal(prevented,true);assert.equal(f.state.screen,'observe');assert.deepEqual(f.tabs.map(tab=>tab.tabIndex),[-1,0,-1,-1,-1]);assert.equal(f.document.activeElement,f.tabs[1]);
+  assert.equal(prevented,true);assert.equal(f.state.screen,'observe');assert.deepEqual(f.tabs.map(tab=>tab.tabIndex),[-1,0,-1,-1]);assert.equal(f.document.activeElement,f.tabs[1]);
 });
 
 test('a deferred canvas focus cannot replace a newer focused field or workspace',async()=>{
   const f=await fixture();await f.activateAction('workflow');const field={tagName:'INPUT'};f.document.activeElement=field;f.flush();
   assert.equal(f.state.screen,'workflow');assert.equal(f.document.activeElement,field);assert.equal(f.canvas.focusOptions,undefined);
   await f.activateAction('workflow');f.selectWorkspaceMode('configure');f.flush();
-  assert.equal(f.state.screen,'configure');assert.equal(f.document.activeElement,f.tabs[4]);assert.equal(f.canvas.focusOptions,undefined);
+  assert.equal(f.state.screen,'configure');assert.equal(f.document.activeElement,f.tabs.find(tab=>tab.dataset.mode==='configure'));assert.equal(f.canvas.focusOptions,undefined);
 });
 
 test('a loading or error-only dialog takes focus and restores its opener when closed',async()=>{
@@ -206,8 +206,22 @@ test('an old modal focus callback cannot focus a removed dialog after navigation
   const f=await fixture();f.showModal('learning','<input>');f.selectWorkspaceMode('observe');f.flush();assert.equal(f.state.modal,null);assert.equal(f.document.activeElement.dataset.mode,'observe');
 });
 
-for(const[name,module]of [['showPlanning','planning-workspace-ui'],['showIdentity','identity-ui'],['showFilePatches','file-patches-ui'],['showConnections','connections-ui'],['showBrowserWorkspace','browser-ui'],['showProjects','projects-ui'],['showInbox','inbox-ui'],['showOperations','advanced-ui'],['showSchedule','advanced-ui'],['showSwarm','advanced-ui'],['showDeployOperation','advanced-ui']])test(`a delayed ${name} import cannot reopen over a newly selected workspace`,async()=>{
+for(const[name,module]of [['showPlanning','planning-workspace-ui'],['showIdentity','identity-ui'],['showFilePatches','file-patches-ui'],['showConnections','connections-ui'],['showBrowserWorkspace','browser-ui'],['showProjects','projects-ui'],['showInbox','inbox-ui'],['showOperations','advanced-ui'],['showSwarm','advanced-ui']])test(`a delayed ${name} import cannot reopen over a newly selected workspace`,async()=>{
   const f=await fixture({pauseModule:`/${module}.mjs`});f.showConfigure();const opening=f[name]();await turn();f.selectWorkspaceMode('view');f.release();await opening;f.flush();assert.equal(f.state.screen,'mission');assert.equal(f.state.modal,null);assert.equal(f.mount.innerHTML,'');assert.deepEqual(f.opened,[]);assert.deepEqual(f.messages,[]);
+});
+
+for(const name of ['showSchedule','showDeployOperation'])test(`retired ${name} responds immediately without loading or affecting a newer view`,async()=>{
+  const requests=[],f=await fixture({pauseModule:'/advanced-ui.mjs',apiResponse:async(...args)=>{requests.push(args);return{};}});
+  f.showConfigure();f.flush();const focused=f.document.activeElement,loaded=[...f.loaded],workflow=f.state.workflow;
+  const opening=f[name]();
+  assert.deepEqual(structuredClone(f.messages),[{message:'Cronjobs have been retired. Use a Goal in a chat for ongoing work.',error:undefined}],'the notice is synchronous, before any await or navigation');
+  assert.equal(f.state.screen,'configure');assert.equal(f.state.modal,null);assert.equal(f.mount.innerHTML,'');assert.equal(f.document.activeElement,focused);assert.equal(f.state.workflow,workflow);
+  assert.deepEqual(f.loaded,loaded,'a retired action cannot begin a lazy import');assert.deepEqual(requests,[]);assert.deepEqual(f.opened,[]);
+  f.selectWorkspaceMode('view');f.flush();await f.showBrowserWorkspace();f.flush();const newerFocus=f.document.activeElement;
+  f.release();await opening;await turn();f.flush();
+  assert.equal(f.state.screen,'mission');assert.equal(f.state.modal,'browser');assert.deepEqual(f.opened,['browser']);assert.equal(f.document.activeElement,newerFocus);
+  assert.deepEqual(structuredClone(f.messages),[{message:'Cronjobs have been retired. Use a Goal in a chat for ongoing work.',error:undefined}],'no deferred notice arrives after a newer tab or modal opens');
+  assert.equal(f.loaded.includes('/advanced-ui.mjs'),false);assert.deepEqual(requests,[]);assert.equal(f.state.workflow,workflow);assert.equal(f.draft.task,'Keep my unsent task');
 });
 
 test('a newer subconfiguration wins over an older lazy import',async()=>{
@@ -220,7 +234,7 @@ test('closing while a subconfiguration module loads cancels that opening',async(
 
 test('workspace tab arrow keys wrap and Home/End activate a single reachable tab',async()=>{
   const f=await fixture();let prevented=0;const key=(mode,key)=>{f.handleWorkspaceModeKey({target:f.tabs.find(tab=>tab.dataset.mode===mode),key,preventDefault(){prevented++;}});f.flush();};
-  key('view','ArrowLeft');assert.equal(f.state.screen,'configure');key('configure','ArrowRight');assert.equal(f.state.screen,'mission');key('view','End');assert.equal(f.state.screen,'configure');key('configure','Home');assert.equal(f.state.screen,'mission');assert.equal(prevented,4);assert.deepEqual(f.tabs.map(tab=>tab.tabIndex),[0,-1,-1,-1,-1]);
+  key('view','ArrowLeft');assert.equal(f.state.screen,'configure');key('configure','ArrowRight');assert.equal(f.state.screen,'mission');key('view','End');assert.equal(f.state.screen,'configure');key('configure','Home');assert.equal(f.state.screen,'mission');assert.equal(prevented,4);assert.deepEqual(f.tabs.map(tab=>tab.tabIndex),[0,-1,-1,-1]);
 });
 
 test('leaving Browser closes its modal while preserving the original chat draft',async()=>{

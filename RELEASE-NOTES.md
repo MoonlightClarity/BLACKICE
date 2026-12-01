@@ -12,6 +12,8 @@ This file describes the current Windows release. Historical details and exact in
 - Corrects browser scroll, upload, and recording guidance. Eligible rejected coordinate actions can return an exact argument correction tied to the current page and observation receipt. The original error remains visible, and the correction never dispatches or replays the action automatically.
 - Retires the separate Cronjobs executor and its creation, execution, retry, webhook, and outbound-delivery paths. Goals handle ongoing work. Saved schedules and job results remain available as read-only **Schedule history** under **Config → Storage & Data**, including through old schedule-history links.
 - Repairs connector wiring for schedule history. Discovery exposes the history-reading tools; obsolete scheduling calls receive an explicit retirement response through their existing authorization boundary.
+- Preserves continuation of saved native chats after the tool-catalog change. Continue, Retry, and automatic Goals use the existing fresh-session handoff for supported retired control catalogs while retaining the same conversation, history, and Goal binding. Unrelated unsupported catalogs still fail explicitly.
+- Corrects the classic navigation layout to match its four remaining primary tabs, including narrow screens, and consistently labels the retained archive as Schedule history.
 
 ## Verification scope
 
