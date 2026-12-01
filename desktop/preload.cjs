@@ -19,6 +19,12 @@ contextBridge.exposeInMainWorld('relayDesktop', Object.freeze({
   detachDesktop: () => ipcRenderer.invoke('relay:detach-desktop'),
   browserSurface: request => ipcRenderer.invoke('relay:browser-surface', request),
   browserPersonal: request => ipcRenderer.invoke('relay:browser-personal', request),
+  onBrowserHandoff: callback => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, tabId) => { if (typeof tabId === 'string' && /^[a-zA-Z0-9_.:-]{1,200}$/.test(tabId)) callback(tabId); };
+    ipcRenderer.on('relay:browser-handoff', listener);
+    return () => ipcRenderer.removeListener('relay:browser-handoff', listener);
+  },
   onBrowserTabSelected: callback => {
     if (typeof callback !== 'function') return () => {};
     const listener = (_event, tabId) => { if (typeof tabId === 'string' && /^[a-zA-Z0-9_.:-]{1,200}$/.test(tabId)) callback(tabId); };

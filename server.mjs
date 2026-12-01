@@ -59,6 +59,7 @@ import { ProviderRuntime } from './lib/providers.mjs';
 import { CHAT_MODE_RETIRED_MESSAGE } from './lib/retired-models.mjs';
 import { IdentityStore } from './lib/identity.mjs';
 import { ConnectionManager } from './lib/mcp.mjs';
+import { ToolConnectionManager } from './lib/tool-connections.mjs';
 import { AttachmentStore } from './lib/attachments.mjs';
 import { TaskStateStore } from './lib/task-state.mjs';
 import { TaskInbox } from './lib/inbox.mjs';
@@ -149,6 +150,7 @@ export async function createHarnessServer(options = {}) {
   const instructionSettings = options.instructionSettings || options.engine?.instructionSettings || new InstructionStore({ dataDir }); await instructionSettings.init();
   const executionContext = createDirectExecutionContextTool({ instructionSettings, identity, skillsCatalog });
   const connections = options.connections || new ConnectionManager({ dataDir, ...options.secretStorage, persistenceDiagnostics:process.env.BLACKICE_PERSISTENCE_DIAGNOSTICS==='1'?event=>diagnostics.record(event):null }); await connections.init();
+  const toolConnections = options.toolConnections || options.engine?.toolConnections || new ToolConnectionManager({ dataDir, ...options.secretStorage, persistenceDiagnostics:process.env.BLACKICE_PERSISTENCE_DIAGNOSTICS==='1'?event=>diagnostics.record(event):null }); await toolConnections.init();
   const browserProfiles = options.browserProfiles || await new BrowserProfileStore({ dataDir: path.resolve(dataDir) }).init();
   let browserProfileState = { sources: [], imports: [], loaded: false };
   const refreshBrowserProfiles = async () => { browserProfileState = { ...await browserProfiles.discover(), loaded: true }; return browserProfileState; };
@@ -172,7 +174,8 @@ export async function createHarnessServer(options = {}) {
   const email = options.email || null;
   const emailSnapshot = req => email ? ({ ...email.snapshot(), localManagement: req?.headers['x-blackice-remote'] !== '1', setupHints: {} }) : ({ available: false, retired: true });
   const ownerRecovery=createOwnerRecovery({enabled:options.nativeOwnerRecovery===true});
-  const engine = options.engine || new HarnessEngine({ experimentalChatControllers:false, ownerRecovery, runtime, dataDir, defaultCwd, desktop, browser, identity, instructionSettings, connections, tasks, attachments, email, ...(options.maxConcurrentRuns !== undefined ? {maxConcurrentRuns:options.maxConcurrentRuns} : {}) });
+  const engine = options.engine || new HarnessEngine({ experimentalChatControllers:false, ownerRecovery, runtime, dataDir, defaultCwd, desktop, browser, identity, instructionSettings, connections, toolConnections, tasks, attachments, email, ...(options.maxConcurrentRuns !== undefined ? {maxConcurrentRuns:options.maxConcurrentRuns} : {}) });
+  engine.toolConnections = toolConnections;
   engine.ownerRecovery=ownerRecovery;
   engine.instructionSettings=instructionSettings;
   const toolDescriptions=options.toolDescriptions||engine.toolDescriptions||new ToolDescriptionOverrides({dataDir});
@@ -366,7 +369,7 @@ export async function createHarnessServer(options = {}) {
   const assertRestartPrepared = () => restartBarrier.assertPrepared();
   const beginRestart = context => restartBarrier.begin(context);
   const endRestart = () => restartBarrier.end();
-  const status = req => { const info = runtime.status(); return { ...info, localModelProfile:req?.headers?.['x-blackice-remote'] === '1' ? {available:false, offerSetup:false} : localModelProfile.summary(), chatGPTConnector: connectorPresence(), browserCredentials: { available: true, localManagement: req?.headers?.['x-blackice-remote'] !== '1' }, error: info.error || info.lastError || null, cwd: defaultCwd, app: 'relay-agent-harness', version: APP_VERSION, maintenance:options.maintenanceStatus?.()||null, diagnostics:diagnostics.status(), desktopApp: Boolean(options.installPath), ...(options.installPath ? { installPath: options.installPath } : {}), runtimeSettings: runtimeSettings.get(), execution: engine.executionStatus(), planningBrowser: planningBrowserRuntime.status(), storage: engine.storageStatus(), prompts: prompts.status(), email: email?.status?.() || { available: false, retired: true }, browser: browserStatus(req), applicationSessions:applicationWorkspace.status(), nativeWindows:nativeWindows?.availability()||{available:false}, identity: identity.status(), connections: connections.status(), attachments: attachments.status(), inbox: inbox.status(), conversations:conversations.status(),conversationFolders:conversationFolders.status(),operations:operations.status(),projects:projects.status(),capabilities:capabilities.status(),methods:methods.status() }; };
+  const status = req => { const info = runtime.status(); return { ...info, localModelProfile:req?.headers?.['x-blackice-remote'] === '1' ? {available:false, offerSetup:false} : localModelProfile.summary(), chatGPTConnector: connectorPresence(), browserCredentials: { available: true, localManagement: req?.headers?.['x-blackice-remote'] !== '1' }, error: info.error || info.lastError || null, cwd: defaultCwd, app: 'relay-agent-harness', version: APP_VERSION, maintenance:options.maintenanceStatus?.()||null, diagnostics:diagnostics.status(), desktopApp: Boolean(options.installPath), ...(options.installPath ? { installPath: options.installPath } : {}), runtimeSettings: runtimeSettings.get(), execution: engine.executionStatus(), planningBrowser: planningBrowserRuntime.status(), storage: engine.storageStatus(), prompts: prompts.status(), email: email?.status?.() || { available: false, retired: true }, browser: browserStatus(req), applicationSessions:applicationWorkspace.status(), nativeWindows:nativeWindows?.availability()||{available:false}, identity: identity.status(), connections: connections.status(), mcpConnections: toolConnections.status(), attachments: attachments.status(), inbox: inbox.status(), conversations:conversations.status(),conversationFolders:conversationFolders.status(),operations:operations.status(),projects:projects.status(),capabilities:capabilities.status(),methods:methods.status() }; };
   const diagnosticRunStates=new Map();
   const supportSnapshot=()=>{const value=status();return diagnostics.snapshot({version:APP_VERSION,counts:{savedRuns:engine.listRuns().length,activeRuns:value.execution.activeCount,conversations:value.conversations.conversations,providers:value.providers?.length||0,connections:value.connections?.connections?.length||value.connections?.count||0},health:{storageHealthy:value.storage.healthy,conversationStorageHealthy:value.conversations.healthy,identityHealthy:value.identity.healthy,attachmentsHealthy:value.attachments.healthy,promptsHealthy:value.prompts.healthy,browserAvailable:value.browser.available,desktopAvailable:value.desktop?.available,inboxPaused:value.inbox.paused,operationsPaused:value.operations.paused}});};
   const sendEvent = event => {
@@ -394,6 +397,7 @@ export async function createHarnessServer(options = {}) {
   desktop.on?.('action', value => sendEvent({ type: 'desktop.action', data: value, at: new Date().toISOString() }));
   browser.on?.('status', value => sendEvent({ type: 'browser.updated', data: value, at: new Date().toISOString() }));
   connections.on?.('status', value => sendEvent({ type: 'connections.updated', data: value, at: new Date().toISOString() }));
+  toolConnections.on?.('status', value => sendEvent({ type: 'mcp-connections.updated', data: value, at: new Date().toISOString() }));
   email?.on?.('updated', value => sendEvent({type:'email.updated',data:email.status(),at:new Date().toISOString()}));
   operations.on?.('updated',value=>sendEvent({type:'operations.updated',data:value,at:new Date().toISOString()}));
   projects.on?.('updated',value=>sendEvent({type:'projects.updated',data:value,at:new Date().toISOString()}));
@@ -1586,7 +1590,7 @@ export async function createHarnessServer(options = {}) {
   const heartbeat = setInterval(() => { for (const res of clients) if(!writeEventStream(res,': heartbeat\n\n'))clients.delete(res); }, 15000);
   heartbeat.unref();
   return {
-    server, engine, goals, ownerRecovery, runtime, runtimeSettings, desktop, prompts, browser,browserProfiles,browserCredentials,browserCredentialMirror,browserCredentialDestinations,applicationWorkspace,nativeWindows, identity, connections, tasks, planningOrganization, planningBrowser, planningBrowserRuntime, responseCycle, attachments, email, emailOAuth, emailClient, inbox, conversations, operations,projects,capabilities,liveEdits,diagnostics,supportSnapshot,beginMaintenance,endMaintenance,assertRestartReady,assertRestartPrepared,beginRestart,endRestart,remoteAccess,remoteAgentApi,chatGPTConnector,chatGPTOAuth,directExecution,chatGPTPlanning,connectorSetup,
+    server, engine, goals, ownerRecovery, runtime, runtimeSettings, desktop, prompts, browser,browserProfiles,browserCredentials,browserCredentialMirror,browserCredentialDestinations,applicationWorkspace,nativeWindows, identity, connections, toolConnections, tasks, planningOrganization, planningBrowser, planningBrowserRuntime, responseCycle, attachments, email, emailOAuth, emailClient, inbox, conversations, operations,projects,capabilities,liveEdits,diagnostics,supportSnapshot,beginMaintenance,endMaintenance,assertRestartReady,assertRestartPrepared,beginRestart,endRestart,remoteAccess,remoteAgentApi,chatGPTConnector,chatGPTOAuth,directExecution,chatGPTPlanning,connectorSetup,
     async listen({ waitForRemote = true } = {}) {
       if (typeof waitForRemote !== 'boolean') throw new TypeError('Choose whether to wait for remote startup.');
       await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
@@ -1659,6 +1663,7 @@ export async function createHarnessServer(options = {}) {
         await cleanup(() => browserCredentials.close());
         await cleanup(() => browserImport.close());
         await cleanup(() => browserProfiles.close());
+        await cleanup(() => toolConnections.close());
         await cleanup(() => connections.close());
         await cleanup(() => identity.close());
         await cleanup(() => instructionSettings.close());

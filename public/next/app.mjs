@@ -46,21 +46,22 @@ events.subscribe(receipt=>{
 });
 function updateTabs(name){updateWorkspaceTabs(tabs,name);}
 function openWorkspaceTarget(space){
-  const {conversationId,requestId,nodeId,modelProviderId,knowledgeId,settingsSection}=space?.navigation||{};
+  const {conversationId,requestId,nodeId,modelProviderId,knowledgeId,settingsSection,browserTabId}=space?.navigation||{};
+  if(browserTabId){space?.instance?.openTabId?.(browserTabId);return;}
   if(settingsSection){space?.instance?.openSection?.(settingsSection);return;}
   if(knowledgeId!==undefined){space?.instance?.openSkillId?.(knowledgeId);return;}
   if(modelProviderId){space?.instance?.openModelProvider?.(modelProviderId);return;}
   if(requestId)space?.instance?.openRequestId?.(requestId,{nodeId});
   else if(conversationId)space?.instance?.openConversationId?.(conversationId);
 }
-async function show(name,{conversationId,requestId,nodeId,modelProviderId,knowledgeId,settingsSection}={}){
+async function show(name,{conversationId,requestId,nodeId,modelProviderId,knowledgeId,settingsSection,browserTabId}={}){
   // Retired scheduling links retain access to the saved records.
   if(name==='activity'||name==='tasks'||name==='cronjobs'){name='schedule-history';try{history.replaceState(null,'','#schedule-history');}catch{}}
   // Old Skills bookmarks and deep links resolve to the single Runtime editor.
   if(name==='skills'){name='runtime';try{history.replaceState(null,'','#runtime');}catch{}}
   if(!modules[name])return;
   const previous=current;const target=++revision;
-  const navigation={conversationId,requestId,nodeId,modelProviderId,knowledgeId,settingsSection};
+  const navigation={conversationId,requestId,nodeId,modelProviderId,knowledgeId,settingsSection,browserTabId};
   if(previous===name){const space=spaces.get(name);if(space){space.navigation=navigation;openWorkspaceTarget(space);}return;}
   if(previous && spaces.has(previous)){
     const item=spaces.get(previous);
@@ -112,12 +113,14 @@ for(const tab of tabs){
     event.preventDefault();tabs[next].focus();void show(tabs[next].dataset.space);
   });
 }
+const stopBrowserHandoff=window.relayDesktop?.onBrowserHandoff?.(tabId=>{void show('browser',{browserTabId:tabId});});
 window.addEventListener('hashchange',()=>{
   const name=location.hash.slice(1);
   if(name==='activity'||name==='tasks'||name==='cronjobs'||name==='skills'||(modules[name]&&current!==name))void show(name);
 });
 // Tear down only after navigation is accepted; a dirty editor can veto beforeunload.
 window.addEventListener('pagehide',()=>{
+  stopBrowserHandoff?.();
   for(const {instance} of spaces.values())instance?.leave?.();
   for(const timer of notifications)clearTimeout(timer);
   events.close();

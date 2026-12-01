@@ -54,6 +54,10 @@ for (const type of ['openai', 'anthropic', 'compatible']) test(type + ': browser
     assert.doesNotMatch(delivered,/BUNDLED TASK SKILLS|builtin:|relevant job boards/);
     const wireTool=body.tools[0].function||body.tools[0];
     assert.equal(wireTool.description,BROWSER_TOOL.description);
+    const wireSchema=wireTool.parameters||wireTool.input_schema;
+    assert.deepEqual(wireSchema,BROWSER_TOOL.inputSchema,'The actual initial and continued provider requests retain the action-discriminated contract.');
+    assert(wireSchema.properties.action.enum.includes('describe'));
+    assert(wireSchema.oneOf.some(branch=>branch.properties.action.const==='back'||branch.properties.action.enum?.includes('back')));
     assert.doesNotMatch(JSON.stringify(body.tools),/relevant job boards|educated inference|First decompose|Check Sent for the specific recipient/);
     assert.match(wireTool.description,/expectedUrl(?:,| and) expectedDocumentId/);
      assert.match(wireTool.description,/BROWSER_INPUT_DOCUMENT_CHANGED with actionDispatched:false/);

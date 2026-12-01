@@ -55,9 +55,12 @@ test('actual failed skill read emits alarm before run settles and keeps ordinary
   status(){return{connected:true,authenticated:true,models:[{id:'fixture-model',supportsTools:true}]};}
   async runAgent(options){
    const call={name:'relay_skills',callId:'fixture-read-private',arguments:{action:'read',id:'library-private-missing'}};
-   let failure;
-   await assert.rejects(async()=>{try{await options.onToolCall(call);}catch(error){failure=error;throw error;}},{code:'SKILL_NOT_FOUND'});
-   options.onEvent(toolResultEvent(call,{success:false,code:failure.code,message:'PRIVATE skill body'}));
+   const failure=await options.onToolCall(call);
+   assert.equal(failure.success,false);
+   assert.equal(failure.code,'SKILL_NOT_FOUND');
+   assert.deepEqual(JSON.parse(failure.contentItems[0].text).recovery.nextCall,{action:'search'});
+   await options.onToolResultDelivered({call,result:failure});
+   options.onEvent(toolResultEvent(call,failure));
    options.onEvent({type:'skill_loaded',skillId:'library-previous',title:'Earlier skill'});
    notify();await pending;
    return{output:'Worked independently after the failed read.'};

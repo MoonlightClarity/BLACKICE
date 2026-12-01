@@ -140,3 +140,15 @@ test('Move tab modal hides native page until dismissal and restores selected pag
  await until(()=>f.surfaceCalls.slice(hiddenAt).some(call=>call.action==='attach'&&call.tabId==='search'));
  assert.equal(f.$('.next-browser-move-dialog'),null);
 });
+
+test('explicit browser handoff selects its exact existing tab without navigation or focus changes',async t=>{
+  const f=await fixture(t),address=f.$('#next-browser-url'),tabs=structuredClone(f.state.tabs);
+  address.focus();const focused=f.document.activeElement;
+  f.workspace.openTabId('other');
+  await until(()=>f.$('#next-browser-url').value===f.state.tabs[1].url && f.surfaceCalls.some(call=>call.action==='attach'&&call.tabId==='other'));
+  assert.deepEqual(f.state.tabs,tabs,'Handoff must not reload, create or replace a tab.');
+  assert.equal(f.document.activeElement,focused);
+  f.workspace.leave();await sleep(0);
+  assert.equal(f.surfaceCalls.at(-1).action,'hide');
+  assert.deepEqual(f.state.tabs,tabs,'Returning to Chat only parks the existing page.');
+});

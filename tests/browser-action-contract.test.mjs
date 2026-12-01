@@ -51,7 +51,7 @@ test('advertised field inputs and pure admission agree on actionable and invalid
 test('action-specific input branches retain every unrelated browser action', () => {
   for (const action of BROWSER_ACTIONS.filter(action => !['fill', 'type', 'press'].includes(action))) {
     const dependent=BROWSER_DEPENDENT_ACTIONS.includes(action);
-    const request=action==='recording'?{action,operation:'status'}:dependent?{action,tabId:'one',observationMode:'initial',...(action==='navigate'?{url:identity.expectedUrl}:action==='upload'?{paths:['C:\\resume.pdf'],ref:'file-input'}:['click','hover'].includes(action)?{ref:'observed-control'}:{})}:{action};
+    const request=action==='handoff'?{action,tabId:'one',...identity}:action==='recording'?{action,operation:'status'}:dependent?{action,tabId:'one',observationMode:'initial',...(action==='navigate'?{url:identity.expectedUrl}:action==='upload'?{paths:['C:\\resume.pdf'],ref:'file-input'}:['click','hover'].includes(action)?{ref:'observed-control'}:{})}:{action};
     assert.equal(validDirectArguments(request, BROWSER_TOOL.inputSchema), true, action);
     if(dependent)assert.equal(validDirectArguments({action},BROWSER_TOOL.inputSchema),false,action+' requires an explicit lifecycle basis');
   }
@@ -112,4 +112,19 @@ test('pure contract retains paired identity checks and navigation carry-forward 
   }
   for (const action of ['navigate', 'wait'])
     assert.doesNotThrow(() => validateBrowserActionArguments({ action, expectedUrl: 'carried-old-value' }));
+});
+
+test('direct history-navigation schema rejects identities that native admission cannot accept',()=>{
+  const schema=new DirectExecutionAPI({dataDir:tmpdir(),allowedRoot:tmpdir()}).tools()
+    .find(tool=>tool.name==='blackice_browser_action').inputSchema;
+  for(const action of ['back','forward','reload']){
+    const args={requestId:'direct-history-contract',conversationId:'contract-conversation',browser:'relay',tabId:'one',action};
+    assert.equal(validDirectArguments(args,schema),true,action);
+    assert.doesNotThrow(()=>validateBrowserActionArguments({action,browser:'relay',tabId:'one'}));
+    for(const fields of [{expectedUrl:identity.expectedUrl},{expectedDocumentId:identity.expectedDocumentId},identity]){
+      assert.equal(validDirectArguments({...args,...fields},schema),false,action+' rejects unsupported identity');
+      assert.throws(()=>validateBrowserActionArguments({action,browser:'relay',tabId:'one',...fields}),
+        {code:'BROWSER_VALIDATION',actionDispatched:false,inputDispatched:false});
+    }
+  }
 });

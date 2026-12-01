@@ -38,6 +38,7 @@ import { electronExitReceipt } from './electron-exit-diagnostics.mjs';
 import { initializeLocalCrashReporting } from './local-crash-reporting.mjs';
 import { nativeOwnershipPossible, assertNativeParentUnowned, createNativeParentRetainer, createNativeParentCloseHandler, createNativeSafeQuitHandler } from './native-parent-lifetime.mjs';
 import { createLiveBrowserWindow, performBrowserSurface } from './browser-surface.mjs';
+import { requestBrowserHandoff } from './browser-handoff.mjs';
 import { createFrontendDevtools } from './frontend-devtools.mjs';
 import { BrowserTabRecorder } from './browser-recording.mjs';
 import { createBrowserRecordingService } from './browser-recording-service.mjs';
@@ -345,7 +346,7 @@ async function startLocalHarness(dataDir, defaultCwd) {
   let port = 0;
   try { const saved = JSON.parse(await fs.readFile(portFile, 'utf8')); if (Number.isInteger(saved.port) && saved.port >= 1024 && saved.port <= 65535) port = saved.port; } catch {}
   const createInstance = async selectedPort => {
-    const independent = await startupPhase(diagnostics, 'browser', () => new ElectronBrowserDriver({ dataDir, downloadDir: path.join(app.getPath('userData'), 'downloads'), liveSurface: true, openExternal: url => shell.openExternal(url),
+    const independent = await startupPhase(diagnostics, 'browser', () => new ElectronBrowserDriver({ dataDir, downloadDir: path.join(app.getPath('userData'), 'downloads'), liveSurface: true, handoffToUser: (tab,args,{signal}={}) => requestBrowserHandoff({driver:independent,host:mainWindow,tab,args,signal}), openExternal: url => shell.openExternal(url),
       createSurfaceWindow: options => createLiveBrowserWindow({ WebContentsView, BaseWindow, options,
         onShortcut: (action, host) => {
           if (host !== mainWindow || host.isDestroyed()) return;

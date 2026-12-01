@@ -5,7 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {BrowserWorkspace,createBrowserToolHandler} from '../lib/browser.mjs';
 import {createWorkspaceToolHandler} from '../lib/workspace-tools.mjs';
-import {observeGoalToolOutcome,detectUnknownEffectReplay} from '../lib/goal-recovery-policy.mjs';
+import {observeGoalToolOutcome,detectUnknownEffectReplay,inFlightEffectSignature} from '../lib/goal-recovery-policy.mjs';
+import {createRetrievalToolHandler} from '../lib/retrieval-tools.mjs';
+import {directoryThrownFailureEvidence} from '../lib/directory-failure-evidence.mjs';
 import {ConversationGoals} from '../lib/conversation-goals.mjs';
 import {ConversationArchive} from '../lib/conversations.mjs';
 const call=(name,args)=>({name,arguments:args});
@@ -118,4 +120,51 @@ test('agent reconciles its exact receipt during its own turn without replay or a
  assert.equal((await handler(c)).code,'GOAL_EFFECT_UNRESOLVED');assert.equal(dispatches,1);
  goals.engine.runs.set('other',{id:'other',taskId:'root',status:'running'});
  assert.equal((await goals.handle(run,'agent',call('relay_goal',{...args,expectedResolutionCount:2,outcome:'not_occurred'}))).code,'GOAL_EFFECT_ACTIVE');
+});
+
+test('first-turn diagnostics in a Goal is an empty observation without mutation recovery', async () => {
+  const {run,goals,conversations} = recoveryFixture();
+  const existing = structuredClone(conversations.states.root.goalUnresolvedEffects);
+  const operation = call('relay_history',{action:'previous_turn_diagnostics'});
+  const retrieval = createRetrievalToolHandler({cwd:process.cwd(),runId:run.id,getPreviousRun:()=>null,
+    getRuns:()=>assert.fail('Diagnostics must not enumerate saved conversations.')});
+  const response = await goals.wrapTools(run,'agent',retrieval)(operation);
+  assert.equal(response.success,true);
+  assert.equal(parsed(response).available,false);
+  assert.equal(parsed(response).reason,'NO_SETTLED_PREVIOUS_TURN');
+  assert.equal(inFlightEffectSignature(operation),null);
+  assert.equal(run.goalEvidence.at(-1).kind,'observation');
+  assert.doesNotMatch(JSON.stringify(response),/GOAL RECOVERY|uncertain_external_effect|reconcile/i);
+  assert.deepEqual(conversations.states.root.goalUnresolvedEffects,existing);
+});
+
+test('failed diagnostic metadata reads stay visible without external-effect or replay warnings', async () => {
+  const operation = call('relay_history',{action:'previous_turn_diagnostics'});
+  const failed = {success:false,code:'HISTORY_READ_FAILED',contentItems:[{type:'inputText',text:'Saved diagnostic metadata could not be read.'}]};
+  for (const candidate of [operation,{...operation,arguments:JSON.stringify(operation.arguments)}]) {
+    assert.equal(inFlightEffectSignature(candidate),null);
+    const observed=observeGoalToolOutcome(candidate,failed);
+    assert.equal(observed.kind,'recoverable_read_friction');
+    assert.equal(detectUnknownEffectReplay([observed],candidate),null);
+    assert.doesNotMatch(observed.guidance,/external action|replay|reconcile/i);
+  }
+  const {run,goals,conversations}=recoveryFixture();
+  const existing=structuredClone(conversations.states.root.goalUnresolvedEffects);
+  const response=await goals.wrapTools(run,'agent',async()=>failed)(operation);
+  assert.equal(response.success,false);
+  assert.equal(response.code,'HISTORY_READ_FAILED');
+  assert.match(JSON.stringify(response),/Saved diagnostic metadata could not be read/);
+  assert.match(JSON.stringify(response),/recoverable_read_friction/);
+  assert.doesNotMatch(JSON.stringify(response),/uncertain_external_effect|An external action may have taken effect/);
+  const error=Object.assign(new Error('Saved diagnostic store is unavailable.'),{code:'HISTORY_READ_FAILED'});
+  const retrieval=createRetrievalToolHandler({cwd:process.cwd(),getPreviousRun:()=>{throw error;}});
+  await assert.rejects(goals.wrapTools(run,'agent',retrieval)(operation),caught=>caught===error);
+  const evidence=directoryThrownFailureEvidence(operation,error,{taskId:'root',runId:run.id,nodeId:'agent'},false);
+  assert.equal(evidence.failure.kind,'recoverable_read_friction');
+  assert.deepEqual(conversations.states.root.goalUnresolvedEffects,existing);
+  for (const lookalike of [{...operation,namespace:'remote'},call('remote_tool',{action:'previous_turn_diagnostics'}),
+    call('relay_history',{action:'previous_turn_diagnostics_write'})]) {
+    assert.notEqual(inFlightEffectSignature(lookalike),null);
+    assert.equal(observeGoalToolOutcome(lookalike,failed).kind,'uncertain_external_effect');
+  }
 });

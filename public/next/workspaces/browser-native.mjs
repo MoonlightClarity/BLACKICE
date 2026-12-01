@@ -601,12 +601,13 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   const unsubscribeShortcut=bridge.onBrowserShortcut?.(shortcut);
   // Add-on tab selection is an explicit browser action, separate from the
   // global active-tab status changed by unrelated background work.
-  const unsubscribeTabSelected=bridge.onBrowserTabSelected?.(tabId=>{
+  const openTabId=tabId=>{
     if(!active||destroyed||typeof tabId!=='string'||!tabId||tabId.length>200)return;
     selectionRevision++;preferBackendSelection=false;pendingSelection=tabId;
     personal.close?.(false);retireSurfaceError();surface.hide();ui.page.dataset.attached='false';
     void refresh({preferred:tabId});
-  });
+  };
+  const unsubscribeTabSelected=bridge.onBrowserTabSelected?.(openTabId);
   const observer=typeof window.ResizeObserver==='function'?new window.ResizeObserver(scheduleGeometry):null;
   observer?.observe(ui.page);
   window.addEventListener('resize',scheduleGeometry);
@@ -617,6 +618,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   };
   return {
     enter(){if(destroyed||active)return;active=true;generation++;usage.enter();personal.enter();surfaceReady=false;preferBackendSelection=!busy&&!openingBlank;unsubscribe=events.subscribe(onEvent);render();void refresh();void drainNewTabs();if(deferredError){notice(deferredError,true);deferredError=null;}},
+    openTabId,
     openConversationId(id){if(active)void refresh();},
     // Global status can be an older cached snapshot. Re-read the browser's own
     // state through its sequenced endpoint instead of repainting that snapshot.

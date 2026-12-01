@@ -59,6 +59,8 @@ Goal mode supports pausing, resuming, stopping, and an optional self-driving sta
 
 Open **Browser** and enter a website address or search in the address bar. The contained browser is shared with the agent's browser tools.
 
+An agent can hand its current page to you in the Browser workspace. The same tab retains its session and unsaved inputs; after you return to Chat, the agent can inspect your changes. If BLACKICE is minimized, open its window to interact with the page.
+
 - **Bookmarks:** use the star or **Ctrl+D**; manage saved bookmarks under **Tools → Bookmarks**.
 - **Find and zoom:** use **Ctrl+F** and **Ctrl+Plus/Minus/0**, or the controls under **Tools**.
 - **Downloads:** use the downloads button or **Ctrl+J**. Completed downloads can be opened or shown in their folder.
@@ -76,6 +78,16 @@ Open **Runtime** to inspect the guidance the agent uses. **Add** distinguishes a
 Categories organize Runtime items without changing how their content is delivered. Historical instruction audits are available from Runtime. **Config → Behavior & profile** provides the identity editors for how BLACKICE works and what it knows about you. See [instructions and audit history](docs/instruction-audit.md).
 
 Saved credentials are managed under **Config → Passwords**. The [authentication guide](docs/credential-authentication.md) explains credential references, browser sign-in helpers, and SSO associations.
+
+## Connect external tools to a chat
+
+Ask a new BLACKICE chat to connect to an MCP server using its Streamable HTTP endpoint or local stdio command. The native `relay_mcp` tool saves a named connection, discovers its current tool schemas, and calls the selected tool. For example, ask it to connect Microsoft Learn at `https://learn.microsoft.com/api/mcp` and search for PowerShell `Get-ChildItem`.
+
+Access is scoped to the current conversation and can be limited to named tools. A continuation keeps that conversation's grant; another chat needs its own grant. Ask the agent to revoke a connection's access when finished, disconnect its running session, or remove its saved configuration. Revocation is checked again immediately before a tool call is dispatched.
+
+Stdio connections support environment credentials; HTTP connections support configured authorization headers. Credentials remain bound to the configured destination and use encrypted storage when available, otherwise the current session. OAuth authentication challenges retain sign-in or reauthorization metadata; an automatic interactive OAuth authorization flow is not yet implemented.
+
+Start a new chat after updating to obtain the new tool catalog. Existing native provider sessions retain their original attached tools. Outbound MCP tools are separate from the incoming app connections below and from inference providers under **Models**.
 
 ## Use BLACKICE from another app
 

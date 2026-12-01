@@ -28,7 +28,14 @@ class Runtime extends EventEmitter{
     if(o.prompt.includes('FRESH_HTTP_REQUEST')&&!o.prompt.includes('RELAY CONTINUITY')){
       const history=o.dynamicTools.find(tool=>tool.name==='relay_history');
       assert.deepEqual(history.inputSchema.properties.action.enum,['previous_turn_diagnostics']);
-      await assert.rejects(o.onToolCall({name:'relay_history',arguments:{action:'previous_turn_diagnostics'}}),{status:404});
+      const diagnostic=await o.onToolCall({name:'relay_history',arguments:{action:'previous_turn_diagnostics'}});
+      assert.equal(diagnostic.success,true);
+      const metadata=JSON.parse(diagnostic.contentItems[0].text);
+      assert.equal(metadata.available,false);
+      assert.equal(metadata.reason,'NO_SETTLED_PREVIOUS_TURN');
+      assert.equal(metadata.runId,null);
+      assert.deepEqual(metadata.calls,[]);
+      assert.doesNotMatch(JSON.stringify(diagnostic),/uncertain_external_effect|An external action may have taken effect/);
     }
     return {output:call.goal?'OLD_ASSISTANT_HTTP_RECEIPT':'Fresh fixture result.',threadId:call.threadId||'fixture-thread-'+this.calls.length};
   }

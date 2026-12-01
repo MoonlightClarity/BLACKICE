@@ -293,6 +293,112 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
       failure('pointer-observation', 'exception'); return observation;
     }
   };
+
+  // Focus and semantic regions describe this frame's current UI, not a guessed
+  // popup/controller relationship. A standalone listbox is useful even when
+  // the site declares no aria-expanded or aria-controls attribute.
+  let focusedElement = document.activeElement;
+  const interactionRoots = [document], interactionRegions = [], regionNodes = new Map();
+  const declaredRegions = [], interactionFailures = [], regionCandidates = new Set();
+  let interactionTruncated = false;
+  const interactionFailure = (stage, category) => {
+    if (!interactionFailures.some(item => item.stage === stage && item.category === category))
+      interactionFailures.push({ stage, category });
+  };
+  try {
+    const seen = new Set();
+    while (focusedElement?.shadowRoot?.activeElement && seen.size < 16 && !seen.has(focusedElement)) {
+      seen.add(focusedElement); interactionRoots.push(focusedElement.shadowRoot);
+      focusedElement = focusedElement.shadowRoot.activeElement;
+    }
+    if (focusedElement?.shadowRoot?.activeElement) {
+      interactionTruncated = true;
+      interactionFailure('focused-element', seen.size >= 16 ? 'depth-limit' : 'cycle');
+      focusedElement = null;
+    }
+    if (focusedElement === document.body || focusedElement === document.documentElement) focusedElement = null;
+  } catch { interactionFailure('focused-element', 'exception'); }
+  const regionSelector = 'dialog[open],[role="dialog"],[role="alertdialog"],[role="listbox"],[role="menu"],[popover]';
+  const addRegion = (element, source) => {
+    if (regionNodes.has(element)) return regionNodes.get(element);
+    if (regionCandidates.has(element)) return null;
+    if (regionCandidates.size >= 64 || interactionRegions.length >= 8) { interactionTruncated = true; return null; }
+    regionCandidates.add(element);
+    try {
+      const style = getComputedStyle(element), box = element.getBoundingClientRect();
+      if (style.display === 'none' || ['hidden','collapse'].includes(style.visibility) || style.opacity === '0') return null;
+      const pointer = observePointer(element, box);
+      for (const failure of pointer.diagnosticFailures || []) interactionFailure('region-' + failure.stage, failure.category);
+      if (pointer.state !== 'sampled-hit') return null;
+      const role = controlRole(element), name = describeControl(element, role)[3].slice(0, 120);
+      const region = { id: 'region-' + (interactionRegions.length + 1), tag: element.tagName.toLowerCase(),
+        ...(role ? { role } : {}), ...(name ? { name } : {}), source };
+      interactionRegions.push(region); regionNodes.set(element, region);
+      return region;
+    } catch { interactionFailure('interaction-region', 'exception'); return null; }
+  };
+  const semanticRegion = element => {
+    const role = element.getAttribute('role');
+    if (element.tagName === 'DIALOG' && element.open) return addRegion(element, 'native-dialog');
+    if (['dialog','alertdialog','listbox','menu'].includes(role)) return addRegion(element, 'role');
+    if (element.hasAttribute('popover')) {
+      try { if (element.matches(':popover-open')) return addRegion(element, 'native-popover'); }
+      catch { interactionFailure('native-popover', 'measurement-unavailable'); }
+    }
+    return null;
+  };
+  try {
+    // Prioritize the focused region before unrelated visible semantic regions.
+    let ancestor = focusedElement;
+    for (let depth = 0; ancestor && depth < 128; depth++, ancestor = ancestor.assignedSlot || ancestor.parentNode || ancestor.host)
+      if (ancestor.nodeType === 1 && ancestor.matches(regionSelector)) semanticRegion(ancestor);
+    const controllers = new Set(focusedElement ? [focusedElement] : []), semanticCandidates = [];
+    let discovered = 0;
+    // Do not materialize an unbounded selector result before applying limits.
+    // Closed popovers count as candidates, and all discovery roots share one
+    // element budget. Open shadow roots are limited to the observed focus path.
+    for (const root of interactionRoots) {
+      const stack = [{ children: root === document ? [document.documentElement] : root.children || [], index: 0 }];
+      while (stack.length && discovered < 16000) {
+        const branch = stack[stack.length - 1];
+        if (branch.index >= branch.children.length) { stack.pop(); continue; }
+        const element = branch.children[branch.index++];
+        if (!element?.tagName) continue;
+        discovered++;
+        if (element.getAttribute('aria-expanded') === 'true' &&
+            (element.getAttribute('aria-controls') || element.getAttribute('aria-owns'))) {
+          if (controllers.size < 16) controllers.add(element); else interactionTruncated = true;
+        }
+        if (element.matches(regionSelector)) {
+          if (semanticCandidates.length < 64) semanticCandidates.push(element); else interactionTruncated = true;
+        }
+        if (element.children?.length) {
+          if (stack.length < 128) stack.push({ children: element.children, index: 0 }); else interactionTruncated = true;
+        }
+      }
+      if (stack.length) interactionTruncated = true;
+    }
+    for (const controller of controllers) for (const attribute of ['aria-controls','aria-owns']) {
+      const ids = String(controller.getAttribute(attribute) || '').trim().split(/\s+/).filter(Boolean);
+      if (ids.length > 8) interactionTruncated = true;
+      for (const id of ids.slice(0, 8)) {
+        const target = controller.getRootNode().getElementById?.(id);
+        if (!target) continue;
+        const region = addRegion(target, attribute);
+        if (region && declaredRegions.length < 16) declaredRegions.push({ controller, attribute, region: region.id });
+        else if (region) interactionTruncated = true;
+      }
+    }
+    for (const element of semanticCandidates) semanticRegion(element);
+  } catch { interactionFailure('interaction-regions', 'exception'); }
+  const containingRegion = element => {
+    const seen = new Set();
+    for (let node = element; node && seen.size < 128 && !seen.has(node); node = node.assignedSlot || node.parentNode || node.host) {
+      seen.add(node); if (regionNodes.has(node)) return regionNodes.get(node).id;
+    }
+    return null;
+  };
+  const visited = new Set();
   function walk(root, hiddenAncestor = false, passageEligible = true) {
     const includeText = query && !readContext && passageEligible && !items.length && !matchedPassage && passageNodes < 16000;
     for (const el of (includeText ? root.childNodes || root.children : root.children) || []) {
@@ -300,7 +406,8 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
         if (!items.length && !matchedPassage && passageNodes < 16000) observePassageText(el);
         continue;
       }
-      if (!el.tagName) continue;
+      if (!el.tagName || visited.has(el)) continue;
+      visited.add(el);
       if (++scanned > 16000 || items.length >= 300) { truncated = true; return; }
       if (['SCRIPT','STYLE','NOSCRIPT','TEMPLATE'].includes(el.tagName)) continue;
       const style = getComputedStyle(el);
@@ -354,7 +461,8 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
           const ariaChecked = ['checkbox','radio','switch'].includes(role) ? el.getAttribute('aria-checked') : null;
           const ariaSelected = role === 'option' ? el.getAttribute('aria-selected') : null;
           const ariaReadOnly = el.getAttribute('aria-readonly');
-          items.push({ ref, pointerObservation: observePointer(el, box), dialogContext: dialogContext(el), ...(uploadOnly ? { uploadOnly: true, hidden: true } : {}), role: role || (el.isContentEditable ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : 'element'), name: label, tag: el.tagName.toLowerCase(), ...(el.type ? { type: el.type } : {}), ...(required === undefined ? {} : { required }), ...(value === undefined ? {} : { value: value.slice(0, 300) }), disabled: Boolean(el.disabled || el.matches?.(':disabled') || el.getAttribute('aria-disabled') === 'true'), ...(el.tagName === 'INPUT' && ['radio','checkbox'].includes(el.type) && typeof el.checked === 'boolean' ? { checked: el.checked } : {}),
+          const interactionRegion = containingRegion(el);
+          items.push({ ref, ...(el === focusedElement ? { focused: true } : {}), ...(interactionRegion ? { interactionRegion } : {}), pointerObservation: observePointer(el, box), dialogContext: dialogContext(el), ...(uploadOnly ? { uploadOnly: true, hidden: true } : {}), role: role || (el.isContentEditable ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : 'element'), name: label, tag: el.tagName.toLowerCase(), ...(el.type ? { type: el.type } : {}), ...(required === undefined ? {} : { required }), ...(value === undefined ? {} : { value: value.slice(0, 300) }), disabled: Boolean(el.disabled || el.matches?.(':disabled') || el.getAttribute('aria-disabled') === 'true'), ...(el.tagName === 'INPUT' && ['radio','checkbox'].includes(el.type) && typeof el.checked === 'boolean' ? { checked: el.checked } : {}),
             ...(!(el.tagName==='INPUT' && ['checkbox','radio'].includes(el.type)) && ['true','false'].includes(ariaChecked) ? {checked:ariaChecked==='true'} : {}),
             ...(role==='checkbox' && ariaChecked==='mixed' && el.tagName!=='INPUT' ? {checked:'mixed'} : {}),
             ...(['true','false'].includes(ariaSelected) ? {selected:ariaSelected==='true'} : {}),
@@ -376,7 +484,28 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
       walk(el, hiddenAncestor, allowPassage);
     }
   }
+  // Unfiltered observations visit the actual focus and sampled semantic regions
+  // first, so a late portal survives the same 300-control/16000-node budget.
+  // Filtered text reads retain document order and passage adjacency.
+  if (!query) {
+    for (const node of new Set([focusedElement, ...regionNodes.keys()].filter(Boolean))) {
+      let hiddenAncestor = false, ancestor = node.parentElement;
+      for (let depth = 0; ancestor && depth < 128; depth++, ancestor = ancestor.parentElement)
+        if (getComputedStyle(ancestor).visibility === 'hidden') hiddenAncestor = true;
+      walk({ children: [node] }, hiddenAncestor, false);
+    }
+  }
   walk(document.documentElement);
+  const deliveredRefs = new Set(items.map(item => item.ref));
+  const focusedRef = focusedElement && state.ids.get(focusedElement);
+  const relationships = declaredRegions.flatMap(({controller, attribute, region}) => {
+    const controllerRef = state.ids.get(controller);
+    return deliveredRefs.has(controllerRef) ? [{ controllerRef, attribute, region }] : [];
+  });
+  const interactionContext = interactionRegions.length || deliveredRefs.has(focusedRef) || interactionFailures.length || interactionTruncated
+    ? { scope: 'frame-local', regions: interactionRegions, ...(deliveredRefs.has(focusedRef) ? { focusedRef } : {}),
+      ...(relationships.length ? { relationships } : {}), ...(interactionTruncated ? { truncated: true } : {}),
+      ...(interactionFailures.length ? { diagnosticFailures: interactionFailures } : {}) } : null;
   // Keep recently observed connected elements across filtered reads in this
   // exact renderer document. Never remap a ref to a replacement DOM node.
   for (const [ref, element] of state.elements) if (!element?.isConnected) { state.elements.delete(ref); state.identities.delete(ref); }
@@ -410,7 +539,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   const validation = [...document.querySelectorAll('input,select,textarea')].filter(field => (field.validity?.valid === false || field.getAttribute('aria-invalid') === 'true')).slice(0, 100)
     .map(field => ({ name: String(field.name || field.id || '').slice(0, 256), message: String(field.validationMessage || field.getAttribute('aria-errormessage') || '').slice(0, 1000) }));
   const structure = structureOptions ? collectStructure(document.documentElement, { query, controls: items, refForElement: element => state.ids.get(element), limits: structureOptions }) : null;
-  return { ...(structure ? { structure } : {}), ...(editedField ? { editedField } : {}), title: document.title, url: location.href, elements: items, text: text.join('\n').slice(0, 22000), truncated, ...(!items.length && matchedPassage ? {matchedPassage} : {}), ...(visibleControlsUnderHiddenAncestor ? { observationDiagnostics: { visibleControlsUnderHiddenAncestor } } : {}), ...(semanticRecords.length ? { semanticRecords, semanticTruncated } : {}), ...(forms.length ? { forms } : {}), ...(validation.length ? { validation } : {}), readyState: document.readyState, ...(contextual ? { textContext: { matches, before: 1, after: 8 } } : {}) };
+  return { ...(interactionContext ? { interactionContext } : {}), ...(structure ? { structure } : {}), ...(editedField ? { editedField } : {}), title: document.title, url: location.href, elements: items, text: text.join('\n').slice(0, 22000), truncated, ...(!items.length && matchedPassage ? {matchedPassage} : {}), ...(visibleControlsUnderHiddenAncestor ? { observationDiagnostics: { visibleControlsUnderHiddenAncestor } } : {}), ...(semanticRecords.length ? { semanticRecords, semanticTruncated } : {}), ...(forms.length ? { forms } : {}), ...(validation.length ? { validation } : {}), readyState: document.readyState, ...(contextual ? { textContext: { matches, before: 1, after: 8 } } : {}) };
 }
 
 async function smoothPageScroll(target, top, left, inspectDiagnostics) {
@@ -716,10 +845,10 @@ function assignChosenFiles(files) {
 }
 
 export class ElectronBrowserDriver extends EventEmitter {
-  constructor({ dataDir, downloadDir, maxTabs = 8, maxLiveTabs = 32, maxTaskTabs = 8, maxSavedTabs = 256, protection, liveSurface = false, createSurfaceWindow, openExternal = async () => { throw error('The operating system link handler is unavailable.'); } } = {}) {
+  constructor({ dataDir, downloadDir, maxTabs = 8, maxLiveTabs = 32, maxTaskTabs = 8, maxSavedTabs = 256, protection, liveSurface = false, createSurfaceWindow, handoffToUser, openExternal = async () => { throw error('The operating system link handler is unavailable.'); } } = {}) {
     super();
     if (liveSurface && typeof createSurfaceWindow !== 'function') throw error('A native browser view factory is required.');
-    this.liveSurface = liveSurface === true; this.createSurfaceWindow = createSurfaceWindow; this.openExternal = openExternal;
+    this.liveSurface = liveSurface === true; this.createSurfaceWindow = createSurfaceWindow; this.openExternal = openExternal; this.handoffToUser = handoffToUser;
     this.surface = this.liveSurface ? new BrowserSurfaceHost(this) : null;
     if (![maxTabs, maxLiveTabs, maxTaskTabs, maxSavedTabs].every(value => Number.isSafeInteger(value) && value > 0 && value <= 1024)) throw error('Browser capacity limits must be positive whole numbers up to 1024.');
     this.collections = new Map(); this.dataDir = dataDir; this.downloadDir = downloadDir; this.maxTabs = maxTabs; this.maxLiveTabs = maxLiveTabs; this.maxTaskTabs = maxTaskTabs; this.maxSavedTabs = maxSavedTabs; this.tabs = new Map(); this.folders = new Map([[DEFAULT_FOLDER, { id: DEFAULT_FOLDER, name: 'Personal', kind: 'user', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }]]); this.ownerActiveTabs = new Map(); this.downloads = []; this.activeDownloadItems = new Map(); this.activeTab = null; this.key = `__relay_${randomUUID().replaceAll('-', '')}`; this.writeChain = Promise.resolve(); this.closed = false;
@@ -837,7 +966,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   liveTabs() { return [...this.tabs.values()].filter(tab => tab.window && !tab.window.isDestroyed()); }
   status() {
     const live = this.liveTabs();
-    const status = { contained: true, canShow: false, compatibility: { ...this.compatibilityStatus }, protection: this.protection.status(), persistence: { healthy: !this.persistenceError, ...(this.persistenceError ? { error: 'Browser folders and pages could not be saved.' } : {}) }, collections: [...this.collections.values()].map(folder => ({ ...folder })), folders: [...this.folders.values()].map(folder => ({ ...folder })), capacity: { live: live.filter(tab => tab.purpose !== 'chat-mode').length, maxLive: this.maxLiveTabs, saved: this.tabs.size, maxSaved: this.maxSavedTabs, perTaskLive: this.maxTaskTabs }, ownerActiveTabs: Object.fromEntries(this.ownerActiveTabs), tabs: [...this.tabs.values()].map(t => ({ tabId: t.id, documentId: inputDocumentId(t), inUse:t.inUse===true,inUseBy:t.inUse?structuredClone(t.inUseBy):null, collectionId: t.collectionId || null, folderId: t.folderId, parentTabId: t.parentTabId || null, ...(t.owner ? { owner: { ...t.owner } } : {}), ownershipKind: t.owner ? 'ai' : 'user', ...(t.inheritedEffects ? { inheritedEffects: structuredClone(t.inheritedEffects) } : {}), ...(t.externalHandoff?.status === 'pending' ? { effectInFlight: true } : {}), conversationId: t.owner?.conversationId || null, ...(t.humanCreated ? { humanCreated: true } : {}), ...(t.userPinned ? { userPinned: true } : {}), ...(t.adoptionUncertainEffects || t.submissionObservations?.pending?.size || t.externalHandoff && t.externalHandoff.status !== 'handed-to-os' ? { uncertainEffects: true } : {}), ...(t.purpose === 'chat-mode' ? { purpose: 'chat-mode' } : {}), ...(t.providerKeyProtected ? { protectedContent: true } : {}), url: this.tabURL(t), title: this.tabTitle(t), loading: !t.pendingURL && Boolean(t.window?.webContents.isLoading()), canGoBack: !t.pendingURL && Boolean(t.window?.webContents.navigationHistory?.canGoBack?.()), canGoForward: !t.pendingURL && Boolean(t.window?.webContents.navigationHistory?.canGoForward?.()), visible: Boolean(t.window?.isVisible()), contained: true, canShow: false, protection: this.protection.tabStatus(t.id, this.tabURL(t)), suspended: !t.window || Boolean(t.pendingURL), interactionSettling: t.suspendedWork.size > 0, ...(t.rendererFailure ? { rendererFailure: { ...t.rendererFailure } } : {}), ...(t.siteNotices?.length ? { siteNotices: structuredClone(t.siteNotices) } : {}), ...(t.pendingInteraction ? { pendingInteraction: structuredClone(t.pendingInteraction) } : {}) })), activeTab: this.activeTab, downloads: this.downloads.filter((item, index) => item.status === 'downloading' || index >= this.downloads.length - 20), activeDownloads: this.downloads.filter(item => item.status === 'downloading').length, profile: 'BLACKICE contained browser · saved locally', ...(this.diagnostics ? { diagnostics: this.diagnostics.snapshot() } : {}) };
+    const status = { contained: true, canShow: false, canHandoff: this.liveSurface && typeof this.handoffToUser === 'function', compatibility: { ...this.compatibilityStatus }, protection: this.protection.status(), persistence: { healthy: !this.persistenceError, ...(this.persistenceError ? { error: 'Browser folders and pages could not be saved.' } : {}) }, collections: [...this.collections.values()].map(folder => ({ ...folder })), folders: [...this.folders.values()].map(folder => ({ ...folder })), capacity: { live: live.filter(tab => tab.purpose !== 'chat-mode').length, maxLive: this.maxLiveTabs, saved: this.tabs.size, maxSaved: this.maxSavedTabs, perTaskLive: this.maxTaskTabs }, ownerActiveTabs: Object.fromEntries(this.ownerActiveTabs), tabs: [...this.tabs.values()].map(t => ({ tabId: t.id, documentId: inputDocumentId(t), inUse:t.inUse===true,inUseBy:t.inUse?structuredClone(t.inUseBy):null, collectionId: t.collectionId || null, folderId: t.folderId, parentTabId: t.parentTabId || null, ...(t.owner ? { owner: { ...t.owner } } : {}), ownershipKind: t.owner ? 'ai' : 'user', ...(t.inheritedEffects ? { inheritedEffects: structuredClone(t.inheritedEffects) } : {}), ...(t.externalHandoff?.status === 'pending' ? { effectInFlight: true } : {}), conversationId: t.owner?.conversationId || null, ...(t.humanCreated ? { humanCreated: true } : {}), ...(t.userPinned ? { userPinned: true } : {}), ...(t.adoptionUncertainEffects || t.submissionObservations?.pending?.size || t.externalHandoff && t.externalHandoff.status !== 'handed-to-os' ? { uncertainEffects: true } : {}), ...(t.purpose === 'chat-mode' ? { purpose: 'chat-mode' } : {}), ...(t.providerKeyProtected ? { protectedContent: true } : {}), url: this.tabURL(t), title: this.tabTitle(t), loading: !t.pendingURL && Boolean(t.window?.webContents.isLoading()), canGoBack: !t.pendingURL && Boolean(t.window?.webContents.navigationHistory?.canGoBack?.()), canGoForward: !t.pendingURL && Boolean(t.window?.webContents.navigationHistory?.canGoForward?.()), visible: Boolean(t.window?.isVisible()), contained: true, canShow: false, protection: this.protection.tabStatus(t.id, this.tabURL(t)), suspended: !t.window || Boolean(t.pendingURL), interactionSettling: t.suspendedWork.size > 0, ...(t.rendererFailure ? { rendererFailure: { ...t.rendererFailure } } : {}), ...(t.siteNotices?.length ? { siteNotices: structuredClone(t.siteNotices) } : {}), ...(t.pendingInteraction ? { pendingInteraction: structuredClone(t.pendingInteraction) } : {}) })), activeTab: this.activeTab, downloads: this.downloads.filter((item, index) => item.status === 'downloading' || index >= this.downloads.length - 20), activeDownloads: this.downloads.filter(item => item.status === 'downloading').length, profile: 'BLACKICE contained browser · saved locally', ...(this.diagnostics ? { diagnostics: this.diagnostics.snapshot() } : {}) };
     return decorateStoppedTabAdoption(status, this.stoppedOwnerResolver);
   }
   setActiveOwnerResolver(resolve) { this.activeOwnerResolver = resolve; }
@@ -1606,7 +1735,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   async resolveInteraction(tab, args, signal) {
     const current = this.currentInteraction(tab, args);
     if (current.status === 'blocked') {
-      if (args.decision !== 'acknowledge' || args.promptText !== undefined) throw error('This interaction was already closed or cancelled. Inspect the page and choose your next action.');
+      if (args.decision !== 'acknowledge' || args.promptText !== undefined) throw Object.assign(error('This interaction was already closed or cancelled. Acknowledge this exact interaction, then inspect the page and choose your next action.'), { code: 'BROWSER_INTERACTION_STALE', actionDispatched: false, inputDispatched: false });
       this.clearInteraction(tab); this.emit('changed');
       return this.interactionReceipt(tab, { receipt: { interactionId: current.id, acknowledged: true, replayed: false } });
     }
@@ -2984,6 +3113,9 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (ownershipAction(args.action)) return this.changeOwnership(args, source, owner, browserOwner(destinationOwner), signal);
     if (['collection_create','collection_rename','collection_move','collection_remove','tab_collect','folder_create', 'folder_rename', 'folder_close', 'tab_move', 'suspend'].includes(args.action)) return this.organize(args, source, owner);
     if (args.action === 'reuse_session') throw error('Session transfer was removed because it can invalidate the source sign-in. Connect directly to the existing browser instead.');
+    if (args.action === 'handoff' && (Object.keys(args).some(key => !['action','browser','tabId','expectedUrl','expectedDocumentId'].includes(key))
+      || ['tabId','expectedUrl','expectedDocumentId'].some(key=>typeof args[key]!=='string' || !args[key])))
+      throw capacityError('Handoff requires the current tab ID, URL and document identity.', 'BROWSER_VALIDATION');
     if (args.action === 'tab_select' && (Object.keys(args).some(key => !['action', 'browser', 'tabId'].includes(key)) || typeof args.tabId !== 'string' || !validId(args.tabId))) throw capacityError('Select one observed browser tab by its tab ID.', 'BROWSER_VALIDATION');
     const selected = args.tabId || (owner ? (this.ownerActiveTabs.get(browserOwnerKey(owner)) || this.ownerActiveTabs.get(browserOwnerKey({ ...owner, nodeId: conversationBrowserNode }))) : this.activeTab);
     if (['open', 'navigate'].includes(args.action)) {
@@ -3017,6 +3149,17 @@ export class ElectronBrowserDriver extends EventEmitter {
     // even if later input is rejected. A failed action is not permission to
     // discard a document that may contain prepared or uncertain work.
     if (!['open','read','snapshot','screenshot','wait'].includes(args.action)) tab.capacityReadOnlyOpen = null;
+    if (args.action === 'handoff') {
+      if (tab.purpose === 'chat-mode' || tab.providerKeyProtected) throw capacityError('This reserved tab cannot be handed to another surface.', 'BROWSER_HUMAN_CHAT_RESERVED');
+      if (!this.liveSurface || typeof this.handoffToUser !== 'function' || !tab.window?.liveSurface || tab.window.isDestroyed() || tab.pendingURL)
+        throw capacityError('A live BLACKICE Browser workspace is required for handoff.', 'BROWSER_HANDOFF_UNAVAILABLE');
+      try{this.assertInputDocument(tab,args);}catch(cause){cause.message='The page changed before handoff. Inspect it and use its current URL and document identity.';throw Object.assign(cause,{actionDispatched:false,inputDispatched:false});}
+      cancel(signal);
+      const receipt=await this.handoffToUser(tab,args,{signal});
+      if(tab.window?.webContents?.isDestroyed())throw Object.assign(error('The handed page closed.'),{code:'BROWSER_HANDOFF_CLOSED',actionDispatched:true,inputDispatched:false});
+      try{this.assertInputDocument(tab,args);}catch(cause){throw Object.assign(cause,{actionDispatched:true,inputDispatched:false});}
+      return receipt;
+    }
     if (source === 'host-cleanup' && args.action === 'close') {
       if (!args.expectedUrl || !args.expectedDocumentId || this.tabURL(tab) !== args.expectedUrl
         || inputDocumentId(tab) !== args.expectedDocumentId)

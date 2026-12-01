@@ -8,6 +8,7 @@ import {promises as fs} from 'node:fs';
 import {RETRIEVAL_TOOLS, createRetrievalToolHandler, skillsToolForTurn} from '../lib/retrieval-tools.mjs';
 import {createSkillLibrary} from '../lib/skill-library.mjs';
 import {createSkillsCatalog} from '../lib/skills-catalog.mjs';
+import {inFlightEffectSignature,observeGoalToolOutcome} from '../lib/goal-recovery-policy.mjs';
 
 const spec = RETRIEVAL_TOOLS.find(tool => tool.name === 'relay_skills');
 const decode = result => JSON.parse(result.contentItems[0].text);
@@ -81,7 +82,52 @@ test('real Skills catalog supports browsing, paging, search and complete Unicode
   await invoke(handler,save);
   assert.equal(decode(await invoke(handler,{action:'read',id:save.id})).entry.content,save.content);
   await assert.rejects(invoke(handler,save),{status:409});
-  await assert.rejects(invoke(handler, {action:'read', id:'library-contract-absent'}), error => error.status === 404 && error.code === 'SKILL_NOT_FOUND');
+  const missing = await invoke(handler, {action:'read', id:'library-contract-absent'});
+  assert.equal(missing.success,false);
+  assert.equal(missing.code,'SKILL_NOT_FOUND');
+  assert.equal(decode(missing).status,404);
+  await assert.rejects(catalog.detail({id:'library-contract-absent'}),{status:404},'The underlying catalog API preserves its explicit not-found error.');
+});
+
+test('missing skill recovery keeps exact-ID authority and remains recoverable under Goal', async () => {
+  const entry = {id:'user-current-method',title:'Current method',source:'user',revision:17,content:'# Current method\n\nCurrent owner-edited instructions.'};
+  const calls = [], events = [];
+  const handler = createRetrievalToolHandler({cwd:process.cwd(),onEvent:event=>events.push(event),skillsCatalog:{
+    async detail({id}) {
+      calls.push({action:'read',id});
+      if(id === entry.id)return structuredClone(entry);
+      throw Object.assign(new Error('Release skill not found.'),{status:404});
+    },
+    async list() {
+      calls.push({action:'search'});
+      const {content,...metadata} = entry;
+      return {entries:[metadata],totalMatches:1,nextOffset:null,truncated:false};
+    },
+  }});
+  await assert.rejects(invoke(handler,{action:'read'}),{status:400});
+  assert.deepEqual(calls,[],'An absent ID must not reach the catalog.');
+  const call = {name:'relay_skills',arguments:{action:'read',id:'library-missing-method'}};
+  const missing = await handler(call), failure = decode(missing);
+  assert.equal(missing.success,false);
+  assert.equal(missing.code,'SKILL_NOT_FOUND');
+  assert.equal(failure.status,404);
+  assert.equal(failure.message,'Release skill not found.');
+  assert.equal(Object.hasOwn(failure,'entry'),false);
+  assert.deepEqual(calls,[{action:'read',id:'library-missing-method'}],
+    'A failed exact lookup must not search or read a substitute implicitly.');
+  assert.deepEqual(events.map(event=>event.status),['running','failed']);
+  assert.deepEqual(failure.recovery.nextCall,{action:'search'});
+  assert.equal(failure.recovery.replayOriginal,false);
+  assert.match(failure.recovery.hint,/exact ID returned/);
+  const validate = new Ajv({strict:false}).compile(skillsToolForTurn(false).inputSchema);
+  assert.equal(validate(failure.recovery.nextCall),true,'Recovery must be available to a read-only caller.');
+  assert.equal(inFlightEffectSignature(call),null);
+  assert.equal(observeGoalToolOutcome(call,missing).kind,'recoverable_read_friction');
+  const page = decode(await invoke(handler,failure.recovery.nextCall));
+  assert.equal(Object.hasOwn(page.entries[0],'content'),false);
+  const loaded = decode(await invoke(handler,{action:'read',id:page.entries[0].id}));
+  assert.deepEqual(loaded.entry,entry,'The next explicit read uses the current owner document and revision.');
+  assert.deepEqual(calls,[{action:'read',id:'library-missing-method'},{action:'search'},{action:'read',id:entry.id}]);
 });
 
 test('queryless Skills pages do not invent pagination for missing or invalid adapter offsets', async () => {

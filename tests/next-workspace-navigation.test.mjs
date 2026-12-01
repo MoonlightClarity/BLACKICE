@@ -6,7 +6,7 @@ function routing(modules){
   const source=readFileSync(new URL('../public/next/app.mjs',import.meta.url),'utf8');
   const actual=source.slice(source.indexOf('function openWorkspaceTarget('),source.indexOf('for(const tab of tabs){\n  tab.addEventListener'));
   assert.ok(actual.includes('async function show('));
-  const element=()=>({children:[],dataset:{},hidden:false,setAttribute(){},append(...items){this.children.push(...items);},querySelector(){return null;}});
+  const element=()=>({children:[],dataset:{},hidden:false,setAttribute(){},append(...items){this.children.push(...items);},querySelector(){return null;},querySelectorAll(){return [];}});
   return new Function('modules','document','stage',`let current=null,revision=0,status=null;const spaces=new Map(),api=()=>{},events={},notify=()=>{},history={replaceState(){}};function updateTabs(){};${actual};return{show,spaces};`)(modules,{createElement:element},element());
 }
 
@@ -75,4 +75,25 @@ test('live shell uses the tested navigation helper',async()=>{
  const source=await readFile(new URL('../public/next/app.mjs',import.meta.url),'utf8');
  assert.match(source,/updateWorkspaceTabs\(tabs,name\)/);
  assert.doesNotMatch(source,/name==='workflows'\?'cronjobs'/);
+});
+
+test('browser handoff retains the latest exact tab while the native workspace loads',async()=>{
+  let resolve;const pending=new Promise(done=>{resolve=done;}),opened=[];
+  const app=routing({browser:()=>pending});
+  await app.show('browser',{browserTabId:'first-tab'});
+  await app.show('browser',{browserTabId:'current-tab'});
+  resolve(()=>({enter(){},updateStatus(){},openTabId:id=>opened.push(id)}));
+  await app.spaces.get('browser').loading;
+  assert.deepEqual(opened,['current-tab']);
+  await app.show('browser',{browserTabId:'returned-tab'});
+  assert.deepEqual(opened,['current-tab','returned-tab']);
+});
+test('leaving Browser before its handoff view loads prevents late attachment',async()=>{
+  let resolve;const pending=new Promise(done=>{resolve=done;}),opened=[];
+  const app=routing({browser:()=>pending,chat:async()=>()=>({enter(){},updateStatus(){}})});
+  await app.show('browser',{browserTabId:'old-tab'});
+  await app.show('chat');await app.spaces.get('chat').loading;
+  resolve(()=>({enter(){},updateStatus(){},openTabId:id=>opened.push(id)}));
+  await app.spaces.get('browser').loading;
+  assert.deepEqual(opened,[]);
 });

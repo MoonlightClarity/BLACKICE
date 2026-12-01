@@ -83,3 +83,32 @@ test('wrong browser action and incomplete wheel fail with a concrete supported s
   assert.match(body(incomplete).error,/x, y, deltaX and deltaY/);
   assert.equal(calls.length,0);
 });
+
+test('invalid snapshot views offer executable read-only recovery without native dispatch',async t=>{
+  const calls=[],tab={tabId:'one',url,documentId,contained:true,owner};
+  const browser=new BrowserWorkspace({driver:{
+    status:()=>({available:true,contained:true,tabs:[tab],activeTab:'one'}),
+    perform:async args=>{calls.push(args);return {...tab,frames:[{frame:'main',observation:'content-observed',text:'Profile page',elements:[]}]};},
+  }});
+  t.after(()=>browser.close());
+  const handler=createBrowserToolHandler({browser,owner});
+  // This synthetic invalid value represents the retained failure class; the original values were not saved.
+  const invalid={action:'snapshot',browser:'relay',tabId:'one',view:'UNSUPPORTED_VIEW_SENTINEL'};
+  assert.equal(validate(invalid),false);
+  const rejected=await handler({name:'relay_browser',arguments:invalid});
+  assert.equal(rejected.success,false);assert.equal(rejected.code,'BROWSER_VALIDATION');
+  assert.equal(rejected.actionDispatched,false);assert.equal(rejected.inputDispatched,false);
+  assert.equal(calls.length,0);
+  assert.doesNotMatch(JSON.stringify(rejected),/UNSUPPORTED_VIEW_SENTINEL/);
+  const recovery=body(rejected).recovery;
+  assert.equal(recovery.replayOriginal,false);
+  for(const args of [recovery.nextCall,recovery.structureCall]){
+    assert.equal(validate(args),true,JSON.stringify(validate.errors));
+    assert.equal(args.tabId,tab.tabId);
+    assert.equal(args.action,'snapshot');
+    assert.equal((await handler({name:'relay_browser',arguments:args})).success,true);
+  }
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].view,undefined);
+  assert.equal(calls[1].view,'structure');
+});

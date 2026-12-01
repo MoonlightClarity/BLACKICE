@@ -6,6 +6,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ElectronBrowserDriver } from '../../desktop/browser-driver.mjs';
 import { createLiveBrowserWindow } from '../../desktop/browser-surface.mjs';
+import { requestBrowserHandoff } from '../../desktop/browser-handoff.mjs';
 import { captureHiddenPage } from '../../desktop/browser-capture.mjs';
 
 const dataDir = process.argv.find(value => value.startsWith('--fixture-data='))?.slice(15);
@@ -68,6 +69,53 @@ app.whenReady().then(async () => {
       webPreferences: { nodeIntegration: false, contextIsolation: true } });
     await shell.loadURL('data:text/html,<title>Disposable native browser host</title><body style="background:black">Browser chrome</body>');
     stage('shell-ready');
+    const verifyHandoff=async()=>{
+    // Exercise the ordinary agent adapter with a disposable owned tab. The
+    // renderer bridge is driven directly here; shell routing is covered by
+    // next-workspace-navigation and next-browser-native-navigation tests.
+    const handoffOwner={taskId:'handoff-fixture',nodeId:'agent',runId:'handoff-run'};
+    const handoffOpen=await driver.perform({action:'open',url:origin+'/?handoff=1'},{owner:handoffOwner});
+    const handoffTab=driver.tab(handoffOpen.tabId),handoffContents=handoffTab.window.webContents;
+    const handoffView=handoffTab.window.view,ownerBefore=structuredClone(handoffTab.owner);
+    inspectedContents=handoffContents;
+    await captureHiddenPage(handoffContents);
+    await evaluate(handoffContents,'document.querySelector("#name").value="UNSAVED_HANDOFF_DRAFT";true');
+    await handoffContents.session.cookies.set({url:origin,name:'blackice-handoff-session',value:'synthetic-session',httpOnly:true});
+    let handoffRequests=0;
+    driver.handoffToUser=(target,args,{signal}={})=>requestBrowserHandoff({driver,host:shell,tab:target,args,signal,
+      sendToRenderer:tabId=>{handoffRequests++;return driver.setHostSurface(shell,{action:'attach',tabId,bounds:{x:20,y:110,width:600,height:450}});}});
+    const identity=driver.status().tabs.find(page=>page.tabId===handoffTab.id);
+    const handoffArgs={action:'handoff',tabId:handoffTab.id,expectedUrl:identity.url,expectedDocumentId:identity.documentId};
+    await assert.rejects(driver.perform({...handoffArgs,expectedDocumentId:'stale-document'},{owner:handoffOwner}),{code:'BROWSER_INPUT_DOCUMENT_CHANGED'});
+    await assert.rejects(driver.perform(handoffArgs,{owner:{taskId:'other-task',nodeId:'agent',runId:'other-run'}}),{code:'BROWSER_TAB_OWNERSHIP'});
+    check('handoff-stale-and-foreign-pages-never-dispatch',()=>assert.equal(handoffRequests,0));
+    const handed=await driver.perform(handoffArgs,{owner:handoffOwner});
+    const draft=await evaluate(handoffContents,'document.querySelector("#name").value');
+    const sessionCookie=await handoffContents.session.cookies.get({url:origin,name:'blackice-handoff-session'});
+    check('agent-handoff-preserves-native-view-owner-unsaved-input-and-session',()=>{
+      assert.equal(handed.handoff.status,'attached');assert.equal(handed.handoff.windowVisible,false);
+      assert.equal(handed.handoff.ownershipRetained,true);assert.equal(handed.documentId,identity.documentId);
+      assert.equal(handoffTab.window.webContents,handoffContents);assert.equal(handoffTab.window.view,handoffView);
+      assert.deepEqual(handoffTab.owner,ownerBefore);assert.equal(draft,'UNSAVED_HANDOFF_DRAFT');
+      assert.equal(sessionCookie[0]?.value,'synthetic-session');assert.equal(sessionCookie[0]?.httpOnly,true);
+      assert.equal(handoffRequests,1);assert.ok(shell.contentView.children.includes(handoffView));
+      assert.equal(shell.isVisible(),false);assert.equal(shell.isFocused(),false);assert.equal(shell.isFocusable(),false);
+    });
+    await evaluate(handoffContents,'document.querySelector("#name").value="HUMAN_HANDOFF_EDIT";document.querySelector("#result").textContent="HUMAN_HANDOFF_EDIT";true');
+    await driver.setHostSurface(shell,{action:'hide'});
+    const returnedRead=await driver.perform({action:'read',tabId:handoffTab.id},{owner:handoffOwner});
+    const returnedValue=await evaluate(handoffContents,'document.querySelector("#name").value');
+    check('return-from-handoff-retains-edits-and-agent-access',()=>{
+      assert.equal(driver.surface.status().attached,false);assert.equal(handoffTab.window.webContents,handoffContents);
+      assert.equal(returnedValue,'HUMAN_HANDOFF_EDIT');assert.ok(returnedRead.frames.some(frame=>frame.text.includes('HUMAN_HANDOFF_EDIT')));
+      assert.deepEqual(handoffTab.owner,ownerBefore);assert.equal(shell.isFocused(),false);
+    });
+    await handoffContents.session.cookies.remove(origin,'blackice-handoff-session');
+    await driver.perform({action:'close',tabId:handoffTab.id},{owner:handoffOwner});
+    inspectedContents=null;
+    };
+    if(process.argv.includes('--handoff-only'))await verifyHandoff();
+    else {
     const opened = await driver.perform({ action: 'open', url: origin + '/' }, { source: 'user' }), tab = driver.tab(opened.tabId), wc = tab.window.webContents;
     inspectedContents = wc;
     check('non-offscreen-page', () => assert.equal(wc.isOffscreen(), false));
@@ -117,6 +165,8 @@ app.whenReady().then(async () => {
     check('workspace-leave-parks-page', () => { assert.equal(driver.surface.status().attached, false); assert.ok(!shell.contentView.children.includes(tab.window.view)); assert.equal(tab.window.webContents, wc); });
     const parked = await driver.perform({ action: 'screenshot', tabId: tab.id }, { source: 'user' });
     check('background-capture-after-detach', () => assert.ok(parked.imageUrl.startsWith('data:image/png;base64,')));
+    await verifyHandoff();
+    inspectedContents=wc;
     // Real loopback HTTP authentication tests the native callback and network
     // continuation. It requires no OS focus or visible test window.
     const authOpen = await driver.perform({ action: 'open', url: origin + '/auth' }, { source: 'user' });
@@ -235,6 +285,7 @@ app.whenReady().then(async () => {
       assert.equal(shell.isVisible(), false); assert.equal(shell.isFocusable(), false); assert.equal(shell.isFocused(), false);
       assert.ok(BrowserWindow.getAllWindows().every(window => !window.isVisible() && !window.isFocusable()));
     });
+    }
     result = { ok: true, checks };
   } catch (error) {
     let state;
