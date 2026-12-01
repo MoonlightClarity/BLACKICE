@@ -30,7 +30,7 @@ function assertVerificationToolContract(tools) {
   ]) assert.match(BROWSER_VERIFICATION_GUIDANCE,expected);
   assert.match(browser.description,/library-browser-captcha/);
   assert.match(browser.description,/model vision/);
-  assert.match(browser.description,/no external CAPTCHA solver APIs/);
+  assert.match(browser.description,/Visible CAPTCHA:[^\n]*no external solver APIs/);
 }
 
 test('browser blocker reason must match observed evidence, not misclassify CAPTCHA as sign-in', () => {
