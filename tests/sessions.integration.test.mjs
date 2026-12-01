@@ -149,12 +149,12 @@ test('HTTP directions target the working agent and capacity one retains cancella
 });
 
 
-test('attached tools retain read-only release skills and scoped history without exposing legacy memory',async t=>{
+test('attached tools expose current Runtime skills and scoped history without exposing legacy memory',async t=>{
  const runtime=new FakeRuntime(async options=>{
   const attached=new Map(options.dynamicTools.map(spec=>[spec.name,spec]));
   for(const name of ['relay_history','relay_skills','relay_workspace'])assert.ok(attached.has(name));
   assert.equal(attached.has('relay_memory'),false);assert.equal(attached.has('relay_learn'),false);
-  assert.deepEqual(attached.get('relay_skills').inputSchema.properties.action.enum,['search','read','save']);
+  assert.deepEqual(attached.get('relay_skills').inputSchema.properties.action.enum,['search','read','create','save']);
   assert.doesNotMatch(options.prompt,/LOCAL_LEGACY_SECRET|OTHER_LEGACY_SECRET/);
   const skills=decode(await options.onToolCall(tool('relay_skills',{action:'search'})));
   assert.ok(Array.isArray(skills.entries));assert.ok(!JSON.stringify(skills).includes('legacy-skill-secret'));

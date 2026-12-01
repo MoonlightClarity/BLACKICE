@@ -63,7 +63,7 @@ test('primary Receipts exposes distinct tool failures directly and drills into o
  await d.click('.next-activity-show-occurrences');await tick();
  assert.match(urls.at(-1).searchParams.get('group'),/^fg-[a-f0-9]{64}$/);
  assert.equal(urls.at(-1).searchParams.has('distinct'),false);
- assert.match(d.$('.next-activity-status').textContent,/retained occurrences/);
+ assert.match(d.$('.next-activity-status').textContent,/retained occurrences?/);
  await d.click('.next-activity-back-groups');await tick();
  assert.equal(view.value,'distinct-failures');
  assert.equal(urls.at(-1).searchParams.get('distinct'),'1');
@@ -91,19 +91,21 @@ test('Turn receipts exposes distinct tool failures directly and exact individual
 });
 test('primary distinct filter survives paging refresh and search and clears on category change',async t=>{
  const {d,urls,inspector,view}=primary(t,largeFixture());await inspector.open();await choose(view,'distinct-failures');
- assert.match(d.$('.next-activity-status').textContent,/35 distinct categories/);
+ assert.equal(d.$('.next-activity-status').textContent,'Showing 30 of 35 distinct categories; 105 reported failure occurrences in these categories.');
  assert.equal(d.mount.querySelectorAll('.next-activity-results li').length,30);
  await d.click('.next-activity-more');await tick();
  assert.equal(urls.at(-1).searchParams.get('offset'),'30');
  assert.equal(urls.at(-1).searchParams.get('distinct'),'1');
  assert.ok(urls.at(-1).searchParams.get('revision'));
  assert.equal(d.mount.querySelectorAll('.next-activity-results li').length,35);
+ assert.equal(d.$('.next-activity-status').textContent,'Showing 35 of 35 distinct categories; 105 reported failure occurrences in these categories.');
  await d.click('.next-activity-refresh');await tick();
  assert.equal(urls.at(-1).searchParams.get('offset'),'0');assert.equal(urls.at(-1).searchParams.get('distinct'),'1');
+ assert.equal(d.$('.next-activity-status').textContent,'Showing 30 of 35 distinct categories; 105 reported failure occurrences in these categories.');
  d.$('.next-activity-search').value='BROWSER_CASE_34';
  await d.$('.next-activity-controls').dispatch('submit');await tick();
  assert.equal(urls.at(-1).searchParams.get('distinct'),'1');assert.equal(urls.at(-1).searchParams.get('q'),'BROWSER_CASE_34');
- assert.match(d.$('.next-activity-status').textContent,/1 distinct categories; 3 reported failure occurrences/);
+ assert.equal(d.$('.next-activity-status').textContent,'Showing 1 of 1 distinct category; 3 reported failure occurrences in this category.');
  await choose(view,'tools');
  assert.equal(urls.at(-1).searchParams.has('distinct'),false);assert.equal(urls.at(-1).searchParams.has('group'),false);assert.equal(urls.at(-1).searchParams.has('scope'),false);
 });
@@ -120,4 +122,53 @@ test('Turn receipts distinct filter survives paging refresh and search and clear
  assert.match(d.mount.textContent,/1 distinct categories on this page/);
  await choose(view,'tools');
  assert.equal(urls.at(-1).searchParams.has('distinct'),false);assert.equal(urls.at(-1).searchParams.has('group'),false);
+});
+
+test('primary failure counts show retained occurrence totals and cumulative loaded rows',async t=>{
+ const {d,urls,inspector,view}=primary(t,largeFixture());await inspector.open();await choose(view,'failures');
+ assert.equal(d.$('.next-activity-status').textContent,'Showing 30 of 105 retained failure occurrences.');
+ assert.equal(d.mount.querySelectorAll('.next-activity-results li').length,30);
+ assert.match(d.$('.next-activity-coverage').textContent,/105 recorded failures/);
+ for(const [offset,shown] of [[30,60],[60,90],[90,105]]){
+  await d.click('.next-activity-more');await tick();
+  assert.equal(urls.at(-1).searchParams.get('offset'),String(offset));
+  assert.ok(urls.at(-1).searchParams.get('revision'));
+  assert.equal(d.$('.next-activity-status').textContent,'Showing '+shown+' of 105 retained failure occurrences.');
+  assert.equal(d.mount.querySelectorAll('.next-activity-results li').length,shown);
+ }
+ assert.equal(d.$('.next-activity-more').hidden,true);
+ const ids=Array.from(d.mount.querySelectorAll('.next-activity-results li')).map(row=>row.dataset.activityId);
+ assert.equal(new Set(ids).size,105,'Appended pages preserve every distinct receipt identity.');
+ await d.click('.next-activity-refresh');await tick();
+ assert.equal(urls.at(-1).searchParams.get('offset'),'0');
+ assert.equal(d.$('.next-activity-status').textContent,'Showing 30 of 105 retained failure occurrences.');
+ assert.equal(d.mount.querySelectorAll('.next-activity-results li').length,30);
+});
+test('primary failure search counts only matching retained occurrences and keeps overall coverage visible',async t=>{
+ const {d,urls,inspector,view}=primary(t,largeFixture());await inspector.open();await choose(view,'failures');
+ d.$('.next-activity-search').value='BROWSER_CASE_34';
+ await d.$('.next-activity-controls').dispatch('submit');await tick();
+ assert.equal(urls.at(-1).searchParams.get('q'),'BROWSER_CASE_34');
+ assert.equal(d.$('.next-activity-status').textContent,'Showing 3 of 3 retained failure occurrences.');
+ assert.match(d.$('.next-activity-coverage').textContent,/105 recorded failures/);
+ assert.equal(d.mount.querySelectorAll('.next-activity-results li').length,3);
+ d.$('.next-activity-search').value='NO_MATCHING_FAILURE';
+ await d.$('.next-activity-controls').dispatch('submit');await tick();
+ assert.equal(d.$('.next-activity-status').textContent,'Showing 0 of 0 retained failure occurrences. No matching records in this search scope.');
+ assert.match(d.$('.next-activity-coverage').textContent,/105 recorded failures/);
+ assert.equal(d.mount.querySelectorAll('.next-activity-results li').length,0);
+ assert.equal(d.$('.next-activity-more').hidden,true);
+});
+test('primary failure group counts distinguish retained receipts from recorded occurrences after pruning',async t=>{
+ const f=fixture();
+ f.toolFailureHistory={...f.toolFailureHistory,receipts:f.toolFailureHistory.receipts.slice(-2),omitted:3};
+ const {d,inspector,view}=primary(t,f);await inspector.open();await choose(view,'distinct-failures');
+ assert.equal(d.$('.next-activity-status').textContent,'Showing 2 of 2 distinct categories; 5 reported failure occurrences in these categories.');
+ assert.match(d.$('.next-activity-coverage').textContent,/3 older failure receipts omitted/);
+ const stale=Array.from(d.mount.querySelectorAll('.next-activity-results li')).find(row=>row.textContent.includes('BROWSER_REF_STALE'));
+ assert.ok(stale);
+ await stale.querySelector('.next-activity-show-occurrences').dispatch('click');await tick();
+ assert.equal(d.$('.next-activity-status').textContent,'Showing 1 of 1 retained occurrence; 4 reported in this category.');
+ assert.equal(d.mount.querySelectorAll('.next-activity-results li').length,1);
+ assert.match(d.$('.next-activity-coverage').textContent,/3 older failure receipts omitted/);
 });

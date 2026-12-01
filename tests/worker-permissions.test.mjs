@@ -155,3 +155,20 @@ test('read-only workers admit the actionless filename observation without admitt
  for(const argumentsValue of ['{bad',{}, {query:'resume',action:'write'}])assert.equal(readOnlyToolDenial({name:'relay_find_files',arguments:argumentsValue},false)?.code,'TASK_PLAN_READ_ONLY');
  assert.equal(readOnlyToolDenial({name:'relay_find_files',namespace:'fake',arguments:{query:'resume'}},false)?.code,'TASK_PLAN_READ_ONLY');
 });
+
+test('read-only previous-turn diagnostics admits metadata observation without admitting other actions or namespaces',()=>{
+ for(const args of [{action:'previous_turn_diagnostics'},JSON.stringify({action:'previous_turn_diagnostics'})])
+  assert.equal(readOnlyToolDenial({name:'relay_history',arguments:args},false),null);
+ for(const deniedCall of [
+  {name:'relay_history',arguments:{}},
+  {name:'relay_history',arguments:'{bad'},
+  {name:'relay_history',arguments:{action:'save'}},
+  {name:'relay_history',arguments:{action:'previous_turn_diagnostics_write'}},
+  {name:'relay_history',namespace:'foreign',arguments:{action:'previous_turn_diagnostics'}},
+  {name:'relay_workspace',arguments:{action:'write'}},
+  {name:'relay_skills',arguments:{action:'create'}},
+ ]){
+  const denied=readOnlyToolDenial(deniedCall,false);
+  assert.equal(denied.code,'TASK_PLAN_READ_ONLY');assert.equal(data(denied).actionDispatched,false);
+ }
+});

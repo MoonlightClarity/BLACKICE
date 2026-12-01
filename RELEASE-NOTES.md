@@ -14,6 +14,8 @@ This file describes the current Windows release. Historical details and exact in
 - Repairs connector wiring for schedule history. Discovery exposes the history-reading tools; obsolete scheduling calls receive an explicit retirement response through their existing authorization boundary.
 - Preserves continuation of saved native chats after the tool-catalog change. Continue, Retry, and automatic Goals use the existing fresh-session handoff for supported retired control catalogs while retaining the same conversation, history, and Goal binding. Unrelated unsupported catalogs still fail explicitly.
 - Corrects the classic navigation layout to match its four remaining primary tabs, including narrow screens, and consistently labels the retained archive as Schedule history.
+- Clarifies Receipts counts: loaded failure occurrences, total matching occurrences, distinct categories, and reported category occurrences are labeled separately. Paging accumulates the loaded count, search uses filtered totals, and category drilldown distinguishes retained receipts from reported occurrences.
+- Adds model-driven creation of durable Runtime skills through the same catalog used by the UI. The tool returns the registered skill ID and revision for readback; loose workspace SKILL.md files and project methods are distinct objects. Read-only runs and benchmarks advertise only skill search/read. Existing-skill saves require the current positive revision, and uncertain creation results must be reconciled before retrying.
 
 ## Verification scope
 
@@ -24,6 +26,8 @@ Projection tests verify exact full-transcript recovery, actual user and steering
 A bounded native gpt-6-luna comparison processed 12 local records from identical starting state, preserved an already-completed row, and verified the final file through real command receipts plus an independent artifact check. Both variants completed correctly with identical output. The candidate completed in one work period with seven tool calls; the full-instruction baseline used two work periods and four calls. Their first prompts were 80,256 and 178,401 characters respectively. This single task verifies recovery and preservation in that fixture; it does not establish a universal causal fix for early stopping.
 
 Cron retirement tests seed overdue schedules and unfinished jobs, then verify that initialization, lifecycle activity, and obsolete routes start no work or outbound deliveries. Historical bytes remain unchanged; unreadable archives report an explicit error. Tool and HTTP tests retain authentication, scope checks, history access, and exact conversation/run identities.
+
+Receipt regressions cover cumulative paging, distinct categories, filtered totals, empty results, and retained-versus-reported counts after pruning. Skill-creation regressions drive the actual engine tool callback through the current catalog, verify exact document contents and discovery after reopening, and retain read-only and benchmark denials. Cancellation before dispatch leaves no entry; cancellation after a durable creation remains uncertain and is reconciled by reading the existing entry without another write.
 
 Publication uses the existing full Windows source qualification and exact-installer qualification, with evidence bound to the source and artifact. The per-user installer preserves the Relay profile. Consult the release manifest for actual signing status and published checksums.
 

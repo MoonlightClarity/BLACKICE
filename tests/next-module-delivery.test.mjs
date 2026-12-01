@@ -17,7 +17,7 @@ class FixtureDesktop extends EventEmitter {
   async setEnabled() { return this.status(); }
 }
 
-test('every reachable V2 browser import is actually served over HTTP, including lazy Tasks and Planning modules', async t => {
+test('every reachable V2 browser import is actually served over HTTP, including Schedule history, workflows and Planning modules', async t => {
   const directory = await mkdtemp(path.join(tmpdir(), 'blackice-module-delivery-'));
   let app;
   t.after(async () => {
@@ -52,10 +52,10 @@ test('every reachable V2 browser import is actually served over HTTP, including 
       queue.push({ route: target.pathname + target.search, importer: route });
     }
   }
-  // Planning now loads its visual planning browser. The retired text planning
-  // workspace must not be kept in the browser graph merely for an old test.
-  for (const required of ['/next/workspaces/tasks.mjs', '/next/workspaces/planning-browser.mjs',
-    '/next/workspaces/schedule-inspection-model.mjs', '/next/chat/planning-timeline.mjs']) {
+  // Current navigation loads Schedule history, saved workflows and visual Planning.
+  // Retired workspaces must not be kept in the browser graph merely for old tests.
+  for (const required of ['/next/workspaces/schedule-history.mjs', '/next/workspaces/planning-browser.mjs',
+    '/next/workspaces/workflow-execution.mjs', '/next/chat/planning-timeline.mjs']) {
     assert.ok(visited.has(required), 'The actual browser import graph must cover ' + required);
   }
   t.diagnostic(`Verified ${visited.size} browser modules through the real HTTP server.`);

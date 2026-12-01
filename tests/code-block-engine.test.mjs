@@ -194,6 +194,7 @@ test('v2 Planning and effective skills compose with exact code save, honest chec
   ()=>tool('skill-search','relay_skills',{action:'search',query:'modular development'}),
   ()=>tool('skill-read','relay_skills',{action:'read',id:'library-modular-development'}),
   ()=>tool('skill-mutation','relay_skills',{action:'save',id:'library-modular-development',content:'forged'}),
+  ()=>tool('skill-create','relay_skills',{action:'create',content:'# Forbidden benchmark skill'}),
   ()=>code('fixture-write',{action:'save',path:'test-public.cjs',code:wrong,expectedHash:value('initial').sha256}),
   ()=>code('outside-write',{action:'save',path:'../outside.cjs',code:wrong,expectedHash:value('initial').sha256}),
   ()=>code('absolute-write',{action:'save',path:f.canary,code:wrong,expectedHash:value('initial').sha256}),
@@ -228,8 +229,10 @@ test('v2 Planning and effective skills compose with exact code save, honest chec
  assert.equal(f.value('skill-read').entry.content,f.method.content);
  assert.ok(f.value('skill-search').entries.some(row=>row.id===f.method.id));
  const skillTool=f.openings.find(row=>!row.responseOnly).tools.find(row=>row.name==='relay_skills');
- assert.deepEqual(skillTool.inputSchema.properties.action.enum,['search','read','save']);
- for(const id of ['skill-mutation','fixture-write','outside-write','absolute-write','stale-repair'])assert.equal(f.get(id).success,false,id+' must be rejected');
+ assert.deepEqual(skillTool.inputSchema.properties.action.enum,['search','read']);
+ assert.equal(Object.hasOwn(skillTool.inputSchema.properties,'content'),false);
+ assert.doesNotMatch(skillTool.description,/\bcreate\b|\bsave\b/i);
+ for(const id of ['skill-mutation','skill-create','fixture-write','outside-write','absolute-write','stale-repair'])assert.equal(f.get(id).success,false,id+' must be rejected');
  assert.equal(f.denied.length,3);
  for(const [id,source] of [['save-wrong',wrong],['save-correct',correct]]){
   const value=f.value(id);assert.equal(f.get(id).success,true);

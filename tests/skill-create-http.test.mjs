@@ -14,7 +14,7 @@ class Runtime extends EventEmitter {
  async runAgent(){throw Error('Human skill creation must not start a model.');}
 }
 
-test('new human skill is authenticated, searchable, readable, editable and persists without enabling model writes',async t=>{
+test('new owner skill is authenticated, searchable, readable, editable and persists alongside native skill creation',async t=>{
  const root=await mkdtemp(path.join(tmpdir(),'skill-create-http-'));let app,base,cookie;
  t.after(async()=>{await app?.close();await rm(root,{recursive:true,force:true});});
  const open=async()=>{
@@ -46,11 +46,16 @@ test('new human skill is authenticated, searchable, readable, editable and persi
  const catalog=await (await request('GET',null,'/api/skills?source=user&query=Zymurgy')).json();
  assert.deepEqual(catalog.entries.map(row=>row.id),[created.id]);
  const relay=RETRIEVAL_TOOLS.find(row=>row.name==='relay_skills');
- assert.deepEqual(relay.inputSchema.properties.action.enum,['search','read','save']);
+ assert.deepEqual(relay.inputSchema.properties.action.enum,['search','read','create','save']);
  const modelTool=createRetrievalToolHandler({cwd:root,dataDir:root});
  const read=await modelTool({name:'relay_skills',arguments:{action:'read',id:created.id}});
  assert.match(JSON.stringify(read),/Unique test procedure/);
- await assert.rejects(modelTool({name:'relay_skills',arguments:{action:'create'}}),/Unknown knowledge action/);
+ await assert.rejects(modelTool({name:'relay_skills',arguments:{action:'create'}}),/Skill create action requires content/);
+ const nativeContent='# Native Runtime Skill\n\nA separate reusable document.';
+ const native=JSON.parse((await modelTool({name:'relay_skills',arguments:{action:'create',content:nativeContent}})).contentItems[0].text).entry;
+ assert.notEqual(native.id,created.id);
+ assert.equal(native.content,nativeContent);
+ assert.equal((await (await request('GET',null,'/api/skills/'+native.id)).json()).content,nativeContent);
  const edited=await request('POST',{expectedRevision:created.revision,content:'# Zymurgy, revised.'},route);
  assert.equal(edited.status,200);
  assert.equal((await edited.json()).title,'Zymurgy, revised.');

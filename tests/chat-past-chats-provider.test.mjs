@@ -249,7 +249,8 @@ test('On demand history search and read deliver an evicted archived chat to the 
   for(let i=0;i<99;i++){
     const filler=structuredClone(old),id='archive-ring-filler-'+i;
     Object.assign(filler,{id,taskId:id,input:'Unrelated recent execution '+i,output:'',events:[]});
-    filler.nodes.agent.output='';
+    for(const node of Object.values(filler.nodes))node.output='';
+    assert.doesNotMatch(JSON.stringify(filler),new RegExp(marker),'Unrelated ring fixtures must not retain the target answer in any cloned field.');
     app.engine.runs.set(id,filler);
   }
   assert.equal(app.engine.runs.size,100);

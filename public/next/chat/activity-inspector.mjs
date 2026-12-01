@@ -40,9 +40,11 @@ export function createActivityInspector({frame,getRunId,api,events,onTurnReceipt
   try{
    const result=await api('/api/conversations/'+encodeURIComponent(id)+'/activity?'+params,'GET',undefined,{signal:controller.signal});if(!active(id,token))return;
    revision=result.revision;nextOffset=result.nextOffset;scope.textContent=coverage(result.coverage);
-    status.textContent=selectedGroup?result.items.length+' retained occurrences on this page; '+(result.occurrenceTotal??result.totalMatches)+' reported in this category.':
-      view.value==='distinct-failures'?(result.totalMatches??result.items.length)+' distinct categories; '+(result.occurrenceTotal??result.items.length)+' reported failure occurrences.':
-      result.items.length?result.items.length+' records on this page.':result.nextOffset!==null?'No matches on this page. Continue to search later retained events.':'No matching records in this search scope.';
+   const shown=rows.children.length+result.items.length,total=result.totalMatches??shown;
+   status.textContent=selectedGroup?'Showing '+shown+' of '+total+' retained '+(total===1?'occurrence':'occurrences')+'; '+(result.occurrenceTotal??total)+' reported in this category.':
+     view.value==='distinct-failures'?'Showing '+shown+' of '+total+' distinct '+(total===1?'category':'categories')+'; '+(result.occurrenceTotal??result.items.length)+' reported failure '+(result.occurrenceTotal===1?'occurrence':'occurrences')+' in '+(total===1?'this category':'these categories')+'.':
+     view.value==='failures'?'Showing '+shown+' of '+total+' retained failure '+(total===1?'occurrence':'occurrences')+'.'+(total===0&&nextOffset===null?' No matching records in this search scope.':''):
+     result.items.length?result.items.length+' records on this page.':result.nextOffset!==null?'No matches on this page. Continue to search later retained events.':'No matching records in this search scope.';
    for(const item of result.items){const row=make('li'),detail=make('details'),heading=make('summary','',item.title);if(item.at){const time=make('time','next-help',' · '+new Date(item.at).toLocaleTimeString());heading.append(time);}detail.append(heading,make('pre','',item.text),make('p','next-activity-source','Source: '+item.source+(item.sourceHash?' · SHA-256 '+item.sourceHash:'')));
     if(item.truncated)detail.append(make('p','next-help','Preview shortened. Only the retained event content is available here.'));row.dataset.activityId=item.id;if(item.view==='updates')row.append(make('p','next-activity-preview',item.text.slice(0,350)+(item.text.length>350?'...':'')));
      if(item.grouped){const retained=item.retainedCount||0;

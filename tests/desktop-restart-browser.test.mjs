@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createHarnessServer } from '../server.mjs';
@@ -16,8 +16,13 @@ class Runtime extends EventEmitter {
   async start() { return this.status(); }
   async close() {}
 }
-async function fixture(t) {
+async function fixture(t, { operationsArchive } = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), 'blackice-restart-browser-'));
+  if (operationsArchive !== undefined) {
+    const dataDir = path.join(directory, 'data');
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(path.join(dataDir, 'operations.json'), operationsArchive, 'utf8');
+  }
   const state = { available: true, contained: true, busy: false, lifecycle: 'ready', persistence: { healthy: true }, tabs: Array.from({ length: 8 }, (_, index) => ({ tabId: `saved-${index}`, url: `https://saved${index}.example/`, suspended: true })), downloads: [] };
   const effects = [], browser = new EventEmitter();
   browser.status = () => structuredClone(state);
@@ -121,7 +126,10 @@ test('browser tree HTTP assets and the full app module import graph resolve thro
 });
 
 test('ordinary desktop quit closes the harness without persisting an emergency pause', async t => {
-  const f = await fixture(t);
+  const operationsArchive = JSON.stringify({ version: 1, settings: { paused: false, pauseReason: null }, deployments: [], jobs: [] }, null, 2) + '\n';
+  const f = await fixture(t, { operationsArchive });
+  const operationsFile = path.join(f.directory, 'data', 'operations.json');
+  assert.equal(await readFile(operationsFile, 'utf8'), operationsArchive, 'Opening retired schedule history must preserve its saved bytes.');
   const main = await readFile(new URL('../desktop/main.mjs', import.meta.url),'utf8');
   const source = main.slice(main.indexOf('async function detachDesktop('), main.indexOf('function profileMaintenance('));
   const diag={record:async()=>{},recordError:async()=>{},close:async()=>{}};
@@ -141,7 +149,9 @@ test('ordinary desktop quit closes the harness without persisting an emergency p
     return {shutdown};
   `)(f.app,diag,f.directory,browserRecoveryRecordings,browserRecordings);
   const beforeOperations=f.app.operations.status(),beforeInbox=f.app.inbox.status();
-  assert.equal(beforeOperations.paused,false);
+  assert.equal(beforeOperations.retired,true);
+  assert.equal(beforeOperations.readOnly,true);
+  assert.equal(beforeOperations.paused,true,'The retired runtime is disabled independently of the saved archive settings.');
   assert.equal(beforeInbox.paused,false);
   let settled = false;
   const pending = shutdown();
@@ -161,6 +171,7 @@ test('ordinary desktop quit closes the harness without persisting an emergency p
     await pending;
   }
   assert.deepEqual(recordingCalls, ['recovery-start', 'recovery-closed', 'developer-start', 'developer-closed']);
+  assert.equal(await readFile(operationsFile,'utf8'),operationsArchive,'Ordinary quit must not rewrite retired schedule history or persist an emergency pause.');
   const dir=path.join(f.directory,'data');
   for(const file of ['operations.json','inbox.json']){
     const {settings}=JSON.parse(await readFile(path.join(dir,file),'utf8'));

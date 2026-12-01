@@ -1,9 +1,11 @@
 import test from 'node:test';
+import Ajv from 'ajv';
+import {capabilityGuidance} from '../lib/tool-routing.mjs';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import {promises as fs} from 'node:fs';
-import {RETRIEVAL_TOOLS, createRetrievalToolHandler} from '../lib/retrieval-tools.mjs';
+import {RETRIEVAL_TOOLS, createRetrievalToolHandler, skillsToolForTurn} from '../lib/retrieval-tools.mjs';
 import {createSkillLibrary} from '../lib/skill-library.mjs';
 import {createSkillsCatalog} from '../lib/skills-catalog.mjs';
 
@@ -11,11 +13,11 @@ const spec = RETRIEVAL_TOOLS.find(tool => tool.name === 'relay_skills');
 const decode = result => JSON.parse(result.contentItems[0].text);
 const invoke = (handler, args) => handler({name:'relay_skills', arguments:args});
 
-test('Skills publishes closed search/read contracts and the actual returned-ID format', () => {
-  assert.deepEqual(spec.inputSchema.properties.action.enum, ['search', 'read', 'save']);
+test('Skills publishes closed lookup and mutation contracts and the actual returned-ID format', () => {
+  assert.deepEqual(spec.inputSchema.properties.action.enum, ['search', 'read', 'create', 'save']);
   assert.equal(spec.inputSchema.additionalProperties, false);
   const branches = spec.inputSchema.oneOf;
-  assert.equal(branches.length, 3);
+  assert.equal(branches.length, 4);
   const search = branches.find(branch => branch.properties.action.const === 'search');
   const read = branches.find(branch => branch.properties.action.const === 'read');
   assert.equal(search.additionalProperties, false);
@@ -94,6 +96,16 @@ test('queryless Skills pages do not invent pagination for missing or invalid ada
 });
 
 const invalidCalls = [
+  ['create without content', {action:'create'}, /requires content/],
+  ['create with a null document', {action:'create',content:null}, /Skill content must be/],
+  ['create with an empty document', {action:'create',content:'   '}, /Skill content must be/],
+  ['create with an oversized document', {action:'create',content:'# '+ 'x'.repeat(200000)}, /Skill content must be/],
+  ['create without a top-level title', {action:'create',content:'## Only a subheading'}, /Start the skill with a Markdown title/],
+  ['create with a chosen existing ID', {action:'create',content:'# New',id:'builtin-decomposition'}, /does not accept.*id/],
+  ['create with a guessed revision', {action:'create',content:'# New',expectedRevision:0}, /does not accept.*expectedRevision/],
+  ['save with revision zero', {action:'save',id:'builtin-decomposition',content:'# Existing',expectedRevision:0}, /expectedRevision must be an integer of at least 1/],
+  ['save with a fractional revision', {action:'save',id:'builtin-decomposition',content:'# Existing',expectedRevision:1.5}, /expectedRevision must be an integer of at least 1/],
+
   ['search with a well-formed but irrelevant id', {action:'search', id:'library-modular-development'}, /does not accept.*id/],
   ['actual failed model search shape', {action:'search', id:'modular development', query:'modular development', limit:5}, /does not accept.*id/],
   ['read with a query', {action:'read', id:'builtin-decomposition', query:'text'}, /does not accept.*query/],
@@ -114,7 +126,60 @@ const invalidCalls = [
 for (const [name, args, expected] of invalidCalls) test('Skills rejects '+name+' before catalog dispatch', async () => {
   let calls = 0;
   const forbidden = () => { calls++; throw new Error('Catalog must not be called'); };
-  const handler = createRetrievalToolHandler({cwd:process.cwd(), skillsCatalog:{list:forbidden, detail:forbidden}});
+  const handler = createRetrievalToolHandler({cwd:process.cwd(), skillsCatalog:{list:forbidden, detail:forbidden, create:forbidden, save:forbidden}});
   await assert.rejects(invoke(handler,args), error => error.status === 400 && expected.test(error.message));
   assert.equal(calls, 0);
+});
+
+test('Runtime skill create publishes the closed document contract and positive save revision', async () => {
+  const create = spec.inputSchema.oneOf.find(branch => branch.properties.action.const === 'create');
+  assert.deepEqual(create.required, ['action','content']);
+  assert.deepEqual(Object.keys(create.properties).sort(), ['action','content']);
+  assert.equal(create.additionalProperties, false);
+  assert.equal(spec.inputSchema.properties.expectedRevision.minimum, 1);
+  const validate = new Ajv({strict:false}).compile(spec.inputSchema);
+  assert.equal(validate({action:'create',content:'# A complete skill\n\nUse this method.'}), true);
+  for (const args of [{action:'create'}, {action:'create',content:''},
+    {action:'create',content:'# New',id:'user-chosen-id'},
+    {action:'create',content:'# New',expectedRevision:0},
+    {action:'create',content:'# New',query:'New'},
+    {action:'save',id:'builtin-decomposition',content:'# Existing',expectedRevision:0}])
+    assert.equal(validate(args), false, JSON.stringify(args));
+
+  const content = '# Runtime Unicode Skill\r\n\r\nInspect → save → verify. 日本語 · café · 🙂\r\n';
+  const calls = [], events = [];
+  const entry = {id:'user-contract-fixture',revision:2,title:'Runtime Unicode Skill',content,source:'user'};
+  const handler = createRetrievalToolHandler({cwd:process.cwd(),
+    skillsCatalog:{create:async request => {calls.push(request);return entry;}},
+    onEvent:event=>events.push(event)});
+  assert.deepEqual(decode(await invoke(handler,{action:'create',content})),{entry});
+  assert.deepEqual(calls,[{value:{content}}]);
+  assert.ok(events.some(event=>event.action==='create'&&event.status==='completed'&&event.id===entry.id&&event.revision===2));
+});
+
+test('read-only skill projection and routing expose only attached actions', () => {
+  const original = structuredClone(spec);
+  const readOnly = skillsToolForTurn(false);
+  assert.deepEqual(readOnly.inputSchema.properties.action.enum,['search','read']);
+  assert.deepEqual(readOnly.inputSchema.oneOf.map(branch=>branch.properties.action.const).sort(),['read','search']);
+  assert.equal(Object.hasOwn(readOnly.inputSchema.properties,'content'),false);
+  assert.equal(Object.hasOwn(readOnly.inputSchema.properties,'expectedRevision'),false);
+  assert.doesNotMatch(readOnly.description,/\bcreate\b|\bsave\b/i);
+  const validate = new Ajv({strict:false}).compile(readOnly.inputSchema);
+  assert.equal(validate({action:'read',id:'builtin-decomposition'}),true);
+  assert.equal(validate({action:'create',content:'# Forbidden'}),false);
+  assert.equal(validate({action:'save',id:'builtin-decomposition',content:'# Forbidden',expectedRevision:1}),false);
+  assert.deepEqual(spec,original,'capability projection must not mutate the full tool');
+  assert.equal(skillsToolForTurn(true),spec);
+  const guide = actions => capabilityGuidance([{...spec,inputSchema:{...spec.inputSchema,
+    properties:{...spec.inputSchema.properties,action:{type:'string',enum:actions}}}}]);
+  assert.match(guide(['search','read','create','save']),/Use create with content.*new Runtime skill/);
+  assert.match(guide(['search','read','create','save']),/Use save with the existing skill ID and current revision/);
+  assert.doesNotMatch(guide(['search','read']),/Use create with|Use save with/);
+  assert.match(guide(['search','read','create']),/Use create with/);
+  assert.doesNotMatch(guide(['search','read','create']),/Use save with/);
+  assert.match(guide(['search','read','save']),/Use save with/);
+  assert.doesNotMatch(guide(['search','read','save']),/Use create with/);
+  assert.doesNotMatch(capabilityGuidance([spec],{editedDescriptions:['relay_skills']}),/Use create with|Use save with/,
+    'owner-authored instructions retain their existing routing bypass');
 });

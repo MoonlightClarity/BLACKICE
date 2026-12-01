@@ -48,6 +48,80 @@ test('Off diagnostic-only attached playbook does not advertise unavailable searc
  assert.deepEqual(catalog,['relay_history']);assert.deepEqual(tool.inputSchema.properties.action.enum,['previous_turn_diagnostics']);
  assert.match(text,/does not provide Past Chats search\/read/);assert.match(text,/use its supported diagnostics/);
  assert.doesNotMatch(text,/search\/read actual history/);
+ assert.doesNotMatch(text,/Read saved prior run data|Use search|Use read/);
 });
 
 test('native diagnostic usage explicitly separates cumulative thread totals from last provider turn',()=>{const h=historical();h.nodes.agent.threadId='native-thread';h.nodes.agent.usage={inputTokens:10,outputTokens:2,reasoningOutputTokens:0,total:{inputTokens:1000,outputTokens:200},last:{inputTokens:10,outputTokens:2,reasoningOutputTokens:0}};const n=previousTurnDiagnostics(h).nodes[0];assert.equal(n.usageScope,'native-thread-cumulative');assert.equal(n.usage.inputTokens,1000);assert.equal(n.usage.reasoningOutputTokens,null);assert.equal(n.lastProviderTurnUsage.inputTokens,10);assert.equal(n.lastProviderTurnUsage.reasoningOutputTokens,0);assert.equal(n.lastProviderTurnUsageScope,'last-provider-reported-turn-not-necessarily-whole-run');h.nodes.agent.usage={inputTokens:0,reasoningOutputTokens:0};const missing=previousTurnDiagnostics(h).nodes[0];assert.equal(missing.usage.inputTokens,null);assert.equal(missing.lastProviderTurnUsage.reasoningOutputTokens,null);});
+
+test('read-only engine delivers pinned previous-turn metadata with Past Chats Off and preserves denied operations',async t=>{
+ const {writeFile,access}=await import('node:fs/promises');
+ const dir=await mkdtemp(path.join(tmpdir(),'diagnostic-readonly-engine-'));
+ await writeFile(path.join(dir,'evidence.txt'),'SECRET_TOOL_PAYLOAD','utf8');
+ let engine,previous,calls=0,historyReads=0;
+ class Runtime extends EventEmitter{
+  status(){return{connected:true,authenticated:true,defaultModel:'fixture',models:[{id:'fixture',model:'fixture',available:true}]};}
+  async runAgent(options){
+   calls++;
+   assert.equal(options.sandbox,'read-only','Exercise the actual host read-only scope after workflow normalization.');
+   assert.deepEqual(options.dynamicTools.find(tool=>tool.name==='relay_history').inputSchema.properties.action.enum,['previous_turn_diagnostics']);
+   if(calls===1){
+    const read=await options.onToolCall({name:'relay_workspace',arguments:{action:'read',path:'evidence.txt'},callId:'prior-readonly-observation'});
+    assert.equal(read.success,true);assert.match(read.contentItems[0].text,/SECRET_TOOL_PAYLOAD/);
+    // Mirror the native completed-item notification after the real host result.
+    await options.onEvent({type:'item',stage:'completed',item:{type:'dynamicToolCall',id:'prior-readonly-observation',tool:'relay_workspace',arguments:{action:'read',path:'evidence.txt'},status:'completed',success:read.success,contentItems:read.contentItems}});
+    return{output:'SECRET_ANSWER',threadId:'native_readonly_first'};
+   }
+   const diagnostic=()=>({name:'relay_history',arguments:{action:'previous_turn_diagnostics'}});
+   const result=await options.onToolCall({...diagnostic(),callId:'read-only-diagnostic'});
+   assert.equal(result.success,true,JSON.stringify(result));
+   const receipt=JSON.parse(result.contentItems[0].text);
+   assert.equal(receipt.runId,previous.id);assert.equal(receipt.settled,true);
+   assert.equal(receipt.observedSettledCalls,1);assert.equal(receipt.calls.length,1);
+   assert.equal(receipt.calls[0].callId,'prior-readonly-observation');
+   assert.equal(receipt.calls[0].tool,'relay_workspace');assert.equal(receipt.calls[0].action,'read');
+   assert.equal(receipt.coverage.eventsComplete,false);
+   assert.doesNotMatch(JSON.stringify(receipt),/SECRET_REQUEST|SECRET_ANSWER|SECRET_TOOL_PAYLOAD/);
+   await assert.rejects(options.onToolCall({name:'relay_history',arguments:{action:'previous_turn_diagnostics',id:'foreign-run'}}),{status:403});
+   for(const extra of [{scope:'global'},{query:'SECRET'}])
+    await assert.rejects(options.onToolCall({name:'relay_history',arguments:{action:'previous_turn_diagnostics',...extra}}),{status:400});
+   for(const action of ['search','read']){
+    const denied=await options.onToolCall({name:'relay_history',arguments:{action,id:'foreign-run'}});
+    assert.equal(denied.code,'PAST_CHATS_OFF');
+   }
+   for(const call of [
+    {name:'relay_workspace',arguments:{action:'write',path:'denied.txt',text:'must not be written'}},
+    {name:'relay_skills',arguments:{action:'create',content:'# Denied skill\nMust not be registered.'}},
+    {name:'relay_history',namespace:'foreign',arguments:{action:'previous_turn_diagnostics'}},
+   ]){
+    const denied=await options.onToolCall(call);
+    assert.equal(denied.code,'TASK_PLAN_READ_ONLY');
+    assert.equal(JSON.parse(denied.contentItems[0].text).actionDispatched,false);
+   }
+   await assert.rejects(options.onToolCall(diagnostic(),{signal:AbortSignal.abort()}),{name:'AbortError'});
+   assert.equal(historyReads,0,'Diagnostics and rejected Past Chats requests must not scan foreign history.');
+   return{output:'Previous metadata inspected in read-only scope',threadId:'native_readonly_second'};
+  }
+ }
+ engine=new HarnessEngine({runtime:new Runtime(),dataDir:dir,defaultCwd:dir});
+ t.after(async()=>{await engine.close();await rm(dir,{recursive:true,force:true});});
+ await engine.init();
+ engine.historySource={
+  list(){historyReads++;assert.fail('Past Chats Off must not enumerate history.');},
+  read(){historyReads++;assert.fail('Diagnostics must use the pinned previous turn, not a general history lookup.');},
+ };
+ const execute=engine.execute.bind(engine);
+ engine.execute=(run,controller)=>{
+  run.workflow.nodes.find(node=>node.id==='agent').sandbox='read-only';
+  return execute(run,controller);
+ };
+ const workflow=createMissionWorkflow({task:'SECRET_REQUEST',model:'fixture',cwd:dir,id:'diagnostic-readonly',planningMode:'off'});
+ const first=engine.startRun({workflow,input:{task:'SECRET_REQUEST',pastChats:'off'}});
+ await engine.executions.get(first.id);previous=engine.getRun(first.id);
+ assert.equal(previous.status,'completed',previous.error);
+ const next=engine.continueRun(first.id,{nodeId:'agent',message:'Inspect previous turn metadata',pastChats:'off'});
+ await engine.executions.get(next.id);
+ const saved=engine.getRun(next.id);
+ assert.equal(saved.status,'completed',saved.error);assert.equal(saved.parentRunId,previous.id);
+ assert.equal(saved.taskId,previous.taskId);assert.equal(calls,2);assert.equal(historyReads,0);
+ await assert.rejects(access(path.join(dir,'denied.txt')),{code:'ENOENT'});
+});
