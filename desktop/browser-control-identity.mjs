@@ -14,8 +14,21 @@ export function browserControlRole(el) {
     }
   }
   if (el.tagName === 'SELECT') return el.multiple || el.size > 1 ? 'listbox' : 'combobox';
-  return ({ A: 'link', BUTTON: 'button', TEXTAREA: 'textbox', SUMMARY: 'button' })[el.tagName]
-    || (/^H[1-6]$/.test(el.tagName) ? 'heading' : '');
+  const native = ({ A: 'link', BUTTON: 'button', TEXTAREA: 'textbox', SUMMARY: 'button' })[el.tagName];
+  if (native || /^H[1-6]$/.test(el.tagName)) return native || 'heading';
+
+  // Some text controls delegate their clicks. A local pointing cursor is an observed pointer
+  // affordance; inherited page styling and an ordinary label alone do not establish a target.
+  if (!['P','SPAN','DIV','LI'].includes(el.tagName) || el.isContentEditable || el.childElementCount !== 0) return '';
+  if (typeof el.onclick !== 'function') {
+    const view = el.ownerDocument?.defaultView;
+    if (!view?.getComputedStyle) return '';
+    const style = view.getComputedStyle(el);
+    if (style.cursor !== 'pointer' || style.pointerEvents === 'none') return '';
+    if (el.parentElement && view.getComputedStyle(el.parentElement).cursor === 'pointer') return '';
+  }
+  if (el.closest?.('a,button,summary,label,[role="button"],[role="link"],[contenteditable="true"]')) return '';
+  return (el.textContent || el.getAttribute('aria-label') || '').trim() ? 'clickable' : '';
 }
 
 export function browserControlDescriptor(el, role = browserControlRole(el)) {
