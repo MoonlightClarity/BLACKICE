@@ -73,6 +73,24 @@ test('provider groups are sorted and collapsed initially, with bounded rows adde
   await f.open();assert.ok(f.groups().every(group=>!group.open),'Reopening starts with collapsed providers.');
 });
 
+test('Show more focuses the newly exposed models across intermediate and final pages',async t=>{
+  const models=Array.from({length:161},(_,i)=>model('alpha::m'+String(i).padStart(3,'0'),{available:i!==80}));
+  const f=fixture(t,{models});await f.open();await f.expand('alpha');
+  const more=()=>f.panel().querySelector('[data-model-more="alpha"]');
+  await more().dispatch('click',{},true);
+  assert.equal(f.document.activeElement.dataset.modelValue,'alpha::m081');
+  await more().dispatch('click',{},true);
+  assert.equal(f.document.activeElement.dataset.modelValue,'alpha::m160');
+  assert.equal(more(),null);assert.equal(f.select.value,'default');assert.deepEqual(f.changes,[]);
+});
+
+test('Show more keeps focus on the group if the entire last page is unavailable',async t=>{
+  const models=Array.from({length:81},(_,i)=>model('alpha::m'+String(i).padStart(3,'0'),{available:i!==80}));
+  const f=fixture(t,{models});await f.open();await f.expand('alpha');
+  await f.panel().querySelector('[data-model-more="alpha"]').dispatch('click',{},true);
+  assert.equal(f.document.activeElement,f.groups()[0].querySelector('summary'));
+});
+
 test('name and provider search retain alphabetical choices without capability filters or limit ordering',async t=>{
   const f=fixture(t);await f.open();await f.query('Alpha');
   assert.deepEqual(f.groups().map(group=>group.dataset.modelProvider),['alpha']);assert.ok(f.groups()[0].open);

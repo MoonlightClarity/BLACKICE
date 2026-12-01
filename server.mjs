@@ -1383,6 +1383,15 @@ export async function createHarnessServer(options = {}) {
         runtimeUpdate();
         return json(res, 200, saved);
       }
+      if (pathname === '/api/runtime/working-folder' && req.method === 'POST') {
+        const value=await body(req);
+        const cwd=typeof value?.cwd==='string'?value.cwd.trim():'';
+        if(!path.isAbsolute(cwd))return json(res,400,{error:'Enter the full path to an existing working folder.'});
+        try {
+          if((await fs.stat(cwd)).isDirectory())return json(res,200,{cwd:path.resolve(cwd)});
+        } catch {}
+        return json(res,400,{error:'Choose an existing, accessible working folder.'});
+      }
       if (pathname === '/api/runtime/settings' && req.method === 'GET') return json(res, 200, runtimeSettings.get());
       if (pathname === '/api/runtime/settings' && req.method === 'POST') return json(res, 200, await runtimeSettings.update(await body(req)));
       if (pathname === '/api/runtime/reconnect' && req.method === 'POST') {

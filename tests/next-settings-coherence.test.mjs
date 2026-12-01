@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import {planningDOM} from './fixture-planning-dom.mjs';
 import {createSettingsWorkspace} from '../public/next/workspaces/settings.mjs';
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
-async function fixture(t,requests=[],modelStatus={}){
+async function fixture(t,requests=[],modelStatus={},checkFolder){
  const d=planningDOM(t),calls=[],status={connected:true,authenticated:true,models:[],execution:{activeCount:0},...modelStatus};
- const api=async(route,method='GET',body)=>{calls.push({route,method,body});if(route==='/api/status')return status;if(route==='/api/runtime/settings')return {providerIdleTimeoutMs:300000,...body};if(route==='/api/owner-recovery')return {localManagement:true,requests};if(route==='/api/codex/native-write-recovery')return {status:{},uncertain:[]};throw Error('Fixture does not expose '+route);};
+ const api=async(route,method='GET',body)=>{calls.push({route,method,body});if(route==='/api/runtime/working-folder'&&checkFolder)return checkFolder(body.cwd);if(route==='/api/status')return status;if(route==='/api/runtime/settings')return {providerIdleTimeoutMs:300000,...body};if(route==='/api/owner-recovery')return {localManagement:true,requests};if(route==='/api/codex/native-write-recovery')return {status:{},uncertain:[]};throw Error('Fixture does not expose '+route);};
  const workspace=createSettingsWorkspace({mount:d.mount,api,getStatus:()=>status,events:{subscribe:()=>()=>{}}});t.after(()=>workspace.destroy());workspace.enter();await settle();await settle();return {...d,workspace,calls,requests};
 }
 test('everyday settings separate app connections and hide empty action review without changing saved controls',async t=>{
@@ -59,4 +59,35 @@ test('Config retires controller defaults and saves only explicitly edited Past C
  f.workspace.updateStatus({runtimeSettings:{chatDefaults:{directoryActions:'on',chatPlanning:'on',pastChats:'off'}}});
  assert.equal(control.value,'off');
  for(const key of ['directoryActions','chatPlanning'])assert.equal(f.$('#next-chat-default-'+key),null);
+});
+
+test('Enter retains native summary and select behavior and suppresses implicit numeric form submission',async t=>{
+ const f=await fixture(t);
+ for(const target of [f.$('#next-runtime-idle').closest('details').querySelector('summary'),f.$('#next-runtime-context-advanced').querySelector('summary'),f.$('#next-runtime-context-preset')]){
+   assert.equal((await f.key(target,'Enter')).defaultPrevented,false,target.tagName);
+ }
+ for(const id of ['next-runtime-idle','next-runtime-context-trigger']){
+   assert.equal((await f.key(f.$('#'+id),'Enter')).defaultPrevented,true,id);
+ }
+ assert.equal(f.calls.some(call=>call.method!=='GET'),false);
+});
+
+test('working folder saves only the currently edited and validated directory',async t=>{
+ const saved=new Map([['blackice.next.cwd','old']]);
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:key=>saved.get(key),setItem:(key,value)=>saved.set(key,value)}});
+ t.after(()=>{if(previous)Object.defineProperty(globalThis,'localStorage',previous);else delete globalThis.localStorage;});
+ let resume;
+ const f=await fixture(t,[],{},async dir=>{
+   if(dir==='missing')throw Error('Choose an existing working folder.');
+   if(dir==='pending')await new Promise(resolve=>{resume=resolve;});
+   return {cwd:dir};
+ });
+ await f.input('#next-settings-cwd','missing');await f.click('#next-settings-save-cwd');
+ assert.equal(saved.get('blackice.next.cwd'),'old');assert.match(f.$('#next-settings-cwd-feedback').textContent,/existing/);
+ await f.input('#next-settings-cwd','pending');const waiting=f.click('#next-settings-save-cwd');await settle();
+ await f.input('#next-settings-cwd','valid');resume();await waiting;
+ assert.equal(saved.get('blackice.next.cwd'),'old');assert.equal(f.$('#next-settings-cwd').value,'valid');
+ await f.click('#next-settings-save-cwd');assert.equal(saved.get('blackice.next.cwd'),'valid');
+ assert.match(f.$('#next-settings-cwd-feedback').textContent,/saved/i);
 });

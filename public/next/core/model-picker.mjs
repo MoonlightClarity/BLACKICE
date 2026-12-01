@@ -175,7 +175,19 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
       const populate=()=>{
         setChildren(body);if(!details.open)return;const limit=limits.get(group.id)||PAGE;
         for(const model of group.models.slice(0,limit))body.append(modelRow(model));
-        if(group.models.length>limit){const more=button('next-model-picker-more',`Show more (${group.models.length-limit} remaining)`);more.dataset.modelMore=group.id;more.addEventListener('click',event=>{event.preventDefault();limits.set(group.id,limit+PAGE);populate();body.querySelector('[data-model-more]')?.focus();position();});body.append(more);}
+        if(group.models.length>limit){
+          const more=button('next-model-picker-more',`Show more (${group.models.length-limit} remaining)`);
+          more.dataset.modelMore=group.id;
+          more.addEventListener('click',event=>{
+            event.preventDefault();
+            limits.set(group.id,limit+PAGE);
+            populate();
+            const firstNewOption=Array.from(body.querySelectorAll('[data-model-value]')).slice(limit).find(option=>!option.disabled);
+            (firstNewOption||body.querySelector('[data-model-more]')||caption).focus();
+            position();
+          });
+          body.append(more);
+        }
       };
       details.open=expanded.has(group.id)?expanded.get(group.id):Boolean(search.value.trim());details.addEventListener('toggle',event=>{if(event.target!==details)return;expanded.set(group.id,details.open);populate();position();});results.append(details);populate();
     }

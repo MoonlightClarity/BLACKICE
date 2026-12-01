@@ -333,7 +333,7 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
   f.nativeReset.addEventListener('click',()=>{if(destroyed||!info.automaticOnly||f.nativeReset.hidden||f.nativeReset.disabled)return;load({});changed();});
   for(const input of [f.preset,f.auto])input.addEventListener('change',changed);
   for(const input of [f.window,f.trigger,f.recent,f.reserve,f.headroom])input.addEventListener('input',changed);
-  mount.addEventListener('keydown',event=>{if(event.key==='Escape'&&!defaults){event.preventDefault();event.stopPropagation();setExpanded(false);}else if(event.key==='Enter'&&event.target?.tagName!=='BUTTON'){event.preventDefault();event.stopPropagation();}});
+  mount.addEventListener('keydown',event=>{if(event.key==='Escape'&&!defaults){event.preventDefault();event.stopPropagation();setExpanded(false);}else if(event.key==='Enter'&&event.target?.matches?.('input[type="number"],input[type="text"]')){event.preventDefault();event.stopPropagation();}});
   f.stop?.addEventListener('click',()=>{if(!f.stop.hidden&&!f.stop.disabled)void compaction?.stop(snapshot.target?.key);});
   load({});
   return {

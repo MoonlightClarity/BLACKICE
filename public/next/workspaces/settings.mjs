@@ -22,7 +22,8 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     '<p class="next-help">Default folder for new chats.</p>',
     '<div class="next-row"><input class="next-field" style="flex:1;width:auto" id="next-settings-cwd" aria-label="Working directory">',
     '<button type="button" id="next-settings-choose">Choose…</button>',
-    '<button type="button" class="next-primary" id="next-settings-save-cwd">Save</button></div></section>',
+    '<button type="button" class="next-primary" id="next-settings-save-cwd">Save</button></div>',
+    '<p id="next-settings-cwd-feedback" class="next-help" role="status"></p></section>',
     '<section class="next-card"><h2>Default model</h2>',
     '<p class="next-help">For new chats. Existing chats keep their model.</p>',
     '<p id="next-settings-subscription-status" class="next-help" role="status"></p>',
@@ -69,7 +70,7 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
   $('next-review-open').addEventListener('click',()=>void selectSection('recovery'));
   const f={
     chatDefaults:$('next-chat-defaults-form'),chatDefaultsFeedback:$('next-chat-defaults-feedback'),
-    cwd:$('next-settings-cwd'),choose:$('next-settings-choose'),saveCwd:$('next-settings-save-cwd'),
+    cwd:$('next-settings-cwd'),choose:$('next-settings-choose'),saveCwd:$('next-settings-save-cwd'),cwdFeedback:$('next-settings-cwd-feedback'),
     model:$('next-settings-model'),saveModel:$('next-settings-save-model'),subscriptionStatus:$('next-settings-subscription-status'),
     status:$('next-settings-status'),modelFeedback:$('next-settings-model-feedback'),reconnectFeedback:$('next-settings-reconnect-feedback'),
     refresh:$('next-settings-refresh'),reconnect:$('next-settings-reconnect'),
@@ -263,18 +264,37 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     mutationTail=action;
     return action;
   }
-  f.cwd.addEventListener('input',()=>{f.cwd.dataset.edited='true';});
+  let folderRevision=0;
+  function folderEdited(){
+    folderRevision++;
+    f.cwd.dataset.edited='true';
+    f.cwdFeedback.textContent='';
+  }
+  f.cwd.addEventListener('input',folderEdited);
   f.choose.addEventListener('click',async()=>{
     const picker=globalThis.window?.relayDesktop?.pickFolder;
     if(typeof picker!=='function'){notify('The folder picker requires BLACKICE Desktop.',true);return;}
-    try{const chosen=await picker();if(chosen){f.cwd.value=chosen;f.cwd.dataset.edited='true';}}
+    try{const chosen=await picker();if(chosen){f.cwd.value=chosen;folderEdited();}}
     catch(error){notify(error.message,true);}
   });
-  f.saveCwd.addEventListener('click',()=>{
-    const dir=f.cwd.value.trim();
-    if(!dir){notify('Choose a working folder.',true);return;}
-    try{localStorage.setItem('blackice.next.cwd',dir);f.cwd.dataset.edited='';notify('Working folder saved locally.');}
-    catch(error){notify(error.message,true);}
+  f.saveCwd.addEventListener('click',async()=>{
+    if(f.saveCwd.disabled)return;
+    const dir=f.cwd.value.trim(),revision=folderRevision;
+    f.saveCwd.disabled=true;
+    try{
+      if(!dir)throw Error('Choose a working folder.');
+      const {cwd}=await api('/api/runtime/working-folder','POST',{cwd:dir});
+      if(destroyed||revision!==folderRevision)return;
+      localStorage.setItem('blackice.next.cwd',cwd);
+      f.cwd.value=cwd;
+      f.cwd.dataset.edited='';
+      f.cwdFeedback.textContent='Working folder saved locally.';
+      notify(f.cwdFeedback.textContent);
+    }catch(error){
+      if(destroyed||revision!==folderRevision)return;
+      f.cwdFeedback.textContent=error.message;
+      notify(error.message,true);
+    }finally{f.saveCwd.disabled=false;}
   });
   f.model.addEventListener('change',()=>{modelDirty=true;modelRevision++;refreshModelPicker();});
   f.saveModel.addEventListener('click',()=>{
@@ -288,7 +308,7 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     },f.modelFeedback);
   });
   for(const form of [f.runtime]){
-    form.addEventListener('keydown',event=>{if(event.key==='Enter'&&!['TEXTAREA','BUTTON'].includes(event.target?.tagName))event.preventDefault();});
+    form.addEventListener('keydown',event=>{if(event.key==='Enter'&&event.target?.matches?.('input[type="number"],input[type="text"]'))event.preventDefault();});
     for(const event of ['input','change'])form.addEventListener(event,()=>{
       runtimeDirty=true;runtimeRevision++;
     });
