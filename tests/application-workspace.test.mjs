@@ -290,3 +290,22 @@ test('ending an owned session retains its returned cleanup receipt and distingui
   runtime.close = async id => { await close(id); return { ...runtime.records.find(item => item.id === id), diagnostics: nativeDiagnostics({ diagnosticsIncomplete: true }) }; };
   const incomplete = await workspace.end(second.id); assert.match(incomplete.reason, /cleanup was requested/); assert.doesNotMatch(incomplete.reason, /All observed application processes exited/);
 });
+
+test('status separates a ready private desktop engine from a usable application',async t=>{
+  for(const supplied of [[],[{...catalog[0],available:false,reason:'Packaged Notepad'}]]){
+    const {workspace}=await fixture(t,{catalog:supplied});
+    const status=workspace.status();
+    assert.equal(status.engineAvailable,true);
+    assert.equal(status.launchableAppCount,0);
+    assert.equal(status.available,false);
+    assert.match(status.reason,/no compatible application/i);
+    assert.equal(status.documentStorage.healthy,true);
+  }
+  const {workspace}=await fixture(t);
+  assert.equal(workspace.status().launchableAppCount,1);
+  assert.equal(workspace.status().available,true);
+  await workspace.create({appId:'notepad-classic'});
+  workspace.catalog[0].available=false;
+  assert.equal(workspace.status().launchableAppCount,0);
+  assert.equal(workspace.status().available,true,'running sessions remain usable');
+});
