@@ -7,6 +7,8 @@ import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createHarnessServer} from '../server.mjs';
 import {MCP_TOOL} from '../lib/mcp-tools.mjs';
+import {connectionToolResult} from '../lib/mcp.mjs';
+import {ATTACHMENT_LIMITS} from '../lib/attachments.mjs';
 import {HarnessEngine} from '../lib/engine.mjs';
 import {ToolConnectionManager} from '../lib/tool-connections.mjs';
 
@@ -182,6 +184,101 @@ test('native delegates share their chat grant while independently read-only work
   assert.equal(readWorkerObserved,true);
   assert.equal(writeWorkerObserved,true);
   assert.equal(fixture.app.toolConnections.list().length,0);
+});
+
+test('native MCP delivers complete boundary, multipart and error results through the chat and its context pager', async t => {
+  const boundaryText = size => JSON.stringify('x'.repeat(size - 2));
+  const richText = JSON.stringify({records: '漢字🌕'.repeat(9000), trailer: 'complete'});
+  const structure = {title: 'structured result after the last block', authorization: 'Bearer fixture-token'};
+  const fragments = Array.from({length: 170}, (_, index) => ({type: 'text', text: index + '🌕'.repeat(140)}));
+  const toolResults = {
+    below: {content: [{type: 'text', text: boundaryText(39999)}]},
+    at: {content: [{type: 'text', text: boundaryText(40000)}]},
+    above: {content: [{type: 'text', text: boundaryText(40001)}]},
+    fragmented: {content: fragments},
+    rich: {content: [{type: 'text', text: richText}, {type: 'text', text: 'next content block'}], structuredContent: structure},
+    error: {isError: true, content: [{type: 'text', text: boundaryText(40001)}]},
+  };
+  const calls = [];
+  const toolFetch = async (_url, options) => {
+    const request = options.body && JSON.parse(options.body);
+    if (!request || request.id === undefined) return new Response(null, {status: 202});
+    let result;
+    if (request.method === 'initialize') {
+      result = {protocolVersion: '2025-06-18', capabilities: {tools: {}}, serverInfo: {name: 'result-fixture', version: '1'}};
+    } else if (request.method === 'tools/list') {
+      result = {tools: [{name: 'records', inputSchema: {type: 'object', properties: {sample: {type: 'string'}}}}]};
+    } else {
+      assert.equal(request.method, 'tools/call');
+      calls.push(request.params.arguments.sample);
+      result = toolResults[request.params.arguments.sample];
+      assert.ok(result);
+    }
+    return Response.json({jsonrpc: '2.0', id: request.id, result});
+  };
+  const fixture = await host(t, async ({invoke, invokeTool}) => {
+    successful(await invoke({action: 'save', connection: {id: 'result-fixture', transport: 'http', url: 'https://fixture.invalid/mcp'}}));
+    const call = sample => invoke({action: 'call', connectionId: 'result-fixture', name: 'records', arguments: {sample}});
+    async function recover(item) {
+      const value = JSON.parse(item.text);
+      if (!value.externalContext) return item.text;
+      let text = '', offset = 0;
+      while (offset < value.bytes) {
+        const page = payload(successful(await invokeTool('relay_context_page', {action: 'read', reference: value.reference, offset, maxBytes: 8192})));
+        assert.equal(page.offset, offset);
+        assert.ok(page.nextOffset > offset);
+        text += page.text;
+        offset = page.nextOffset;
+      }
+      assert.equal(Buffer.byteLength(text), value.bytes);
+      return text;
+    }
+    for (const [sample, size] of [['below', 39999], ['at', 40000], ['above', 40001]]) {
+      const result = successful(await call(sample));
+      assert.equal(result.operationOutcome, 'completed');
+      const original = await recover(result.contentItems[0]);
+      assert.equal(original.length, size);
+      assert.equal(original, boundaryText(size));
+    }
+    const rich = successful(await call('rich'));
+    assert.equal(JSON.parse(rich.contentItems[0].text).externalContext, true);
+    assert.equal(await recover(rich.contentItems[0]), richText);
+    assert.equal(rich.contentItems[1].text, 'next content block');
+    assert.deepEqual(JSON.parse(rich.contentItems[2].text), {...structure, authorization: 'Bearer [redacted]'});
+    assert.equal(JSON.parse(rich.contentItems[3].text).connectedTool.outcome, 'completed');
+    const fragmented = successful(await call('fragmented'));
+    assert.equal(fragmented.contentItems.length, 2, 'The remote payload and host receipt stay distinguishable.');
+    assert.equal(JSON.parse(fragmented.contentItems[0].text).externalContext, true);
+    assert.deepEqual(JSON.parse(await recover(fragmented.contentItems[0])).mcpTextBlocks, fragments.map(item => item.text));
+    assert.equal(JSON.parse(fragmented.contentItems[1].text).connectedTool.outcome, 'completed');
+    const failed = await call('error');
+    assert.equal(failed.success, false);
+    assert.equal(failed.operationOutcome, 'tool-error');
+    assert.equal(await recover(failed.contentItems[0]), boundaryText(40001));
+  }, {toolFetch});
+  await fixture.run('MCP_RESULT_BOUNDARIES');
+  assert.deepEqual(calls, ['below', 'at', 'above', 'rich', 'fragmented', 'error']);
+});
+
+test('native MCP bounds unsupported, oversized and excess images without delivering their encoded bytes as text', async () => {
+  const encodedLimit = Math.ceil(ATTACHMENT_LIMITS.fileBytes / 3) * 4;
+  const image = (mimeType, data) => ({type: 'image', mimeType, data});
+  const omitted = 'unused-image-payload';
+  const value = await connectionToolResult({registryKind: 'tool', redact: String}, {content: [
+    image('image/gif', omitted), image('image/png', 'Z'.repeat(encodedLimit + 1)),
+    image('image/png', 'AAAA'), image('image/jpeg', 'BBBB'), image('image/webp', omitted),
+    {type: 'text', text: 'tail'},
+  ]});
+  assert.deepEqual(value.contentItems.map(item => item.type), ['inputText', 'inputText', 'inputImage', 'inputImage', 'inputText', 'inputText']);
+  for (const index of [0, 1, 4]) {
+    const item = value.contentItems[index];
+    assert.equal(JSON.parse(item.text).imageOmitted, true);
+    assert.ok(item.text.length < 200);
+    assert.ok(!item.text.includes(omitted));
+  }
+  assert.equal(JSON.parse(value.contentItems[1].text).encodedCharacters, encodedLimit + 1);
+  assert.equal(JSON.parse(value.contentItems[4].text).reason, 'inline-image-count-limit');
+  assert.equal(value.contentItems[5].text, 'tail');
 });
 
 test('a supplied native engine receives the same server-owned MCP manager', async t => {

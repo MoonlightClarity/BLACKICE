@@ -31,6 +31,68 @@ test('ChatGPT native browser calls run with no contained browser and retry one s
   await assert.rejects(api.call('blackice_connected_browser_action', { ...request, arguments: { uid: '1_2', value: 'different' } }, client), { code: 'DIRECT_REQUEST_CONFLICT' });
 });
 
+test('connected-browser job pages the complete native text and reports an explicit incomplete delivery past its storage limit', async t => {
+  const connection = {id: 'fixture', name: 'BrowserOS Neo', enabled: true};
+  const native = {tools: [{name: 'read'}]};
+  const calls = [];
+  const manager = {
+    configs: new Map([[connection.id, connection]]), clients: new Map([[connection.id, native]]),
+    list: () => [connection], connect: async () => native, redact: String,
+    async call(_id, _name, args, {onDispatch}) {
+      onDispatch(); calls.push(args.size);
+      return {content: [{type: 'text', text: 'x'.repeat(args.size) + ' END'}], structuredContent: {trailer: 'complete'}};
+    },
+  };
+  const api = await fixture(t, createDirectConnectedBrowserTools({manager}));
+  const send = (requestId, size) => api.call('blackice_connected_browser_action',
+    {requestId, action: 'call', connectionId: connection.id, name: 'read', arguments: {size}}, client);
+  const first = await send('paged-native-results', 40001);
+  const job = await settled(api, first.jobId);
+  assert.equal(job.status, 'succeeded');
+  let page = job.result.text;
+  let text = page.text;
+  assert.ok(page.nextOffset > 0);
+  while (page.nextOffset !== null) {
+    page = (await api.getJob(job.jobId, client, {offset: page.nextOffset, limit: 8000})).result.text;
+    text += page.text;
+  }
+  const [original, structured, receipt] = text.split('\n\n');
+  assert.equal(original, 'x'.repeat(40001) + ' END');
+  assert.deepEqual(JSON.parse(structured), {trailer: 'complete'});
+  assert.equal(JSON.parse(receipt).connectedBrowser.outcome, 'completed');
+  await assert.rejects(api.getJob(job.jobId, {...client, id: 'another-browser-grant'}));
+
+  const size = 4 * 1024 * 1024;
+  const oversized = await send('oversize-native-results', size);
+  const largeJob = await settled(api, oversized.jobId);
+  assert.equal(largeJob.status, 'failed');
+  assert.equal(largeJob.effects.confirmed, true);
+  const details = JSON.parse(largeJob.result.text.text);
+  assert.equal(details.connectedBrowser.outcome, 'completed');
+  assert.equal(details.delivery.complete, false);
+  assert.ok(details.delivery.resultBytes > details.delivery.limitBytes);
+  assert.equal(details.delivery.limitBytes, size);
+  assert.equal(details.delivery.preview.length, 4096);
+  assert.equal(largeJob.result.text.nextOffset, null);
+  assert.equal((await send('oversize-native-results', size)).jobId, oversized.jobId);
+  assert.deepEqual(calls, [40001, size]);
+});
+
+test('a large connected-browser image already saved to the requested file keeps its path and successful receipt', async () => {
+  const savedImage = {path: '/fixture/screen.png', bytes: 3400000, sha256: 'c'.repeat(64)};
+  const receipt = {action: 'call', actionDispatched: true, outcome: 'completed', savedImage};
+  const output = {
+    success: true, savedImage, receipt, actionDispatched: true, operationOutcome: 'completed',
+    contentItems: [{type: 'inputImage', imageUrl: 'data:image/png;base64,' + 'a'.repeat(4500000)}, {type: 'inputText', text: 'actual page text'}],
+  };
+  const action = createDirectConnectedBrowserTools({manager: {}, execute: async () => output})[1];
+  const result = await action.execute({action: 'call'});
+  assert.equal(result.success, true);
+  assert.deepEqual(JSON.parse(result.contentItems[0].text), {imageStoredInFile: savedImage});
+  assert.equal(result.contentItems[1].text, 'actual page text');
+  assert.deepEqual(result.receipt, receipt);
+});
+
 test('native discovery works for the existing browser read grant and keeps mutation scope checks', async t => {
   const calls = [], api = await fixture(t, createDirectConnectedBrowserTools({ manager: {}, execute: async args => { calls.push(args); return success({ connections: [] }); } }));
   const reader = { ...client, scopes: ['read', 'browser:read'] };
