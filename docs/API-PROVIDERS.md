@@ -22,8 +22,10 @@ The maintained registry is [public/provider-catalog.mjs](../public/provider-cata
 | OpenAI Responses | OpenAI |
 | Anthropic Messages | Anthropic |
 | Chat Completions compatible | OpenRouter, Kilo Gateway, Kilo anonymous free-model mode, current Pollinations, Mistral API, Groq, Cerebras, Google Gemini, NVIDIA hosted models, Hugging Face Inference Providers, DeepInfra |
-| Local Chat Completions compatible | Ollama, LM Studio |
+| Local Chat Completions compatible | Ollama, LM Studio, llama.cpp |
 | Custom | An endpoint implementing one of the three supported protocols |
+
+For model loading, unloading and the bundled llama.cpp setup, use [Local models](local-models.md).
 
 The Gemini preset uses Google's OpenAI compatibility API. It does not expose the native Gemini Interactions, file-upload, or provider-managed tool APIs. NVIDIA support uses the documented hosted LLM route; model-specific routes may need a custom connection.
 

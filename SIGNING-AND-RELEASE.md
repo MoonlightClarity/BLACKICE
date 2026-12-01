@@ -4,12 +4,18 @@ BLACKICE's standard Windows x64 artifact is Blackice-<version>-Setup.exe, with t
 
 ## Build locally
 
-On a supported Windows host with Node.js 22.23.5 or newer:
+Use a Windows x64 host. The declared Node.js minimum is 22.23.5; the Windows publisher uses **Node.js 24.22.2**. Use the publisher's version when reproducing its build. From the repository root in PowerShell:
 
-    npm ci
-    npm test
-    npm run docs:check
-    npm run package:public
+```powershell
+npm ci
+npm test
+npm run docs:check
+node scripts/materialize-llama-repair.mjs
+$env:BLACKICE_LLAMA_REPAIR_BUNDLE = Join-Path $PWD '.build/llama-repair'
+npm run package:public
+```
+
+The materializer downloads and verifies the pinned repair input in `.build/llama-repair`. Public packaging requires that input directory and prepares the pinned CPU and Vulkan runtime bundles automatically. The first build needs GitHub access; later builds reuse checksum-verified downloads. See [bundled runtime provenance](docs/BUNDLED-LLAMA.md) for the source pins and runtime behavior.
 
 For unattended Windows source qualification, launch the actual long-lived Node worker through WMI with `Win32_ProcessStartup` fields `CreateFlags=16` (`CREATE_NEW_CONSOLE`) and `ShowWindow=0` (`SW_HIDE`). Run the suite in that process so ordinary isolated test children inherit its hidden console; do not re-detach the worker or replace it with a no-console launcher. Preserve the suite’s process isolation and file logs.
 

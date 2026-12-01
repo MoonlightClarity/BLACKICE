@@ -77,4 +77,6 @@ Include the root [LICENSE](LICENSE), [NOTICE](NOTICE), and this index in source 
 
 ## Bundled llama.cpp runtime (Windows x64)
 
-Official ggml-org/llama.cpp v1.0.0, binary build b12359, source commit b1b770d90. CPU and Vulkan runtime archives are SHA-256 pinned in scripts/prepare-llama-runtime.mjs. llama.cpp is MIT licensed; the complete license is in desktop/llama.cpp-LICENSE and shipped alongside the runtime. The upstream LLVM OpenMP license is preserved in each backend directory. No model weights are bundled.
+The bundled runtime is based on official ggml-org/llama.cpp v1.0.0, binary build b12359, source commit b1b770d90, with BLACKICE's pinned QX4 tool-schema repair. The upstream CPU and Vulkan archives, repaired server, and source patches are SHA-256 pinned in [llama-cpp-bundle.mjs](lib/llama-cpp-bundle.mjs). Packaging preserves the upstream dependency and license files and includes the repair patches and manifest; see [bundled runtime provenance](docs/BUNDLED-LLAMA.md).
+
+llama.cpp is MIT licensed; the complete license is in [llama.cpp-LICENSE](desktop/llama.cpp-LICENSE) and shipped alongside the runtime. The upstream LLVM OpenMP license is preserved in each backend directory. No model weights are bundled.

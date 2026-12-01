@@ -31,11 +31,11 @@ async function zipFiles(root, archives) {
 async function fixture(t) {
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'blackice-runtime-prepare-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const sourceRoot=path.join(root,'source'),repairBundle=path.join(root,'repair'),cache=path.join(root,'cache'),destination=path.join(root,'prepared');
-  for(const folder of [path.join(sourceRoot,'desktop'),path.join(sourceRoot,'verification','minicpm-agent-tools-v2'),path.join(repairBundle,'bin'),cache,destination])await fs.mkdir(folder,{recursive:true});
+  for(const folder of [path.join(sourceRoot,'desktop'),path.join(sourceRoot,'scripts','llama-cpp','patches'),path.join(repairBundle,'bin'),cache,destination])await fs.mkdir(folder,{recursive:true});
   await fs.writeFile(path.join(destination,'prior-runtime.txt'),'prior accepted runtime');
   const executable=Buffer.from('qualified synthetic QX4 executable\n'),license=Buffer.from('fixture MIT license\n'),sourceArchive=Buffer.from('pinned source archive');
   const patches=LLAMA_PATCH_NAMES.map(name=>({name,bytes:Buffer.from('portable source patch '+name+'\n')}));
-  for(const patch of patches)await fs.writeFile(path.join(sourceRoot,'verification','minicpm-agent-tools-v2',patch.name),patch.bytes);
+  for(const patch of patches)await fs.writeFile(path.join(sourceRoot,'scripts','llama-cpp','patches',patch.name),patch.bytes);
   await fs.writeFile(path.join(sourceRoot,'desktop','llama.cpp-LICENSE'),license);
   const dlls=new Map([['ggml-base.dll',Buffer.from('official base')],['ggml.dll',Buffer.from('official ggml')],['ggml-vulkan.dll',Buffer.from('official Vulkan')]]);
   for(let i=0;i<16;i++)dlls.set('ggml-cpu-fixture-'+i+'.dll',Buffer.from('official CPU library '+i));
@@ -97,7 +97,7 @@ test('actual Windows ZIP preparation overlays both EXEs and preserves every offi
   await noStage(f);
 });
 test('invalid repair inputs are rejected before staging or extraction and preserve the existing destination', {skip:!windows},async t=>{
-  const f=await fixture(t),manifestPath=path.join(f.repairBundle,'manifest.json'),patchPath=path.join(f.sourceRoot,'verification','minicpm-agent-tools-v2',LLAMA_PATCH_NAMES[1]);
+  const f=await fixture(t),manifestPath=path.join(f.repairBundle,'manifest.json'),patchPath=path.join(f.sourceRoot,'scripts','llama-cpp','patches',LLAMA_PATCH_NAMES[1]);
   async function changedManifest(pin,change) {const value=structuredClone(f.manifest);change(value);const bytes=Buffer.from(JSON.stringify(value,null,2)+'\n');await fs.writeFile(manifestPath,bytes);pin.buildManifest={schema:value.schema,...identity(bytes)};}
   const cases=[
     ['wrong build manifest hash',async pin=>{pin.buildManifest.sha256='0'.repeat(64);}],
@@ -105,9 +105,9 @@ test('invalid repair inputs are rejected before staging or extraction and preser
     ['changed repair executable',async()=>fs.appendFile(path.join(f.repairBundle,'bin','llama-server.exe'),'bad')],
     ['extra repair DLL',async()=>fs.writeFile(path.join(f.repairBundle,'bin','extra.dll'),'bad')],
     ['changed checked-in I/O patch',async()=>fs.appendFile(patchPath,'bad')],
-    ['changed checked-in action schema patch',async()=>fs.appendFile(path.join(f.sourceRoot,'verification','minicpm-agent-tools-v2',LLAMA_PATCH_NAMES[2]),'bad')],
-    ['missing checked-in unique parameter patch',async()=>fs.unlink(path.join(f.sourceRoot,'verification','minicpm-agent-tools-v2',LLAMA_PATCH_NAMES[3]))],
-    ['changed checked-in unique parameter patch',async()=>fs.appendFile(path.join(f.sourceRoot,'verification','minicpm-agent-tools-v2',LLAMA_PATCH_NAMES[3]),'bad')],
+    ['changed checked-in action schema patch',async()=>fs.appendFile(path.join(f.sourceRoot,'scripts','llama-cpp','patches',LLAMA_PATCH_NAMES[2]),'bad')],
+    ['missing checked-in unique parameter patch',async()=>fs.unlink(path.join(f.sourceRoot,'scripts','llama-cpp','patches',LLAMA_PATCH_NAMES[3]))],
+    ['changed checked-in unique parameter patch',async()=>fs.appendFile(path.join(f.sourceRoot,'scripts','llama-cpp','patches',LLAMA_PATCH_NAMES[3]),'bad')],
     ['wrong source provenance',async pin=>changedManifest(pin,value=>value.sourceCommit='0'.repeat(40))],
     ['wrong patch provenance',async pin=>changedManifest(pin,value=>value.patches[1].sha256='0'.repeat(64))],
     ['missing third patch provenance',async pin=>changedManifest(pin,value=>value.patches.splice(2,1))],
@@ -124,7 +124,7 @@ test('invalid repair inputs are rejected before staging or extraction and preser
     await fs.writeFile(manifestPath,f.manifestBytes);
     for(const [name,bytes] of f.repairEntries)await fs.writeFile(path.join(f.repairBundle,'bin',name),bytes);
     await fs.rm(path.join(f.repairBundle,'bin','extra.dll'),{force:true});
-    for(const patch of f.patches)await fs.writeFile(path.join(f.sourceRoot,'verification','minicpm-agent-tools-v2',patch.name),patch.bytes);
+    for(const patch of f.patches)await fs.writeFile(path.join(f.sourceRoot,'scripts','llama-cpp','patches',patch.name),patch.bytes);
     const pin=structuredClone(f.pin);await change(pin);let extractions=0;
     await assert.rejects(prepare(f,pin,{extract:async()=>{extractions++;throw Error('must not extract');}})(options(f)));
     assert.equal(extractions,0);assert.equal(await marker(f),'prior accepted runtime');await noStage(f);

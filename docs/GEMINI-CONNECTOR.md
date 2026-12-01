@@ -1,6 +1,6 @@
 # Connect Google Gemini to BLACKICE
 
-**Applies to BLACKICE 2.39.27 and later.** Gemini uses BLACKICE's existing public HTTPS **MCP direct-execution server**, but receives its **own Google OAuth grant**. It does not start a BLACKICE model worker and does not share, replace or revoke ChatGPT's separate authorization.
+Gemini uses BLACKICE's existing public HTTPS **MCP direct-execution server** with its **own Google OAuth grant**. Connecting Gemini and ordinary direct file, browser, or command actions do not start a BLACKICE model worker; explicitly starting a chat or Goal can. Gemini's grant does not share, replace or revoke ChatGPT's separate authorization.
 
 This is different from selecting **Google Gemini as an API model inside BLACKICE** under Config → Models → Add API. The API model is an outgoing provider connection; the Gemini connector is an **incoming** assistant calling BLACKICE tools.
 
@@ -17,7 +17,7 @@ The settings screen manages only Google requests and Google MCP grants. **Discon
 
 ## What the connection can do
 
-The active BLACKICE server advertises its current direct-tool catalog. Once connected, Gemini can read plans and action receipts, edit saved plans, inspect or modify local files, inspect or control BLACKICE's contained browser, and run local commands. The 2.39.27 release verified discovery of 36 direct tools and a live `blackice_direct_status` round trip; the catalog can change in a later release.
+The active BLACKICE server advertises its current direct-tool catalog. Once connected, Gemini can read plans and action receipts, edit saved plans, inspect or modify local files, inspect or control BLACKICE's contained browser, and run local commands. Use the catalog exposed by the running host and the status probe above to verify the actual connection; tool availability can change between releases.
 
 Execution occurs on the running BLACKICE host. Long actions use durable job receipts; inspect the actual result before treating the requested effect as complete. Do not replay an uncertain submission simply because the model did not receive its first response. A saved connector configuration alone does not establish live availability, model entitlement or successful task execution.
 

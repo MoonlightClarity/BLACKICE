@@ -1,107 +1,134 @@
 # BLACKICE
 
-**An open-source desktop agent harness for carrying out the user's work.**
+**An open-source Windows desktop agent for carrying out your work with AI.**
 
-**Status: active development and real-world testing. Unattended reliability is still being improved.**
+BLACKICE gives models a contained browser, local files and commands, document tools, persistent conversations, and Goals that can continue working across turns. Use a signed-in Codex account, an API connection, or a local model. External assistants can also call BLACKICE's tools directly on your computer.
 
-BLACKICE gives AI models a Windows execution environment: a contained browser, files and commands, document tools, persistent conversations, Goals, and records of what each action actually did. It works with supported hosted or local models, has native Codex integration, and can expose its direct tools to an external assistant. Codex is an option, not a requirement for the application.
+The guiding principle is **user sovereignty**: follow the user's intent, make delegated choices, recover from errors, and carry authorized work through to an observable result.
 
-The guiding principle is **user sovereignty**. The agent should follow the user's intent, make delegated choices, recover from errors, and continue authorized work. Repeating a permission question, producing a plan, or reporting an attempt does not by itself fulfill a request.
+[Download for Windows](https://github.com/MoonlightClarity/BLACKICE/releases/latest) · [Release notes](RELEASE-NOTES.md) · [Report an issue](https://github.com/MoonlightClarity/BLACKICE/issues)
 
-## Current direction
+## Get started
 
-Development is focused on making ordinary agent execution dependable:
+1. Download and run the latest installer on **64-bit Windows**.
+2. Open **Config → Models** and configure a model using one of the routes below. Provider accounts and model weights are separate from the installer.
+3. Choose a **Local working folder** in **Config → General**. This is the default folder for new chats.
+4. Open **Chat**, select a model, and give it a task. Saved chats keep their own model selection and task history.
+5. For work that should continue automatically, select **Goal: Off** beside the composer and define the objective, completion criteria, and optional limits.
 
-- **Tools that report the actual outcome.** Distinguish rejected input, dispatched actions, partial effects, and confirmed results. Recover from changed browser pages or failed calls without duplicating a submission.
-- **Useful judgment and follow-through.** Discover relevant skills, use the current instructions, correct bad arguments, and advance the task instead of repeatedly producing the same handoff.
-- **Long-running work with controls.** Persist Goals, progress, deadlines, and interrupted work. Respect Stop and absolute deadlines while preserving evidence of effects already in flight.
-- **Coherent everyday use.** Keep setup, model selection, browser work, schedules, and runtime instructions understandable. Local installation and the published release must match the source that was checked.
+BLACKICE and the Windows computer must remain running and awake for Goals, schedules, and remote tools to execute.
 
-Real workflows and deliberately difficult tasks are used to find failures. A demanding software port may remain unfinished while still revealing whether file reads, edits, commands, browser controls, and recovery worked correctly. Task completion, tool correctness, and model capability are measured separately. A passing fixture or an agent's completion message is not proof of general unattended reliability.
+## Models
 
-The earlier automatic **Planning/Directory** orchestration is retired. Ordinary saved conversation history, compaction, and on-demand context archives remain. Experimental replacements are not part of the shipped workflow. The previous MiniCPM-specific experiment is no longer an active development lane; local-model support remains available, with capability depending on the model and hardware.
+| Route | Setup | What it uses |
+| --- | --- | --- |
+| **Codex account** | **Config → Models → Accounts** | Native integration with a separately installed, signed-in Codex CLI. |
+| **API connection** | **Config → Models → Add API** | OpenAI Responses, Anthropic Messages, or an OpenAI-compatible Chat Completions endpoint. Presets include OpenAI, Anthropic, OpenRouter, Kilo, Google Gemini API, Mistral API, and other providers. |
+| **Local model** | **Config → Models → Local models** | Bundled llama.cpp on Windows x64, or a configured llama.cpp, Ollama, or LM Studio runtime. Expand **More options** to choose the runtime. Model weights are separate. |
+
+For supported native Codex models with a larger reported context capacity, the model picker offers a separate **Long Context** choice. The selection is saved with the chat and restored after refresh or reopening. Context limits come from the model's reported capabilities.
+
+Changing the default model in **Config → General** affects new chats. Existing chats retain their settings. API credentials, image support, tool support, and available context depend on the selected provider and model; a catalog entry alone does not verify them.
+
+See [API providers](docs/API-PROVIDERS.md), [local models](docs/local-models.md), and [bundled llama.cpp](docs/BUNDLED-LLAMA.md) for setup and runtime details.
 
 ## The workspace
 
-| Area | Purpose |
+| Area | What you can do |
 | --- | --- |
-| **Chat** | Work with a selected model, files, tools, and saved conversation history. Start a new chat for a separate task. |
-| **Goal mode** | Keep the current chat working toward an explicit objective. Set completion criteria, an optional turn limit, and an absolute stop time. |
-| **Cronjobs** | Schedule recurring or triggered work and inspect its saved results and execution history. |
-| **Browser** | Inspect and use BLACKICE's contained browser and its saved task pages. |
-| **Runtime** | Inspect and edit instructions, identity documents, and discoverable skills. |
-| **Config** | Set the working directory, models and API connections, external assistant connections, GitHub CLI setup, and storage options. |
+| **Chat** | Work with a selected model, attachments, tools, saved history, and on-demand context archives. |
+| **Goal mode** | Keep a chat working toward an explicit objective, record progress, and set an optional turn limit or absolute stop time. |
+| **Cronjobs** | Schedule recurring or triggered work and inspect saved results and execution history. |
+| **Browser** | Browse directly or inspect the agent's pages; use bookmarks, downloads, search, zoom, and add-ons. |
+| **Runtime** | Edit common instructions, execution guidance, skills, and model-facing internal tool definitions. |
+| **Config** | Manage models, the working folder, GitHub CLI, passwords, storage, troubleshooting, and incoming app connections. |
 
-Saved chats retain their own task history and Goals. Existing conversations created through the retired in-chat Tasks selector remain accessible as chats. There is no separate Tasks mode to learn.
+Goal mode supports pausing, resuming, stopping, and an optional self-driving starting objective. An absolute deadline prevents new work admission and requests cancellation; an action already dispatched may still finish. The [Goal guide](docs/GOAL-MODE.md) explains the controls and continuation behavior.
 
-Goal mode and Cronjobs run on the Windows host. BLACKICE must be running and the computer awake for them to execute. Self-driving is an optional starting objective within Goal mode, not a separate execution engine. See the [Goal guide](docs/GOAL-MODE.md).
+## Browser and add-ons
 
-## Use the browser directly
+Open **Browser** and enter a website address or search in the address bar. The contained browser is shared with the agent's browser tools.
 
-Open **Browser** and enter a website address or search in the address bar. Use the star or **Ctrl+D** to save a bookmark. The **Tools** button opens bookmarks, add-ons, downloads, find, zoom, and the search-engine choice. **Ctrl+F** finds text in the current page, **Ctrl+J** opens downloads, and **Ctrl+Plus/Minus/0** changes or resets page zoom. Completed downloads can be opened or shown in their folder.
+- **Bookmarks:** use the star or **Ctrl+D**; manage saved bookmarks under **Tools → Bookmarks**.
+- **Find and zoom:** use **Ctrl+F** and **Ctrl+Plus/Minus/0**, or the controls under **Tools**.
+- **Downloads:** use the downloads button or **Ctrl+J**. Completed downloads can be opened or shown in their folder.
+- **Search:** choose the address-bar search engine under **Tools**.
+- **Add-ons:** open **Tools → Add-ons**, paste a Chrome Web Store link or extension ID, and choose **Install add-on**. **Load unpacked folder** accepts a local extension.
 
-Under **Tools → Add-ons**, paste a Chrome Web Store link or extension ID and choose **Install add-on**, or choose **Load unpacked folder** for a local extension. Installed add-on actions appear beside the browser controls; the manager provides options, enable/disable, and removal. Installation and enabled state persist across restarts. Compatibility depends on the APIs supported by Electron and the extension runtime; not every Chrome extension works. Automatic add-on updates are currently disabled.
+The **Add-ons** button beside the address bar shows or hides installed add-on actions in the same toolbar row. Actions start collapsed, and your visibility choice persists across Reload UI and application restart. The manager provides options, enable/disable, and removal; installed add-ons and enabled state also persist.
 
-## Models and connections
+Extension compatibility depends on Electron and the extension runtime. Automatic add-on updates are currently disabled, and complete Chrome extension compatibility is not guaranteed.
 
-Connect supported model accounts, API providers, or local runtimes in **Config → Models**. Native Codex integration requires a separately installed and signed-in Codex CLI. API protocols and setup are described in [API providers](docs/API-PROVIDERS.md); local runtime and model requirements are in [local models](docs/local-models.md).
+## Instructions and skills
 
-A model appearing in a catalog does not establish that its credentials, tool calls, image input, or full context window work in a particular task. Connection checks and model execution are distinct observations. Hosted limits and local memory requirements still apply.
+Open **Runtime** to inspect the guidance the agent uses. **Add** distinguishes a **Skill or method**, an **Instruction**, and an **Internal tool**, with fields appropriate to each. Internal tool configuration edits an existing BLACKICE tool's description, input guidance, or enabled state.
 
-External assistants use BLACKICE's authenticated direct-tool connection under **Config → App connections**. These tools execute on the running BLACKICE computer and return durable action receipts; they do not need to start another BLACKICE model to read a file or run a command. See [ChatGPT connection](CHATGPT-CONNECTOR.md), [Gemini connection](docs/GEMINI-CONNECTOR.md), and [remote access](REMOTE-ACCESS.md).
+Categories organize Runtime items without changing how their content is delivered. Historical instruction audits are available from Runtime. **Config → Behavior & profile** provides the identity editors for how BLACKICE works and what it knows about you. See [instructions and audit history](docs/instruction-audit.md).
 
-## Install and start
+Saved credentials are managed under **Config → Passwords**. The [authentication guide](docs/credential-authentication.md) explains credential references, browser sign-in helpers, and SSO associations.
 
-1. On 64-bit Windows, download the installer from [GitHub Releases](https://github.com/MoonlightClarity/BLACKICE/releases).
-2. Open **Config → Models** and configure a supported model. Model weights and provider accounts are separate from the app installer.
-3. Choose a working directory in **Config → General**. Open **Chat**, select a model, and give it a task.
-4. Inspect the saved files, browser destination, or action receipt that establishes the requested result.
-5. Use **Goal: Off** beside the composer to create a persistent Goal when automatic continuation is useful.
+## Use BLACKICE from another app
 
-### Connect GitHub CLI
+Open **Config → App connections** for the **ChatGPT**, **Gemini**, **Claude**, and **Other MCP apps** setup guides. These are incoming connections to BLACKICE's tools. Model providers used inside BLACKICE are configured separately under **Models**.
 
-**Config → GitHub → Check connection** verifies which GitHub account the CLI can use from BLACKICE. A browser's GitHub sign-in is separate.
+Connected assistants can read files, run commands, control the browser, and inspect durable action receipts without starting a BLACKICE model for each tool call. Explicit chat or Goal tools can start a model. Each external app has its own authorization grant, and client support depends on the app and account.
 
-The Config guide includes installation and sign-in commands. On Windows, install with:
+Prepare the shared HTTPS endpoint using the ChatGPT guide, use the exact address BLACKICE displays, and verify a real status call from the external app. See [ChatGPT connection](CHATGPT-CONNECTOR.md), [Gemini connection](docs/GEMINI-CONNECTOR.md), and [remote access and MCP compatibility](REMOTE-ACCESS.md).
+
+## Connect GitHub CLI
+
+**Config → GitHub → Check connection** verifies which account the GitHub CLI can use from BLACKICE. Browser sign-in and CLI sign-in are separate.
+
+The Config guide includes installation, sign-in, and account-switching instructions. On Windows:
 
 ```powershell
 winget install --id GitHub.cli --exact --source winget
 ```
 
-Open a new terminal window after installation, then run:
+Open a new terminal after installation, then run:
 
 ```powershell
 gh auth login --hostname github.com --git-protocol https --web
 gh auth setup-git --hostname github.com
 ```
 
-Complete GitHub's sign-in, then check the connection again in Config. The check distinguishes a verified account from a missing CLI, required sign-in, and an unavailable check. Existing `GH_TOKEN` or `GITHUB_TOKEN` environment values can determine the account the CLI uses. The guide also explains switching accounts. A connected account is not proof of write access to every repository.
-
-For command details, see the official [GitHub CLI manual](https://cli.github.com/manual/).
+Complete sign-in and check the connection again in Config. The check distinguishes a verified account, a missing CLI, required sign-in, and an unavailable check. Existing `GH_TOKEN` or `GITHUB_TOKEN` values can determine the account used. Repository write access depends on that account's permissions. See the [GitHub CLI manual](https://cli.github.com/manual/) for command details.
 
 ## Develop
 
-Requirements: 64-bit Windows, Node.js 22.23.5 or newer, and Git. From the project root:
+Requirements: **64-bit Windows**, **Node.js 22.23.5 or newer**, and **Git**.
 
 ```powershell
+git clone https://github.com/MoonlightClarity/BLACKICE.git
+cd BLACKICE
 npm ci
 npm run desktop
 ```
 
-Useful commands:
+From the project root:
 
 ```powershell
 npm test
 npm run docs:check
-npm run package:public
 ```
 
-`package:public` builds a Windows installer candidate. Publication follows the existing source and installer checks described in [Windows packaging and publication](SIGNING-AND-RELEASE.md). On PowerShell systems that block `npm.ps1`, use `npm.cmd`.
+For an installer build, follow the complete [Windows packaging and publication](SIGNING-AND-RELEASE.md) recipe, including materializing the pinned llama.cpp repair bundle. That guide also explains the existing source and installer qualification and automatic release-request workflow. On PowerShell systems that block `npm.ps1`, use `npm.cmd`.
 
-Implementation lives in `lib/`, the desktop host in `desktop/`, the interface in `public/`, tests in `tests/`, and build tooling in `scripts/`. Keep lasting documentation small and current; use Git history for superseded development records.
+Implementation lives in `lib/`, the desktop host in `desktop/`, the interface in `public/`, tests in `tests/`, and build tooling in `scripts/`. Read [development instructions](AGENTS.md) before changing the project and the [frontend guide](docs/frontend-development.md) for frontend tooling.
 
-## Limits and license
+## More documentation
 
-BLACKICE can change files, accounts, and external websites through the tools you enable. Tool availability and model quality vary by configuration. Check the observed outcome before repeating an action with an uncertain result. Stopping work does not undo effects already completed.
+| Topic | Guide |
+| --- | --- |
+| Storage usage, individual files, automatic cleanup, and saved data | [Storage management](docs/STORAGE-MANAGEMENT.md) |
+| Browser-settings persistence diagnostics | [Persistence diagnostics](docs/persistence-diagnostics.md) |
+| Current release behavior and fixes | [Release notes](RELEASE-NOTES.md) |
+| Bundled component attribution | [Third-party notices](THIRD-PARTY-NOTICES.md) |
 
-BLACKICE-authored code is licensed under Apache-2.0. Third-party components retain their own licenses and notices.
+## Status and license
+
+BLACKICE is under active development and real-world testing. Tool behavior and model capability are assessed separately: a completed model response or passing fixture does not establish that an external task succeeded. Inspect the saved file, destination, or action receipt when an outcome is uncertain, especially before repeating a submission. Stopping work does not undo completed effects.
+
+The earlier automatic Planning/Directory orchestration and separate in-chat Tasks mode are retired. Saved conversations, Goals, compaction, and context archives remain available.
+
+BLACKICE-authored code is licensed under [Apache-2.0](LICENSE). Third-party components retain their own licenses and notices.

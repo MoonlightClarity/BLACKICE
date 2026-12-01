@@ -10,6 +10,8 @@ Start in ordinary Chat with **Goal: Off**. Discuss the objective, constraints, t
 
 When ready, choose **Goal: Off** beside the composer. An editor pre-fills an objective from the conversation's original task and reminds you that later corrections and decisions remain available through saved conversation history. Review or revise the objective and completion criteria, optionally set a turn limit, then choose **Start Goal**. BLACKICE continues the *same conversation* using its saved messages, model choice, selected tools and relevant context; no separate chat is spawned.
 
+In **Start from**, choose **Specific objective** or **Self-driving: explore useful work**. Self-driving fills an editable objective focused on useful work in the current workspace. It uses ordinary Goal mode with the same task restrictions, **Stop** control, turn limit, and deadline.
+
 Once enabled, the composer shows **Goal: On**. Choose it to turn autonomy off: the current task is asked to stop, future automatic turns are paused, and the saved goal, history, plans and uncertain-effect receipts remain. Choose **Goal: Off** again to resume the same goal after the current turn has settled. The goal card shows the objective, status, turn count and latest checkpoint. The Goal editor edits the objective or limit without automatically resuming a paused goal. Normal chat directions still take priority and can refine the active task.
 
 | Control | Effect |
@@ -28,6 +30,7 @@ These commands are handled by BLACKICE Chat:
 | Command | Action |
 | --- | --- |
 | `/goal <objective>` | Set a new goal, replacing any previous goal and starting a new allowance. |
+| `/goal self-driving` | Start a new goal using the workspace-focused self-driving objective. |
 | `/goal`, `/goal status`, `/goal show` | Show the saved goal and current status. |
 | `/goal pause` | Pause current execution and automatic continuation. |
 | `/goal resume` | Resume with a fresh allowance. `continue` and `unpause` are aliases. |

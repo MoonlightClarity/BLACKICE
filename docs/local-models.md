@@ -7,23 +7,23 @@ Use **Remove** beside a saved local model in the Chat picker to take it out of t
 ## Ollama
 
 1. Install and start Ollama so its local API is available at `http://127.0.0.1:11434`.
-2. Open **Config → Models → Local models**, choose **Ollama**, and refresh.
+2. Open **Config → Models → Local models → More options**, choose **Ollama** in **Runtime**, and select **Refresh list**.
 3. Choose an installed model and **Load**.
-4. To import local weights, expand **Import local weights into Ollama**. Supply an absolute path to a `.gguf` file, or a directory containing `config.json` and `.safetensors` weights, and a local Ollama model name.
+4. To import local weights, expand **More options → Import local weights into Ollama**. Supply an absolute path to a `.gguf` file, or a directory containing `config.json` and `.safetensors` weights, and a local Ollama model name.
 5. Choose the registered model (for example `local_ollama::my-model`) from the BLACKICE chat model picker.
 
 The importer creates a temporary Ollama Modelfile with `FROM "<absolute path>"` and calls `ollama create <name> -f <Modelfile>`. It does **not** request quantization. Existing GGUF precision is unchanged by BLACKICE; imported Safetensors are passed to Ollama in their source format. Ollama's supported architectures and import behavior depend on its installed version. For an FP16 workflow, supply FP16 weights; BLACKICE never adds a 4-bit or 8-bit conversion step.
 
 ## LM Studio
 
-Start LM Studio's local server at `http://127.0.0.1:1234`, refresh the Local models panel, choose a downloaded LLM, then load it. BLACKICE uses LM Studio's native load and unload APIs and registers the chosen model through its OpenAI-compatible chat endpoint. If authentication is enabled on the local server, additional connection configuration may be needed.
+Start LM Studio's local server at `http://127.0.0.1:1234`. In **Config → Models → Local models → More options**, choose **LM Studio** in **Runtime** and select **Refresh list**. Choose a downloaded LLM, then select **Load**. BLACKICE uses LM Studio's native load and unload APIs and registers the chosen model through its OpenAI-compatible chat endpoint. If authentication is enabled on the local server, additional connection configuration may be needed.
 
 ## llama.cpp 1.0 (direct server)
 
 BLACKICE connects directly to the official `llama-server` OpenAI-compatible API. Neither Ollama nor LM Studio is required.
 
 1. The Windows x64 installer includes a pinned **llama.cpp** runtime; no separate runtime installation is needed. The pinned bundle includes the QX4 tool-schema repair. See [bundled runtime provenance](BUNDLED-LLAMA.md) for the exact upstream and repair revisions. Custom setups can use a compatible `llama-server` from the [upstream release](https://github.com/ggml-org/llama.cpp/releases/tag/v1.0.0), but an upstream binary is not proof that it contains BLACKICE's qualified repair. Model weights remain separate.
-2. Under **Models → Local models**, click **Load GGUF file…** and confirm the file to load it immediately. To return to a saved model, select it and click **Load**. Switching does not require deleting the previous model or its weights.
+2. Under **Config → Models → Local models**, select **llama.cpp** in **More options → Runtime** if another runtime is selected. Click **Load GGUF file…** and confirm the file to load it immediately. To return to a saved model, select it and click **Load**. Switching does not require deleting the previous model or its weights.
 3. **More options** contains folder discovery, runtime setup, and tuning. Discovery starts or refreshes the owned idle router without loading a model. The router may unload cached weights when it restarts. BLACKICE does not create a missing custom folder. Unavailable saved files are skipped when launching other models; their entries are retained if the files return.
 
 For an independently managed server, follow this separate path:
@@ -34,13 +34,13 @@ For an independently managed server, follow this separate path:
    llama-server --host 127.0.0.1 --port 8080 --models-dir "C:\Models" --models-max 1 --no-models-autoload
    ```
 
-2. Open **Config → Models → Local models**, choose **llama.cpp**, and refresh. An independently managed server supplies its own catalog and does not use the BLACKICE folder setting.
+2. Open **Config → Models → Local models → More options**, choose **llama.cpp** in **Runtime**, and select **Refresh list**. An independently managed server supplies its own catalog and does not use the BLACKICE folder setting.
 3. Choose an available model, then **Load**. BLACKICE calls `POST /models/load`, confirms the model is loaded, and registers `local_llamacpp::model-id` without changing any conversation defaults.
 4. **Unload** calls `POST /models/unload`; it releases the active model but never deletes its GGUF weights or saved BLACKICE conversations.
 
 **Single-model mode:** An existing `llama-server -m "C:\Models\my-model.gguf" --host 127.0.0.1 --port 8080` is also supported. The already-running model appears in BLACKICE and can be added to Chat, but it cannot be unloaded through the router API; stop or restart its server process instead.
 
-**v1.0 options:** Context length, CPU/GPU placement, speculative decoding, FP8 KV caching, and MoE expert caching are configured on `llama-server` itself, not by BLACKICE's load request. For example, `--ctx-size 8192` sets the startup context; `--models-preset` configures models individually. Advanced supported builds expose `--moe-cache-mib` and `--moe-cache-cpu-share`; these are opt-in and should be tuned to your machine instead of assumed faster. Changing such flags requires restarting the server and possibly reloading the model.
+**External server options:** Configure an independently managed server through its own launch flags; for example, `--ctx-size 8192` sets the startup context. Available tuning features depend on that runtime build. For a BLACKICE-managed router, use **More options → Advanced runtime & model settings** for context, GPU placement, parallel slots and cache settings. Saved values apply at the next owned launch, rather than through the model load request.
 
 BLACKICE reads `GET /models` (router) or `GET /v1/models` (single process), sends inference through `http://127.0.0.1:8080/v1`, and does not change source weight precision or request quantization. The locally running server's model, template, and hardware determine tool calling and multimodal support; discovery is not a guarantee of successful agent use.
 
@@ -62,7 +62,7 @@ For managed local llama.cpp models, BLACKICE loads the selected model before che
 
 ### Vision projector (per model)
 
-Some multimodal GGUF models, including MiniCPM-V, need a separate matching projector GGUF. Under **Advanced runtime & model settings**, enter the exact saved model ID and the absolute projector path in the per-model vision section, stage the setting, and save the launch defaults. Store the projector outside the scanned language-model folder so it is not offered as a standalone chat model.
+Some multimodal GGUF models need a separate matching projector GGUF. Under **Advanced runtime & model settings**, enter the exact saved model ID and the absolute projector path in the per-model vision section, stage the setting, and save the launch defaults. Store the projector outside the scanned language-model folder so it is not offered as a standalone chat model.
 
 The matching language model, projector, chat template, and runtime build must all support the same architecture. A projector from another model is not interchangeable. The optional placement setting selects GPU or CPU vision encoding; leaving it unspecified retains the runtime default. CPU placement can preserve GPU space for language inference and context, at the cost of image-encoding time.
 
@@ -102,12 +102,13 @@ A faster backend or larger window does not by itself improve coding accuracy. Ke
 
 ### Optional YaRN context extension
 
-Under **Config → Models → Local models → llama.cpp → Advanced runtime & model settings → YaRN context extension (per model)**, enter the exact local model ID, the original context documented for that GGUF, and a larger target (up to 262,144 tokens). Choose **Set YaRN**, then **Save launch defaults**. **Clear YaRN** removes that setting for the selected model only after saving. The bundled router applies the model-specific preset at its next owned launch; existing models and independently managed servers are not changed. No restart or load occurs while saving.
+With **llama.cpp** selected in **Config → Models → Local models → More options → Runtime**, open **Advanced runtime & model settings → YaRN context extension (per model)**. Enter the exact local model ID, the original context documented for that GGUF, and a larger target (up to 262,144 tokens). Choose **Set YaRN**, then **Save launch defaults**. **Clear YaRN** removes that setting for the selected model only after saving. The bundled router applies the model-specific preset at its next owned launch; existing models and independently managed servers are not changed. No restart or load occurs while saving.
 
 The requested target is not a measured usable context. Use only a model that documents YaRN compatibility, and allow for additional memory use and potential quality loss. Verify the model's actual runtime context after loading before relying on the extension.
+
 ### Validation scope
 
-Controlled HTTP and UI fixtures cover single-server mode, router lifecycle, context admission, image capabilities, and per-slot context metadata. Earlier MiniCPM-V checks exercised managed-router startup and image-tool delivery on one configuration; they do not establish current model availability, maximum-window recall, general coding quality, or reliability on another host. Sleeping processes are shown as sleeping rather than resident in memory; inference can wake them.
+Controlled HTTP and UI fixtures cover single-server mode, router lifecycle, context admission, image capabilities, and per-slot context metadata. These fixtures do not establish model availability, maximum-window recall, coding quality, or performance on a particular host. Sleeping processes are shown as sleeping rather than resident in memory; inference can wake them.
 
 Bundled-runtime implementation and provenance: [Bundled llama.cpp](BUNDLED-LLAMA.md). Packaging and native installation evidence belongs to the exact release and runtime hashes checked; an older installer check does not qualify a current build or establish model performance.
 
@@ -140,19 +141,14 @@ In **Config → Models → Local models**, choose an available registered llama.
 
 Chat displays the selected model as **Local · model name**. Choosing it saves the concrete `provider::model` identifier through the existing model picker. Changing the local preference leaves the app-wide default and models already selected in existing chats intact. The choice still follows normal provider visibility, activation, availability and removal checks.
 
-The preference records a saved registration, not proof that weights exist or a model is loaded. Missing or disabled models remain visibly unavailable; use the existing **Add GGUF** setup to restore a model, choose another, or clear the preference. Saving or clearing the preference does not load a model, download weights, or initialize a MiniCPM calibration profile.
+The preference records a saved registration, not proof that weights exist or a model is loaded. Missing or disabled models remain visibly unavailable; use **Load GGUF file…** to restore a model, choose another, or clear the preference. Saving or clearing the preference does not load a model, download weights, or initialize a model profile.
 
 The local-session-only `POST /api/local-models/default` accepts `{ "model": "local_llamacpp::model-id", "expectedLocalDefaultModel": null }`; `model: null` clears the preference. Supply the current nullable preference as `expectedLocalDefaultModel`. A stale value returns `409` without changing it. `GET /api/local-models` includes `localDefaultModelStatus` (`model`, `eligible`, `reason`) and minimal `localDefaultChoices` for registered eligible models. `eligible` describes registration and routing; it is separate from runtime/file availability. The ordinary app status includes the same preference status.
-## Optional MiniCPM setup for Local
 
-The Local models panel retains this optional setup path. The earlier MiniCPM-focused reliability experiment is retired; keeping model setup available does not make it the default workflow or an active benchmark program. Choose a model for its observed capabilities and the hardware available.
+## Optional prepared model setup
 
-When the bundled MiniCPM setup is available, **Set up MiniCPM for Local** opens the existing Local models settings and prepares its pinned model and vision projector. The two original assets total 1,756,723,456 bytes (about 1.64 GiB). Setup verifies existing configured files at their actual locations, including model and projector files stored in different folders. Correct renamed files are reusable because verification checks their size and SHA-256, not their basename. A configured missing or mismatched file is reported; it is never silently replaced or repointed.
+When **Set up MiniCPM for Local** is available in the Local models panel, it prepares the pinned model and matching vision projector described there. This is an optional download; opening the panel never downloads weights or loads a model.
 
-Only an asset without a configured path is prepared in the managed models directory. Downloads are explicit and verified before exclusive publication. Opening the app or viewing settings never starts a download or loads a model.
+Setup verifies existing files before reusing them and reports missing or mismatched configured assets. It preserves existing model overrides and an explicitly selected or cleared Local default. A new setup can initialize the Local default, but does not change the app-wide default, select the model in an existing chat, or load it.
 
-Setup initializes per-model runtime settings only when that model has no override entry. An existing override, including an empty object, is preserved exactly. The result reports when those existing settings prevented the supplied defaults or projector configuration from being applied. Existing global settings, hardware auto-fit, provider policies, and other models remain in place. A genuinely new llama.cpp provider uses the native provider-default output policy, including when its ID requires a suffix.
-
-The separate Local preference is initialized only if it has never been configured. Explicitly selecting or clearing it records that choice, including clearing an already-empty preference. An existing selection or deliberate clear is preserved. Setup does not change the app-wide/cloud default, select a model in the current chat, rewrite old chats, or activate a model. Selecting the concrete Local model later uses the existing activation checks.
-
-Each setup has a saved intent and stage receipt. A failure or cancellation can leave verified files, saved launch settings, or a registered model from an earlier completed stage. The result reports those effects; it does not claim that the settings and provider stores form a single transaction. Retrying an uncertain intent reads or joins that same operation. A confirmed failed or interrupted setup can be retried with refreshed expectations and a new intent; already verified assets are reused. Interrupted work does not resume automatically at startup.
+Read the setup result for completed stages. A failed or cancelled operation can still leave verified files or saved settings from an earlier stage; retrying should preserve and reuse those confirmed effects. The setup action does not establish the model's reliability for a task.

@@ -41,3 +41,25 @@ Thumbs.db
 
 # Local baseline diagnostic depends on private verification backups
 /tests/browser-debug-baseline-check.mjs
+
+# Local MiniCPM experiments; shipped runtime patches live in scripts/llama-cpp/patches/
+/experiments/minicpm-weight-surgery/
+/verification/minicpm-agent-tools-v2/
+/verification/minicpm-infrastructure/
+/verification/minicpm-live-trace/
+/verification/minicpm-parity/
+/verification/minicpm-chat-review-admission-probe.mjs
+/verification/minicpm-directory-paging-ab.mjs
+/verification/minicpm-engine-coding-smoke.mjs
+/verification/minicpm-provider-coding-smoke.mjs
+/verification/minicpm-provider-vision-smoke.mjs
+/verification/minicpm-structured-outcome-probe.mjs
+/tests/minicpm-event-capture.test.mjs
+/tests/minicpm-execution-delivery.historical.mjs
+/tests/minicpm-execution-delivery.test.mjs
+/tests/minicpm-execution-evidence.historical.mjs
+/tests/minicpm-execution-evidence.test.mjs
+/tests/minicpm-native-control.historical.mjs
+/tests/minicpm-native-control.test.mjs
+/tests/minicpm-historical-fixture-gate.test.mjs
+/tests/fixtures/minicpm-vision-transport-q7m2.png

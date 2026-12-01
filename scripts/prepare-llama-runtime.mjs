@@ -45,7 +45,7 @@ async function repairInputs(repairBundle,pin,sourceRoot) {
   verifyLlamaRepairManifest(bytes,pin);
   await verifyLlamaFileTree(root,pin.repairFiles,{manifestBytes:bytes});
   const patchBytes = new Map();
-  for (const patch of pin.patches) patchBytes.set(patch.name,await readPinned(path.join(sourceRoot,'verification','minicpm-agent-tools-v2',patch.name),patch));
+  for (const patch of pin.patches) patchBytes.set(patch.name,await readPinned(path.join(sourceRoot,'scripts','llama-cpp','patches',patch.name),patch));
   const license = await readPinned(path.join(sourceRoot,'desktop','llama.cpp-LICENSE'),pin.files.find(file=>file.path === 'LICENSE'));
   const executable = await readPinned(path.join(root,'bin','llama-server.exe'),pin.executable);
   return {root,patchBytes,license,executable};

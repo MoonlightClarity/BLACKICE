@@ -68,7 +68,7 @@ Inspect the returned durable job, then reproduce the specific failing interactio
 {"requestId":"browser-debug-stop-1","action":"recording","operation":"stop","recordingId":"RECORDING_ID"}
 ```
 
-The finalized result identifies a playable WebM and a JSON timeline under the profile's `data/frontend-development/recordings` directory, with byte counts and SHA-256 hashes. These recordings are included in Config → Storage → Temporary files. The existing controls can review and schedule their deletion at the next startup, or automatically clear temporary files on startup when that preference is enabled. Recording does not enable that preference or start automatically. The timeline includes tab identity, UTC start/stop timing, elapsed time, chunk timecodes, and the start/stop request and durable job IDs. Compare these with action-receipt timestamps to narrow down the relevant video interval. Capture and encoding run asynchronously, so this is approximate timing evidence, not a frame-exact measurement of input dispatch.
+The finalized result identifies a playable WebM and a JSON timeline under the profile's `data/frontend-development/recordings` directory, with byte counts and SHA-256 hashes. These recordings are included in **Config → Storage & Data → Temporary files**. The existing controls can review and schedule their deletion at the next startup, or automatically clear temporary files on startup when that preference is enabled. Recording does not enable that preference or start automatically. The timeline includes tab identity, UTC start/stop timing, elapsed time, chunk timecodes, and the start/stop request and durable job IDs. Compare these with action-receipt timestamps to narrow down the relevant video interval. Capture and encoding run asynchronously, so this is approximate timing evidence, not a frame-exact measurement of input dispatch.
 
 A model can inspect a frame as an image without needing video input support. Use the saved WebM path and a video timestamp; the response reports the requested and decoded times:
 
@@ -86,7 +86,7 @@ the native action. After a transport interruption, retrieve that job's result.
 
 Small results and screenshots are returned inline. Results that exceed the
 ledger's inline size are saved completely under the profile's
-`frontend-development` directory. The durable receipt contains their absolute
+`data/frontend-development` directory. The durable receipt contains their absolute
 path, SHA-256, byte count, format, and original success status. The JSON artifact
 contains the complete original tool result, including original image data.
 Oversized PNGs are also saved separately when possible. A profile returned by

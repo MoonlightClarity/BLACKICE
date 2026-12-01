@@ -121,7 +121,7 @@ test('RB4 source binding pins the exact QX4 native qualification',async()=>{
   assert.deepEqual(LLAMA_PATCH_NAMES,['llama-qwen3-object-schema.patch','llama-qwen3-io-compat.patch','llama-qwen3-action-schema.patch','llama-qwen3-unique-parameters.patch']);
   assert.equal(accepted.files.length,68);
   for(const patch of pin.patches){
-    const bytes=await fs.readFile(new URL('../verification/minicpm-agent-tools-v2/'+patch.name,import.meta.url));
+    const bytes=await fs.readFile(new URL('../scripts/llama-cpp/patches/'+patch.name,import.meta.url));
     assert.deepEqual(identity(bytes),{size:patch.size,sha256:patch.sha256});
   }
   assert.deepEqual(pin.patches.at(-1),{name:'llama-qwen3-unique-parameters.patch',size:19985,sha256:'3dd918002874b9993beceb28e20756424f64f36af2ea9a7e6768128da5981688'});
