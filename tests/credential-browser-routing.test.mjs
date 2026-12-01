@@ -27,7 +27,8 @@ test('attached browser documents its operation without duplicating task-specific
  const guidance=BROWSER_TOOL.description;
  assert.match(guidance,/password_manager[^.]*owned tab/);
  assert.match(guidance,/optional saved-password interface/);
- assert.match(guidance,/absolute local paths[^.]*file-input ref or chooserId/);
+ assert.match(guidance,/Upload uses paths:\[absolutePath\], always an array, and exactly one file-input ref or chooserId/);
+ assert.match(BROWSER_TOOL.inputSchema.properties.paths.description,/Array of absolute local file paths/);
  for (const action of ['password_manager','upload']) assert.ok(BROWSER_TOOL.inputSchema.properties.action.enum.includes(action));
  for (const field of ['tabId','ref','chooserId']) assert.equal(BROWSER_TOOL.inputSchema.properties[field].type,'string');
  assert.equal(BROWSER_TOOL.inputSchema.properties.paths.type,'array');

@@ -19,7 +19,7 @@ test('contained browser exposes screenshot-relative visual control input with it
  assert.match(fields.y.description,/never use physical desktop coordinates/);
  assert.ok(BROWSER_TOOL.description.includes('x=imageX/imageScale.x'));
  assert.ok(BROWSER_TOOL.description.includes('y=imageY/imageScale.y'));
- assert.match(BROWSER_TOOL.description,/expectedUrl, expectedDocumentId and x\/y in CSS pixels \(viewport\)/);
+ assert.match(BROWSER_TOOL.description,/expectedUrl, expectedDocumentId and x\/y in CSS viewport pixels/);
  assert.match(BROWSER_TOOL.description,/fresh screenshot after scrolling, zooming or resizing/);
  assert.match(fields.expectedDocumentId.description,/coordinate input.*current screenshot's documentId and matching URL/);
  for(const action of ['click','hover']){
