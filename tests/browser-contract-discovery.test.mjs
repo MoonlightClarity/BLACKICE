@@ -39,18 +39,47 @@ test('describe exposes discriminated attached schemas and generated valid exampl
       assert.equal(attached(example),true,action+': '+JSON.stringify(attached.errors));
     }
   }
+  assert.equal(statusReads,0,'Valid target-free schema discovery and operation preparation do not inspect the browser');
   for(const args of [{action:'describe',query:'invented'},{action:'describe',query:'back',tabId:'one'}]){
+    const before=statusReads;
     assert.equal(attached(args),false);
     const rejected=await handler(invoke(args));
     assert.equal(rejected.success,false);
     assert.equal(rejected.code,'BROWSER_VALIDATION');
     assert.equal(rejected.actionDispatched,false);
+    assert.equal(statusReads,before+(args.tabId?1:0),'Only an explicit target needs trusted reservation metadata');
   }
   assert.equal(dispatched,0);
-  assert.equal(statusReads,0,'Schema discovery and operation preparation do not inspect the browser');
   assert.equal(readOnlyToolDenial(invoke({action:'describe',query:'back'}),false),null);
   const operation=await describeHostOperation(invoke({action:'describe',query:'back'}));
   assert.equal(operation.effect,'observe');
+});
+
+test('describe rejects an explicit reserved tab before malformed arguments or operation preparation',async()=>{
+  let dispatched=0,observed=0,statusReads=0;
+  const privateTitle='Reserved conversation contents';
+  const browser={
+    status:()=>{statusReads++;return {available:false,tabs:[{tabId:'chat',purpose:'chat-mode',title:privateTitle}]};},
+    perform:()=>{dispatched++;assert.fail('Describe cannot dispatch browser input');},
+    observeOperation:()=>{observed++;assert.fail('Describe cannot inspect a page');},
+  };
+  const handler=createBrowserToolHandler({browser,owner});
+  for(const args of [
+    {action:'describe',tabId:'chat',query:'back'},
+    {action:'describe',tabId:'chat',query:'invented',source:'user'},
+  ]){
+    const rejected=await handler(invoke(args));
+    assert.equal(rejected.success,false);
+    assert.equal(rejected.code,'BROWSER_HUMAN_CHAT_RESERVED');
+    assert.equal(rejected.actionDispatched,false);
+    assert.doesNotMatch(JSON.stringify(rejected),new RegExp(privateTitle));
+    await assert.rejects(handler.describeOperation(invoke(args)),{
+      code:'BROWSER_HUMAN_CHAT_RESERVED',actionDispatched:false,inputDispatched:false,
+    });
+  }
+  assert.equal(statusReads,4);
+  assert.equal(dispatched,0);
+  assert.equal(observed,0);
 });
 
 test('published history navigation rejects unsupported identities while publishing a receipt route',()=>{
