@@ -1,5 +1,14 @@
 # BLACKICE
 
+## THE BLUF
+
+1. Browse the web while your agent works in another tab. You can automate some tasks. Not all agents are smart when it comes to navigating sites.
+2. Sovereignty over security - the design does not break workflows for security reasons.
+3. Zealously auditable. All tool failures are auditable in receipts. The entire runtime is editable. This makes it MUCH easier to develop. If you see a bug, you can ask your agent to fix it.
+4. Long-horizon: goal mode and cronjobs. Can run overnight.
+5. Bidirectional. Codex, Claude, and so on can call it.
+6. Actively being developed. Not stable. Will probably be stable in about a week.
+
 **An open-source Windows desktop agent for carrying out your work with AI.**
 
 BLACKICE gives models a contained browser, local files and commands, document tools, persistent conversations, and Goals that can continue working across turns. Use a signed-in Codex account, an API connection, or a local model. External assistants can also call BLACKICE's tools directly on your computer.
