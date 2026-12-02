@@ -24,9 +24,7 @@ test('snapshot redacts password and OTP values and emits stable references', asy
   const f = fixture({ type:'password', value:'do-not-leak', id:'p', getAttribute:()=>null, innerText:'', textContent:'', parentElement:null });
   f.document.body = { innerText:'' }; f.document.querySelectorAll=()=>[f.node];
   Object.assign(f, { scrollX:0, scrollY:0, devicePixelRatio:1 });
-  let expression;
-  const debug = { isAttached:()=>true, on(){}, removeListener(){}, async sendCommand(method, params){ expression=params.expression; return { result:{value: vm.runInNewContext(expression,f)} }; } };
-  const controller = createFrontendDevtools({ getWindow:()=>({ webContents:{ id:1, debugger:debug, getOSProcessId:()=>1, on(){}, removeListener(){} } }) });
+  const {controller}=controllerFixture(f);
   try { const receipt=await controller.execute({action:'snapshot'}); assert.equal(receipt.snapshot.documentId,'doc'); assert.equal(receipt.snapshot.controls[0].value,'[redacted]'); assert.ok(receipt.snapshot.controls[0].ref); assert.ok(!JSON.stringify(receipt).includes('do-not-leak')); }
   finally {controller.close();}
 });
@@ -39,7 +37,17 @@ function controllerFixture(f, onInput = () => {}) {
     await onInput(method,params);
     return {};
   } };
-  const controller = createFrontendDevtools({getWindow:()=>({webContents:{id:1,debugger:debug,getOSProcessId:()=>1,on(){},removeListener(){}}})});
+  let backgroundThrottling=true;
+  const contents={
+    id:1,debugger:debug,getOSProcessId:()=>1,
+    getURL:()=>f.location.href,isDestroyed:()=>false,
+    getBackgroundThrottling:()=>backgroundThrottling,
+    setBackgroundThrottling:value=>{backgroundThrottling=value;},
+    executeJavaScriptInIsolatedWorld:async()=>true,
+    on(){},removeListener(){},
+  };
+  const window={webContents:contents,isDestroyed:()=>false,isVisible:()=>true,isFocused:()=>true};
+  const controller=createFrontendDevtools({getWindow:()=>window});
   return {controller,calls};
 }
 
