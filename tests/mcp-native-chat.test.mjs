@@ -204,6 +204,9 @@ test('native MCP delivers complete boundary, multipart and error results through
     const request = options.body && JSON.parse(options.body);
     if (!request || request.id === undefined) return new Response(null, {status: 202});
     let result;
+    if (request.method === 'server/discover') {
+      return Response.json({jsonrpc: '2.0', id: request.id, error: {code: -32601, message: 'Method not found'}});
+    }
     if (request.method === 'initialize') {
       result = {protocolVersion: '2025-06-18', capabilities: {tools: {}}, serverInfo: {name: 'result-fixture', version: '1'}};
     } else if (request.method === 'tools/list') {

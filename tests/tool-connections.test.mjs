@@ -335,12 +335,13 @@ test('stdio startup reports distinct bounded causes, discovery stage and child e
   await writeFile(sdkScript, [
     "require('node:readline').createInterface({ input: process.stdin }).on('line', line => {",
     "  const { id, method } = JSON.parse(line);",
+    "  if (method === 'server/discover') console.log(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Method not found' } }));",
     "  if (method === 'initialize') console.log(JSON.stringify({ jsonrpc: '2.0', id, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} } } }));",
     "  if (method === 'tools/list') { process.stderr.write('AttributeError: ' + process.env.EXAMPLE_VALUE); process.exitCode = 46; process.stdin.destroy(); }",
     "});",
   ].join('\n'));
   for (const [id, args, exitCode, phase, cause] of [
-    ['launcher', ['-e', "process.stderr.write('Executable not found: ' + process.env.EXAMPLE_VALUE); process.exitCode = 33;"], 33, 'initialize', 'entry-point-missing'],
+    ['launcher', ['-e', "process.stderr.write('Executable not found: ' + process.env.EXAMPLE_VALUE); process.exitCode = 33;"], 33, 'discover', 'entry-point-missing'],
     ['local-sdk', [sdkScript], 46, 'tools/list', 'dependency-error'],
   ]) {
     await manager.saveForChat('chat-a', { id, transport: 'stdio', command: process.execPath, args, env: { EXAMPLE_VALUE: 'public-test-value' } });
