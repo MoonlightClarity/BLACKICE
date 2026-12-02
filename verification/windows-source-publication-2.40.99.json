@@ -1,0 +1,121 @@
+{
+  "format": 1,
+  "product": "BLACKICE",
+  "scope": "source-publication",
+  "sourceCommit": "a58972e1f072e5612cc11a0734e4d59b548d3880",
+  "workflowControllerCommit": null,
+  "sourceCommitOrigin": "git-rev-parse-HEAD",
+  "checkoutUnchanged": true,
+  "version": "2.40.99",
+  "startedAt": "2026-12-02T14:21:19.729Z",
+  "checkedAt": "2026-12-02T14:54:07.631Z",
+  "node": "v24.22.2",
+  "platform": "win32",
+  "appFingerprint": "b5a6a1c915f8f8cdc02007815e6183c5a541e72f080b3c39c9cdce01df41fdce",
+  "sourceIndexSha256": "181a2f53cc2f483844474a3f571dda811e11db893ca7606d3788417803a7e05f",
+  "sourceFilesVerified": 2497,
+  "testFiles": 1197,
+  "testInventorySha256": "b3b5c96002592e3800ff9b5fa1b9d53c4f7e68263bc5f01aca2fd6322b99ecc2",
+  "state": "passed",
+  "passed": true,
+  "fullSuite": true,
+  "countsComplete": true,
+  "sourceUnchanged": true,
+  "fingerprintUnchanged": true,
+  "tests": {
+    "total": 12239,
+    "passed": 12227,
+    "failed": 0,
+    "requiredSkipped": 0,
+    "optionalSkipped": 12,
+    "cancelled": 0,
+    "todo": 0,
+    "exitCode": 0,
+    "signal": null
+  },
+  "testLogSha256": "8fc614496bb8caa05f0575c8d5fe9e4b4a1312e94dd8e923c9931de58a9d7c03",
+  "execution": {
+    "kind": "node-test-explicit-inventory",
+    "concurrency": 1,
+    "uniqueCoverageVerified": true
+  },
+  "optionalSkips": [
+    "native live informational alert releases without focus or effect replay",
+    "native offscreen informational alert releases without focus or effect replay",
+    "Relay-owned sign-in and local storage survive a full process restart without foregrounding",
+    "native Chromium capture observes fresh compositor state across parked, resized and offscreen views",
+    "live contained input updates application state and delivers editing keys without OS focus",
+    "offscreen contained input updates application state and delivers editing keys without OS focus",
+    "restored hidden browser tabs defer requests until used and never load closed or replaced pages",
+    "native renderer lifetimes and exact control input survive unrelated frame churn",
+    "native popups preserve OAuth routing and remain independent when their opener closes",
+    "isolated native browser recovers same-control drift and preserves input/observation boundaries across action types",
+    "actual hidden Chromium fill commits trusted form state across replacement empty Unicode and iframe cases",
+    "real packaged desktop main reaches ready with UIA retired and no launcher window"
+  ],
+  "fileSymlinkCapabilitySkips": [],
+  "skipDetails": [
+    {
+      "name": "native live informational alert releases without focus or effect replay",
+      "reason": null,
+      "assertionsRan": false
+    },
+    {
+      "name": "native offscreen informational alert releases without focus or effect replay",
+      "reason": null,
+      "assertionsRan": false
+    },
+    {
+      "name": "Relay-owned sign-in and local storage survive a full process restart without foregrounding",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 to run disposable hidden Electron browsers.",
+      "assertionsRan": false
+    },
+    {
+      "name": "native Chromium capture observes fresh compositor state across parked, resized and offscreen views",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for isolated native browser stress testing.",
+      "assertionsRan": false
+    },
+    {
+      "name": "live contained input updates application state and delivers editing keys without OS focus",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for the isolated native fixture.",
+      "assertionsRan": false
+    },
+    {
+      "name": "offscreen contained input updates application state and delivers editing keys without OS focus",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for the isolated native fixture.",
+      "assertionsRan": false
+    },
+    {
+      "name": "restored hidden browser tabs defer requests until used and never load closed or replaced pages",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for disposable Electron restoration.",
+      "assertionsRan": false
+    },
+    {
+      "name": "native renderer lifetimes and exact control input survive unrelated frame churn",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for isolated native browser stress testing.",
+      "assertionsRan": false
+    },
+    {
+      "name": "native popups preserve OAuth routing and remain independent when their opener closes",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 to run disposable hidden Electron browsers.",
+      "assertionsRan": false
+    },
+    {
+      "name": "isolated native browser recovers same-control drift and preserves input/observation boundaries across action types",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for the isolated native fixture.",
+      "assertionsRan": false
+    },
+    {
+      "name": "actual hidden Chromium fill commits trusted form state across replacement empty Unicode and iframe cases",
+      "reason": "Set RELAY_TRUSTED_FILL_QA=1 for the isolated native fixture.",
+      "assertionsRan": false
+    },
+    {
+      "name": "real packaged desktop main reaches ready with UIA retired and no launcher window",
+      "reason": null,
+      "assertionsRan": false
+    }
+  ],
+  "unexpectedSkips": [],
+  "validationScope": "Windows source suite only. Named skipped assertions were not exercised. Live model and installed runtime require separate verification."
+}

@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.98",
+  "version": "2.40.99",
   "publish": true,
-  "appFingerprint": "92c33a5ac4449b5c2d46f97d85f5bb0ee69a297413cef5d50bc91dba621c5939",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.98.json",
+  "appFingerprint": "b5a6a1c915f8f8cdc02007815e6183c5a541e72f080b3c39c9cdce01df41fdce",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.99.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.98",
-    "reviewedAppFingerprint": "92c33a5ac4449b5c2d46f97d85f5bb0ee69a297413cef5d50bc91dba621c5939",
+    "reviewedVersion": "2.40.99",
+    "reviewedAppFingerprint": "b5a6a1c915f8f8cdc02007815e6183c5a541e72f080b3c39c9cdce01df41fdce",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Operator-reviewed candidate ae75ae3b includes published 2.40.97 source 48d50a53, independently accepted development 15d9927a, and canonical HEAD 74372062. The canonical checkout retains 89 uncommitted entries; those unaccepted working bytes remain preserved and are not asserted included. This acknowledgement binds the observed lineage warning and accepted ancestry to version 2.40.98 and its application fingerprint. Complete Windows Node 24.22.2 qualification passed: 12162 passed, zero failed, zero required skips and 12 explicitly recorded optional native skips, covering all 1195 test files. All 2494 source records exactly match committed Git bytes, source index 552311a446ccd2320a7a370feac2d5fca06de1821634bf0235dc29a34ebc8f6a. The pre-change audit and contained local browser pilot informed provider, runtime, browser, Config and native-helper repairs. Exact-installer qualification and final installed runtime acceptance remain separate verification."
+    "note": "Operator-reviewed source a58972e1 includes accepted development 15d9927a and canonical HEAD 74372062. The canonical checkout retains 89 uncommitted entries; those unaccepted working bytes remain preserved and are not asserted included. This acknowledgement binds the observed lineage warning and accepted ancestry to version 2.40.99 and its application fingerprint. Complete Windows Node 24.22.2 qualification passed: 12227 passed, zero failures, zero required skips and 12 named optional skips across 1197 test files and 2497 source records. Native Goal pilot05 remains applicable through unchanged production and harness hashes. Exact-installer qualification and installed-runtime acceptance remain separate verification."
   }
 }
