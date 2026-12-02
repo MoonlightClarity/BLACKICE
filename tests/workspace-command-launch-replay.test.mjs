@@ -16,7 +16,7 @@ import {createFileSearch} from '../lib/workspace-file-search.mjs';
 import {homedir} from 'node:os';
 import {describeHostOperation,normalizeHostOperationResult} from '../lib/operation-descriptors.mjs';
 import * as ledger from '../lib/direct-execution-jobs.mjs';
-import { browserActionInputSchema, browserRecordingInputBranches, browserRecordingFields, validateBrowserActionArguments } from '../lib/browser-action-contract.mjs';
+import { browserPdfCursor, browserActionInputSchema, browserRecordingInputBranches, browserRecordingFields, validateBrowserActionArguments } from '../lib/browser-action-contract.mjs';
 
 // Actual frozen ledger/API and candidate workspace implementation. Only their
 // unrelated adapters and the process launcher are substituted. Storage is real
@@ -60,7 +60,7 @@ async function fixture(t, observed, {hangAfterSpawn=false}={}) {
     ['createWorkspaceToolHandler', 'WORKSPACE_PDF_READ_FIELDS', 'WORKSPACE_XLSX_READ_FIELDS']);
   // Use the real imported ledger and its pack dependencies; only process
   // dispatch and unrelated API adapters are inert substitutes.
-  const apiModule = evaluate('direct-execution-api', { ...ledger, browserActionInputSchema, browserRecordingInputBranches, browserRecordingFields, validateBrowserActionArguments,
+  const apiModule = evaluate('direct-execution-api', { ...ledger, browserPdfCursor, browserActionInputSchema, browserRecordingInputBranches, browserRecordingFields, validateBrowserActionArguments,
     WORKSPACE_PDF_READ_FIELDS: workspace.WORKSPACE_PDF_READ_FIELDS,
     WORKSPACE_XLSX_READ_FIELDS: workspace.WORKSPACE_XLSX_READ_FIELDS,
     createWorkspaceToolHandler: options => {

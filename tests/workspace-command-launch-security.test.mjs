@@ -7,6 +7,8 @@ import path from 'node:path';
 import vm from 'node:vm';
 import {FIND_FILES_TOOL,validateFileSearchCall} from '../lib/file-search-contract.mjs';
 import {attachWorkspaceCommandOutcome} from '../lib/workspace-command-outcome.mjs';
+import { literalExcerpt } from '../lib/literal-search-excerpt.mjs';
+import { searchDocumentExtensions } from '../lib/workspace-document-search.mjs';
 import { PDF_LIMITS } from '../lib/pdf-documents.mjs';
 import { XLSX_ROWS, XLSX_COLUMNS } from '../lib/spreadsheet-documents.mjs';
 
@@ -28,7 +30,7 @@ function fixture({ platform = 'win32', failure, observed = false, synchronous = 
     });
     return child;
   };
-  const sandbox = { FIND_FILES_TOOL, validateFileSearchCall, attachWorkspaceCommandOutcome, PDF_LIMITS, XLSX_ROWS, XLSX_COLUMNS, spawn, fs: { stat: async () => ({ isDirectory: () => true }), readdir: async () => [] }, path, StringDecoder,
+  const sandbox = { literalExcerpt, searchDocumentExtensions, FIND_FILES_TOOL, validateFileSearchCall, attachWorkspaceCommandOutcome, PDF_LIMITS, XLSX_ROWS, XLSX_COLUMNS, spawn, fs: { stat: async () => ({ isDirectory: () => true }), readdir: async () => [] }, path, StringDecoder,
     process: { platform, env: { BLACKICE_RESTART_ORIGIN: 'stale', NODE_TEST_CONTEXT: 'child-v8', KEEP: 'value' } },
     DESKTOP_RESTART_ORIGIN_ENV: 'BLACKICE_RESTART_ORIGIN', setTimeout, clearTimeout, AbortSignal, Buffer, TextDecoder };
   // Strip complete ESM re-exports before declaration keywords; imported contracts are injected above.
