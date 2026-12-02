@@ -1,39 +1,42 @@
 # Native frontend development
 
-> **Status: Engineering reference.** This describes a source implementation or internal contract, **not a guarantee for every installed or published version**. Verify the relevant source revision and release notes before applying operational details.
+Use `blackice_frontend` to inspect and operate BLACKICE's desktop window or profile its Electron process. This is a maintainer tool: it uses the existing connector's `commands:run` access and does not start a model.
 
-`blackice_frontend` operates the actual BLACKICE desktop window and Electron main
-process. It is registered by the desktop host through the existing direct
-connector and uses the connection's `commands:run` authority. It adds no separate
-confirmation prompt, method allowlist, or model worker.
+This guide describes the current source. Check the tool schema attached to your connection before calling it. After an app update, a connected client may still advertise an older schema. Refresh that client's existing BLACKICE connection if actions or fields are missing.
 
-## Actions
+## Choose a target and action
 
-| Action | Result |
+`target: "frontend"` selects the app window's renderer. `target: "main"` selects the actual Electron host process through Node's inspector. DOM snapshots, screenshots and UI input use the frontend target.
+
+| Action | What it returns or does |
 | --- | --- |
-| `state` | Actual window and process identities, window geometry and zoom, process memory/CPU, event-loop measurements, and application process metrics. |
-| `snapshot` | Current DOM text and controls with values, visibility, and rectangles. Text/control truncation is explicit; `snapshotOptions` changes the requested limits. |
-| `screenshot` | A PNG captured from the actual desktop window, optionally restricted to `rect`. |
-| `evaluate` | Arbitrary JavaScript through `Runtime.evaluate`, including asynchronous expressions and caller-supplied protocol options. |
-| `cdp` | A raw DevTools Protocol `method` and `params`; frontend subtargets may include `sessionId`. |
-| `events` | Buffered protocol events with cursor, explicit overflow counts, optional clearing, and caller-adjustable event/byte capacity. |
-| `interact` | Click, fill, press, scroll or drag against a current snapshot's control refs and document identity. |
-| `recording` | Explicitly start, inspect or stop a bounded browser-tab recording, or decode a frame from a saved WebM. |
+| `state` | Window and process IDs, window size and zoom, memory and CPU use, event-loop timing, and application process metrics. |
+| `snapshot` | The app's top-level DOM text and controls, with refs, values, visibility and rectangles. Password and one-time-code values are redacted. Use `snapshotOptions` to change text and control limits; the result reports truncation. |
+| `screenshot` | A PNG of the app window. Supply `rect` to capture part of it. |
+| `evaluate` | JavaScript evaluated through `Runtime.evaluate`, including asynchronous expressions and supplied protocol options. |
+| `cdp` | A raw Chrome DevTools Protocol `method` and its `params`. Frontend subtargets can use `sessionId`. |
+| `events` | Saved protocol events, a paging cursor and overflow counts. Options can clear returned events or change the buffer limits. |
+| `interact` | Click, fill, press, scroll or drag using controls from a current snapshot. |
+| `recording` | Start, inspect or stop a browser-tab recording, or extract a frame from a saved WebM. Omit `target` for this action. |
 
-`target: "frontend"` selects the app renderer. `target: "main"` selects a native
-Node inspector session in the actual Electron host process, not a helper process.
-DOM snapshots and screenshots belong to the frontend. Raw protocol responses,
-evaluation exceptions, and protocol errors retain their native details.
+Raw protocol replies, evaluation exceptions and protocol errors keep their original details.
 
-## Profiling a reported interaction
+## Inspect and operate the app
 
-Use separate request IDs for each action. On either target, send
-`Profiler.enable`, optionally `Profiler.setSamplingInterval`, and
-`Profiler.start`. Interact with the real window, then send `Profiler.stop`.
-Debugger sessions remain attached across calls, so start and stop address the same
-process. Compare the process IDs in their receipts.
+1. Take a `snapshot`.
+2. Copy its `documentId` to `expectedDocumentId` and its URL to `expectedUrl`.
+3. Call `interact` with the observed control `ref` and the required `operation`.
+4. Take another snapshot to check the result.
 
-For example, the start call for the Electron host is:
+Use the current DOM controls and their CSS rectangles for input. Raw frontend input methods such as `Input.dispatchMouseEvent` are also available. A scaled screenshot preview is for inspection; its image pixels are not automatically valid input coordinates.
+
+Each new action needs a new `requestId`. Read its returned job with `blackice_get_job` until it settles before relying on the result.
+
+## Profile a slow interaction
+
+On the chosen target, send `Profiler.enable`, optionally `Profiler.setSamplingInterval`, then `Profiler.start`. Reproduce the interaction and send `Profiler.stop`.
+
+For example, this starts profiling the Electron host after profiling has been enabled:
 
 ```json
 {
@@ -45,20 +48,23 @@ For example, the start call for the Electron host is:
 }
 ```
 
-For `interact`, copy `documentId` from a current snapshot into `expectedDocumentId`, copy its URL into `expectedUrl`, and use the observed control `ref` with the chosen operation. Take another snapshot after input to verify the result. Use observed DOM controls and their rectangles for input. Raw input methods such
-as `Input.dispatchMouseEvent` work on the frontend target. Keep the investigation
-focused on the reported interaction; the resulting profile includes the tool's
-own requests as well as application work.
+Debugger sessions stay attached across calls. Compare the process IDs returned by start and stop to confirm that they refer to the same process. The profile includes the tool's own requests as well as application work, so keep the recording focused on the reported delay.
 
 ## Record a browser failure
 
-`blackice_frontend` also supports `action: "recording"` for model-driven browser debugging. This captures one existing native browser tab, not the desktop or other tabs. Omit `target`; supply the exact `tabId` from the browser tab list. Capture starts only on an explicit tool call, records video without audio, and stops automatically after `durationMs` (default 60 seconds, maximum 5 minutes).
+`action: "recording"` captures one existing native browser tab. Get its exact `tabId` from the browser tab list and omit `target`. Recording starts only when requested, contains no audio, and stops after `durationMs`: 60 seconds by default, with a maximum of 5 minutes.
 
 ```json
-{"requestId":"browser-debug-start-1","action":"recording","operation":"start","tabId":"TAB_ID","durationMs":30000}
+{
+  "requestId": "browser-debug-start-1",
+  "action": "recording",
+  "operation": "start",
+  "tabId": "TAB_ID",
+  "durationMs": 30000
+}
 ```
 
-Inspect the returned durable job, then reproduce the specific failing interaction. Use the returned `recordingId` to inspect or stop that capture:
+Read the completed start job, then reproduce the failing interaction. Use its `recordingId` to check or stop the capture:
 
 ```json
 {"requestId":"browser-debug-status-1","action":"recording","operation":"status","recordingId":"RECORDING_ID"}
@@ -68,50 +74,45 @@ Inspect the returned durable job, then reproduce the specific failing interactio
 {"requestId":"browser-debug-stop-1","action":"recording","operation":"stop","recordingId":"RECORDING_ID"}
 ```
 
-The finalized result identifies a playable WebM and a JSON timeline under the profile's `data/frontend-development/recordings` directory, with byte counts and SHA-256 hashes. These recordings are included in **Config → Storage & Data → Temporary files**. The existing controls can review and schedule their deletion at the next startup, or automatically clear temporary files on startup when that preference is enabled. Recording does not enable that preference or start automatically. The timeline includes tab identity, UTC start/stop timing, elapsed time, chunk timecodes, and the start/stop request and durable job IDs. Compare these with action-receipt timestamps to narrow down the relevant video interval. Capture and encoding run asynchronously, so this is approximate timing evidence, not a frame-exact measurement of input dispatch.
+The finished result gives the paths, byte counts and SHA-256 hashes of a playable WebM and a JSON timeline. They are saved under the profile's `data/frontend-development/recordings` directory.
 
-A model can inspect a frame as an image without needing video input support. Use the saved WebM path and a video timestamp; the response reports the requested and decoded times:
+The timeline records the tab, UTC start and stop times, elapsed time, chunk timecodes, and request and job IDs. Compare these with action timestamps to find the relevant part of the video. Encoding is asynchronous, so this supports approximate timing comparisons rather than exact per-frame input timing.
+
+To inspect a frame as an image, supply the saved WebM path and a timestamp in milliseconds:
 
 ```json
 {"requestId":"browser-debug-frame-1","action":"recording","operation":"frame","path":"C:\\recordings\\browser-tab-ID.webm","atMs":1500}
 ```
 
-Frame inspection works on saved recordings after an app restart. Starting the app never resumes capture. Selecting another tab does not change the recorded tab; closing the captured tab, reaching the time limit, or graceful shutdown finalizes it. A recording failure is reported explicitly. After a lost start or stop response, recover its original durable job instead of issuing another start. Recording shows what rendered; use the resulting page state and action receipts to verify whether a recovery succeeded.
+The result reports both the requested and decoded times. Saved recordings can be inspected after an app restart; restarting never resumes a capture. Selecting another tab leaves the recorded tab unchanged. Closing that tab, reaching the time limit or shutting down normally finishes the recording.
 
-## Durable results
+Recordings appear under **Config → Storage & Data → Temporary files**. Those controls can schedule deletion at the next startup or enable automatic cleanup of temporary files. Starting a recording does not change the cleanup preference.
 
-The direct execution ledger owns action identity and recovery. Repeating the same
-request ID with identical arguments retrieves the saved job instead of repeating
-the native action. After a transport interruption, retrieve that job's result.
+Recording failures are reported. If a start or stop reply is lost, read the original job before attempting another action. The video shows what rendered; use the resulting page state and action receipts to decide whether a recovery worked.
 
-Small results and screenshots are returned inline. Results that exceed the
-ledger's inline size are saved completely under the profile's
-`data/frontend-development` directory. The durable receipt contains their absolute
-path, SHA-256, byte count, format, and original success status. The JSON artifact
-contains the complete original tool result, including original image data.
-Oversized PNGs are also saved separately when possible. A profile returned by
-`Profiler.stop` therefore remains recoverable without repeating the stop call.
+## Recover saved results
 
-Cancellation records whether dispatch occurred and whether native execution may
-continue. Closing the controller releases only its own debugger sessions and
-listeners; it does not close the app window.
+BLACKICE saves each direct action as a job. On the same connection, repeating the same `requestId` with identical arguments retrieves that job instead of repeating the action. If a reply is lost, read the original job. If the connection changes, inspect the original result and effects before deciding what to do next.
 
-## Local development transport
+Small results and screenshots are returned inline. Larger results are saved under the profile's `data/frontend-development` directory. The receipt gives the absolute path, SHA-256, byte count, format and original success status. The saved JSON includes the complete original result and image data.
 
-The desktop also exposes `POST /api/development/frontend` through its existing
-authenticated local HTTP session. The body is the same tool argument object.
-Read the returned job at `GET /api/development/frontend/jobs/:jobId`, with
-`offset`, `limit`, and `includeImages` for result paging. Remote connector callers
-use `blackice_frontend` and `blackice_get_job` with their existing grant.
+Large PNGs are also saved separately when possible. An oversized screenshot can return a scaled preview of the same captured frame while preserving the exact original PNG. A large `Profiler.stop` result can therefore be recovered from disk without stopping the profiler again.
+
+Cancellation reports whether the action was dispatched and whether native execution may continue. Closing the controller releases its debugger sessions and listeners; it leaves the app window open.
+
+## Use the local HTTP interface
+
+The desktop exposes `POST /api/development/frontend` to its authenticated local session. Send the same argument object used by the tool. Read the job at `GET /api/development/frontend/jobs/:jobId`; `offset`, `limit` and `includeImages` control the returned result.
+
+Remote callers use `blackice_frontend` and `blackice_get_job` through their existing connector access. The local HTTP routes reject remote development requests.
 
 ## Focused verification
+
+From the repository root:
 
 ```text
 node --test tests/desktop-frontend-devtools.test.mjs tests/frontend-devtools-tool.test.mjs tests/frontend-devtools-integration.test.mjs
 node tests/desktop-frontend-native.mjs
 ```
 
-The native acceptance test starts an isolated Electron fixture and checks actual
-DOM evaluation, raw input, screenshots, event/error preservation, both process
-profilers, and normal window closure. It does not attach to or terminate the live
-BLACKICE instance.
+The native acceptance test starts a separate Electron fixture. It checks DOM evaluation, raw input, screenshots, preserved events and errors, both process profilers, and normal window closure. It does not attach to or terminate the live BLACKICE instance.

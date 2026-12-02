@@ -1,48 +1,74 @@
 # Remote access
 
-BLACKICE can expose its running Windows workspace to a remote human browser or an external assistant. Tool execution, credentials, and saved state remain on the host. The host must be running and reachable.
+You can use BLACKICE from a browser or assistant on another device. BLACKICE still runs on the Windows computer: that is where commands execute and state is saved. Keep the computer and BLACKICE running, awake, and reachable.
 
-## Network setup
+## Prepare the connection address
 
-For the guided connection, open **Config → App connections → ChatGPT → Prepare this computer**. Sign in to Tailscale first. This prepares the shared HTTPS endpoint used by incoming apps. BLACKICE shows the address it has actually configured.
+Sign in to Tailscale, then open **Config → App connections → ChatGPT → Prepare this computer**. This prepares the shared HTTPS address used by incoming apps.
 
-- **Private:** Tailscale Serve exposes the service to permitted devices on the tailnet.
-- **Public:** Tailscale Funnel exposes an authenticated endpoint to external clients. Confirm publication explicitly.
+| Connection type | Who can reach it |
+| --- | --- |
+| **Private — Tailscale Serve** | Permitted devices on your Tailscale network, also called a tailnet. |
+| **Public — Tailscale Funnel** | External clients that can reach the address. They must still authenticate with BLACKICE. Confirm publication when requested. |
 
-New configurations normally use HTTPS 443; existing profiles may retain another port. Port 10000 can be selected explicitly when 443/8443 are occupied. BLACKICE should not overwrite unrelated routes or silently change their exposure. Public reachability does not bypass authentication.
+Copy the exact address BLACKICE displays, including any port number. BLACKICE supports HTTPS ports 443, 8443, and 10000 and can retain a previously saved port. It leaves unrelated routes unchanged if a port is already in use.
 
-## Connect an external assistant
+## Connect another assistant
 
-**Config → App connections** contains **ChatGPT**, **Gemini**, **Claude**, and **Other MCP apps** setup guides. Use the exact shared endpoint displayed there, ending in `/mcp/chatgpt`, even when the requesting app has a different name.
+1. Open **Config → App connections**.
+2. Choose the **ChatGPT**, **Gemini**, **Claude**, or **Other MCP apps** guide.
+3. Add the displayed MCP address in the external app. The address ends in `/mcp/chatgpt` even when the connecting app has a different name.
+4. Compare the callback address and request code shown by that app with the pending request in BLACKICE, then approve the matching request.
+5. Ask the external assistant to call `blackice_direct_status` with a unique test string, or **nonce**. Check that the response returns the same string.
 
-For [ChatGPT](CHATGPT-CONNECTOR.md), add the endpoint as a custom MCP server using OAuth and client metadata discovery. [Gemini](docs/GEMINI-CONNECTOR.md) uses an independent Google OAuth grant. The Claude guide and **Other MCP apps** panel provide the current setup and connection status for those clients. Setup availability depends on the external app and account.
+A working response also reports `app: "BLACKICE"`, `mode: "direct-execution"`, `available: true`, `modelStarted: false`, and `providerTurns: false`. Keep the returned `connectionId` for troubleshooting. Approval or a visible tool list alone does not prove that a tool call works.
 
-Match the callback origin and request code before connecting the app in BLACKICE. Each app has its own grant; disconnecting one leaves the others unchanged. The current incoming MCP connection grants access to the BLACKICE tool catalog, including files, browser, commands, and plans.
+Each app has its own saved permission, called an **OAuth grant**. Disconnecting one app leaves the others connected. Incoming MCP access covers the available BLACKICE tools, including files, browser, commands, and plans.
 
-Verify the connection from the external assistant with a real `blackice_direct_status` call using a fresh nonce. Check the matching nonce, `app: "BLACKICE"`, `mode: "direct-execution"`, availability, connection identity, and `modelStarted: false`. Authorization and a displayed tool list alone do not establish that the client can execute a tool.
+See the [ChatGPT guide](CHATGPT-CONNECTOR.md) and [Gemini guide](docs/GEMINI-CONNECTOR.md). Setup support depends on the external app and account. These are connections *to BLACKICE's tools*; they do not add those assistants as internal model providers.
 
-### Other MCP clients
+## Pair a remote browser
 
-The generic incoming connection supports **Streamable HTTP**, OAuth authorization code with **PKCE S256**, resource indicators, and dynamic client registration (**RFC 7591**). Registered callback URLs must use HTTPS. Local stdio-only clients, HTTP loopback callbacks, and arbitrary client metadata document URLs are unsupported by this route. ChatGPT and Claude have specific client metadata discovery support.
-
-The **Other MCP apps** panel lists pending requests and connected apps. Client-supplied names are labels; use the callback and matching request code to identify the request.
-
-For manually paired agents, BLACKICE also provides one-use codes and credentials from its host-side remote CLI. Codes expire and are consumed; credentials should be stored privately and can be revoked. Legacy scope arguments do not necessarily narrow an agent's actual access—inspect the granted permissions returned by the host. Manual pairing, OAuth app connections, and human-browser pairing are separate authorization paths.
-
-## Pair a browser
-
-When a remote route is already enabled, the installed Windows executable can issue a one-time human-browser code:
+Once remote access is enabled, run this on the Windows host to issue a one-time browser code:
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\BLACKICE\BLACKICE.exe" --access-code
 ```
 
-Open the displayed address in the remote browser and enter the code. Browser pairing provides access to BLACKICE's interface; host-native controls remain local. Browser sessions can be revoked separately.
+Open the displayed address on the other device and enter the code. Browser pairing gives access to BLACKICE's interface. Controls that require the Windows desktop remain local. You can revoke browser sessions separately from assistant connections.
 
-## Recovery
+The command uses the running desktop or headless instance. Add `--profile-dir ABSOLUTE_PATH` if you use a custom profile. Issuing a code does not turn on remote access or publish a new address.
 
-If a connection fails, inspect BLACKICE's displayed route, Tailscale state, and the specific grant before changing the endpoint. An offline network does not mean the grant was revoked. Reuse a healthy connection rather than creating duplicates.
+## Troubleshoot a connection
 
-Direct actions can return durable job IDs. Read the saved job until it settles; a timeout or interrupted tool response does not establish that the action failed. If the result may already have reached an external destination, inspect the saved receipt and destination before repeating it. Request-ID recovery must preserve both the original arguments and the original connection grant.
+| Symptom | What to check |
+| --- | --- |
+| The address cannot be reached | Confirm the host is awake, BLACKICE is running, and Tailscale shows the intended route. |
+| The app needs sign-in again | Inspect that app's saved permission in BLACKICE. A network outage alone does not mean permission was revoked. |
+| New tools or arguments are missing | Refresh the existing connection's tool catalog in the external app. |
+| A command or browser action timed out | Read the saved job and inspect its destination before repeating the action. It may already have completed. |
 
-Keep private tokens, pairing codes, and downloaded credential files out of repository documentation and shared logs.
+Reuse a healthy connection. Creating another connection is not needed for each new task.
+
+Direct actions return saved job IDs. Read the job until it finishes. If a call needs recovery, keep its original request ID, arguments, and connection grant together; using the same ID under a new grant does not prevent duplicate execution. The [ChatGPT guide](CHATGPT-CONNECTOR.md#recover-a-lost-or-interrupted-result) explains the recovery steps.
+
+## Technical reference for other MCP clients
+
+The generic incoming route supports:
+
+- **Streamable HTTP** for MCP transport.
+- OAuth authorization code with **PKCE S256**.
+- OAuth resource indicators.
+- Dynamic client registration, **RFC 7591**.
+
+Registered callback URLs must use HTTPS. This route does not support clients that only use local stdio, HTTP loopback callbacks, or arbitrary client metadata document URLs. ChatGPT and Claude have specific client metadata discovery support.
+
+The **Other MCP apps** panel lists pending requests and connected apps. Names are supplied by clients; identify the request by its callback address and matching code.
+
+### Manually paired agents
+
+The host's remote CLI can also issue an agent pairing code. Run `BLACKICE.exe remote --help` for its supported commands and options.
+
+Codes work once and expire after five minutes. The old `--scope` option is accepted for compatibility but does not restrict agent actions. Paired agents can use all BLACKICE actions. The CLI stores connection credentials privately and supports revocation through the host.
+
+Manual agent pairing, OAuth app connections, and human-browser pairing use separate permissions. Keep tokens, pairing codes, and credential files out of shared logs and repository documentation.

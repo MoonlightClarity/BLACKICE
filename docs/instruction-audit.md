@@ -1,49 +1,72 @@
-# Runtime instructions, skills, and execution audit
+# Edit instructions and review past runs
 
-Open **Runtime** in the main navigation to edit BLACKICE's model-facing instructions, internal tool descriptions, and skills. **Config → Behavior & profile** separately holds **How BLACKICE works** (`SOUL.md`) and **About you** (`USER.md`).
+Open **Runtime** to edit the instructions, tool descriptions and skills BLACKICE gives to its models. **Config → Behavior & profile** holds two separate documents: **How BLACKICE works** (`SOUL.md`) and **About you** (`USER.md`).
 
-## Edit future behavior
+## Change future behavior
 
-Runtime groups the available items into **System instructions**, **Planning & routing**, **Execution & browser**, **Internal tools**, and **Skills & methods**. Select an item, edit its applicable fields, and choose **Save changes**. **Discard draft** discards the unsaved edit. A failed or conflicting save keeps the draft for reconciliation.
+1. Select an item in Runtime. The main groups are **System instructions**, **Planning & routing**, **Execution & browser**, **Internal tools**, and **Skills & methods**.
+2. Edit the fields available for that item.
+3. Choose **Save changes**. Choose **Discard draft** to drop an unsaved edit.
 
-| Item | Editable behavior |
+If saving fails or another session has changed the item, BLACKICE keeps your draft. Read the latest saved version and reconcile the difference before saving again.
+
+| Item | What you can edit |
 | --- | --- |
-| System and execution instructions | Model-facing text, name, description, source label, instruction role, list order, and enabled state |
-| Internal tools | Description, enabled state, and descriptive input-schema metadata such as titles, examples, and defaults |
-| Skills and methods | The effective Markdown procedure and its name |
+| System and execution instructions | The text given to the model and, where available, its name, description, source label, instruction role, list order and enabled state. |
+| Internal tools | The description, enabled state and descriptive input guidance, such as titles, examples and defaults. |
+| Skills and methods | The Markdown procedure and its name. |
 
-Changing a tool's descriptive schema does not create executable actions or change its handler's required fields and validation rules. The **System / developer** and **Prompt** roles describe how an instruction is delivered; the selected provider's adapter supplies its supported message format.
+Editing a tool's description or input guidance does not implement a new action or change the code's required fields and validation. **System / developer** and **Prompt** select how instruction text is delivered; the provider adapter uses the message format supported by that provider.
 
-The **System instructions** item holds the common execution instructions. Saving its text replaces that common block, including an explicitly empty value. The initial default is pinned to the profile as revision 0; later upgrades do not replace owner-edited content. Revisions and content hashes protect saves. **View shipped/observed original** shows the reference text, and **Restore** restores the item's available default or enabled state.
+The **System instructions** item holds the common execution instructions. Saving replaces that whole block. Saving an empty value intentionally makes it empty. BLACKICE keeps the initial default as revision 0 and preserves owner edits across upgrades. Revision numbers and content hashes prevent an older editor from overwriting a newer save.
 
-Changes apply to future turns. Active executions and their delegated workers retain the instruction snapshot they already received. Disabling a shipped instruction or internal tool changes future model exposure; it does not remove executable source code or historical receipts. Deleting a custom instruction removes that entry. Deleted skills remain available under **Deleted skills** for restoration.
+**View shipped/observed original** shows the available reference text. The restore button depends on the item: **Restore skill**, **Restore tool defaults**, **Enable custom layer**, or **Restore shipped layer**.
 
-`SOUL.md` supplies behavioral defaults, `USER.md` holds profile facts, and effective skills supply task procedures. The current user request supplies the task and its constraints. Tool schemas and host state describe actual operations and preconditions.
+Changes take effect on future turns. A running execution and its delegated workers keep the instruction snapshot they already received. Disabling an instruction or tool changes what future turns receive; it leaves the executable code and past records intact. Deleting a custom instruction removes that entry. Deleted skills can be restored from **Deleted skills**.
+
+### How the sources fit together
+
+| Source | Purpose |
+| --- | --- |
+| `SOUL.md` | Behavioral defaults. |
+| `USER.md` | Saved facts and preferences about the user. |
+| Skills | Procedures for particular tasks; reads use the current owner-edited version. |
+| Current user request | The task and its constraints. |
+| Tool definitions and current host state | Available operations, required arguments and conditions for using them. |
 
 ## Add and organize items
 
-Choose **Add**, then select the kind of item:
+Choose **Add**, then choose the kind of item:
 
 - **Skill or method** creates a reusable Markdown procedure.
-- **Instruction** creates an instruction for future turns. Choose its category, role, enabled state, and text; additional fields are under **More instruction settings**.
-- **Internal tool (configure existing)** opens an existing BLACKICE tool for editing. This option does not implement a new tool.
+- **Instruction** creates instructions for future turns. Choose a category, role, enabled state and text. Additional fields are under **More instruction settings**.
+- **Internal tool (configure existing)** opens an existing BLACKICE tool for editing. It does not create an executable tool.
 
-Instruction categories organize the list; moving an item does not change when it is delivered. **New category** creates a category, and the selected item's **Category → Move** control changes its placement. **Manage categories** can delete a custom category while moving its items and child categories to the parent; the instructions and skills are retained. A creation whose category assignment fails can retry that assignment using the already-created item.
+Use **New category** to create a category. Use the selected item's **Category → Move** control to move it. Categories organize the list; moving an item does not change when its instructions are delivered.
 
-Owner skill edits replace the bundled text. Deleting a bundled skill does not silently restore the old copy. Skill reads use the effective owner-edited content; model context limits still apply.
+**Manage categories** can delete a custom category and move its items and child categories to the parent. The instructions and skills are kept. If an item is created but assigning its category fails, retry the category assignment using the same item.
 
-## Inspect a saved execution
+Editing a bundled skill replaces its bundled text. Deleting it does not silently bring back the old copy. Models receive the effective saved procedure, subject to their context limits.
 
-Expand **Historical execution audit (read only)** in Runtime, enter a saved run ID, and choose **Inspect execution**. Expand a captured section to read its text, source, layer, inclusion reason, revision, character count, and hash. Tool definitions have their own group for the descriptions and parameter guidance advertised to the model. Skill deliveries, context summaries, and delegated workers retain distinct captures.
+## Inspect a past execution
 
-Current saved instructions and historical execution snapshots are separate. Editing Runtime does not rewrite an earlier execution. Historical turns created before capture are labelled unavailable; current source is not substituted for missing historical payloads. Provider-owned hidden instructions remain outside BLACKICE's capture boundary.
+1. Expand **Historical execution audit (read only)** in Runtime.
+2. Enter a saved run ID.
+3. Choose **Inspect execution**.
+4. Expand a captured section to read its text and details.
 
-The audit records instruction-bearing sections and final adapter additions. It does not duplicate ordinary task messages, conversation history, `USER.md` facts, or general tool outputs. An active [Goal](GOAL-MODE.md) is an explicit exception: its injected contract includes the objective and execution limits. Successful skill reads record the delivered procedure and source; identical repeated deliveries are counted without repeating the full body.
+Each section identifies its source, instruction layer, inclusion reason, revision, character count and hash. Tool definitions have a separate group showing the descriptions and argument guidance given to the model. Skill deliveries, context summaries and delegated workers have separate captures.
 
-## Access and interpretation
+Editing Runtime does not change past snapshots. Older turns that predate capture are labelled unavailable; BLACKICE does not fill the gap with today's instructions. Instructions hidden inside a provider's service are outside BLACKICE's capture.
 
-The authenticated local owner UI manages the common instruction store with revision/hash checks. Model and direct structured file-write, patch, and undo handlers protect that store; reading the active instructions remains available. BLACKICE's unrestricted shell and native executables still run with the operating-system account's authority, so this application-level protection is not an OS sandbox.
+The audit captures instruction text and the final additions made by the provider adapter. It does not copy ordinary task messages, conversation history, `USER.md` facts or general tool outputs. An active [Goal](GOAL-MODE.md) is an exception: the injected Goal instructions include the objective and execution limits. Successful skill reads record the procedure and its source. Identical repeat deliveries increase a count instead of copying the body again.
 
-The audit shows which sources were captured for an execution. It does not independently prove that every instruction was followed or that arbitrary natural-language instructions are mutually consistent.
+The audit shows what was captured for a run. It cannot prove that the model followed every instruction or that all natural-language instructions agree with one another.
+
+## Developer notes: access and saved revisions
+
+The authenticated local owner UI changes the common instruction store using revision and hash checks. Structured file-write, patch and undo handlers protect that store from direct edits; reading the active instructions remains available.
+
+These checks apply within BLACKICE. Shell commands and native programs still run with the operating-system account's permissions, so the instruction-store checks do not create an operating-system sandbox.
 
 Implementation: [Runtime editor](../public/next/workspaces/runtime.mjs), [instruction store](../lib/instruction-store.mjs), and [execution audit](../lib/instruction-audit.mjs).

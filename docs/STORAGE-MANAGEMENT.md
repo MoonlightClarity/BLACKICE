@@ -1,65 +1,91 @@
-# BLACKICE storage management
+# Manage BLACKICE storage
 
-Open **Config → Storage & Data**. The panel has **Usage**, **Workspace files**, **Automatic cleanup**, **Delete saved data**, and **Cleanup history** views.
+Open **Config → Storage & Data** to see disk usage, review saved files, and schedule cleanup. Its views are **Usage**, **Workspace files**, **Automatic cleanup**, **Delete saved data**, and **Cleanup history**.
 
-Usage reports on-disk byte and file counts for BLACKICE-managed categories. The measured total excludes unmanaged directories and is not the entire installation size. Opening the panel or changing views does not delete data or select items for deletion.
+The usage totals cover the BLACKICE-managed categories listed on this screen. They do not include every file in the installation or files in custom external working folders. Opening a view does not select or delete anything.
 
-## Review and schedule deletion
+## Delete selected workspace files
 
-Use **Workspace files → Review workspace files** to inspect individual files and folders in managed workspaces. Select the items you want to remove, then choose **Review selected files for deletion**. Linked or unsupported entries cannot be selected.
+1. Open **Workspace files → Review workspace files**.
+2. Browse the managed workspace and select the files or folders to remove. Nothing is selected by default. Linked or unsupported items cannot be selected.
+3. Select **Review selected files for deletion**.
+4. Check the listed items, type `DELETE SELECTED DATA`, and select **Schedule deletion on next startup**.
 
-Alternatively, open **Delete saved data** and select whole categories. You can combine individual workspace items with other categories, but cannot select both individual items and the entire **Workspace files** category.
+This saves a cleanup request. The files are removed at the next BLACKICE server startup, before the affected data is opened. Reloading only the interface does not perform this cleanup. Use **Cancel scheduled cleanup** to cancel a request before it starts.
 
-| Category shown in the UI | Contents |
+BLACKICE checks selected workspace items against the preview when you schedule them and again at startup. If an item or its contents changed, it stops for review. Cancel the old request if one is pending, refresh the list, and select the current items again.
+
+Workspace deletion is permanent. Custom working folders outside BLACKICE's managed locations are neither scanned nor deleted by this screen.
+
+## Delete a category of saved data
+
+Open **Delete saved data**, select the categories, review the selection, then use the same confirmation phrase and **Schedule deletion on next startup** control.
+
+You can combine individual workspace items with other categories. You cannot select both individual workspace items and the entire **Workspace files** category.
+
+| Category | What is removed |
 | --- | --- |
-| Chats & activity | Saved conversations, provider threads, run history, archived events, and task state |
-| Knowledge & plans | Saved knowledge, learning, and planning records, including retained legacy files |
-| Projects & schedules | Project, schedule, workflow, and inbox records; working-directory files remain |
-| Workspace files | Documents, code, and other files in BLACKICE-managed working directories |
-| Action history & undo | Durable tool receipts, prior outcomes, and file-patch undo records |
-| Attachments & downloads | Stored attachments, application documents, downloads, recordings, and saved media |
-| Saved passwords | BLACKICE password-vault and mirror records |
-| Temporary files | Frontend-development artifacts, runtime probes, and diagnostics |
+| **Chats & activity** | Saved conversations, provider threads, run history, archived events, and task state |
+| **Knowledge & plans** | Saved knowledge, learning, and planning records, including retained files from retired features |
+| **Projects & schedules** | Project, schedule, workflow, and inbox records; working-directory files remain |
+| **Workspace files** | Documents, source code, and other files in BLACKICE-managed working folders |
+| **Action history & undo** | Saved tool results, records of earlier actions, and file-patch undo data |
+| **Attachments & downloads** | Stored attachments, application documents, downloads, and saved media, including recordings stored there |
+| **Saved passwords** | BLACKICE's saved password store and browser-copy records |
+| **Temporary files** | Troubleshooting captures, browser recordings, frontend-development files, and runtime diagnostics |
 
-Review the selection, type `DELETE SELECTED DATA`, and choose **Schedule deletion on next startup**. This queues the request; deletion runs at the next BLACKICE server startup before the affected stores load. **Cancel scheduled cleanup** cancels a pending request before it starts.
+Deleting **Action history & undo** removes the records used to undo file patches and check the outcome of earlier actions. Deleting **Saved passwords** does not sign out websites or clear their site data.
 
-Individual workspace selections are checked against the preview when scheduled and again at startup. If an item or its contents changed, cleanup stops for review instead of deleting the changed selection. Refresh and select the current items again.
+Some categories contain files left by retired features. Those files are still counted even though the feature no longer runs. Use **Open saved schedule history** from the Usage view to inspect retained schedules and results.
 
-Custom external working directories are neither traversed nor deleted. Workspace deletion is permanent. Deleting action history removes undo and prior-action evidence. Deleting saved passwords does not sign out websites or clear site data.
+## Clear temporary files automatically
 
-## Preserved data and automatic cleanup
+In **Automatic cleanup**, enable **Automatically clear temporary files when BLACKICE starts**, then select **Save preference**.
 
-Usage also measures categories that this screen cannot delete:
+This clears temporary diagnostics and troubleshooting files on later startups, including browser recordings stored with those diagnostics. Chats, workspace files, action history, passwords, and browser data stay saved. Durable action results are not automatically removed.
 
-- **Browser data:** browser profiles, signed-in sessions, tab state, and website storage.
-- **App settings:** saved runtime preferences and retained planning configuration.
-- **Browser cache:** Electron rendering caches that may already be open.
-- **Files from earlier versions:** retained Workbench virtual-machine files, which may contain saved work.
+## Data this screen preserves
 
-Some categories include files from retired features. Their inclusion in storage usage does not make those features active.
+The Usage view also measures these categories, but cannot delete them:
 
-In **Automatic cleanup**, enable **Automatically clear temporary files when BLACKICE starts** and choose **Save preference** to remove temporary diagnostics and troubleshooting data on later startups. Chats, workspace files, action history, passwords, and browser data remain. Automatic eviction of durable action receipts is not enabled.
+| Category | What it contains |
+| --- | --- |
+| **Browser data** | Browser profiles, signed-in sessions, saved tab state, and website storage |
+| **App settings** | Saved runtime preferences and retained planning configuration |
+| **Browser cache** | Files Electron uses to render the app; some may already be open |
+| **Files from earlier versions** | Retained Workbench virtual-machine files that may contain saved work |
 
-## Cleanup status and recovery
+## Check cleanup results
 
-The pending record is saved in `data/storage-cleanup-pending.json`. It progresses from queued to applying before removal, then is removed on success or retained as failed on error. A failed or interrupted request is not automatically replayed. Cancellation cannot restore files already removed; unreadable saved state leaves earlier deletion uncertain.
+**Cleanup history** shows the last completed cleanup report. The panel also shows pending requests and startup warnings.
 
-Active direct-execution ownership defers cleanup. Symlinks and unsupported filesystem entries are not traversed.
+If cleanup fails or is interrupted, BLACKICE does not automatically repeat the request. Review the reported problem and the files that remain before scheduling another cleanup. Cancelling a request does not restore files already removed. If its saved state cannot be read, the app may be unable to determine whether an earlier removal finished.
 
-**Cleanup history** shows the last completed report, retained in `data/storage-cleanup-report.json`. The panel also reports a pending request or startup warning when one exists.
+Cleanup is deferred when another active BLACKICE process owns the direct-execution stores. Symbolic links and unsupported filesystem entries are not followed or removed through this workflow.
 
-## Local API
+## Local API reference
 
-Storage management uses the authenticated local session. The remote gateway and server reject remote storage-management requests.
+Storage management requires an authenticated local session on the computer running BLACKICE. The remote gateway and server reject remote storage-management requests.
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /api/storage/overview` | Category counts, pending request, policy, last report, and startup warning |
-| `GET /api/storage/workspace?parent=…&offset=…` | Browse managed workspace entries; use returned IDs for selections |
+| `GET /api/storage/overview` | Read category counts, pending cleanup, policy, last report, and startup warning |
+| `GET /api/storage/workspace?parent=…&offset=…` | Browse managed workspace entries and get selection IDs |
 | `POST /api/storage/cleanup` | Queue category IDs and/or `workspaceEntries` IDs with `confirmation: "DELETE SELECTED DATA"` |
-| `POST /api/storage/cleanup/cancel` | Cancel the queued request with an empty object |
-| `POST /api/storage/policy` | Save `autoClearTemporaryOnStartup` as a Boolean |
+| `POST /api/storage/cleanup/cancel` | Cancel a queued request; send an empty object |
+| `POST /api/storage/policy` | Save the Boolean `autoClearTemporaryOnStartup` preference |
 
-For example, `{"categories":["conversations"],"confirmation":"DELETE SELECTED DATA"}` queues conversation cleanup. Workspace selection accepts IDs returned by the workspace endpoint, not arbitrary deletion paths.
+For example, this queues conversation cleanup:
+
+```json
+{
+  "categories": ["conversations"],
+  "confirmation": "DELETE SELECTED DATA"
+}
+```
+
+Workspace selections use IDs returned by the workspace endpoint, rather than caller-supplied deletion paths.
+
+Pending requests are stored in `data/storage-cleanup-pending.json`. The state changes from `queued` to `applying` before the first removal. On success, the pending record is removed and the report is written to `data/storage-cleanup-report.json`; an error leaves a `failed` record. An `applying` or `failed` request is not replayed automatically.
 
 Implementation: [storage panel](../public/next/workspaces/settings-storage.mjs) and [storage manager](../lib/storage-management.mjs).

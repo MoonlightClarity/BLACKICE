@@ -1,10 +1,24 @@
 # Bundled Windows local runtime
 
-The Windows x64 installer includes llama.cpp. Choose an existing GGUF model under **Config → Models → Local models → Load GGUF file…**; no separate runtime installation, server URL, or API key is required. Model weights are separate and are downloaded only through an explicit setup action. Custom executable paths and external servers remain supported.
+The Windows x64 installer includes **llama.cpp**, the program that runs local GGUF models. Open **Config → Models → Local models** and select **Load GGUF file…** to load a model you have already downloaded. No separate runtime installation, server address or API key is needed for this path.
 
-## Runtime provenance
+Model weights are separate from the installer. BLACKICE downloads them only when you choose a setup action that does so. You can also use a custom llama-server executable or a server you manage yourself. See [Local models](local-models.md) for setup and tuning.
 
-The bundled runtime combines pinned upstream CPU and Vulkan distributions with BLACKICE's QX4 repairs for native Qwen3-style tool schemas. The current identities are:
+## How it runs
+
+Leave the custom executable path blank to use the bundled runtime. BLACKICE checks its files against the shipped manifest, then checks for a usable Vulkan GPU. It uses the GPU build when that check succeeds, or the CPU build when Vulkan is unavailable.
+
+If the bundled GPU server cannot start, BLACKICE can try the CPU build after the failed process has exited. This recovery does not change an independently managed server.
+
+The local server starts when needed and listens only on loopback. By default, a model sleeps after **120 idle seconds**. Stopping the entire server after idle time is a separate advanced setting and is off by default. Closing BLACKICE stops the server process tree it started; servers you started separately keep running.
+
+Switching GGUF models may require restarting BLACKICE's local server to apply the saved model list. BLACKICE applies this only while that server is idle. If a response is running, let it finish and retry **Load**. Saving launch settings alone does not restart the server.
+
+This bundle is for **Windows x64**. Other operating systems and Windows ARM64 need a compatible custom runtime or an independently managed server.
+
+## What is included
+
+The bundle combines pinned upstream CPU and Vulkan builds with BLACKICE's repairs for Qwen3-style tool schemas.
 
 | Component | Pinned identity |
 | --- | --- |
@@ -12,24 +26,18 @@ The bundled runtime combines pinned upstream CPU and Vulkan distributions with B
 | Upstream source | `b1b770d90d94cad9e9ea5b993bdbc383a522fb28` |
 | BLACKICE runtime | `blackice-b12359-qwen3-unique-parameters-io-v3` |
 
-The authoritative archive sizes, SHA-256 hashes, patch list, executable hash and packaged file tree are in [lib/llama-cpp-bundle.mjs](../lib/llama-cpp-bundle.mjs). Packaging verifies those inputs and writes a runtime manifest. The llama.cpp and dependency licenses travel with the binaries; models and downloaded ZIP archives are not installed as runtime files.
+[lib/llama-cpp-bundle.mjs](../lib/llama-cpp-bundle.mjs) records the archive sizes, SHA-256 checksums, patches, executable checksum and packaged files. Packaging verifies those inputs and writes a runtime manifest. The binaries include their licenses; downloaded ZIP archives and model weights are not installed as runtime files.
 
-From a source checkout, follow the [build and release guide](../SIGNING-AND-RELEASE.md) to materialize the accepted repair input and set `BLACKICE_LLAMA_REPAIR_BUNDLE`. `node scripts/prepare-llama-runtime.mjs` consumes that input and prepares `.build/llama.cpp`; `npm run package:public` invokes the preparation automatically. Required upstream archives are downloaded from the pinned GitHub release and reused only after checksum verification.
+## Build from source
 
-## Runtime behavior
+Follow [Signing and release](../SIGNING-AND-RELEASE.md) to prepare the pinned repair bundle and set `BLACKICE_LLAMA_REPAIR_BUNDLE` to its directory.
 
-A blank executable path selects the bundled runtime. Files are checked against its manifest before probing. A successful Vulkan device probe selects the GPU runtime; unavailable Vulkan support selects the independent CPU build. GPU router startup failure can retry on CPU after the failed owned process exits. Missing models, invalid settings and external endpoints do not trigger that fallback.
+`node scripts/prepare-llama-runtime.mjs` uses that bundle to prepare `.build/llama.cpp`. The packaging command, `npm run package:public`, runs this step automatically. Required upstream archives come from the pinned GitHub release and are reused only after checksum verification.
 
-The router starts on demand and binds to loopback. The default idle model sleep is 120 seconds. Full idle-process shutdown is a separate advanced setting, disabled by default. Closing BLACKICE terminates only the process tree it started; independently managed llama.cpp servers keep running.
+## Verification tools for maintainers
 
-Selecting another GGUF applies the saved catalog revision when the owned router can restart while idle. An active local response is preserved, and a deferred load can be retried after it finishes. Saving launch settings alone never restarts the router. See [Local models](local-models.md) for context, vision projector, tuning and model selection controls.
+`node --test tests/llama-cpp*.test.mjs tests/local-model*.test.mjs` covers runtime selection, damaged bundles, platform support, custom settings, local APIs, model activation and preserved chat defaults.
 
-The packaged runtime supports Windows x64. Other operating systems and Windows ARM64 require a compatible custom runtime or an independently managed server; this bundle does not qualify those configurations.
+`node scripts/verify-bundled-llama.mjs <bundle-directory> <tiny-GGUF-test-file>` checks server startup, a local response, recovery from GPU startup failure, child-process cleanup and port closure. It uses temporary loopback ports and an isolated runtime. It does not start BLACKICE or access the normal profile. The GPU checks require a Windows host with a usable Vulkan device.
 
-## Verification tools
-
-`node --test tests/llama-cpp*.test.mjs tests/local-model*.test.mjs` covers runtime selection, corruption handling, unsupported platforms, custom settings, local API behavior, activation and preserved chat defaults.
-
-`node scripts/verify-bundled-llama.mjs <bundle-directory> <tiny-GGUF-test-file>` exercises router startup, local inference, GPU-start-failure CPU recovery, child process termination and port closure. It uses ephemeral loopback ports and an isolated runtime, without starting BLACKICE or accessing its profile. The GPU branch requires a Windows host with a usable Vulkan device; test weights are not product assets.
-
-Qualification applies to the exact runtime, model and installer inputs checked. A successful text response from a small test model does not establish another model's tool calling, vision support, context recall or performance.
+Results apply to the exact runtime, model and installer checked. A small model producing text does not establish another model's tool calling, image support, context recall or speed.

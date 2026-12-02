@@ -1,11 +1,49 @@
-# Local persistence diagnostics
+# Diagnose local settings saves
 
-Opt in for one BLACKICE server launch with `BLACKICE_PERSISTENCE_DIAGNOSTICS=1`. The default is off. This instruments specialized browser-settings initialization and saves; other persistence callers can use the same trace helper. It does not change retry delays or write policy.
+Persistence diagnostics help investigate failures while BLACKICE initializes or saves browser and tool connection settings. They are off by default. Enabling them records extra timing and error details; it does not change retries or how settings are written.
 
-Records use the existing bounded local DiagnosticsStore (default three 256 KiB segments, 1,000 retained events, 128 pending records) and at most 64 events per operation. No automatic upload is added. Existing user-requested support exports can include these sanitized records. Unset the variable and restart to stop new persistence records; normal bounded retention applies to existing records.
+## Enable diagnostics for a server launch
 
-Metadata includes allowlisted operation/phase/roles, elapsed and phase timing, attempt number, process-local sequence, Node error code/errno/syscall, Node/libuv/OS numeric versions and platform. The support envelope carries the application version. Source/destination are semantic roles, never paths. Messages, stacks, credentials, URLs and user content are excluded.
+Set `BLACKICE_PERSISTENCE_DIAGNOSTICS=1` before starting the server. For a source checkout in PowerShell:
 
-`errno` is the Node-exposed value, not a captured Win32 last-error value. `nativeWin32Error` remains null. A failure records unknown commit outcome, not proof that nothing changed. `rename-reported-success` means the rename promise fulfilled, not fsync/durability, native attribution, or proof about another writer. No antivirus, indexing or sharing-lock cause is inferred. Expected cleanup ENOENT is informational already-absent, not a warning. Plain errors and aggregate failures retain unknown provenance; node-system-error requires an allowlisted code and syscall plus numeric errno. Cleanup failures are separate phase observations and do not revise an already reported rename success.
+```powershell
+$env:BLACKICE_PERSISTENCE_DIAGNOSTICS = '1'
+npm start
+```
 
-Instrumentation is best effort. Synchronous and asynchronous sink failures are swallowed, records may be dropped at bounds, and diagnostic failure never changes the original write result or thrown error object. The reusable helper is `createPersistenceTrace(record, operation)`; use its `run` method for measured phases and pass its trace to `renameWithRetry` for individual attempts.
+The setting applies to servers launched from that shell while the variable remains set. After stopping the server, remove it before the next launch:
+
+```powershell
+Remove-Item Env:BLACKICE_PERSISTENCE_DIAGNOSTICS
+```
+
+Existing records remain subject to the normal storage limits. This setting does not upload them automatically. A support export requested by the user can include the sanitized records.
+
+## What is recorded
+
+Records use the local diagnostics store. Its defaults are three 256 KiB files, 1,000 retained events and 128 pending records. Each persistence operation emits at most 64 events.
+
+The records contain a fixed set of fields: operation, phase, source and destination roles, elapsed time, attempt number, process-local sequence, Node error code, `errno`, `syscall`, numeric Node/libuv/OS versions and platform. The support export supplies the application version.
+
+Source and destination are roles such as `temporary` or `live`, not filesystem paths. Records exclude error messages, stacks, credentials, URLs and user content. Browser and tool connections share the tracing code, so both currently use the `browser-settings-init` and `browser-settings-save` operation names.
+
+## Interpret the result
+
+| Recorded value or event | What it establishes |
+| --- | --- |
+| A write or rename failure | The final saved state may be unknown. The error alone does not prove that nothing changed. |
+| `rename-reported-success` | The rename promise completed. It does not prove that the data reached physical storage or establish what another writer did. |
+| `errno` | The value exposed by Node. BLACKICE does not capture the native Windows last-error value; `nativeWin32Error` stays `null`. |
+| `node-system-error` | The record has an allowed error code and syscall plus a numeric `errno`. Ordinary errors and aggregate failures keep an unknown origin. |
+| Cleanup `ENOENT` | The temporary item was already absent. This is informational. |
+| A cleanup failure | Cleanup failed in its own phase. It does not reverse an earlier reported rename success. |
+
+These records do not identify antivirus, indexing or file-sharing locks as the cause of a failure.
+
+## Developer API
+
+Use `createPersistenceTrace(record, operation)` from [persistence-diagnostics.mjs](../lib/persistence-diagnostics.mjs). Its `run` method measures a phase. Pass the same trace to `renameWithRetry` to record each rename attempt.
+
+Diagnostic recording is best effort. Records can be dropped at the configured limits, and synchronous or asynchronous failures in the diagnostic writer are contained. They must not change the original settings write result or replace its thrown error.
+
+The store's limits and sanitization are implemented in [diagnostics.mjs](../lib/diagnostics.mjs). The connection save paths are in [mcp.mjs](../lib/mcp.mjs).

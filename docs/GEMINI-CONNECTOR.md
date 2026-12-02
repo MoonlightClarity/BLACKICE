@@ -1,32 +1,42 @@
 # Connect Google Gemini to BLACKICE
 
-Gemini uses BLACKICE's existing public HTTPS **MCP direct-execution server** with its **own Google OAuth grant**. Connecting Gemini and ordinary direct file, browser, or command actions do not start a BLACKICE model worker; explicitly starting a chat or Goal can. Gemini's grant does not share, replace or revoke ChatGPT's separate authorization.
+Connect Gemini when you want it to use files, commands and the browser on the computer running BLACKICE. Gemini calls BLACKICE through MCP, a protocol for connecting assistants to tools. BLACKICE saves a separate Google authorization for this connection; setting it up does not change an existing ChatGPT connection.
 
-This is different from selecting **Google Gemini as an API model inside BLACKICE** under Config → Models → Add API. The API model is an outgoing provider connection; the Gemini connector is an **incoming** assistant calling BLACKICE tools.
+To run a Gemini model **inside BLACKICE**, open **Config → Models → Add API**, choose **Connect another endpoint**, then select the **Google Gemini** provider. This guide covers asking Gemini to use BLACKICE from outside the app.
 
-## Connect
+## Connect and test
 
-1. Keep BLACKICE and the host's published Tailscale HTTPS endpoint available. Open **Config → App connections → Gemini**.
-2. Use **Open Gemini connector setup in BLACKICE Browser**. BLACKICE opens Gemini's custom-connector page in its contained browser. The panel shows the actual **Shared MCP endpoint**; use that displayed address rather than guessing a hostname or port. If the endpoint is unavailable, repair the host's [remote-access setup](../REMOTE-ACCESS.md) first.
-3. In Gemini, add the BLACKICE direct-execution MCP connector using the host's displayed endpoint, then begin its OAuth authorization.
-4. Return to BLACKICE's Gemini panel. Match the **pending Google request code** with the request in Gemini. Choose **Connect Gemini** to authorize the full BLACKICE tool catalog. There are no per-capability checkboxes in BLACKICE's connector approval.
-5. Complete Gemini's redirect and return to **Config → App connections → Gemini**. **Check status** should display the Google grant, expiry and full connection-level tool access. This establishes authorization, **not** successful tool execution.
-6. In an actual Gemini conversation with BLACKICE connected, use the panel's **Copy test prompt**, which asks the tool to call `blackice_direct_status` with a nonce. Confirm the same nonce, `available` and `connectionId` from the real tool result.
+1. Keep BLACKICE and its public Tailscale HTTPS address available. Open **Config → App connections → Gemini**.
+2. Select **Open Gemini connector setup in BLACKICE Browser**. In Gemini, add a custom MCP connector using the **Shared MCP endpoint** shown in BLACKICE. If that address is unavailable, complete the [remote-access setup](../REMOTE-ACCESS.md) first.
+3. Start the connection's authorization in Gemini. Return to the Gemini panel in BLACKICE and find **Pending Google request**.
+4. Match the displayed request code and callback with the request you started. Select **Connect Gemini**. This approves access to all BLACKICE MCP tools, including files, browser control, commands and saved plans.
+5. Complete the redirect in Gemini. Back in BLACKICE, select **Check status**. An **Active Google grant** means permission is saved. The panel shows its expiry and last use.
+6. Select **Copy test prompt**, then use that prompt in a Gemini conversation with BLACKICE connected. The test calls `blackice_direct_status` with a check code called a *nonce*. Confirm the actual tool result returns the same nonce, `available: true`, and a `connectionId`.
 
-The settings screen manages only Google requests and Google MCP grants. **Disconnect Gemini only → Confirm disconnect Gemini** revokes that Google grant, not an existing ChatGPT grant.
+The last step confirms that a tool result reached Gemini. The status label **Access approved; verify tools in the app** confirms authorization only.
 
-## What the connection can do
+## Use the connection
 
-The active BLACKICE server advertises its current direct-tool catalog. Once connected, Gemini can read plans and action receipts, edit saved plans, inspect or modify local files, inspect or control BLACKICE's contained browser, and run local commands. Use the catalog exposed by the running host and the status probe above to verify the actual connection; tool availability can change between releases.
+Gemini can call the tools exposed by the running BLACKICE host. These include reading and editing local files, using BLACKICE's contained browser, running commands, and reading or editing saved plans. Check the live tool catalog for the functions available in your installed version.
 
-Execution occurs on the running BLACKICE host. Long actions use durable job receipts; inspect the actual result before treating the requested effect as complete. Do not replay an uncertain submission simply because the model did not receive its first response. A saved connector configuration alone does not establish live availability, model entitlement or successful task execution.
+Ordinary direct file, browser and command calls do not start a BLACKICE model worker. A tool that explicitly starts a chat or Goal can start one.
 
-## If something does not work
+Long actions return a saved job ID. Read that job's result to find out what finished. If a response is lost, inspect the existing job and the resulting page or file before repeating an action.
 
-- **No pending Google request:** confirm Gemini used the exact endpoint shown in BLACKICE and actually started OAuth. Refresh the panel.
-- **Request code differs:** do not approve a different request. Restart the intended connection flow and match codes.
-- **Connected but no tool result:** select the connector in the Gemini conversation and request the explicit status probe. OAuth status alone cannot confirm a tool invocation.
-- **BLACKICE closed or endpoint offline:** start BLACKICE and check Tailscale/publication. The availability responder cannot run tools while the app is closed.
-- **ChatGPT still connected:** expected. Each client has an independent grant and can be disconnected separately.
+BLACKICE must be running for tools to execute. A saved connector can remain visible in Gemini while the computer or app is offline.
 
-For related setup, see [remote access](../REMOTE-ACCESS.md), [ChatGPT connection](../CHATGPT-CONNECTOR.md), and [API providers](API-PROVIDERS.md).
+## Disconnect
+
+In **Config → App connections → Gemini**, select **Disconnect Gemini only**, then **Confirm disconnect Gemini**. This revokes the selected Google authorization. ChatGPT's separate authorization remains in place.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| No pending Google request | Check that Gemini used the exact displayed endpoint and started authorization, then select **Check status**. |
+| The request code differs | Match the intended request before approving it. Start the connection again if needed. |
+| Access approved, but no tool result | Enable the connector in the Gemini conversation and run **Copy test prompt** there. |
+| BLACKICE or the endpoint is offline | Open BLACKICE and check Tailscale and the [remote-access setup](../REMOTE-ACCESS.md). The offline responder cannot run tools. |
+| ChatGPT is still connected | Each client has separate authorization. Disconnecting Gemini does not disconnect ChatGPT. |
+
+Related guides: [remote access](../REMOTE-ACCESS.md), [ChatGPT connection](../CHATGPT-CONNECTOR.md), and [API providers](https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/API-PROVIDERS.md).

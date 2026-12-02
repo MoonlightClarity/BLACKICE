@@ -1,42 +1,50 @@
 # BLACKICE release notes
 
-This file describes the current Windows release. Historical details and exact installer evidence remain available in the [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
+This file describes the current Windows release. Earlier changes and installer evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
 
-## BLACKICE 2.40.98 — Audit-driven interface, browser, and Windows repairs
+## BLACKICE 2.40.98 — Interface, browser, and Windows fixes
 
-- Clarifies that the model-picker total counts visible or matching models and connections. Hidden connections remain discoverable separately from Add a provider setup presets. Distinct custom API connections continue to count separately, including connections with identical display names and model identifiers.
-- Keeps picker controls, keyboard focus, and scroll stable when unrelated provider health timestamps or unchanged availability checks arrive. Necessary changes still update the displayed results without discarding the selected provider action.
-- Prevents an older hide or restore response from replacing a newer settings snapshot. Explicit output limits accept positive safe integers consistently across the UI, store, and direct tool, while actual model/provider request limits remain authoritative. Direct provider configuration can restore the existing provider-default output policy.
-- Limits conversation-scoped browser tab responses to the requested conversation's summary. Unscoped discovery still includes saved conversations with no open tabs.
-- Excludes controls, text, and semantic records inside closed native details sections from browser observations, while retaining the first summary and exposing descendants after expansion.
-- Reports browser dispatch according to the current operation. A later read of a failed page does not inherit an earlier navigation's dispatch flag; an input that actually occurred remains recorded even when its subsequent page observation fails.
-- Advertises complete, compact browser argument objects so schema consumers retain shared fields and their bounds. Canonical action-specific validation remains in force. Tool guidance distinguishes page-bound input from history/tab actions and explains observation receipts.
-- Reads and renames skill titles from the Markdown body without treating headings in YAML frontmatter as the title. Invalid direct-tool arguments identify constraints in an unambiguous discriminated branch, without echoing arbitrary input values.
-- Resets Config panel scroll on an explicit section change, reconciles a saved unfinished restart receipt when Troubleshooting opens, and distinguishes connector loading, confirmed emptiness, failed first load, and stale results after a refresh failure.
-- Restores the missing Windows idle-interruption helper. Inspection returns actual power, screen-saver, Dynamic Lock, presence, and policy checks without changing Windows settings. Explicit setup retains backups, unknown-state handling, managed-policy preservation, and verification after attempted changes.
-- Diagnoses disabled, unknown, mismatched, and stale BLACKICE startup entries separately. Installation maintenance can repair an enabled, exact current-profile entry whose recognized former installation no longer exists, while preserving its Windows approval state and unrelated or unrecognized startup configuration.
-- Includes packaged PowerShell and C# helpers in the application fingerprint. Installer qualification requires both idle-helper assets and executes the installed helper's read-only inspection.
+### Models and settings
 
-## Verification scope
+- Model-picker counts now say what they count: visible or matching models and connections. Hidden saved connections are listed separately from **Add a provider** setup options. Custom API connections remain separate even when they share a name or model ID.
+- Routine provider health updates no longer reset the picker's controls, keyboard focus, or scroll position. Actual model and provider changes still update the list.
+- A delayed hide or restore response can no longer replace newer provider settings.
+- Explicit output limits accept positive safe integers consistently in the interface, saved settings, and direct tool. The model or provider can still impose a smaller limit. Direct provider configuration can also restore the provider's default output policy.
+- Changing a Config section resets that section's scroll position. Troubleshooting checks saved restart results when opened. App connections distinguish loading, no connections, a failed first load, and older results retained after a refresh fails.
 
-The pre-change audit covered Chat and model selection, active Goal continuation, the contained Browser, all Config sections, Runtime skills/instructions/tools/layers, installed native assets, startup, and the release/install path before application code changes.
+### Browser and tool results
 
-A local browser pilot exercised a single form submission with text, select, checkbox, and file input; confirmation and prompt dialogs; native details; nested scrolling; shadow-root and same-origin iframe controls; and navigation history. It did not use real external submissions as an audit test.
+- A browser tab query for one conversation returns that conversation's summary. A general query can still find saved conversations with no open tabs.
+- Browser observations omit controls and text hidden inside a closed native details section. The section's summary remains visible, and its contents appear after expansion.
+- Each result records whether its own browser action was sent. A later read no longer inherits that flag from an earlier navigation. If a click or other input happened but reading the resulting page failed, the result preserves both facts.
+- Browser tool definitions include the shared arguments and limits needed by clients. BLACKICE still checks which arguments are valid for the chosen action.
+- Skill titles are read from the Markdown body, without confusing headings in the YAML metadata block for the title. Invalid direct-tool calls explain which argument constraint failed without echoing arbitrary submitted values.
 
-Focused regressions cover custom connection identity, count scope, picker focus and asynchronous updates, stale settings responses, output policy, scoped browser catalogs, collapsed details, dispatch provenance, schema discovery/admission, skill metadata, diagnostics, Config navigation, restart reconciliation, connector loading and errors, and native helper/package integrity. Windows native setup behavior is exercised with isolated adapters; actual-machine acceptance uses read-only inspection. Startup migration is tested using an isolated registry fixture before the authorized installation maintenance step.
+### Windows startup and idle settings
 
-Publication requires the complete Windows source qualification and exact-installer qualification, with evidence bound to the source and artifact. The per-user installer preserves the Relay profile. Consult the release manifest for the actual signing status, qualification results, and checksums.
+- Restores the missing helper for inspecting settings that can interrupt unattended work, including power, screen saver, Dynamic Lock, presence, and managed policy. Inspection does not change Windows settings.
+- When setup is explicitly requested, it keeps backups, reports settings it cannot verify, preserves managed policies, and checks the result of attempted changes.
+- Startup checks distinguish disabled, unknown, mismatched, and stale entries. Installer maintenance can repair a recognized old path for an enabled entry belonging to the current BLACKICE profile. It preserves Windows approval state and leaves unrelated or unrecognized entries alone.
+- The application fingerprint now includes the packaged PowerShell and C# helpers. Installer checks require both idle-helper files and run the installed helper's read-only inspection.
 
-## Current behavior
+## What was checked
 
-Configured API connections retain their own model catalogs. Hidden saved connections and providers that still need setup are separate concepts.
+The audit covered Chat and model selection, active Goals, Browser, all Config sections, Runtime, installed native files, startup, and the release/install process.
 
-External clients must load the current tool catalog to expose newer arguments. This release cannot rewrite a schema already cached by an external client.
+A local browser pilot checked a form with text, selection, checkbox, and file inputs. It also checked confirmation and prompt dialogs, expandable details, nested scrolling, shadow-root and same-origin iframe controls, and navigation history. It did not submit real external forms as a test.
 
-Windows policy and unreadable settings remain visible as managed or unverified. Inspecting the feature does not apply settings, and installation does not change power or lock preferences.
+Focused regression tests covered the fixes above: provider identity and counts, picker stability, delayed settings responses, output limits, conversation-specific tab queries, hidden details, action-result reporting, tool definitions, skill metadata, diagnostics, Config navigation, restart recovery, connection loading, and packaged helpers.
 
-Goals still depend on BLACKICE and the Windows computer remaining available, the configured model using its observations correctly, and evidence-bearing completion after a run settles. Audit repairs do not establish that a real-world objective has been completed.
+Windows setup changes were tested with isolated substitutes for operating-system calls. Checks on the actual computer were read-only. Startup migration was tested against an isolated registry fixture before the authorized installer maintenance step.
+
+Publication uses the existing complete Windows source checks and checks of the exact installer. The recorded results are tied to the source version and built files. The per-user installer preserves the Relay profile. Consult the release manifest for signing status, checksums, and actual verification results.
+
+## Practical limits
+
+- External clients must refresh their tool catalogs to see newer arguments. This release cannot replace definitions already cached by another app.
+- Managed Windows settings and settings that cannot be read remain marked as managed or unverified. Inspection does not apply changes, and installation does not change power or lock preferences.
+- Goals require BLACKICE and the Windows computer to remain available. Their results also depend on the selected model. These fixes and tests do not prove that a real-world objective succeeded; review the saved results for that task.
 
 ## Previous Windows releases
 
-The provider discovery, concrete reasoning, retained continuation evidence, JavaScript dialog, input binding, screenshot preview, and MCP interoperability changes from 2.40.97 remain included. Exact historical verification scope is retained with the corresponding release tags.
+The provider discovery, concrete reasoning choices, saved continuation evidence, browser dialog, input binding, screenshot preview, and MCP compatibility fixes from 2.40.97 remain included. The corresponding release tags retain their original verification details.

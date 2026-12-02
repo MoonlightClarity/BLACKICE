@@ -1,87 +1,106 @@
-# Goal mode
+# Goal Mode
 
-Goal mode is **Off by default**. You can calibrate a chat through ordinary conversation, then turn on autonomous execution without starting a new chat. The existing Goal engine gives that conversation a saved objective and keeps it moving through successive agent turns. Each continuation stays in the same task and conversation, with its saved history, model, working context, and accepted user directions. An ordinary assistant reply is a checkpoint; the goal remains open until completion is recorded or continuation is stopped.
+Goal Mode keeps working toward a saved objective in the same chat. It starts another agent turn when more work remains, using that chat's history, model, tools, and your latest directions. It is **off by default**.
 
-BLACKICE must be running and the Windows host must be awake for work or timed waits to advance. Closing a chat view does not pause its goal. Goals handle ongoing work; the separate Cronjobs executor is retired. Saved schedules and results remain available in **Config → Storage & Data → Schedule history**. Goals do not launch a closed app or automatically recreate old calendar, interval, or webhook triggers. The retired automatic Planning/Directory layer is not required. Ordinary conversation compaction and on-demand same-task context archives remain available. Start a new chat for unrelated work; existing saved task threads remain accessible as individual chats.
+BLACKICE must stay running, and the computer must stay awake, for work and timed waits to continue. Closing the chat view does not pause its goal.
 
-## Start in Chat, then enable Goal mode
+## Start a goal
 
-Start in ordinary Chat with **Goal: Off**. Discuss the objective, constraints, tools, model and success criteria through as many turns as useful. No automatic continuation is started merely because a chat exists.
+1. Open a chat and describe the outcome you want, any limits, and how to tell when the work is done. You can discuss or refine the task before enabling Goal Mode.
+2. Select **Goal: Off** beside the message box.
+3. In **Start from**, choose **Specific objective** or **Self-driving: explore useful work**. The first uses your task; the second fills in an editable objective for useful work in the current workspace.
+4. Review **Objective and completion criteria**. The suggested text comes from the conversation's original task; later corrections remain available in its saved history.
+5. Optionally set a **Turn limit** and **Stop at computer-local time**.
+6. Select **Start Goal**.
 
-When ready, choose **Goal: Off** beside the composer. An editor pre-fills an objective from the conversation's original task and reminds you that later corrections and decisions remain available through saved conversation history. Review or revise the objective and completion criteria, optionally set a turn limit, then choose **Start Goal**. BLACKICE continues the *same conversation* using its saved messages, model choice, selected tools and relevant context; no separate chat is spawned.
+The goal continues in this chat. Self-driving uses the same Goal Mode controls, restrictions, limits, and stop time. Your later messages can change the direction of the work.
 
-In **Start from**, choose **Specific objective** or **Self-driving: explore useful work**. Self-driving fills an editable objective focused on useful work in the current workspace. It uses ordinary Goal mode with the same task restrictions, **Stop** control, turn limit, and deadline.
+The goal card shows its objective, status, turn count, stop time when set, and latest progress. Use **Edit goal** to change the objective or limits. Editing a paused goal does not turn it on.
 
-Once enabled, the composer shows **Goal: On**. Choose it to turn autonomy off: the current task is asked to stop, future automatic turns are paused, and the saved goal, history, plans and uncertain-effect receipts remain. Choose **Goal: Off** again to resume the same goal after the current turn has settled. The goal card shows the objective, status, turn count and latest checkpoint. The Goal editor edits the objective or limit without automatically resuming a paused goal. Normal chat directions still take priority and can refine the active task.
+## Pause, resume, or clear a goal
 
-| Control | Effect |
+| Control | What it does |
 | --- | --- |
-| **Goal: On / Pause** | Switches off automatic continuation. If a turn is running, BLACKICE requests its cancellation and shows Pausing until it settles; saved progress, pages and uncertain-effect receipts remain. |
-| **Goal: Off / Resume** | Resumes a paused, interrupted, blocked or budget-exhausted goal in the same chat and starts a fresh turn allowance. When no goal is saved, opens the calibration editor instead. |
-| **Stop** | Cancels the current run. Its goal becomes paused, so cancellation does not immediately launch another turn. **Stop all** also pauses enabled goals. |
-| **Clear** | Removes the saved goal and prevents further automatic continuation. It does not cancel an already-running turn or delete conversation history. Use **Stop** as well if that turn must stop. |
+| **Goal: On** or **Turn off** | Pauses automatic follow-up turns and asks the current turn to stop. BLACKICE shows **Pausing** until that turn finishes stopping. Saved progress and action results remain. |
+| **Goal: Off** or **Turn on** | Resumes the saved goal with a fresh turn allowance. If no goal is saved, opens the goal editor. An expired stop time must be changed or removed first. |
+| **Stop** | Cancels the current run and pauses its goal. It does not immediately launch a replacement turn. **Stop all** also pauses enabled goals. |
+| **Clear** | Removes the goal and prevents further automatic turns. It keeps the conversation and does not cancel a turn already running; use **Stop** too if that turn must stop. |
 
-Eligible agent-owned browser pages are retained between goal turns and while paused. Completion and Clear apply the normal browser ownership cleanup rules after active work settles.
+Resuming continues from saved progress. It does not undo earlier actions. The agent must check the saved results and current state before repeating any action whose outcome is unclear.
 
-### Slash commands
+Eligible agent-owned browser pages stay available between turns and while paused. After completion or Clear, normal browser cleanup applies once active work has stopped.
 
-These commands are handled by BLACKICE Chat:
+## Set a stop time
+
+Use **Stop at computer-local time** in the editor, or include a supported time phrase in the objective, such as **"until 6 AM Eastern"**. Check the saved stop time on the goal card.
+
+| Time wording | Meaning |
+| --- | --- |
+| `until 6 AM` | 6 AM in the computer's local time zone |
+| `until 6 AM Eastern` or `ET` | Eastern time, including daylight saving changes |
+| `until 6 AM EST` | Fixed UTC−05:00 |
+| `until 6 AM EDT` | Fixed UTC−04:00 |
+
+BLACKICE saves the resolved date and time. **Resuming the goal or restarting BLACKICE does not move that deadline.** Once it has passed, edit or remove it before resuming. Changing only the objective or turn limit does not extend it.
+
+Unknown time zones and ambiguous date/time expressions are rejected. Times that do not exist when clocks move forward, or occur twice when clocks move back, also need an unambiguous replacement. A past saved deadline is not silently moved to the next day.
+
+At the deadline, BLACKICE saves the goal as paused, requests cancellation of its work and delegated workers, and blocks further work from starting. An action already sent to a website or other external system may still finish. Stopping does not undo that action, so its result still needs checking.
+
+If the computer sleeps, BLACKICE checks overdue deadlines when it wakes. It cannot execute work or cancel it while powered down.
+
+## Set a turn limit
+
+The default is **unlimited**. A turn is one agent run, which can contain many tool calls and messages.
+
+The initial goal run and later automatic or manual runs started while the goal is enabled count toward its current allowance. A turn that was already running when you attached the goal does not count retroactively.
+
+When the allowance runs out, BLACKICE shows **Turn limit reached** and retains the goal. It does not abort a turn already running. Turning the goal on again resets the allowance while keeping its objective, progress, and lifetime turn count. For example, resuming a goal with a limit of five allows another five turns.
+
+There is no default application limit on successful tool calls within one turn. Model capacity, provider limits, explicit runtime settings, deadlines, cancellation, and repeated tool failures still apply. Continued work can use additional model tokens or incur provider charges.
+
+Long conversations can be compressed to make room for more work. The original transcript remains available. Goal Mode does not require the retired automatic Planning/Directory layer.
+
+## Completion and recovery
+
+A normal assistant reply does not complete the goal. The agent uses `relay_goal` to report completion with a summary and supporting evidence. BLACKICE marks it **Completed** after that run finishes successfully.
+
+This is the agent's completion report, with saved tool results available for review. BLACKICE does not run a separate judge to prove that every requirement was met. Check the resulting files, tests, or destination when assessing the outcome. Before the run finishes, new directions, goal edits, or further ordinary tool actions invalidate its pending completion report.
+
+Other states explain why work is not currently advancing:
+
+| State or situation | What happens next |
+| --- | --- |
+| **Waiting** | BLACKICE waits for a known active run or a saved retry time, then continues without spending model turns just to poll. |
+| **Needs attention** | Three consecutive execution failures with the same recorded error can pause progress. Review the error, make the needed change, and turn the goal on again. |
+| A sign-in or other human step is needed | Complete the stated step, then resume. The agent should recheck the current state and continue from the first unfinished step. |
+| **Interrupted** after restart | Review the saved results, then resume. BLACKICE does not automatically repeat an action that may already have happened. |
+
+A goal can recover automatically after an app restart when its previous run ended successfully at a known stopping point. A still-enabled goal with unfinished, failed, cancelled, or uncertain work instead becomes Interrupted; a missing wait dependency can have the same result. A valid saved completion report can also be recovered.
+
+Goals handle ongoing work. The old Cronjobs executor is retired; saved schedules and results are available under **Config → Storage & Data → Open saved schedule history**. Goals do not launch a closed app or recreate old calendar, interval, or webhook triggers. Use a new chat for unrelated work.
+
+## Chat commands
 
 | Command | Action |
 | --- | --- |
-| `/goal <objective>` | Set a new goal, replacing any previous goal and starting a new allowance. |
-| `/goal self-driving` | Start a new goal using the workspace-focused self-driving objective. |
-| `/goal`, `/goal status`, `/goal show` | Show the saved goal and current status. |
-| `/goal pause` | Pause current execution and automatic continuation. |
-| `/goal resume` | Resume with a fresh allowance. `continue` and `unpause` are aliases. |
-| `/goal clear` | Remove the goal. |
-| `/goal -- <objective>` | Set literal objective text, including text that would otherwise be a control word. |
+| `/goal <objective>` | Replace any previous goal and start a new turn allowance. |
+| `/goal self-driving` | Start a goal with the editable workspace-focused objective. |
+| `/goal`, `/goal status`, `/goal show` | Show the saved goal and its status. |
+| `/goal pause` | Pause the current run and automatic continuation. |
+| `/goal resume` | Resume with a fresh allowance. `/goal continue` and `/goal unpause` are aliases. |
+| `/goal clear` | Remove the saved goal. |
+| `/goal -- <objective>` | Treat the following text as an objective, even if it begins with a control word. |
 
-Use the Goal editor to modify the existing goal without replacing it. The optional turn limit is available in the editor.
+Use **Edit goal** to change an existing goal without replacing it.
 
-## Absolute deadlines
+## Direct-tool reference
 
-A calibrated Goal may carry a persisted absolute `deadlineAt` ISO 8601 UTC instant, its original `deadlineTimeZone`, and the exact resolved expression. Strict objectives such as **"until 6 AM EST"** resolve from the computer clock at Goal creation. **EST** always means UTC−05:00; **EDT** always means UTC−04:00; **Eastern / ET** means `America/New_York` with daylight-saving changes. An unqualified "until 6 AM" uses the computer's local time zone. An explicit ISO 8601 `deadlineAt` with `Z` or UTC offset takes priority. Unsupported or ambiguous date/time clauses must not silently degrade to an unbounded Goal or a partial local-time interpretation: unknown zones, stray date suffixes, spring DST gaps and repeated fall-back wall times are rejected until a supported absolute time is supplied. The datetime-local editor validates gaps and folds rather than silently normalizing them.
+A connected assistant can use the same goal service through BLACKICE's direct tools. Setting or resuming an idle goal, or updating an enabled one, can start the model selected for that conversation.
 
-Deadlines are independent of the relative `maxMinutes` allowance. An enabled Goal has a timer that expires at its boundary, durably persists a **paused** state before requesting cancellation of the parent turn and delegated children, and prevents further automatic admission. The host rechecks the absolute deadline after asynchronous preparation, immediately before each provider turn (including delegated workers), on the contained browser's serialized final action-dispatch boundary, and before model-authored Goal progress/completion. An already **Completed** Goal remains completed after restart, with its evidence unchanged. A completion reported or actually finished at or after the deadline cannot retroactively certify timely completion; late candidate evidence is retained for inspection. A run whose claim and recorded finish both predate the deadline may be recognized when its settlement notification arrives later.
+### Existing conversations
 
-A real-time cancellation is **not** an undo or proof that all external effects stopped instantaneously. An input already dispatched, a provider or worker already executing, or a third-party commit may finish after a deadline; cancellation signals and tool admission checks are only boundaries on subsequent dispatch. Retain exact success, failure, and UNKNOWN effect receipts and never replay them blindly. Cancellation latency depends on the provider and action already in flight; tests and observations on one task do not establish instantaneous cancellation for every external system.
-
-The deadline is **not reset by Resume or restart**. An expired Goal cannot resume until its deadline is explicitly edited (or cleared) with `deadlineAt` (plus optional `deadlineTimeZone`); ordinary objective edits and relative allowance resets do not move it. An explicit `deadlineAt: null` is a **durable clearance** and remains cleared even if a later ordinary edit includes an old "until" phrase. The editor shows the saved cutoff in local computer time while retaining its original time zone. A past or unresolvable historical cutoff is not silently advanced to the following day. These fields are exposed through `blackice_goal` and `blackice_start_chat.goal`. Inspect the exact stop and effect receipts when evaluating deadline compliance.
-
-After sleep the host checks overdue deadlines when it wakes; it cannot run or cancel while powered down. A monotonic in-process timer protects against a live wall-clock rollback, while the persisted expired latch prevents an already-expired Goal from restarting even if the clock goes backward. A rollback spanning an unobserved shutdown is not proof that real wall time has advanced: verify trusted system time before enabling unattended work. Successful source tests and installation do not prove timely cancellation of every third-party action.
-
-## Turn allowance
-
-The default is **unlimited**: no turn cap is added unless you specify one. `maxTurns` is a positive integer, or `null` for unlimited.
-
-A turn is an admitted agent run, not an individual tool call or message. The initial goal run and later automatic or manual runs admitted while the goal is enabled count toward the current allowance. A turn already in progress when a goal is first attached is not retroactively counted.
-
-BLACKICE checks the allowance before starting another automatic continuation. Reaching it shows **Turn limit reached** and preserves the goal; it does not abort a running turn. **Resume** resets the current allowance counter to zero while retaining the objective, progress, and cumulative turn count. For example, resuming a goal with `maxTurns: 5` permits another allowance of five goal turns.
-
-There is no default limit on tool calls within a turn. Successful calls do not spend a separate application call quota. Explicit provider step or time settings, Goal limits and deadlines, cancellation, actual model and runtime capacity, and repeated tool-failure handling still apply.
-
-Long native Goals can use a compact working context that omits repeated automatic continuation instructions. The complete original transcript remains retrievable, and user directions, assistant reports, and selected tool evidence retain their original provenance.
-
-Unlimited continuation can consume additional model tokens or provider charges. Existing model settings, tool permissions, and execution limits still apply.
-
-## Completion, waits, and recovery
-
-The agent uses its `relay_goal` tool to record progress, wait, or report completion. A completion report must contain a substantive summary and evidence. BLACKICE binds that report and captured recent tool receipts to the current goal, accepted directions, and run, then marks the goal **Completed** only after that same run settles successfully. New user steering, goal changes, or subsequent ordinary tool operations invalidate an earlier completion candidate.
-
-This is an evidence-bearing **model report**, not an independent verification model or judge. The tool receipts make the claim inspectable; they do not prove that every part of an objective was satisfied. Review the actual artifacts, checks, and observed outcomes. A normal final message alone does not complete a goal.
-
-A repeated handoff is not new progress. If sign-in or another human prerequisite is genuinely needed, save the prepared result and one concrete required action. Once the prerequisite changes, recheck current state and resume the first unmet step.
-
-An agent can enter **Waiting** for an observed active BLACKICE run or a real future retry time. BLACKICE checks that dependency and resumes when it is ready, without spending model turns merely to poll. Temporary execution failures use delayed retries. Three consecutive execution failures with the same recorded error can produce **Needs attention**; the saved goal remains available for adjustment and Resume. No-progress counters remain diagnostic and do not impose an additional turn cap.
-
-Goals persist with conversation metadata. After an app restart, a goal at a clean, successfully settled boundary can recover and continue, including applying a saved valid completion report. For a goal still enabled at shutdown, an uncertain dispatch, unfinished/failed/cancelled run, or unavailable wait handle instead leaves it **Interrupted**. Choose **Resume** after reviewing its saved state. Resumption instructs the agent to inspect saved receipts and current effects before retrying; it does not blindly replay the interrupted turn.
-
-## Direct tools
-
-A configured direct connection can use the same goal service. These actions use the existing authorized connection. Setting or resuming an idle goal, or updating an enabled one, can start BLACKICE model work.
-
-Use `blackice_goal` for an existing conversation:
+Use `blackice_goal`. Every action requires a stable `requestId` and the actual saved `conversationId`.
 
 ```json
 {
@@ -93,9 +112,25 @@ Use `blackice_goal` for an existing conversation:
 }
 ```
 
-Replace `saved_conversation_id` with the actual saved conversation ID. Supported actions are `get`, `set`, `update`, `pause`, `pause_after_turn`, `resume`, and `clear`. All require `requestId` and `conversationId`. Read with `get` before editing and pass the returned goal's `revision` as `expectedRevision` to reject stale changes. `update` preserves the current allowance and status; `set` replaces the goal. On `update`, omitting `maxTurns` preserves the existing limit; use `null` to remove it.
+Read with `action: "get"` before changing a saved goal, and pass its current `revision` as `expectedRevision`. After a conflict, read again before preparing another change.
 
-For a new conversation, explicit `goal: {}` enables autonomy in `blackice_start_chat` (omitting `goal` leaves it Off):
+| Action | Effect |
+| --- | --- |
+| `get` | Read the goal, revision, state, and latest reason. |
+| `set` | Replace the goal and start a new allowance. |
+| `update` | Edit the goal while preserving its current allowance and status. |
+| `pause` | Interrupt the current run and pause continuation. |
+| `pause_after_turn` | Let the current turn finish and prevent the next automatic turn. |
+| `resume` | Resume with a fresh allowance. |
+| `clear` | Remove the goal without cancelling a run already in progress. |
+
+For `pause`, pass the observed `currentRunId` as `pauseRunId`. For pause/resume, the optional `expectedControl` identifies the observed goal using `goalId`, `generation`, `status`, and `runId`; it allows the host to recognize that goal even when progress updates advance its revision. Copy those values from the current result.
+
+A pause records its target before requesting interruption. Wait for `pauseRequest.settled`; its status changes from `pausing` to `paused`. Resume is unavailable while the run is still stopping. Repeating the same control request does not interrupt a later resumed turn.
+
+### New conversations
+
+Use `blackice_start_chat` with an explicit `goal` object:
 
 ```json
 {
@@ -105,14 +140,27 @@ For a new conversation, explicit `goal: {}` enables autonomy in `blackice_start_
 }
 ```
 
-The `message` becomes the objective. An empty goal object means unlimited; use `"goal": {"maxTurns": 5}` for an explicit allowance. The internal `relay_agents` start action also defaults to manual execution; set `autonomous:true` for deliberate autonomous child runs. Supply a configured `model` ID when needed, or omit it to use BLACKICE's current default. Do not call Start Chat to resume an existing goal.
+The message becomes the objective. Omitting `goal` leaves Goal Mode off; `goal: {}` enables it with unlimited turns. Use `"goal": {"maxTurns": 5}` for a five-turn allowance. Supply a configured `model` ID or omit it to use the current default.
 
-Use one stable `requestId` per logical action. Retry an uncertain request with identical arguments and the same ID on the same connection, then inspect its durable result before submitting replacement work. A successful direct job or returned run ID confirms **admission**, not completion of the goal. Inspect `blackice_get_job` for the action receipt, `blackice_get_run_result` for an individual run, and `blackice_goal` with `action: "get"` for current goal status.
+The internal `relay_agents` start action also defaults to manual execution; `autonomous: true` enables autonomous child runs. Resume an existing goal through `blackice_goal`, rather than starting another chat.
 
-## Design references
+### Limits, deadlines, and saved results
 
-The design follows the persistent, conversation-scoped continuation pattern documented by [Codex Goals](https://developers.openai.com/cookbook/examples/codex/using_goals_in_codex) and [Hermes persistent goals](https://github.com/nousresearch/hermes-agent/blob/main/website/docs/user-guide/features/goals.md). BLACKICE's controls and completion rules are described above; those upstream implementations have their own budgets and verification mechanisms.
+| Field | Meaning |
+| --- | --- |
+| `maxTurns` | Positive integer, or `null` for unlimited. On update, omission keeps the current limit; `null` removes it. |
+| `deadlineAt` | Absolute ISO 8601 time with `Z` or a UTC offset. An explicit value takes priority over a time phrase in the objective. |
+| `deadlineTimeZone` | Original zone, supplied with an explicit `deadlineAt`. The editor displays the stop time in the computer's local zone. |
+| `deadlineAt: null` | Explicitly remove the deadline. A later ordinary edit containing an old "until" phrase does not restore it. |
 
-### Pause receipt and recovery
+The deadline is separate from the internal relative `maxMinutes` allowance. The host checks it after asynchronous preparation, before provider turns and delegated workers, before dispatching contained-browser actions, and before accepting goal progress or completion.
 
-`pause` records its exact target before interrupting it. Pass the observed `currentRunId` as `pauseRunId` to reject a changed target. `pauseRequest.status` is `pausing` until the run settles, then `paused`; Resume is unavailable during settlement. Pause is not proof of a completed checkpoint and cannot undo an external effect. Resume continues from saved state and must inspect uncertain receipts before any retry. Replaying the same control request never interrupts a later resumed turn. For an explicitly requested finish-current-turn policy, `pause_after_turn` prevents only the next automatic turn.
+Completion claims must match the current goal, directions, and run. A claim or recorded finish at or after the deadline cannot establish timely completion; the late evidence is retained. A claim and finish both recorded before the deadline may be recognized when the completion notification arrives later. Goals already marked Completed keep that status after restart.
+
+While the app is running, an elapsed-time clock also detects expiry if the system clock moves backward. Once expiry has been saved, a later clock rollback does not make the goal resumable. A clock change during shutdown cannot be reconstructed reliably from these records; system time still matters.
+
+Use one `requestId` for one exact action. After a lost response, inspect the saved job. If no job ID was received, recover with the same ID and identical arguments only on the same connection grant. A new grant does not share that request's duplicate-prevention record.
+
+A successful direct job or returned run ID means the request was accepted, not that the goal is finished. Read `blackice_get_job` for the action result, `blackice_get_run_result` for a run, and `blackice_goal` with `action: "get"` for the goal's current status. Progress counters used for diagnostics do not add a hidden turn limit.
+
+Implementation: [goal service](../lib/conversation-goals.mjs), [direct-tool contract](../lib/conversation-goals-direct-tool.mjs), [deadline handling](../lib/goal-deadline.mjs), and [Goal controls](../public/next/chat/goals.mjs).
