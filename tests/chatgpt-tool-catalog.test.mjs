@@ -46,7 +46,7 @@ const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).ma
   if (!['blackice_browser_read', 'blackice_browser_action', 'blackice_browser_upload'].includes(tool.name)) return tool;
   const previous = withoutDescriptions(frozenCatalog.tools.find(item => item.name === tool.name).inputSchema);
   if (tool.name === 'blackice_browser_read') {
-    const { operation, recordingId, atMs, view, ...properties } = tool.inputSchema.properties;
+    const { operation, recordingId, atMs, view, pdfCursor, ...properties } = tool.inputSchema.properties;
     assert.deepEqual(properties.action, { ...previous.properties.action,
       enum: [...previous.properties.action.enum, 'recording'] }, 'Only recording is added to read actions');
     assert.deepEqual(previous.properties.operation, { const: 'status' }, 'The legacy read operation permitted protection status only');
@@ -54,12 +54,24 @@ const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).ma
     assert.deepEqual(recordingId, reviewedRecordingFields.recordingId);
     assert.deepEqual(atMs, reviewedRecordingFields.atMs);
     assert.deepEqual(view, { type: 'string', const: 'structure' }, 'The reviewed snapshot view is bounded structure');
+    assert.deepEqual(pdfCursor, {
+      type: 'object', additionalProperties: false, required: ['documentId', 'startPage', 'startChar'],
+      properties: {
+        documentId: { type: 'string', minLength: 1, maxLength: 200 },
+        startPage: { type: 'integer', minimum: 1, maximum: 2000 },
+        startChar: { type: 'integer', minimum: 0, maximum: 2000000 },
+      },
+    }, 'PDF continuation requires the observed document, page number and character offset');
     const expected = withoutDescriptions(withTaskContext({ oneOf: [
       reviewedRecordingBranch('status', ['recordingId']),
       reviewedRecordingBranch('events', ['recordingId', 'after', 'limit'], ['recordingId']),
       reviewedRecordingBranch('frame', ['recordingId', 'atMs'], ['recordingId']),
-      { type: 'object', properties: { action: { const: 'snapshot' } } },
-      { type: 'object', properties: { action: { enum: previous.properties.action.enum.filter(name => name !== 'snapshot') }, view: false } },
+      { type: 'object', properties: { action: { const: 'snapshot' }, pdfCursor: false } },
+      { type: 'object', properties: { action: { const: 'read' }, view: false } },
+      { type: 'object', properties: {
+        action: { enum: previous.properties.action.enum.filter(name => !['snapshot', 'read'].includes(name)) },
+        view: false, pdfCursor: false,
+      } },
     ] }));
     assert.deepEqual(tool.inputSchema.oneOf, expected.oneOf, 'Read branches retain exact operation fields and task context');
     const { oneOf, ...historicalSchema } = tool.inputSchema;
@@ -275,11 +287,16 @@ test('current catalog matches its live provider schemas and preserves runtime co
   assert.equal(read.inputSchema.properties.expectedUrl,undefined);
   assert.equal(read.inputSchema.properties.expectedDocumentId,undefined);
   const browserAction=catalog.tools().find(tool=>tool.name==='blackice_browser_action');
+  const pdfCursor = { documentId: 'observed-tab:1', startPage: 2, startChar: 0 };
   for (const action of read.inputSchema.properties.action.enum.filter(action => action !== 'recording')) {
     const args = { requestId: 'snapshot-view', action };
     assert.equal(validDirectArguments(args, read.inputSchema), true, action);
     assert.equal(validDirectArguments({ ...args, view: 'structure' }, read.inputSchema), action === 'snapshot', action);
+    assert.equal(validDirectArguments({ ...args, pdfCursor }, read.inputSchema), action === 'read', action);
   }
+  const recordingStatus = { requestId: 'recording-status', action: 'recording', operation: 'status' };
+  assert.equal(validDirectArguments(recordingStatus, read.inputSchema), true);
+  assert.equal(validDirectArguments({ ...recordingStatus, pdfCursor }, read.inputSchema), false);
   assert.ok(browserAction.description.endsWith(BROWSER_CLEANUP_PROTOCOL));
   const action=browserAction.inputSchema;
   for(const name of ['take_ownership','transfer_ownership','debug_reset','stop'])assert.ok(action.properties.action.enum.includes(name));
