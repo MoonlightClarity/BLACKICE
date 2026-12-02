@@ -21,7 +21,7 @@ export function outputBudgetPatch(config,value){
   const raw=String(value??'').trim();
   if(!raw&&supportsAutomaticOutput(config))return {outputTokenPolicy:'provider-default'};
   const maxTokens=Number(raw);
-  if(!raw||!Number.isSafeInteger(maxTokens)||maxTokens<1||maxTokens>128000)
-    throw Error('Enter a whole number from 1 to 128,000, or leave blank for automatic output capacity.');
+  if(!raw||!Number.isSafeInteger(maxTokens)||maxTokens<1)
+    throw Error('Enter a positive whole number, or leave blank for automatic output capacity.');
   return {maxTokens,outputTokenPolicy:'configured-limit'};
 }

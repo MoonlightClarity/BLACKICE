@@ -813,3 +813,23 @@ test('remaining on Accounts preserves native reads; changing tabs and leaving Mo
   gate.resolve({...f.state.codex,models:[{id:'ignored-native',model:'ignored-native'}]});await settle();
   assert.doesNotMatch(f.$('#next-provider-codex-list').textContent,/ignored-native/);
 });
+
+test('delayed provider visibility reply cannot overwrite a newer settings event or unrelated defaults',async t=>{
+  const pending=deferred(),f=await fixture(t,{hook:call=>call.route==='/api/runtime/settings/model-provider-visibility'?pending.promise:undefined});
+  await f.click('[data-provider-hide="gateway"]');
+  const newer={hiddenModelProviders:['gateway','second'],defaultEffort:'high'};
+  f.state.runtimeSettings=structuredClone(newer);f.panel.updateRuntimeSettings(newer);
+  pending.resolve({hiddenModelProviders:['gateway'],defaultEffort:'medium'});await f.idle();
+  assert.deepEqual(f.state.runtimeSettings,newer);
+  assert.deepEqual(f.$('#next-provider-hidden-list').querySelectorAll('[data-provider-restore]').map(node=>node.dataset.providerRestore),['gateway','second']);
+  assert.equal(f.writes().length,1);assert.equal(f.writes()[0].body.providerId,'gateway');
+});
+
+test('duplicate settings delivery does not prevent a provider visibility response from applying',async t=>{
+  const pending=deferred(),initial={hiddenModelProviders:[],defaultEffort:'high'};
+  const f=await fixture(t,{runtimeSettings:initial,hook:call=>call.route==='/api/runtime/settings/model-provider-visibility'?pending.promise:undefined});
+  await f.click('[data-provider-hide="gateway"]');f.panel.updateRuntimeSettings(structuredClone(initial));
+  pending.resolve({...initial,hiddenModelProviders:['gateway']});await f.idle();
+  assert.deepEqual(f.state.runtimeSettings,{...initial,hiddenModelProviders:['gateway']});
+  assert.equal(f.$('[data-provider-restore="gateway"]').textContent,'Restore');
+});

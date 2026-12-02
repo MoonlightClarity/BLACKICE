@@ -11,7 +11,7 @@ const healthy = { ready: true, canEnable: true, detail: 'ready' };
 const missing = { ready: false, canEnable: true, detail: 'disabled' };
 const spec = startupLoginSpec({ executable: 'C:\\Program Files\\BLACKICE\\BLACKICE.exe', profileDir: 'C:\\Users\\Test\\AppData\\Roaming\\Relay' });
 const exactSettings = { openAtLogin: true, launchItems: [{ name: spec.name, path: spec.path, args: spec.args, enabled: true }] };
-const registered = { entryExists: true, commandMatches: true, approval: 'enabled' };
+const registered = { entryExists: true, commandMatches: true, argumentsMatch: true, executableMatches: true, executableExists: true, approval: 'enabled' };
 const unregistered = { entryExists: false, commandMatches: false, approval: 'enabled' };
 const tailscaleRaw = { installed: true, servicePresent: true, serviceAutomatic: true, serviceRunning: true, unattended: true, supported: true, connected: true };
 

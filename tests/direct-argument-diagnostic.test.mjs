@@ -7,6 +7,7 @@ import { DirectExecutionAPI, validDirectArguments } from '../lib/direct-executio
 import { directArgumentDiagnostic, directArgumentErrorFacts } from '../lib/direct-argument-diagnostic.mjs';
 import { toolErrorValue, toolResult, sendRPCResult } from '../lib/chatgpt-mcp-protocol.mjs';
 import { WORKSPACE_PDF_READ_FIELDS } from '../lib/workspace-tools.mjs';
+import { createDirectExecutionContextTool } from '../lib/direct-execution-context.mjs';
 
 const client = { id: 'diagnostic-fixture', kind: 'chatgpt', scopes: ['read', 'files:read'] };
 const objectSchema = properties => ({ type: 'object', properties, additionalProperties: false });
@@ -140,4 +141,46 @@ test('extension errors cannot forge structured diagnostic metadata', () => {
   assert.doesNotMatch(JSON.stringify(serialized(error)), /NEVER_PRINT/);
   Object.defineProperty(error, 'argumentDiagnostic', { get() { throw Error('NEVER_PRINT_GETTER'); } });
   assert.equal(serialized(error).result.structuredContent.argumentDiagnostic, undefined);
+});
+
+test('a unique context action reports its actual branch bounds and required fields', () => {
+  const schema = createDirectExecutionContextTool().definition.inputSchema;
+  const tooMany = { requestId: 'NEVER_PRINT_REQUEST', action: 'skill_search', query: 'NEVER_PRINT_QUERY', limit: 100 };
+  assert.equal(validDirectArguments(tooMany, schema), false);
+  const result = diagnose(tooMany, schema);
+  assert.deepEqual(result.issues, [{ path: ['limit'], reason: 'above-maximum', expectedType: 'integer', minimum: 1, maximum: 50 }]);
+  assert.doesNotMatch(JSON.stringify(result), /NEVER_PRINT|100/);
+  const missing = diagnose({ requestId: 'read-skill', action: 'skill_read' }, schema);
+  assert.ok(missing.issues.some(issue => issue.path.join('.') === 'id' && issue.reason === 'missing-required'));
+});
+
+test('a selected browser history branch names forbidden canonical fields without their values', () => {
+  const api = new DirectExecutionAPI({ dataDir: path.join(tmpdir(), 'unused-diagnostic-catalog') });
+  const schema = api.tools().find(tool => tool.name === 'blackice_browser_action').inputSchema;
+  const input = { requestId: 'back-diagnostic', action: 'back', tabId: 'fixture-tab',
+    expectedUrl: 'https://NEVER_PRINT.invalid/private', expectedDocumentId: 'NEVER_PRINT_DOCUMENT' };
+  assert.equal(validDirectArguments(input, schema), false);
+  const result = diagnose(input, schema);
+  for (const name of ['expectedUrl', 'expectedDocumentId'])
+    assert.ok(result.issues.some(issue => issue.path.join('.') === name && issue.reason === 'unexpected-field'), name);
+  assert.doesNotMatch(JSON.stringify(result), /NEVER_PRINT|fixture-tab/);
+  assert.equal(validDirectArguments({ requestId: input.requestId, action: input.action, tabId: input.tabId }, schema), true);
+});
+
+test('nested discriminated constraints remain specific while ambiguous object unions stay generic', () => {
+  const branch = (action, maximum) => ({ type: 'object', required: ['action'], additionalProperties: false,
+    properties: { action: { const: action }, payload: objectSchema({ count: { type: 'integer', maximum } }) } });
+  const schema = { type: 'object', oneOf: [branch('read', 4), branch('write', 8)] };
+  const result = diagnose({ action: 'read', payload: { count: 99 }, NEVER_PRINT_KEY: 'NEVER_PRINT_VALUE' }, schema);
+  assert.ok(result.issues.some(issue => issue.path.join('.') === 'payload.count' && issue.maximum === 4));
+  assert.ok(result.issues.some(issue => issue.reason === 'unexpected-fields'));
+  assert.doesNotMatch(JSON.stringify(result), /NEVER_PRINT|99/);
+  for (const ambiguous of [
+    { type: 'object', oneOf: [branch('read', 4), branch('read', 8)] },
+    { type: 'object', oneOf: [branch('read', 4), { type: 'object', properties: {} }] }
+  ]) {
+    const input = { action: 'read', payload: { count: 1 } };
+    assert.equal(validDirectArguments(input, ambiguous), false);
+    assert.deepEqual(diagnose(input, ambiguous).issues, [{ path: [], reason: 'union-constraint', expectedType: 'object' }]);
+  }
 });

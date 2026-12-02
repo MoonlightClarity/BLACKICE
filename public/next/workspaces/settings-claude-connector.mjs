@@ -24,7 +24,7 @@ const readableTime = value => {
 export function createClaudeConnectorSettings({ mount, api, notify = () => {} } = {}) {
   if (!mount || typeof api !== 'function') throw Error('Claude connector needs its settings mount and API.');
   let active = false, destroyed = false, fetching = false, busy = false;
-  let current = null, error = '', receipt = '', confirmRevoke = null, timer = null;
+  let current = null, error = '', refreshError = '', receipt = '', confirmRevoke = null, timer = null;
   const selected = new Map();
 
   function saveSelections() {
@@ -36,29 +36,33 @@ export function createClaudeConnectorSettings({ mount, api, notify = () => {} } 
   function render() {
     if (destroyed || !active) return;
     saveSelections();
-    const grants = claudeGrants(current), requests = claudeRequests(current);
-    const chatgptCount = (current?.oauth?.grants || []).filter(grant => grant.kind === 'chatgpt').length;
+    const known = current?.oauth?.healthy !== false && Array.isArray(current?.oauth?.grants) && Array.isArray(current?.oauth?.requests);
+    const waiting = current === null && (fetching || !refreshError);
+    const authorizationStatus = waiting ? 'Checking authorization…' : 'Authorization status unavailable. Check status to retry.';
+    const grants = known ? claudeGrants(current) : [], requests = known ? claudeRequests(current) : [];
+    const chatgptCount = known ? current.oauth.grants.filter(grant => grant.kind === 'chatgpt').length : 0;
     const available = current?.available === true && current?.oauth?.healthy !== false;
     const endpoint = current?.endpoint || current?.setup?.serverUrl || '';
     const locked = busy || fetching;
-    const feedback = error
-      ? '<p class="next-help" role="alert">' + escape(error) + '</p>'
+    const feedbackError = error || (refreshError ? (known ? 'Could not refresh. Showing last checked authorization status. ' : '') + refreshError : '');
+    const feedback = feedbackError
+      ? '<p class="next-help" role="alert">' + escape(feedbackError) + '</p>'
       : receipt ? '<p class="next-help" role="status">' + escape(receipt) + '</p>' : '';
-    const status = !current ? 'Checking connection…'
-      : !available ? 'Unavailable' : grants.length ? 'Access approved; verify tools in the app' : requests.length ? 'Approval needed' : 'Not connected';
+    const status = !current ? waiting ? 'Checking connection…' : 'Status unavailable'
+      : !available ? 'Unavailable' : !known ? 'Status unavailable' : grants.length ? 'Access approved; verify tools in the app' : requests.length ? 'Approval needed' : 'Not connected';
 
     mount.innerHTML = '<div class="next-stack claude-connector-settings">'
       + '<section class="next-card"><h2>Claude connector</h2>'
-      + '<p class="next-help">Claude has a separate connection. ChatGPT stays connected.</p>'
+      + '<p class="next-help">Claude has a separate connection. Its setup does not change ChatGPT connections.</p>'
       + '<div class="next-row"><strong>Claude: ' + escape(status) + '</strong>'
       + '<button type="button" data-claude-action="refresh"' + (locked ? ' disabled' : '') + '>Check status</button>'
       + '<button type="button" data-claude-action="open"' + (locked ? ' disabled' : '') + '>Open Claude connector setup in BLACKICE Browser</button></div>'
-      + (chatgptCount ? '<p class="next-help">ChatGPT: ' + chatgptCount + ' separate active grant' + (chatgptCount === 1 ? '' : 's') + ' (unchanged).</p>' : '<p class="next-help">ChatGPT currently has no active grant; Claude setup will not change that.</p>')
+      + (!known ? '<p class="next-help">' + (waiting ? 'Checking ChatGPT grant status…' : 'ChatGPT grant status unavailable.') + '</p>' : chatgptCount ? '<p class="next-help">ChatGPT: ' + chatgptCount + ' separate active grant' + (chatgptCount === 1 ? '' : 's') + ' (unchanged).</p>' : '<p class="next-help">ChatGPT currently has no active grant; Claude setup will not change that.</p>')
       + (endpoint ? '<p class="next-help">Shared MCP endpoint: <code>' + escape(endpoint) + '</code></p>' : '')
       + (current?.toolCatalog?.toolCount ? '<p class="next-help">Server tools available: ' + escape(current.toolCatalog.toolCount) + '</p>' : '')
       + feedback + '</section>'
       + '<section class="next-card"><h3>Claude authorization</h3>'
-      + (grants.length ? grants.map(grant =>
+      + (!known ? '<p class="next-help" role="status">' + escape(authorizationStatus) + '</p>' : grants.length ? grants.map(grant =>
         '<div class="next-stack"><p><strong>Active Claude grant</strong></p>'
         + '<p class="next-help">Grant: <code>' + escape(grant.id) + '</code><br>Last used: ' + escape(readableTime(grant.lastUsedAt))
         + '<br>Grant expires: ' + escape(readableTime(grant.expiresAt)) + '</p>'
@@ -89,11 +93,12 @@ export function createClaudeConnectorSettings({ mount, api, notify = () => {} } 
     if (destroyed || !active || fetching || busy) return;
     fetching = true;
     if (!quiet) error = '';
+    render();
     try {
-      current = await api('/api/chatgpt-connector');
+      current = await api('/api/chatgpt-connector'); refreshError = '';
       if (!quiet) receipt = '';
     } catch (failure) {
-      error = failure.message || 'Could not retrieve BLACKICE connector status.';
+      refreshError = failure?.message || 'Could not retrieve BLACKICE connector status.';
     } finally {
       fetching = false;
       render();
@@ -150,7 +155,7 @@ export function createClaudeConnectorSettings({ mount, api, notify = () => {} } 
           selected.delete(id);
         }
       }
-      current = await api('/api/chatgpt-connector');
+      current = await api('/api/chatgpt-connector'); refreshError = '';
     } catch (failure) {
       error = failure.message || 'Claude connector action failed.';
       notify(error, true);

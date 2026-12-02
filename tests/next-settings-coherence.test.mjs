@@ -4,6 +4,7 @@ test('incoming app guidance does not point to removed Tools settings',()=>{asser
 import assert from 'node:assert/strict';
 import {planningDOM} from './fixture-planning-dom.mjs';
 import {createSettingsWorkspace} from '../public/next/workspaces/settings.mjs';
+import {createSubscriptionModelSettings} from '../public/next/workspaces/settings-subscriptions.mjs';
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 async function fixture(t,requests=[],modelStatus={},checkFolder){
  const d=planningDOM(t),calls=[],status={connected:true,authenticated:true,models:[],execution:{activeCount:0},...modelStatus};
@@ -90,4 +91,28 @@ test('working folder saves only the currently edited and validated directory',as
  assert.equal(saved.get('blackice.next.cwd'),'old');assert.equal(f.$('#next-settings-cwd').value,'valid');
  await f.click('#next-settings-save-cwd');assert.equal(saved.get('blackice.next.cwd'),'valid');
  assert.match(f.$('#next-settings-cwd-feedback').textContent,/saved/i);
+});
+
+test('explicit Config section changes reveal the start while refresh and reentry preserve scroll',async t=>{
+ const f=await fixture(t),panel=f.mount.querySelector('.next-panel');
+ panel.scrollTop=640;f.workspace.updateStatus({connected:true,authenticated:true,models:[]});assert.equal(panel.scrollTop,640);
+ await f.click('#next-settings-section-general');assert.equal(panel.scrollTop,640);
+ await f.click('#next-settings-section-troubleshooting');assert.equal(panel.scrollTop,0);
+ panel.scrollTop=420;f.workspace.leave();f.workspace.enter();assert.equal(panel.scrollTop,420);
+ await f.click('#next-settings-section-general');assert.equal(panel.scrollTop,0);
+ panel.scrollTop=300;await f.click('#next-settings-section-apps');assert.equal(panel.scrollTop,0);
+ assert.ok(f.calls.every(call=>call.method==='GET'));
+});
+
+test('explicit model subsection navigation resets the containing Config panel only when changing sections',async t=>{
+ const f=planningDOM(t);f.mount.innerHTML='<div class="next-panel"><div id="models-fixture"></div></div>';
+ const panel=f.mount.querySelector('.next-panel');
+ const ui=createSubscriptionModelSettings({mount:f.$('#models-fixture'),api:async()=>({connected:true,authenticated:true,models:[]})},()=>({enter(){},leave(){},destroy(){}}));
+ t.after(()=>ui.destroy());ui.enter();await settle();
+ panel.scrollTop=510;await f.click('#next-models-tab-api');assert.equal(panel.scrollTop,0);
+ panel.scrollTop=270;await f.click('#next-models-tab-api');assert.equal(panel.scrollTop,270);
+ ui.updateStatus({connected:true,authenticated:true});assert.equal(panel.scrollTop,270);
+ ui.leave();ui.enter();assert.equal(panel.scrollTop,270);
+ await f.click('#next-models-tab-accounts');assert.equal(panel.scrollTop,0);
+ assert.equal(f.$('#next-models-tab-accounts').getAttribute('aria-selected'),'true');
 });

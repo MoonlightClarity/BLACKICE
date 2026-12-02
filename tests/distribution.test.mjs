@@ -53,8 +53,8 @@ async function waitForFile(file) {
 }
 
 test('desktop runtime inventory and installer globs cover new helpers without shipping tests or build-only code', async t => {
-  const directory = await temporary(t), included = ['main.mjs', 'startup.mjs', 'restart.mjs', 'runtime-record.mjs', 'preload.cjs', 'future/worker.mjs', 'future/bridge.cjs'];
-  const excluded = ['build-icon.mjs', 'future/worker.test.mjs', 'worker.mjs.currents-backup-fixture', 'old.currents-backup-fixture/worker.mjs', 'electron-builder.yml'];
+  const directory = await temporary(t), included = ['main.mjs', 'startup.mjs', 'restart.mjs', 'runtime-record.mjs', 'preload.cjs', 'idle-interruptions.ps1', 'idle-interruptions-native.ps1', 'native-window-host.cs', 'future/worker.mjs', 'future/bridge.cjs'];
+  const excluded = ['build-icon.mjs', 'upgrade-preflight.ps1', 'future/worker.test.mjs', 'worker.mjs.currents-backup-fixture', 'old.currents-backup-fixture/worker.mjs', 'electron-builder.yml'];
   for (const name of [...included, ...excluded]) { const file = path.join(directory, 'desktop', name); await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, 'disposable fixture'); }
   assert.deepEqual(await desktopRuntimeModules(directory), included.map(name => `desktop/${name}`).sort());
   const config = (await fs.readFile(new URL('../desktop/electron-builder.yml', import.meta.url), 'utf8')).replaceAll('\r\n', '\n');

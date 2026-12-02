@@ -151,7 +151,10 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
   async function selectSection(name){
     if(name==='apps')name=appSections.includes(section)?section:'connector';
     if(destroyed||!['general','troubleshooting',...Object.keys(loaders)].includes(name))return;
-    if(section!==name)panels.get(section)?.instance?.leave?.();
+    if(section!==name){
+      panels.get(section)?.instance?.leave?.();
+      const scrollPanel=mount.querySelector('.next-panel');if(scrollPanel)scrollPanel.scrollTop=0;
+    }
     if(name!=='general')modelPicker.close({restoreFocus:false});
     section=name;const token=++sectionRevision;
     for(const button of sectionButtons){
@@ -162,7 +165,10 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     $('next-settings-recovery').hidden=name!=='recovery';
     f.refresh.hidden=!['general','troubleshooting'].includes(name);
     if(!active)return;
-    if(name==='general'||name==='troubleshooting'){void load();return;}
+    if(name==='general'||name==='troubleshooting'){
+      if(name==='troubleshooting')void restart.reconcile();
+      void load();return;
+    }
     let panel=panels.get(name);
     if(!panel){panel={instance:null,loading:null};panels.set(name,panel);}
     if(!panel.instance){

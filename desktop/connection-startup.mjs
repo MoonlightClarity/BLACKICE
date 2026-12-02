@@ -166,18 +166,24 @@ public static class BlackiceStartupCommandLine {
     if (code == 3) return "disabled";
     return "unknown";
   }
-  public static bool Matches(string command, string executable, string[] expectedArgs) {
-    if (String.IsNullOrWhiteSpace(command)) return false;
+  public static string[] Parse(string command) {
+    if (String.IsNullOrWhiteSpace(command)) return new string[0];
     int count; IntPtr memory = CommandLineToArgvW(command, out count);
     if (memory == IntPtr.Zero) throw new InvalidOperationException("Windows could not parse the startup command.");
     try {
-      if (count != expectedArgs.Length + 1) return false;
-      if (!String.Equals(Marshal.PtrToStringUni(Marshal.ReadIntPtr(memory, 0)), executable, StringComparison.OrdinalIgnoreCase)) return false;
-      for (int i = 0; i < expectedArgs.Length; i++) {
-        if (!String.Equals(Marshal.PtrToStringUni(Marshal.ReadIntPtr(memory, (i + 1) * IntPtr.Size)), expectedArgs[i], StringComparison.Ordinal)) return false;
-      }
-      return true;
+      string[] result = new string[count];
+      for (int i = 0; i < count; i++) result[i] = Marshal.PtrToStringUni(Marshal.ReadIntPtr(memory, i * IntPtr.Size));
+      return result;
     } finally { LocalFree(memory); }
+  }
+  public static bool Matches(string command, string executable, string[] expectedArgs) {
+    string[] arguments = Parse(command);
+    if (arguments.Length != expectedArgs.Length + 1) return false;
+    if (!String.Equals(arguments[0], executable, StringComparison.OrdinalIgnoreCase)) return false;
+    for (int i = 0; i < expectedArgs.Length; i++) {
+      if (!String.Equals(arguments[i + 1], expectedArgs[i], StringComparison.Ordinal)) return false;
+    }
+    return true;
   }
 }
 '@ | Out-Null
@@ -189,7 +195,7 @@ $ErrorActionPreference = 'Stop'
 $spec = ${psValue(spec)}
 ${STARTUP_COMMANDLINE_NATIVE}
 $run = $null; $approved = $null
-$result = [ordered]@{ entryExists = $false; commandMatches = $false; approval = 'enabled' }
+$result = [ordered]@{ entryExists = $false; commandMatches = $false; argumentsMatch = $null; executableMatches = $null; executableExists = $null; approval = 'enabled' }
 try {
   # OpenSubKey(..., false) is read-only and never creates a missing key.
   $run = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Run', $false)
@@ -197,7 +203,16 @@ try {
     $result.entryExists = $true
     $raw = $run.GetValue($spec.name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
     if ($run.GetValueKind($spec.name) -eq [Microsoft.Win32.RegistryValueKind]::String -and $raw -is [string]) {
-      $result.commandMatches = [BlackiceStartupCommandLine]::Matches($raw, $spec.path, [string[]]$spec.args)
+      $arguments = [BlackiceStartupCommandLine]::Parse($raw)
+      if ($arguments.Count -gt 0 -and [IO.Path]::IsPathRooted($arguments[0])) {
+        $result.argumentsMatch = [BlackiceStartupCommandLine]::Matches($raw, $arguments[0], [string[]]$spec.args)
+        $result.executableMatches = [string]::Equals($arguments[0], $spec.path, [StringComparison]::OrdinalIgnoreCase)
+        try {
+          $item = Get-Item -LiteralPath $arguments[0] -Force -ErrorAction Stop
+          $result.executableExists = -not $item.PSIsContainer
+        } catch [System.Management.Automation.ItemNotFoundException] { $result.executableExists = $false }
+        $result.commandMatches = $result.argumentsMatch -and $result.executableMatches
+      }
     }
   }
   $approved = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', $false)
@@ -216,8 +231,15 @@ try {
 }
 
 export function loginStartupState(settings, tasks, spec, registry) {
-  if (registry?.entryExists === true && registry.commandMatches === true && registry.approval === 'enabled') return { ready: true, canEnable: true, detail: 'This BLACKICE profile starts in the background when this Windows account signs in.' };
-  if (registry?.entryExists === true) return { ready: false, canEnable: false, detail: 'The BLACKICE startup entry is disabled, differs from this profile, or has an unrecognized Windows startup state. It was preserved; review Windows startup settings.' };
+  if (registry?.approval === 'disabled') return { ready: false, canEnable: false, detail: 'Windows has disabled this BLACKICE startup entry. Your choice was preserved; enable it in Windows startup settings when wanted.' };
+  if (registry?.entryExists === true) {
+    if (registry.approval !== 'enabled') return { ready: false, canEnable: false, detail: 'Windows returned an unrecognized approval state for this BLACKICE startup entry. It was preserved; review Windows startup settings.' };
+    if (registry.commandMatches === true && registry.executableExists === true) return { ready: true, canEnable: true, detail: 'This BLACKICE profile starts in the background when this Windows account signs in.' };
+    if (registry.argumentsMatch === false) return { ready: false, canEnable: false, detail: 'The BLACKICE startup entry uses a different profile or launch arguments. It was preserved; verify the existing command in Windows startup settings.' };
+    if ((registry.commandMatches === true || registry.argumentsMatch === true) && registry.executableExists === false) return { ready: false, canEnable: false, detail: 'The BLACKICE startup entry points to an executable that no longer exists. Reinstalling or updating BLACKICE can repair a recognized previous installation path while preserving your startup choice.' };
+    if (registry.argumentsMatch === true && registry.executableMatches === false && registry.executableExists === true) return { ready: false, canEnable: false, detail: 'The BLACKICE startup entry launches another existing installation. It was preserved; verify which installation should start with this profile.' };
+    return { ready: false, canEnable: false, detail: 'The command or executable for this BLACKICE startup entry could not be verified. Existing startup settings were preserved.' };
+  }
   if (registry?.entryExists !== false || registry?.approval !== 'enabled') return { ready: false, canEnable: false, detail: 'The current-user BLACKICE startup entry could not be verified. Existing startup settings were preserved.' };
   if (tasks?.relatedTask === true) return { ready: false, canEnable: false, detail: 'An existing BLACKICE-related scheduled task manages startup. It was preserved; verify its account, profile and trigger in Task Scheduler.' };
   // The lossy Electron getter is only a conservative duplication hint. It can

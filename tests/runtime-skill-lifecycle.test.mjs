@@ -132,3 +132,32 @@ test('Runtime ignores late detail responses after leaving, reentering and destro
  assert.equal(f.mount.children.length,0);
  assert.ok(f.calls.every(call=>call.method==='GET'));
 });
+
+test('Runtime explicit rename preserves YAML comments, BOM, CRLF and fenced headings',async t=>{
+ const f=await runtimeSkillsFixture(t);await selectRuntimeSkill(f,f.alpha);
+ const front='\uFEFF---\r\n# Metadata notes\r\ndescription: Keep exactly this metadata\r\n---\r\n';
+ const examples='~~~md\r\n# Example heading\r\n~~~\r\n';
+ const content=front+examples+'# Alpha fixture\r\n\r\nExact instructions.\r\n';
+ await f.input('#runtime-text',content);await f.input('#runtime-title','Renamed body title');
+ await f.$('#runtime-editor').dispatch('submit');
+ const expected=front+examples+'# Renamed body title\r\n\r\nExact instructions.\r\n';
+ await waitFor(async()=> (await f.catalog.detail({id:f.alpha.id})).content===expected,'frontmatter-safe rename');
+ const saved=await f.catalog.detail({id:f.alpha.id});assert.equal(saved.title,'Renamed body title');
+ assert.equal(saved.content,expected);assert.equal(f.$('#runtime-title').value,'Renamed body title');
+});
+
+test('Runtime creation inserts or replaces only the body title after YAML frontmatter',async t=>{
+ const f=await runtimeSkillsFixture(t);
+ for(const hasHeading of [false,true]){
+  const title=hasHeading?'Created body replacement':'Created body insertion';
+  const front='---\n# Metadata notes\ndescription: Keep metadata\n---\n';
+  const body=hasHeading?'# Old body heading\n\nInstructions.\n':'Instructions.\n';
+  await f.click('#runtime-add');f.$('#runtime-new-kind').value='skill';
+  await f.input('#runtime-new-title',title);await f.input('#runtime-new-text',front+body);
+  await f.$('#runtime-new-form').dispatch('submit');
+  const expected=front+'# '+title+'\n\nInstructions.\n';
+  await waitFor(()=>f.$('#runtime-text').value===expected,'frontmatter-safe creation');
+  const created=(await f.catalog.list({source:'user'})).entries.find(row=>row.title===title);
+  assert.ok(created);assert.equal((await f.catalog.detail({id:created.id})).content,expected);
+ }
+});

@@ -16,14 +16,14 @@ const catalog=[
   model('alpha::unknown',{contextWindowTokens:null,supportsTools:false}),
   model('zeta::other',{contextWindowTokens:64000,...free,supportsTools:false}),
 ];
-function fixture(t,{models=catalog,selected='default',hidden=[],modelProviders=providers,subscriptionProviders=[],onEnableProvider,onSetupProvider,api}={}){
+function fixture(t,{models=catalog,selected='default',hidden=[],modelProviders=providers,subscriptionProviders=[],onEnableProvider,onSetupProvider,onOpenAvailability,api}={}){
   const dom=planningDOM(t),select=dom.element('select');select.id='test-model';dom.mount.append(select);
   const choices=[{id:'default',label:'Automatic'},...models.map(item=>({id:item.id,label:item.displayName,disabled:item.available===false}))];
   if(!choices.some(item=>item.id===selected))choices.push({id:selected,label:selected,disabled:true});
   for(const item of choices){const option=dom.element('option');option.setAttribute('value',item.id);option.textContent=item.label;select.append(option);}select.value=selected;
   const changes=[];select.dispatchEvent=event=>{void select.dispatch(event.type,{target:select},true);return true;};select.addEventListener('change',()=>changes.push(select.value));
   let status={providers:modelProviders,subscriptionProviders,models,runtimeSettings:{hiddenModelProviders:hidden}};
-  const picker=createGroupedModelPicker({select,api,onSetupProvider,onEnableProvider:onEnableProvider&&(async id=>{
+  const picker=createGroupedModelPicker({select,api,onSetupProvider,onOpenAvailability,onEnableProvider:onEnableProvider&&(async id=>{
     const fresh=await onEnableProvider(id);
     if(fresh){status={...status,...fresh};for(const choice of choices){const metadata=(status.models||[]).find(model=>model.id===choice.id);if(metadata)choice.disabled=metadata.available===false;}picker.update({models:choices,status,selected:select.value});}
     return fresh;
@@ -307,4 +307,67 @@ test('a delayed visibility response cannot undo newer settings from another wind
   release({hiddenModelProviders:['zeta']});await pending;
   assert.deepEqual(f.groups().map(group=>group.dataset.modelProvider),['alpha','zeta']);
   assert.equal(f.select.value,'alpha::free-low');assert.deepEqual(f.changes,[]);
+});
+
+test('request health and catalog observation updates leave open picker controls, focus and scroll intact',async t=>{
+  const f=fixture(t,{api:async()=>({})});await f.open();await f.expand('alpha');
+  const results=f.panel().querySelector('.next-model-picker-results');
+  const action=()=>f.panel().querySelectorAll('[data-provider-action]').find(node=>node.dataset.providerId==='alpha'&&node.dataset.providerAction==='hide');
+  const focused=action(),group=f.groups()[0],row=f.rows().find(node=>node.dataset.modelValue==='alpha::free-low');
+  focused.focus();results.scrollTop=175;
+  f.update({providers:providers.map(provider=>({...provider,updatedAt:'2026-12-02T06:00:00Z',lastSuccessAt:'2026-12-02T06:00:01Z',lastFailure:null})),
+    models:catalog.map(model=>({...model,contextWindowObservedAt:'2026-12-02T06:00:02Z',modelLimitLookup:{status:'resolved',checkedAt:'2026-12-02T06:00:02Z'}}))});
+  assert.equal(action(),focused);assert.equal(focused.isConnected,true);assert.equal(f.groups()[0],group);assert.equal(f.rows().find(node=>node.dataset.modelValue==='alpha::free-low'),row);
+  assert.equal(f.document.activeElement,focused);assert.equal(results.scrollTop,175);
+  assert.equal(f.select.value,'default');assert.deepEqual(f.changes,[]);
+});
+
+test('necessary picker changes preserve provider action focus and scroll while updating availability',async t=>{
+  const f=fixture(t,{api:async()=>({})});await f.open();await f.expand('alpha');
+  const results=f.panel().querySelector('.next-model-picker-results');
+  const action=()=>f.panel().querySelectorAll('[data-provider-action]').find(node=>node.dataset.providerId==='alpha'&&node.dataset.providerAction==='hide');
+  action().focus();results.scrollTop=175;
+  f.update({models:catalog.map(model=>model.id==='alpha::free-low'?{...model,available:false,availabilityReason:'Connection needs attention.'}:model)});
+  const row=f.rows().find(node=>node.dataset.modelValue==='alpha::free-low');
+  assert.equal(row.disabled,true);assert.match(row.getAttribute('aria-description'),/needs attention/);
+  assert.equal(f.document.activeElement,action());assert.equal(results.scrollTop,175);
+  await f.query('free');assert.equal(results.scrollTop,0,'A new search starts at its first result.');
+  assert.equal(f.select.value,'default');assert.deepEqual(f.changes,[]);
+});
+
+test('picker counts concrete same-named connections and explains visible, matching and hidden scope',async t=>{
+  const ids=['one','two','three'],sameNames=ids.map(id=>({id,name:'Custom API',type:'compatible',models:[{id:'shared'}]}));
+  const f=fixture(t,{modelProviders:sameNames,models:ids.map(id=>model(id+'::shared')),api:async()=>({})});await f.open();
+  const summary=()=>f.panel().querySelector('.next-model-picker-summary').textContent;
+  assert.equal(f.groups().length,3);assert.equal(summary(),'3 visible models across 3 connections.');
+  f.update({runtimeSettings:{hiddenModelProviders:['two']}});
+  assert.equal(f.groups().length,2);assert.equal(summary(),'2 visible models across 2 connections. 1 hidden connection. Restore in Hidden providers.');
+  await f.query('one');assert.equal(summary(),'1 matching model across 1 connection.');
+  await f.query('two');assert.equal(summary(),'No visible models match. 1 hidden connection matches. Restore in Hidden providers.');
+  assert.equal(f.panel().querySelectorAll('[data-provider-action="restore"]').length,1);
+  assert.equal(f.select.value,'default');assert.deepEqual(f.changes,[]);
+});
+
+test('unchanged asynchronous availability does not detach controls while actual unavailability still updates',async t=>{
+  let deliver,checks=0;const pending=new Promise(resolve=>deliver=resolve);
+  const f=fixture(t,{api:async()=>({}),onOpenAvailability:()=>++checks===1?pending:Promise.resolve({'alpha::free-low':'Model file is unavailable.'})});
+  await f.open();await f.expand('alpha');
+  const action=f.panel().querySelectorAll('[data-provider-action]').find(node=>node.dataset.providerId==='alpha'&&node.dataset.providerAction==='hide');
+  action.focus();deliver({});await new Promise(setImmediate);
+  assert.equal(action.isConnected,true);assert.equal(f.document.activeElement,action);
+  f.picker.close();await f.open();await f.expand('alpha');
+  const unavailable=f.rows().find(node=>node.dataset.modelValue==='alpha::free-low');
+  assert.equal(unavailable.disabled,true);assert.match(unavailable.textContent,/Model file is unavailable/);
+  assert.equal(f.select.value,'default');assert.deepEqual(f.changes,[]);
+});
+
+test('provider fallback identity changes update grouping and an active provider-name search',async t=>{
+  const f=fixture(t,{models:[model('alpha::one')],modelProviders:[{providerId:'other',name:'Shared connection'}]});await f.open();
+  assert.match(f.groups()[0].querySelector('summary').textContent,/alpha/);
+  f.update({providers:[{providerId:'alpha',name:'Shared connection'}]});
+  assert.match(f.groups()[0].querySelector('summary').textContent,/Shared connection/);
+  await f.query('shared connection');assert.equal(f.groups().length,1);
+  f.update({providers:[{providerId:'other',name:'Shared connection'}]});
+  assert.equal(f.groups().length,0);
+  assert.equal(f.select.value,'default');assert.deepEqual(f.changes,[]);
 });

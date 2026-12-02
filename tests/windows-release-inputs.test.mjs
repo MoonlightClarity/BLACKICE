@@ -140,7 +140,7 @@ test('versioned release notes no longer enter future packages', () => {
 
 
 test('Windows installer native helpers use exact approved paths without permitting arbitrary PowerShell or C# files', async () => {
-  for (const file of ['desktop/make-icon.ps1', 'desktop/native-window-host.cs', 'desktop/native-window-host.ps1', 'desktop/installed-app-icons.cs', 'desktop/native-app-launcher.cs', 'desktop/native-foreground-guard.cs']) {
+  for (const file of ['desktop/idle-interruptions.ps1', 'desktop/idle-interruptions-native.ps1', 'desktop/make-icon.ps1', 'desktop/native-window-host.cs', 'desktop/native-window-host.ps1', 'desktop/installed-app-icons.cs', 'desktop/native-app-launcher.cs', 'desktop/native-foreground-guard.cs']) {
     assert.equal(approvedWindowsPackageFile(file, '2.35.2'), true, file);
     assert.equal((await fs.stat(new URL('../' + file, import.meta.url))).isFile(), true, file);
   }

@@ -80,7 +80,7 @@ test('desktop login adapter verifies the named registry entry despite Electron 4
     if (script === TAILSCALE_STARTUP_INSPECT) return JSON.stringify({ installed: true, servicePresent: true, serviceAutomatic: true, serviceRunning: true, supported: true, unattended: true, connected: true });
     if (script === loginStartupInspectScript(spec)) {
       registryReads++;
-      return JSON.stringify({ entryExists: Boolean(registered), commandMatches: Boolean(registered) && proofMode !== 'different-command', approval: proofMode === 'disabled' ? 'disabled' : proofMode === 'unknown-approval' ? 'unknown' : 'enabled' });
+      return JSON.stringify({ entryExists: Boolean(registered), executableExists: Boolean(registered), commandMatches: Boolean(registered) && proofMode !== 'different-command', approval: proofMode === 'disabled' ? 'disabled' : proofMode === 'unknown-approval' ? 'unknown' : 'enabled' });
     }
     assert.equal(script, scheduledStartupInspectScript(spec), 'Only the fixed read-only startup probes may run.');
     return '{"relatedTask":false}';

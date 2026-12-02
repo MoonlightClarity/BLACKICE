@@ -60,8 +60,10 @@ const skillCategory=item=>'category:'+(GENERAL_SKILLS.has(item.id)?'General meth
 // The Markdown document remains authoritative. Only an explicit name edit
 // changes its title; body-only edits must not rewrite front matter or headings.
 function skillWithTitle(body,title){
- let offset=0,fence;
- for(const line of body.match(/[^\r\n]*(?:\r\n|\n|\r|$)/g)||[]){
+ const front=/^\uFEFF?---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/.exec(body);
+ const at=front?.[0].length??(body.startsWith('\uFEFF')?1:0);
+ let offset=at,fence;
+ for(const line of body.slice(at).match(/[^\r\n]*(?:\r\n|\n|\r|$)/g)||[]){
   const bare=line.replace(/[\r\n]+$/,'');
   const marker=/^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(bare);
   if(fence){
@@ -73,8 +75,7 @@ function skillWithTitle(body,title){
   }
   offset+=line.length;
  }
- const front=/^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(body);
- const at=front?.[0].length??(body.startsWith('\uFEFF')?1:0),eol=body.includes('\r\n')?'\r\n':'\n';
+ const eol=body.includes('\r\n')?'\r\n':'\n';
  return body.slice(0,at)+(at&& !/[\r\n]$/.test(body.slice(0,at))?eol:'')+'# '+title+eol+eol+body.slice(at);
 }
 function layerGroup(id,role){

@@ -42,11 +42,13 @@ async function waitJob(api, jobId, who = client) {
   throw new Error('The fixture job did not settle.');
 }
 
-test('MCP discovery preserves browser schemas and advertises transport scope without granting action scopes', async t => {
+test('MCP discovery preserves complete browser fields and advertises transport scope without granting action scopes', async t => {
   const { api, directory, calls } = await fixture(t), connector = new ChatGPTConnector({ dataDir: directory, execution: api, planning: { tools: () => [], call: async () => { throw new Error('Discovery must not execute planning tools.'); } }, oauth: {} });
   for (const [name, scope] of [['blackice_browser_action', 'browser:write'], ['blackice_browser_read', 'browser:read']]) {
     const runtime = api.tools().find(tool => tool.name === name), exposed = connector.tools().find(tool => tool.name === name);
-    assert.deepEqual(exposed.inputSchema, runtime.inputSchema);
+    const {oneOf, anyOf, ...completeFields} = runtime.inputSchema;
+    assert.deepEqual(exposed.inputSchema, completeFields);
+    assert.ok(oneOf?.length, 'Canonical action alternatives remain enforced by execution.');
     // MCP discovery advertises the shared OAuth transport authorization, not the action grant.
     assert.deepEqual(exposed.securitySchemes, [{ type: 'oauth2', scopes: ['read'] }]);
     assert.deepEqual(exposed._meta.securitySchemes, exposed.securitySchemes);
@@ -68,6 +70,49 @@ test('MCP discovery preserves browser schemas and advertises transport scope wit
   assert.equal(validDirectArguments({ requestId: 'null-parent', action: 'tab_move', tabId: 'one', parentTabId: null }, tool.inputSchema), true);
   assert.equal(validDirectArguments({ requestId: 'bad-parent', action: 'tab_move', tabId: 'one', parentTabId: {} }, tool.inputSchema), false);
   assert.equal(validDirectArguments({ requestId: 'long-prompt', action: 'interaction', promptText: 'x'.repeat(4097) }, tool.inputSchema), false);
+});
+
+test('compact discovery retains complete fields while canonical browser admission still rejects invalid combinations', async t => {
+  const { api, directory, calls } = await fixture(t);
+  const connector = new ChatGPTConnector({ dataDir: directory, execution: api,
+    planning: { tools: () => [], call: async () => assert.fail('No planning action is expected.') }, oauth: {} });
+  const action = connector.tools().find(tool => tool.name === 'blackice_browser_action');
+  const read = connector.tools().find(tool => tool.name === 'blackice_browser_read');
+  for (const tool of [action, read]) {
+    const canonical = api.tools().find(item => item.name === tool.name).inputSchema;
+    assert.equal(tool.inputSchema.type, 'object');
+    assert.equal(tool.inputSchema.oneOf, undefined);
+    assert.equal(tool.inputSchema.anyOf, undefined);
+    assert.deepEqual(tool.inputSchema.required, canonical.required);
+    assert.deepEqual(tool.inputSchema.properties, canonical.properties);
+    assert.equal(tool.inputSchema.additionalProperties, false);
+    assert.equal(tool.inputSchema.properties.requestId.maxLength, 120);
+    assert.equal(tool.inputSchema.properties.tabId.maxLength, 200);
+    assert.equal(tool.inputSchema.properties.taskContext.maxLength, 256);
+    assert.ok(canonical.oneOf.length, 'Discovery does not remove canonical admission alternatives.');
+  }
+  assert.equal(action.inputSchema.properties.observationReceipt.maxLength, 80);
+  assert.equal(action.inputSchema.properties.expectedUrl.maxLength, 20000);
+  assert.equal(read.inputSchema.properties.limit.maximum, 256);
+  assert.match(action.description, /Back, forward, reload and close.*omit expectedUrl and expectedDocumentId/);
+  const invalid = [
+    ['blackice_browser_action', {action:'back',tabId:'one',expectedUrl:'https://example.test/',expectedDocumentId:'one:1'}],
+    ['blackice_browser_action', {action:'fill',tabId:'one',ref:'name-field',text:'First',value:'Second'}],
+    ['blackice_browser_action', {action:'click',tabId:'one',ref:'name-field',x:10,y:10,expectedUrl:'https://example.test/',expectedDocumentId:'one:1'}],
+    ['blackice_browser_read', {action:'read',tabId:'one',view:'structure'}],
+    ['blackice_browser_read', {action:'snapshot',tabId:'one',pdfCursor:{documentId:'one:1',startPage:1,startChar:0}}],
+  ];
+  for (const [index,[name,args]] of invalid.entries()) {
+    await assert.rejects(api.call(name, {requestId:'canonical-rejection-'+index,...args}, client), {code:'DIRECT_REQUEST_INVALID'});
+  }
+  assert.deepEqual(calls, [], 'Invalid combinations never reach the browser driver.');
+  assert.equal((await api.listJobs(client)).total, 0, 'Invalid combinations do not create durable jobs.');
+  for (const [name,args] of [
+    ['blackice_browser_action',{action:'back',tabId:'one'}],
+    ['blackice_browser_action',{action:'fill',tabId:'one',ref:'name-field',text:''}],
+    ['blackice_browser_read',{action:'snapshot',tabId:'one',view:'structure'}],
+    ['blackice_browser_read',{action:'read',tabId:'one',pdfCursor:{documentId:'one:1',startPage:1,startChar:0}}],
+  ]) assert.equal(validDirectArguments({requestId:'canonical-valid',...args}, api.tools().find(tool=>tool.name===name).inputSchema), true);
 });
 
 test('direct read discovery matches current-page observation while input actions retain their guards', async t => {

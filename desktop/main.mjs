@@ -32,6 +32,7 @@ import { DESKTOP_RESTART_ORIGIN_ENV } from '../lib/desktop-restart-origin.mjs';
 import { credentialTemporaryProtection } from '../lib/credential-temp-protection.mjs';
 import { DesktopStartup, createStartupIndicator } from './startup.mjs';
 import { createDesktopConnectionStartup } from './connection-startup.mjs';
+import { maintainInstalledStartup } from './startup-install-maintenance.mjs';
 import { createDesktopIdleInterruptions } from './idle-interruptions.mjs';
 import { DesktopRendererRecovery } from './renderer-recovery.mjs';
 import { electronExitReceipt } from './electron-exit-diagnostics.mjs';
@@ -567,6 +568,14 @@ if (!app.requestSingleInstanceLock({ headless: launch.headless, background: laun
     await startup.step(() => diagnostics.init());
     await startup.step(() => diagnostics.record({ component: 'electron-crashpad', event: localCrashReportsEnabled ? 'local_enabled' : 'unavailable', mode: 'local-only', uploadToServer: false }));
     await startup.step(() => diagnostics.record({ component: 'desktop', event: 'started' }));
+    if (process.platform === 'win32' && app.isPackaged && process.argv.includes('--updated')) {
+      try {
+        const receipt = await maintainInstalledStartup({ executable: process.execPath, profileDir: app.getPath('userData'), packaged: app.isPackaged });
+        await diagnostics.record({ component: 'connection-startup', event: 'install_maintenance', ...receipt });
+      } catch (error) {
+        void diagnostics.recordError('connection-startup', 'install_maintenance_failed', error).catch(() => console.warn('BLACKICE startup maintenance could not be recorded.'));
+      }
+    }
     if(maintenanceReceipt)void diagnostics.record({component:'maintenance',event:maintenanceReceipt.status==='completed'?(maintenanceReceipt.mode==='backup'?'backup_completed':'restore_completed'):'maintenance_failed',...(maintenanceReceipt.status==='failed'?{level:'error',code:maintenanceReceipt.code}:{})});
     Menu.setApplicationMenu(null);
     const userData = app.getPath('userData');

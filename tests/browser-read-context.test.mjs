@@ -30,10 +30,54 @@ function domFixture(children, protectedFields = []) {
   const descendants = nodes => nodes.flatMap(node => [node, ...descendants(node.children || [])]);
   const key = '__snapshot_fixture', document = { forms: [], title: 'Role fixture', readyState: 'complete', documentElement: { children: [element('body', '', { children })] }, getElementById: () => null,
     querySelectorAll: selector => selector === 'input,select,textarea' ? descendants(children).filter(node => ['INPUT', 'SELECT', 'TEXTAREA'].includes(node.tagName)) : [] };
+  const linkParents = (node, parent = null) => {
+    node.parentNode = parent; node.parentElement = parent?.tagName ? parent : null;
+    for (const child of node.childNodes || node.children || []) linkParents(child, node);
+    if (node.shadowRoot) { node.shadowRoot.host = node; linkParents(node.shadowRoot); }
+  };
+  linkParents(document.documentElement);
   const context = vm.createContext({ document, location: { href: 'https://jobs.example.test/role' }, getComputedStyle: el => ({ display: el.hidden ? 'none' : 'block', visibility: el.invisible ? 'hidden' : 'visible' }), [key]: { document, prefix: 'old', credentialFields: new WeakSet(protectedFields) } });
   const run = (query = '', readContext = false) => JSON.parse(JSON.stringify(vm.runInContext(`(${snapshotSource})(${JSON.stringify(key)},"current",${JSON.stringify(query)},${readContext},((el,role=(${browserControlRole})(el))=>(${browserControlDescriptor})(el,role)),${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()})`, context)));
   return { key, context, run };
 }
+test('closed native details omit body controls, text and semantic records while preserving the first summary', () => {
+  const summaryChild = element('button', 'Summary action');
+  const summary = element('summary', 'Disclosure', {children:[summaryChild]});
+  const button = element('button', 'Collapsed action');
+  const status = element('output', 'Collapsed status', {id:'collapsed-status'});
+  status.attributes = [{name:'id',value:'collapsed-status'}];
+  const laterSummary = element('summary', 'Later summary');
+  const nestedButton = element('button', 'Nested collapsed action');
+  const nested = element('details', '', {open:false,children:[element('summary','Nested disclosure'),nestedButton]});
+  const details = element('details', 'Direct collapsed text', {open:false,children:[summary,button,status,laterSummary,nested]});
+  const f = domFixture([details,element('p','Visible after disclosure')]);
+  const originalQuery = f.context.document.querySelectorAll;
+  f.context.document.querySelectorAll = selector =>
+    selector === 'output,[role="status"],[role="alert"],tr' || selector === '#collapsed-status' ? [status] : originalQuery(selector);
+  f.context.CSS = {escape:value=>value};
+  // A focus/region priority pass must not bypass the disclosure visibility.
+  f.context.document.activeElement = button;
+  const closed = f.run();
+  assert.ok(closed.elements.some(item=>item.tag==='summary'&&item.name.includes('Disclosure')));
+  assert.ok(closed.elements.some(item=>item.name==='Summary action'));
+  assert.ok(!closed.elements.some(item=>/Collapsed|Later summary|Nested/.test(item.name)));
+  assert.doesNotMatch(closed.text,/Collapsed|Direct collapsed|Later summary|Nested/);
+  assert.match(closed.text,/Visible after disclosure/);
+  assert.equal(closed.semanticRecords,undefined);
+  assert.deepEqual(f.run('Collapsed').elements,[]);
+  assert.equal(f.run('Collapsed',true).text,'');
+  details.open = true;
+  const opened = f.run();
+  assert.ok(opened.elements.some(item=>item.name==='Collapsed action'));
+  assert.ok(opened.elements.some(item=>item.name==='Later summary'));
+  assert.ok(opened.elements.some(item=>item.name==='Nested disclosure'));
+  assert.ok(!opened.elements.some(item=>item.name==='Nested collapsed action'));
+  assert.match(opened.text,/Direct collapsed text/);
+  assert.deepEqual(opened.semanticRecords.map(item=>item.text),['Collapsed status']);
+  nested.open = true;
+  assert.ok(f.run().elements.some(item=>item.name==='Nested collapsed action'));
+});
+
 test('native snapshot distinguishes unchecked, selected and unknown controls in the observed form', () => {
   const form = {id:'app-form'};
   const fields = [element('input','',{type:'checkbox',checked:false,form,attributes:{'aria-label':'Consent'}}),

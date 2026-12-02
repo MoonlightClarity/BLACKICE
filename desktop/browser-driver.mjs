@@ -83,7 +83,7 @@ const folderName = value => {
   return value.trim();
 };
 const capacityError = (message, code) => Object.assign(error(message), { code, actionDispatched: false, [capacityAdmissionRejected]: true });
-const navigationFailure = tab => Object.assign(error(`The browser could not load the requested page: ${String(tab.loadError || 'navigation failed').slice(0, 1000)}`), { code: 'BROWSER_NAVIGATION_FAILED', actionDispatched: tab.navigationDispatched === true });
+const navigationFailure = (tab, actionDispatched) => Object.assign(error(`The browser could not load the requested page: ${String(tab.loadError || 'navigation failed').slice(0, 1000)}`), { code: 'BROWSER_NAVIGATION_FAILED', actionDispatched: actionDispatched === true });
 const rendererFailure = (tab, actionDispatched = false) => Object.assign(error(`This browser page stopped unexpectedly (${tab.rendererFailure?.reason || 'unknown'}). Reload or navigate this tab explicitly, then inspect it before repeating any action.`), { code: 'BROWSER_RENDERER_GONE', actionDispatched });
 const disposedFrame = reason => /\brender frame was disposed\b/i.test(String(reason?.message || reason));
 // Match ordinary file-picker metadata without changing the selected bytes/name.
@@ -167,6 +167,21 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   let state = globalThis[key];
   if (!state || state.document !== document || state.prefix !== prefix) state = globalThis[key] = { document, prefix, documentId: Math.random().toString(36).slice(2), elements: new Map(), identities: new Map(), descriptors: new WeakMap(), ids: new WeakMap(), next: 0 };
   const items = [], text = []; let scanned = 0, truncated = false, visibleControlsUnderHiddenAncestor = 0;
+  // Closed native disclosures may retain descendant layout boxes. Only the
+  // first summary subtree is rendered until details.open becomes true.
+  const hiddenByClosedDetails = element => {
+    let child = element;
+    for (let depth = 0; child && depth < 128; depth++) {
+      const parent = child.assignedSlot || child.parentNode || child.parentElement || child.host;
+      if (!parent) return false;
+      if (parent.tagName === 'DETAILS' && !parent.open) {
+        const summary = [...(parent.children || [])].find(node => node.tagName === 'SUMMARY');
+        if (child !== summary) return true;
+      }
+      child = parent;
+    }
+    return false;
+  };
   const normalized = value => String(value || '').replace(/\s+/g, ' ').trim();
   const contextual = Boolean(readContext && query), needle = String(query || '').toLowerCase();
   let previousText, following = 0, matches = 0, textScanned = 0, textIndex = 0, textChars = 0, lastTextIndex = -1;
@@ -327,6 +342,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   } catch { interactionFailure('focused-element', 'exception'); }
   const regionSelector = 'dialog[open],[role="dialog"],[role="alertdialog"],[role="listbox"],[role="menu"],[popover]';
   const addRegion = (element, source) => {
+    if (hiddenByClosedDetails(element)) return null;
     if (regionNodes.has(element)) return regionNodes.get(element);
     if (regionCandidates.has(element)) return null;
     if (regionCandidates.size >= 64 || interactionRegions.length >= 8) { interactionTruncated = true; return null; }
@@ -370,7 +386,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
         const branch = stack[stack.length - 1];
         if (branch.index >= branch.children.length) { stack.pop(); continue; }
         const element = branch.children[branch.index++];
-        if (!element?.tagName) continue;
+        if (!element?.tagName || hiddenByClosedDetails(element)) continue;
         discovered++;
         if (element.getAttribute('aria-expanded') === 'true' &&
             (element.getAttribute('aria-controls') || element.getAttribute('aria-owns'))) {
@@ -409,6 +425,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   function walk(root, hiddenAncestor = false, passageEligible = true) {
     const includeText = query && !readContext && passageEligible && !items.length && !matchedPassage && passageNodes < 16000;
     for (const el of (includeText ? root.childNodes || root.children : root.children) || []) {
+      if (hiddenByClosedDetails(el)) continue;
       if (el.nodeType === 3) {
         if (!items.length && !matchedPassage && passageNodes < 16000) observePassageText(el);
         continue;
@@ -479,7 +496,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
             ...(['INPUT','SELECT','TEXTAREA','BUTTON'].includes(el.tagName) && typeof el.form?.id === 'string' && el.form.id && el.form.id.length <= 200 ? { formId: el.form.id } : {}), ...(el.getAttribute('aria-expanded') ? { expanded: el.getAttribute('aria-expanded') } : {}), ...(el.tagName === 'A' ? { href: el.href } : {}), ...(el.tagName === 'SELECT' ? { options: [...el.options].slice(0, 80).map(o => ({ value: o.value, label: o.label })) } : {}) });
         }
       }
-      for (const node of el.childNodes) if (node.nodeType === 3) {
+      for (const node of el.childNodes) if (node.nodeType === 3 && !hiddenByClosedDetails(node)) {
         if (contextual && (textScanned >= 16000 || textChars >= 22000)) { truncated = true; break; }
         collectText(node);
       }
@@ -520,6 +537,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   const semanticRecords = [];
   let semanticChars = 0, semanticTruncated = false;
   for (const node of document.querySelectorAll('output,[role="status"],[role="alert"],tr')) {
+    if (hiddenByClosedDetails(node)) continue;
     if (semanticRecords.length >= 40) { semanticTruncated = true; break; }
     const style = getComputedStyle(node), box = node.getBoundingClientRect();
     if (style.display === 'none' || style.visibility === 'hidden' || !(box.width || box.height)) continue;
@@ -1812,7 +1830,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (tab.surfaceNeedsSync) await this.setHumanSurface(tab, tab.humanSurface);
     if (tab.authenticationChallenge) return;
     if (tab.pendingURL) {
-      const url = tab.pendingURL; tab.pendingURL = null; tab.preparingURL = url; tab.loadError = null; tab.navigationDispatched = true;
+      const url = tab.pendingURL; tab.pendingURL = null; tab.preparingURL = url; tab.loadError = null;
       const window = tab.window;
       const checkpoint = tab.suspendedNavigation, primed = tab.historyPrimed;
       tab.suspendedNavigation = null; tab.historyPrimed = false;
@@ -3351,6 +3369,9 @@ export class ElectronBrowserDriver extends EventEmitter {
       }
     }
     const resumed = !!tab.pendingURL && args.action !== 'navigate';
+    const currentNavigationFailure = () => navigationFailure(tab, inputCompleted || activationMayAffectPage
+      || postInputObservation && ['fill', 'select', 'upload', 'scroll'].includes(args.action)
+      || ['open', 'navigate', 'reload', 'back', 'forward'].includes(args.action));
     activationMayAffectPage = resumed || Boolean(tab.popupViewport || tab.surfaceNeedsSync) || !tab.window;
     const explicitIdentity = args.expectedUrl !== undefined || args.expectedDocumentId !== undefined;
     const guardedRead = args.action === 'read' && explicitIdentity;
@@ -3360,7 +3381,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (tab.authenticationChallenge) return this.interactionReceipt(tab, { frames: [], actionDispatched: args.action === 'open', inspectBeforeContinuing: true });
     // Reloading a saved page already dispatches its one navigation in activate.
     // A failed activation cannot be cleared by the no-op "already reloaded" arm.
-    if (tab.loadError && (resumed && args.action === 'reload' || !['navigate', 'reload', 'back', 'forward'].includes(args.action))) throw navigationFailure(tab);
+    if (tab.loadError && (resumed && args.action === 'reload' || !['navigate', 'reload', 'back', 'forward'].includes(args.action))) throw currentNavigationFailure();
     // A guarded read is observational but must honor the caller's current
     // page identity instead of silently reading a new destination.
     if (guardedRead) this.assertInputDocument(tab, args);
@@ -3395,7 +3416,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (args.action === 'open') await this.pageWork(tab, tab.loading, signal, 20000);
     if (['navigate', 'reload', 'back', 'forward'].includes(args.action)) {
       if (recoveryInput) await recoveryInput({ signal, prepared: true });
-      tab.loadError = null; tab.navigationDispatched = true;
+      tab.loadError = null;
       const wc = tab.window.webContents;
       if (args.action === 'navigate') { tab.pendingURL = null; tab.suspendedNavigation = null; tab.url = browserURL(args.url); await this.pageWork(tab, this.loadPage(tab, tab.window, tab.url), signal, 20000); }
       else if (args.action === 'reload' && !resumed) wc.reload();
@@ -3749,7 +3770,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       receipt = { ...(receipt || {}), externalHandoff: { status: handoff.status } };
     }
     postInputObservation = true;
-    if (tab.loadError) throw navigationFailure(tab);
+    if (tab.loadError) throw currentNavigationFailure();
     if (suppressResultSnapshot === true) return { tabId: tab.id, documentId: inputDocumentId(tab), actionDispatched: true, protectedContent: true };
     const quietRequired = (quietRecovery || ['open', 'navigate'].includes(args.action)) && !tab.providerKeyProtected
       && !tab.authenticationChallenge && !tab.pendingInteraction && !blankPageURL(this.tabURL(tab));
@@ -3762,10 +3783,10 @@ export class ElectronBrowserDriver extends EventEmitter {
     let result, observedMainRevision;
     if (quietRequired && !await this.waitForTopNavigationQuiet(tab, signal)) {
       if (tab.rendererFailure) throw rendererFailure(tab, !quietRecovery);
-      if (tab.loadError) throw navigationFailure(tab);
+      if (tab.loadError) throw currentNavigationFailure();
       result = tab.pendingInteraction ? this.interactionReceipt(tab, { frames: [], actionDispatched: !quietRecovery }) : navigationUnsettled();
     } else {
-      if (tab.loadError) throw navigationFailure(tab);
+      if (tab.loadError) throw currentNavigationFailure();
       observedMainRevision = tab.mainRevision;
       try {
         result = await this.snapshot(tab, args.query, signal, { readContext: args.action === 'read', after: args.action === 'read' ? args.after : undefined, fieldEdit, ...(args.action === 'snapshot' && args.view === 'structure' ? { view: args.view } : {}) });

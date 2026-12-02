@@ -437,3 +437,21 @@ test('provider-key inspection initializes its bookkeeping after an ordinary snap
   const captured = page.run({action:'import',ref:inspected.sources[0].ref});
   assert.equal(captured.value,SECRET);
 });
+
+test('direct provider configuration saves a large finite budget and can restore automatic output capacity',async t=>{
+  const {store}=await storeFixture(t);
+  const runtime={store,saveProvider:(input,options)=>store.save(input,options)};
+  const tool=createDirectProviderSetupTools({runtime,browser:{},reauthorize:async()=>{},isEncryptionAvailable:()=>true})[1];
+  const input={requestId:'large-output-save',action:'save',expectedUpdatedAt:null,provider:{id:'large_output',type:'compatible',baseUrl:'https://provider.example/v1',models:[{id:'large'}],maxTokens:262144,outputTokenPolicy:'configured-limit'}};
+  assert.equal(validDirectArguments(input,tool.definition.inputSchema),true);
+  const first=parse(await tool.execute(input,{client})).provider;
+  assert.equal(first.maxTokens,262144);assert.equal(first.outputTokenPolicy,'configured-limit');
+  const restore={requestId:'automatic-output-save',action:'save',expectedUpdatedAt:first.updatedAt,provider:{id:first.id,outputTokenPolicy:'provider-default'}};
+  assert.equal(validDirectArguments(restore,tool.definition.inputSchema),true);
+  const automatic=parse(await tool.execute(restore,{client})).provider;
+  assert.equal(automatic.outputTokenPolicy,'provider-default');assert.equal(store.get(first.id).outputTokenPolicy,'provider-default');
+  assert.equal(automatic.maxTokens,262144,'The retained numeric setting is distinct from the selected automatic policy.');
+  assert.equal(validDirectArguments({...restore,provider:{id:first.id,outputTokenPolicy:'invalid'}},tool.definition.inputSchema),false);
+  for(const maxTokens of [0,1.5,Number.MAX_SAFE_INTEGER+1])assert.equal(validDirectArguments({...input,provider:{...input.provider,maxTokens}},tool.definition.inputSchema),false);
+  await assert.rejects(tool.execute({...restore,requestId:'stale-policy',provider:{id:first.id,outputTokenPolicy:'configured-limit'}},{client}),{code:'PROVIDER_CHANGED'});
+});

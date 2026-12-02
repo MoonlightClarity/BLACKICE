@@ -83,3 +83,51 @@ test('settings exposes force restart locally with its consequences and sends for
   assert.equal(dom.$('#next-settings-force-restart').disabled,true);assert.equal(dom.$('#next-settings-check-restart').hidden,false);
   workspace.updateStatus({...info,desktopLifecycle:{...info.desktopLifecycle,localManagement:false}});assert.equal(dom.$('#next-settings-restart-card').hidden,true);
 });
+
+test('passive restart reconciliation only reads saved unfinished requests and coalesces concurrent entry', async () => {
+  for (const status of ['unknown', 'scheduled', 'restarting']) {
+    const saved=storage(),calls=[];saved.setItem('blackice.next.force-restart',JSON.stringify({requestId:'existing-'+status,status}));
+    let release;const held=new Promise(resolve=>{release=resolve;});
+    const client=createForceRestart({storage:saved,api:async(route,method,body)=>{calls.push({route,method,body});await held;return result(body.requestId,'completed');}});
+    const first=client.reconcile();await client.reconcile();assert.equal(calls.length,1);
+    assert.deepEqual(calls[0],{route:'/api/desktop/restart/status',method:'POST',body:{requestId:'existing-'+status}});
+    release();await first;assert.equal(client.state().record.status,'completed');assert.equal(client.state().canStart,true);
+    await client.reconcile();assert.equal(calls.length,1,'terminal requests are not automatically checked again');
+  }
+  for(const status of [null,'completed','failed','cancelled','interrupted']){
+    const saved=storage();if(status)saved.setItem('blackice.next.force-restart',JSON.stringify({requestId:'terminal-'+status,status}));
+    let calls=0;const client=createForceRestart({storage:saved,api:async()=>{calls++;throw Error('Must not send');}});
+    await client.reconcile();assert.equal(calls,0);
+  }
+});
+
+test('passive restart reconciliation preserves pending and failed lookup uncertainty without replay', async () => {
+  const saved=storage(),calls=[];saved.setItem('blackice.next.force-restart',JSON.stringify({requestId:'existing-pending',status:'scheduled'}));
+  const client=createForceRestart({storage:saved,api:async(route,method,body)=>{calls.push({route,method,body});if(calls.length===1)return result(body.requestId,'restarting');throw Error('Receipt unavailable');}});
+  await client.reconcile();assert.equal(client.state().record.status,'restarting');assert.equal(client.state().canStart,false);
+  await client.reconcile();assert.equal(client.state().record.status,'unknown');assert.equal(client.state().record.requestId,'existing-pending');
+  assert.match(client.state().record.message,/Receipt unavailable/);assert.equal(client.state().canStart,false);
+  assert.ok(calls.every(call=>call.route==='/api/desktop/restart/status'&&call.body.requestId==='existing-pending'));
+});
+
+test('entering Troubleshooting reconciles a saved restart and reenables restart after completed receipt', async t => {
+  const saved=storage();saved.setItem('blackice.next.force-restart',JSON.stringify({requestId:'existing-ui-restart',status:'scheduled',message:'Restart scheduled.'}));
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:saved});
+  t.after(()=>{if(previous)Object.defineProperty(globalThis,'localStorage',previous);else delete globalThis.localStorage;});
+  const dom=planningDOM(t),calls=[],info={desktopLifecycle:{available:true,supportsRestart:true,localManagement:true},models:[]};
+  const workspace=createSettingsWorkspace({mount:dom.mount,getStatus:()=>info,events:{subscribe:()=>()=>{}},api:async(route,method='GET',body)=>{
+    calls.push({route,method,body});if(route==='/api/status')return info;if(route==='/api/runtime/settings')return {};
+    if(route==='/api/desktop/restart/status')return result(body.requestId,'completed');
+    throw Error('Unexpected request: '+route);
+  }});t.after(()=>workspace.destroy());workspace.enter();await settle();
+  assert.equal(dom.$('#next-settings-force-restart').disabled,true);
+  assert.equal(calls.filter(call=>call.route.endsWith('/restart/status')).length,0);
+  await dom.click('#next-settings-section-troubleshooting');
+  await until(()=>!dom.$('#next-settings-force-restart').disabled);
+  assert.match(dom.$('#next-settings-restart-feedback').textContent,/reopened/);
+  assert.equal(JSON.parse(saved.getItem('blackice.next.force-restart')).status,'completed');
+  await dom.click('#next-settings-section-general');await dom.click('#next-settings-section-troubleshooting');
+  assert.equal(calls.filter(call=>call.route==='/api/desktop/restart/status').length,1);
+  assert.equal(calls.filter(call=>call.route==='/api/desktop/restart').length,0);
+});

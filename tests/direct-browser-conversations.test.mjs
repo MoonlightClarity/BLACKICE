@@ -91,6 +91,25 @@ test('one connector keeps concurrent conversations separate and exposes an empty
   assert.equal(tabs[0].owner, null, 'catalog access does not take ownership of Personal');
 });
 
+test('conversation-scoped tabs omit unrelated archives while retaining an empty selected conversation', async t => {
+  const { api, conversations } = await fixture(t);
+  for (let index = 0; index < 100; index++) {
+    const id = 'archived-' + index;
+    conversations.set(id, { id, taskId: id, title: 'Archived conversation ' + index, state: 'archived', tabCount: 0 });
+  }
+  const global = parse(await settled(api, await api.call('blackice_browser_read', {
+    requestId: 'all-archived-conversations', action: 'tabs',
+  }, client)));
+  assert.equal(global.conversations.length, 102, 'Unscoped discovery still exposes empty saved conversations.');
+  const scoped = parse(await settled(api, await api.call('blackice_browser_read', {
+    requestId: 'only-empty-conversation', action: 'tabs', conversationId: 'b',
+  }, client)));
+  assert.deepEqual(scoped.conversations.map(item => [item.id, item.title, item.tabCount]), [['b', 'Conversation b', 0]]);
+  assert.deepEqual(scoped.tabs, []);
+  assert.deepEqual(scoped.browserScope, { kind: 'conversation', conversationId: 'b' });
+  assert.ok(JSON.stringify(scoped.conversations).length < 300, 'Unrelated archive size cannot inflate the scoped catalog.');
+});
+
 test('moving a tab changes which conversation can read it without changing its document identity', async t => {
   const { api, tabs, calls } = await fixture(t);
   tabs.push({ tabId: 'moving', url: 'https://moving.test/', documentId: 'moving:7', folderId: 'folder_a', owner: owner('a'), contained: true });

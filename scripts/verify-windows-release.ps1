@@ -314,6 +314,13 @@ async function walk(relative='') {
 await walk();
 const licenses=['LICENSE','NOTICE','THIRD-PARTY-NOTICES.md','lib/vendor/ADBLOCK-NOTICES.md','lib/vendor/adblock-source.json','lib/vendor/adblock-filter-data.json','lib/vendor/catalyst/LICENSE.txt','lib/vendor/catalyst/NOTICE.md','lib/vendor/catalyst/LICENSES.md','lib/vendor/pdfium/LICENSE-wrapper.md','lib/vendor/pdfium/LICENSE-PDFium.txt','lib/vendor/pdfium/provenance.json',...['ibmplexmono','oxanium','sharetechmono'].map(n=>`public/assets/fonts/${n}-OFL.txt`)];
 const notices=licenses.map(p=>{const record=records.find(r=>r.path===p);check(record?.bytes>0,'Required upstream notice/source missing');return record});
+const nativeAssets=['desktop/idle-interruptions.ps1','desktop/idle-interruptions-native.ps1'].map(p=>{const record=records.find(r=>r.path===p);check(record?.bytes>0,'Required idle interruption native helper missing');return record});
+const {runIdlePowerShell}=await import(pathToFileURL(path.join(app,'desktop/idle-interruptions.mjs')));
+const {idleInterruptionState}=await import(pathToFileURL(path.join(app,'lib/idle-interruptions.mjs')));
+const idleRaw=await runIdlePowerShell('Inspect',{statePath:path.join(out,'unused-idle-inspection-state.json')});
+const idleState=idleInterruptionState(idleRaw);
+check(idleRaw.schemaVersion===1&&typeof idleRaw.powerScheme==='string'&&idleState.available&&idleState.checks.length===6,'Packaged idle interruption inspection did not return coherent checks');
+const nativeHelpers={nativeAssets,idleInspection:{readOnly:true,schemaVersion:idleRaw.schemaVersion,checks:idleState.checks.length,passed:true},passed:true};
 for(const name of ['LICENSE.electron.txt','LICENSES.chromium.html']) {
   const file=path.join(install,name), stat=await fs.lstat(file), bytes=await fs.readFile(file);
   check(stat.isFile()&&!stat.isSymbolicLink()&&bytes.length>100,'Electron license missing');
@@ -322,7 +329,7 @@ for(const name of ['LICENSE.electron.txt','LICENSES.chromium.html']) {
 const prior=await readWindowsSourceTestReceipt({directory:src,receiptPath,version,appFingerprint:expected,tracked,diagnosticOnly:diagnostic==='True',artifactSha256});
 const provenance={sourceCommit:commit,githubRunId:process.env.GITHUB_RUN_ID,githubRunAttempt:process.env.GITHUB_RUN_ATTEMPT};
 await save('blackice-source-test-provenance.json',{format:1,product:'BLACKICE',...provenance,...prior,rerunInThisWorkflow:false});
-await save('blackice-runtime-integrity.json',{format:1,product:'BLACKICE',...provenance,node:process.version,sourceFingerprint:source,installedFingerprint:installed,filesVerified:records.length,inventorySha256:sha(Buffer.from(JSON.stringify(records.sort((a,b)=>a.path.localeCompare(b.path,'en'))))),privateFileScan:{method:'every installed app file matches tracked source or locked production dependencies and packaging allowlist',filesExamined:records.length,rejectedFiles:0},notices,passed:true});
+await save('blackice-runtime-integrity.json',{format:1,product:'BLACKICE',...provenance,node:process.version,sourceFingerprint:source,installedFingerprint:installed,filesVerified:records.length,inventorySha256:sha(Buffer.from(JSON.stringify(records.sort((a,b)=>a.path.localeCompare(b.path,'en'))))),privateFileScan:{method:'every installed app file matches tracked source or locked production dependencies and packaging allowlist',filesExamined:records.length,rejectedFiles:0},notices,nativeHelpers,passed:true});
 '@ | Set-Content -LiteralPath $integrityScript -Encoding utf8NoBOM
   Invoke-Node @($integrityScript,$SourceRoot,$app,$install,$EvidenceDirectory,$ExpectedFingerprint,$version,$commit,$SourceTestReceipt,$DiagnosticOnly.ToString(),$ExpectedSha256)
   $stage='runtime'

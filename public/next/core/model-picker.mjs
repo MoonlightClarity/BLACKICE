@@ -7,6 +7,11 @@ const idOf=model=>model?.value??model?.id??model?.model;
 const nameOf=model=>{const name=model?.displayName||model?.name||model?.label||model?.id;return model?.shortcut==='local'&&!String(name).startsWith('Local · ')?'Local · '+name:name;};
 const unavailableReason=model=>[model?.availabilityReason,model?.error].find(value=>typeof value==='string'&&value.trim())||'This model is unavailable.';
 const noop=()=>({update(){},close(){},destroy(){}});
+// Only fields used by rendering/search/availability belong in the repaint key.
+// Live request diagnostics and catalog observation timestamps must not detach
+// the control a person is using while another conversation runs.
+const pickerModelFields=['id','model','value','displayName','name','label','providerId','providerName','alias','historical','shortcut','disabled','available','availabilityReason','error','aliases','publisher','publisherId','publisher_id','publisherName','publisher_name'];
+const pickerProviderFields=['id','providerId','name','displayName','label','type','preset','baseUrl','enabled','credentialsReady','requiresApiKey','hasApiKey','headerNames'];
 
 /** The native select owns the chosen value and its existing change handler. */
 export function createGroupedModelPicker({select,label='Model',onEnableProvider,onSetupProvider,onBeforeSelect,onOpenAvailability,onRemoveModel,api,notify=()=>{}}={}){
@@ -156,7 +161,9 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     return entry;
   }
   function render(){
-    if(!opened)return;const prior=doc.activeElement,focusValue=prior?.dataset?.modelValue,focusProvider=prior?.dataset?.modelProvider,focusSetup=prior?.dataset?.modelSetupProvider,focusRemove=prior?.dataset?.modelRemove,focusSection=prior?.dataset?.modelPickerSection,restore=results.contains(prior);
+    if(!opened)return;
+    const prior=doc.activeElement,focusValue=prior?.dataset?.modelValue,focusProvider=prior?.dataset?.modelProvider,focusSetup=prior?.dataset?.modelSetupProvider,focusRemove=prior?.dataset?.modelRemove,focusSection=prior?.dataset?.modelPickerSection,focusAction=prior?.dataset?.providerAction,focusActionProvider=prior?.dataset?.providerId,focusMore=prior?.dataset?.modelMore,restore=results.contains(prior);
+    const scrollTop=results.scrollTop,scrollLeft=results.scrollLeft;
     // Preserve the exact historical selection in the trigger, but never list
     // a retired native CLI as a new model choice, even with a stale catalog.
     const selectable=models.filter(model=>modelIsDefaultPickerVisible(model)&&!model.historical&&!/^(?:antigravity|qwen_code)::/.test(model.id));
@@ -215,9 +222,15 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
       for(const provider of apiSetups)body.append(setupRow(provider));
       section.addEventListener('toggle',event=>{if(event.target===section){setupExpanded=section.open;position();}});results.append(section);
     }
-    summary.textContent=activationError||actionMessage||(activating?(activating.startsWith('remove:')?'Removing local model.':activating.startsWith('setup:')?'Opening model settings.':'Preparing the selected model.'):entries.length?`${entries.length} model${entries.length===1?'':'s'} in ${allGroups.length} provider${allGroups.length===1?'':'s'}.`:connections.length?'Set up a connection to load its model catalog.':'No matching models. Try another search.');
-    if(restore){const target=focusValue?Array.from(results.querySelectorAll('[data-model-value]')).find(node=>node.dataset.modelValue===focusValue):focusProvider?Array.from(results.querySelectorAll('summary')).find(node=>node.dataset.modelProvider===focusProvider):focusSetup?Array.from(results.querySelectorAll('[data-model-setup-provider]')).find(node=>node.dataset.modelSetupProvider===focusSetup):focusRemove?Array.from(results.querySelectorAll('[data-model-remove]')).find(node=>node.dataset.modelRemove===focusRemove):focusSection?Array.from(results.querySelectorAll('summary')).find(node=>node.dataset.modelPickerSection===focusSection):null;(target||search).focus({preventScroll:true});}
-    position();
+    const hiddenCount=api?hiddenProviders().filter(id=>query.every(word=>(providerLabel(id)+' '+id).toLowerCase().includes(word))).length:0;
+    let countText=entries.length?entries.length+' '+(query.length?'matching':'visible')+' model'+(entries.length===1?'':'s')+' across '+allGroups.length+' connection'+(allGroups.length===1?'':'s')+'.':hiddenCount?(query.length?'No visible models match.':'No visible models.'):connections.length?'Set up a connection to load its model catalog.':'No matching models. Try another search.';
+    if(hiddenCount)countText+=' '+hiddenCount+' hidden connection'+(hiddenCount===1?'':'s')+(query.length?(hiddenCount===1?' matches.':' match.'):'.')+' Restore in Hidden providers.';
+    summary.textContent=activationError||actionMessage||(activating?(activating.startsWith('remove:')?'Removing local model.':activating.startsWith('setup:')?'Opening model settings.':'Preparing the selected model.'):countText);
+    if(restore){
+      const target=focusAction?Array.from(results.querySelectorAll('[data-provider-action]')).find(node=>node.dataset.providerAction===focusAction&&node.dataset.providerId===focusActionProvider):focusValue?Array.from(results.querySelectorAll('[data-model-value]')).find(node=>node.dataset.modelValue===focusValue):focusProvider?Array.from(results.querySelectorAll('summary')).find(node=>node.dataset.modelProvider===focusProvider):focusSetup?Array.from(results.querySelectorAll('[data-model-setup-provider]')).find(node=>node.dataset.modelSetupProvider===focusSetup):focusRemove?Array.from(results.querySelectorAll('[data-model-remove]')).find(node=>node.dataset.modelRemove===focusRemove):focusSection?Array.from(results.querySelectorAll('summary')).find(node=>node.dataset.modelPickerSection===focusSection):focusMore?Array.from(results.querySelectorAll('[data-model-more]')).find(node=>node.dataset.modelMore===focusMore):null;
+      (target&&!target.disabled?target:search).focus({preventScroll:true});
+    }
+    position();results.scrollTop=scrollTop;results.scrollLeft=scrollLeft;
   }
   function close({restoreFocus=true}={}){if(!opened)return;const owned=panel.contains(doc.activeElement);opened=false;openRevision++;panel.hidden=true;trigger.setAttribute('aria-expanded','false');if(restoreFocus&&owned&&!destroyed)trigger.focus({preventScroll:true});}
   async function refreshAvailability(revision){
@@ -225,13 +238,14 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     try{
       const result=await onOpenAvailability(models);
       if(destroyed||!opened||revision!==openRevision)return;
-      unavailable=result||{};render();
+      const next=result||{};
+      if(JSON.stringify(next)!==JSON.stringify(unavailable)){unavailable=next;render();}
     }catch{/* Keep the prior check; the backend will still validate a load. */}
   }
   function open(){if(destroyed||select.disabled)return;if(opened){close();return;}opened=true;openRevision++;activationError='';actionMessage='';expanded=new Map();hiddenExpanded=false;setupExpanded=false;limits=new Map();search.value='';panel.hidden=false;trigger.setAttribute('aria-expanded','true');render();search.focus({preventScroll:true});void refreshAvailability(openRevision);}
   const onTrigger=event=>{event.preventDefault();open();};
   const onTriggerKey=event=>{if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();if(!opened)open();}};
-  const onFilter=()=>{expanded.clear();limits.clear();render();};
+  const onFilter=()=>{expanded.clear();limits.clear();results.scrollTop=0;results.scrollLeft=0;render();};
   const visibleInDetails=node=>{let child=node,parent=node.parentElement;while(parent&&parent!==results){if(parent.tagName==='DETAILS'&&!parent.open&&child.tagName!=='SUMMARY')return false;child=parent;parent=parent.parentElement;}return true;};
   const onKey=event=>{
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close();return;}
@@ -250,7 +264,11 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
       const catalog=new Map();for(const model of status.models||[]){if(model.id)catalog.set(model.id,model);if(model.model)catalog.set(model.model,model);}
       const seen=new Set();models=[];for(const choice of choices){const id=idOf(choice);if(!id||seen.has(id))continue;seen.add(id);const metadata=catalog.get(id)||{},alias=id==='default'||id==='codex';models.push({...metadata,...choice,id,alias,label:choice.label||metadata.displayName||id,available:choice.disabled===true?false:choice.available??metadata.available??(alias||catalog.has(id))});}
       if(selected&&!seen.has(selected))models.push({id:selected,label:selected,available:false,disabled:true,alias:selected==='default'||selected==='codex'});
-      refreshTrigger();const next=JSON.stringify([models,status.providers||[],status.subscriptionProviders||[],status.localModelProfile||null,hiddenProviders(),selected]);if(next!==signature){signature=next;if(opened)render();}
+      refreshTrigger();
+      const providerState=providerOptions().providers.map(provider=>[...pickerProviderFields.map(key=>provider[key]),(provider.models||[]).map(model=>model.id)]);
+      const local=status.localModelProfile||{};
+      const next=JSON.stringify([models.map(model=>pickerModelFields.map(key=>model[key])),providerState,[local.available,local.offerSetup,local.providerId],hiddenProviders(),status.defaultModel,selected]);
+      if(next!==signature){signature=next;if(opened)render();}
     },close,
     destroy(){if(destroyed)return;close({restoreFocus:false});destroyed=true;select.hidden=wasHidden;wrapper.remove();panel.remove();select.removeEventListener('change',onSelect);doc.removeEventListener('pointerdown',onOutside,true);doc.removeEventListener('focusin',onOutside,true);viewport?.removeEventListener?.('resize',position);},
   };

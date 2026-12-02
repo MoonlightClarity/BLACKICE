@@ -56,5 +56,7 @@ export function createForceRestart({ api, storage, makeId = () => `ui-force-${cr
     finally { busy = false; notify(); }
     return state();
   }
-  return { state, start: () => run('start'), check: () => run('check') };
+  return { state, start: () => run('start'), check: () => run('check'),
+    reconcile: () => record && !TERMINAL.has(record.status) ? run('check') : Promise.resolve(state()) };
+
 }

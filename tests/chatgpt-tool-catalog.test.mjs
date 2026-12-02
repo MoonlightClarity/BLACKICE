@@ -42,8 +42,14 @@ const reviewedRecordingBranch = (operation, fields, required = []) => ({
   required: ['action', 'operation', ...required],
   additionalProperties: false,
 });
-const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).map(tool => {
+const projectHistoricalBrowserContracts = (tools, canonicalTools) => withoutDescriptions(tools).map(tool => {
   if (!['blackice_browser_read', 'blackice_browser_action', 'blackice_browser_upload'].includes(tool.name)) return tool;
+  if (['blackice_browser_read', 'blackice_browser_action'].includes(tool.name)) {
+    const canonical = withoutDescriptions(canonicalTools.find(item => item.name === tool.name).inputSchema);
+    const {oneOf, anyOf, ...completeFields} = canonical;
+    assert.deepEqual(tool.inputSchema, completeFields, 'Discovery retains every bounded root field without partial union branches.');
+    tool = {...tool, inputSchema: canonical};
+  }
   const previous = withoutDescriptions(frozenCatalog.tools.find(item => item.name === tool.name).inputSchema);
   if (tool.name === 'blackice_browser_read') {
     const { operation, recordingId, atMs, view, pdfCursor, ...properties } = tool.inputSchema.properties;
@@ -154,10 +160,11 @@ const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).ma
   } } };
 });
 
-test('published direct action groups preserve page identity exclusions and bounded task context', () => {
+test('canonical direct action groups preserve page identity exclusions and bounded task context', () => {
   const execution = new DirectExecutionAPI({ dataDir: '/unused-catalog-fixture' });
   const catalog = createChatGPTToolCatalog({ providers: [execution], version: '2.40.8' });
-  const schema = catalog.tools().find(tool => tool.name === 'blackice_browser_action').inputSchema;
+  const schema = execution.tools().find(tool => tool.name === 'blackice_browser_action').inputSchema;
+  assert.deepEqual(catalog.tools().find(tool => tool.name === 'blackice_browser_action').inputSchema.properties, schema.properties);
   const common = { requestId: 'reviewed-action-contract', browser: 'relay',
     conversationId: 'reviewed-conversation', taskContext: 'observed-task-context' };
   const identity = { expectedUrl: 'https://example.test/form', expectedDocumentId: 'observed-document' };
@@ -226,7 +233,7 @@ test('current catalog matches its live provider schemas and preserves runtime co
   });
   // Wording can change independently. Field types, actions, scopes and annotations
   // remain the same as the captured source contract unless deliberately reviewed.
-  assert.deepEqual(projectHistoricalBrowserContracts(current), withoutDescriptions(frozenCatalog.tools));
+  assert.deepEqual(projectHistoricalBrowserContracts(current, execution.tools()), withoutDescriptions(frozenCatalog.tools));
   const upload = { tabId: 'observed-tab', paths: ['C:\\fixture\\attachment.txt'],
     expectedUrl: 'https://example.test/form', expectedDocumentId: 'observed-document' };
   const ref = 'observed-file-input', chooserId = 'browser_input_00000000-0000-4000-8000-000000000000';
@@ -287,18 +294,19 @@ test('current catalog matches its live provider schemas and preserves runtime co
   assert.equal(read.inputSchema.properties.expectedUrl,undefined);
   assert.equal(read.inputSchema.properties.expectedDocumentId,undefined);
   const browserAction=catalog.tools().find(tool=>tool.name==='blackice_browser_action');
+  const canonicalRead = execution.tools().find(tool=>tool.name==='blackice_browser_read').inputSchema;
   const pdfCursor = { documentId: 'observed-tab:1', startPage: 2, startChar: 0 };
   for (const action of read.inputSchema.properties.action.enum.filter(action => action !== 'recording')) {
     const args = { requestId: 'snapshot-view', action };
-    assert.equal(validDirectArguments(args, read.inputSchema), true, action);
+    assert.equal(validDirectArguments(args, canonicalRead), true, action);
     for (const view of ['text', 'structure'])
-      assert.equal(validDirectArguments({ ...args, view }, read.inputSchema), action === 'snapshot', action + ' view ' + view);
-    assert.equal(validDirectArguments({ ...args, view: 'html' }, read.inputSchema), false, action + ' rejects unsupported views');
-    assert.equal(validDirectArguments({ ...args, pdfCursor }, read.inputSchema), action === 'read', action);
+      assert.equal(validDirectArguments({ ...args, view }, canonicalRead), action === 'snapshot', action + ' view ' + view);
+    assert.equal(validDirectArguments({ ...args, view: 'html' }, canonicalRead), false, action + ' rejects unsupported views');
+    assert.equal(validDirectArguments({ ...args, pdfCursor }, canonicalRead), action === 'read', action);
   }
   const recordingStatus = { requestId: 'recording-status', action: 'recording', operation: 'status' };
-  assert.equal(validDirectArguments(recordingStatus, read.inputSchema), true);
-  assert.equal(validDirectArguments({ ...recordingStatus, pdfCursor }, read.inputSchema), false);
+  assert.equal(validDirectArguments(recordingStatus, canonicalRead), true);
+  assert.equal(validDirectArguments({ ...recordingStatus, pdfCursor }, canonicalRead), false);
   assert.ok(browserAction.description.endsWith(BROWSER_CLEANUP_PROTOCOL));
   const action=browserAction.inputSchema;
   for(const name of ['take_ownership','transfer_ownership','debug_reset','stop'])assert.ok(action.properties.action.enum.includes(name));

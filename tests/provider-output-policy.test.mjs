@@ -326,3 +326,26 @@ test('inherited local default omits the generation cap and an explicit finite ca
   await f.run({context:{outputReserveTokens:8192,autoCompact:false}});
   assert.equal(f.requests.at(-1).body.max_tokens,32768);
 });
+
+test('explicit output budgets accept positive safe integers above 128000 and reject invalid boundaries',async()=>{
+  const {outputBudgetPatch}=await import('../public/provider-output-settings.mjs');
+  for(const value of [131072,262144,921600,Number.MAX_SAFE_INTEGER]){
+    const patch=outputBudgetPatch(localConfig,String(value));
+    assert.deepEqual(patch,{maxTokens:value,outputTokenPolicy:'configured-limit'});
+    assert.equal(normalizeProvider({...localConfig,...patch}).maxTokens,value);
+  }
+  assert.deepEqual(outputBudgetPatch(localConfig,''),{outputTokenPolicy:'provider-default'});
+  for(const value of [0,-1,1.5,NaN,Infinity,Number.MAX_SAFE_INTEGER+1]){
+    assert.throws(()=>outputBudgetPatch(localConfig,String(value)),/whole number/);
+    assert.throws(()=>normalizeProvider({...localConfig,maxTokens:value}),/maxTokens/);
+  }
+});
+
+test('a configured 262144 output budget survives provider reload and reaches generation without a legacy cap',async t=>{
+  const f=await fixture(t,{policy:'configured-limit',allocation:1048576,modelOutput:524288});
+  await f.configure({outputTokenPolicy:'configured-limit',maxTokens:262144});
+  await f.restart();
+  assert.equal(f.runtime.listProviders().find(provider=>provider.id==='local_llamacpp').maxTokens,262144);
+  await f.run({context:{outputReserveTokens:8192,autoCompact:false}});
+  assert.equal(f.requests.at(-1).body.max_tokens,262144);
+});

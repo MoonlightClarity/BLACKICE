@@ -2683,12 +2683,36 @@ test('failed research navigation returns a coded failure and only an explicit ob
   assert.equal(JSON.parse(result.contentItems[0].text).actionDispatched, true); assert.equal(attempts, 1);
   const tab = [...driver.tabs.values()][0];
   assert.equal(driver.status().tabs[0].url, 'https://source.example/release', 'Failed pages retain their requested source URL, not the inert blank renderer.');
-  const read = await handler({ name: 'relay_browser', arguments: { action: 'read', tabId: tab.id } });
-  assert.equal(read.success, false); assert.equal(read.code, 'BROWSER_NAVIGATION_FAILED'); assert.equal(attempts, 1, 'Reading failed state never silently navigates again.');
+  for (const action of ['read','snapshot']) {
+    const read = await handler({ name: 'relay_browser', arguments: { action, tabId: tab.id } });
+    assert.equal(read.success, false); assert.equal(read.code, 'BROWSER_NAVIGATION_FAILED');
+    assert.equal(JSON.parse(read.contentItems[0].text).actionDispatched, false, 'A failed-page observation does not inherit the earlier navigation dispatch.');
+    assert.equal(attempts, 1, 'Reading failed state never silently navigates again.');
+  }
   rejected = false;
   const retry = await handler({ name: 'relay_browser', arguments: { action: 'navigate', tabId: tab.id, url: 'https://source.example/release' } });
   assert.equal(retry.success, true); assert.equal(attempts, 2); assert.equal(JSON.parse(retry.contentItems[0].text).url, 'https://source.example/release');
   assert.deepEqual((await browser.releaseOwner(owner)).suspended, [tab.id]);
+});
+
+test('completed form and scroll inputs retain dispatch when their resulting navigation fails', async t => {
+  for (const action of ['fill', 'select', 'upload', 'scroll']) await t.test(action, async t => {
+    const { driver, directory } = await fixture(t), tab = driver.newTab('https://form.example/'); await tab.loading;
+    rememberFixtureRef(driver, tab, 'observed-control');
+    const effects = [];
+    driver.element = async (_tab, _args, operation, _signal, { files } = {}) => {
+      assert.equal(operation, action); effects.push(operation); tab.loadError = 'ERR_CONNECTION_RESET';
+      const delivered = files?.map(({ name, size, type }) => ({ name, size, type }));
+      return { frame: {}, result: operation === 'upload' ? { delivered, uploaded: delivered, eventsDispatched: true } : { completed: true } };
+    };
+    const attachment = path.join(directory, 'owned-upload.txt'); await writeFile(attachment, 'Owned fixture');
+    const args = { action, tabId: tab.id, ref: 'observed-control', expectedUrl: tab.url, expectedDocumentId: `${tab.id}:${tab.revision}`,
+      ...(action === 'fill' ? { text: 'Owned draft' } : action === 'select' ? { value: 'choice' } : action === 'upload' ? { paths: [attachment] } : {}) };
+    await assert.rejects(driver.perform(args), { code: 'BROWSER_NAVIGATION_FAILED', actionDispatched: true });
+    assert.deepEqual(effects, [action], 'The input completed exactly once before its navigation failure.');
+    await assert.rejects(driver.perform({ action: 'snapshot', tabId: tab.id }), { code: 'BROWSER_NAVIGATION_FAILED', actionDispatched: false });
+    assert.deepEqual(effects, [action], 'Observing the failed page does not repeat its input.');
+  });
 });
 
 test('folder writes report persistence failure and recover without hiding the in-memory change', async t => {
@@ -2713,6 +2737,10 @@ test('reloading a suspended page preserves a failed activation instead of report
   assert.equal(result.success, false); assert.equal(result.code, 'BROWSER_NAVIGATION_FAILED');
   const receipt = JSON.parse(result.contentItems[0].text); assert.equal(receipt.actionDispatched, true); assert.match(receipt.error, /ERR_CONNECTION_REFUSED/);
   assert.equal(attempts, 1, 'Resuming reload dispatches exactly one navigation.'); assert.match(tab.loadError, /ERR_CONNECTION_REFUSED/);
+  const observed = await handler({name:'relay_browser',arguments:{action:'snapshot',tabId:tab.id}});
+  assert.equal(observed.code,'BROWSER_NAVIGATION_FAILED');
+  assert.equal(JSON.parse(observed.contentItems[0].text).actionDispatched,false);
+  assert.equal(attempts,1);
   const unsafe=await handler({name:'relay_browser',arguments:{action:'click',tabId:tab.id,ref:'unobserved-button'}});
   assert.equal(unsafe.code,'BROWSER_REOBSERVE_REQUIRED');assert.equal(unsafe.actionDispatched,false);
   assert.equal(attempts,1,'A failed navigation does not authorize unobserved page input.');

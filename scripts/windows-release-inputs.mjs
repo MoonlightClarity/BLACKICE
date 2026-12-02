@@ -7,6 +7,7 @@ const check = (condition, message) => { if (!condition) throw new Error(message)
 
 // Match the existing installer inputs without admitting arbitrary native helpers.
 const packagedNativeHelpers = new Set([
+  'desktop/idle-interruptions.ps1', 'desktop/idle-interruptions-native.ps1',
   'desktop/make-icon.ps1', 'desktop/native-window-host.cs', 'desktop/native-window-host.ps1',
   'desktop/installed-app-icons.cs', 'desktop/native-app-launcher.cs', 'desktop/native-foreground-guard.cs',
 ]);

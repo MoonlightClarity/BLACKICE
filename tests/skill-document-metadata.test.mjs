@@ -61,3 +61,15 @@ test('explicit empty activation remains empty while absent descriptions use base
   appliesWhen:'Substantive decision',scope:'Narrow domain',exclusions:'',
  });
 });
+
+test('frontmatter comments never become titles, including BOM and CRLF documents',()=>{
+ for(const eol of ['\n','\r\n'])for(const bom of ['','\uFEFF']){
+  const front=bom+['---','# Metadata notes','description: Real purpose','---',''].join(eol);
+  assert.equal(skillDocumentTitle(front+'# Real skill'+eol),'Real skill');
+  assert.equal(skillDocumentTitle(front+'Ordinary instructions.'+eol),null);
+  assert.equal(skillDocumentTitle(front+['~~~md','# Example','~~~','# Real body title',''].join(eol)),'Real body title');
+ }
+ assert.equal(skillDocumentTitle('\uFEFF# Without frontmatter\n'),'Without frontmatter');
+ assert.equal(skillDocumentTitle('---\n---\n# Empty metadata\n'),'Empty metadata');
+ assert.equal(skillDocumentTitle('---\n# Unclosed frontmatter\n'),'Unclosed frontmatter');
+});
