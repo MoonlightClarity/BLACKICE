@@ -152,7 +152,11 @@ test('ordinary browser discovery separates recording read/write grants without d
     ['blackice_browser_action', ['start', 'stop', 'delete'], 'browser:write'],
   ]) {
     const tool = f.api.tools().find(tool => tool.name === name);
-    assert.deepEqual(connector.tools().find(tool => tool.name === name).inputSchema, tool.inputSchema);
+    const { oneOf, anyOf, ...completeFields } = tool.inputSchema;
+    assert.ok(oneOf?.length, 'Canonical recording admission retains its action-specific union.');
+    assert.deepEqual(connector.tools().find(tool => tool.name === name).inputSchema, completeFields);
+    assert.deepEqual(f.api.tools().find(item => item.name === name).inputSchema, tool.inputSchema,
+      'Discovery preserves canonical recording admission.');
     for (const operation of operations) {
       const args = { requestId: 'discovery-' + operation, action: 'recording', operation,
         ...(operation === 'start' ? { tabId: 'form-tab', durationMs: 30000 } : operation === 'status' ? {} : { recordingId }),

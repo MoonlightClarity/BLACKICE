@@ -154,7 +154,15 @@ test('every advertised definition mirrors OAuth metadata without changing scopes
     assert.deepEqual(tool.securitySchemes, expected, tool.name);
     assert.deepEqual(tool._meta.securitySchemes, expected, tool.name);
     assert.deepEqual(tool.annotations, definition.annotations, tool.name);
-    assert.deepEqual(tool.inputSchema, definition.inputSchema, tool.name);
+    if (['blackice_browser_read', 'blackice_browser_action'].includes(tool.name)) {
+      const { oneOf, anyOf, ...completeFields } = definition.inputSchema;
+      assert.ok(oneOf?.length, tool.name + ' retains its canonical action-specific union');
+      assert.deepEqual(tool.inputSchema, completeFields, tool.name);
+      assert.deepEqual(definitions.definitions.get(tool.name).inputSchema, definition.inputSchema,
+        'Discovery preserves canonical browser admission.');
+    } else {
+      assert.deepEqual(tool.inputSchema, definition.inputSchema, tool.name);
+    }
     for (const [key, value] of Object.entries(definition._meta || {})) assert.deepEqual(tool._meta[key], value, tool.name);
     assert.equal(tool._meta['openai/toolInvocation/invoking'], 'Contacting BLACKICE');
     assert.equal(tool._meta['openai/toolInvocation/invoked'], 'Action status received');
