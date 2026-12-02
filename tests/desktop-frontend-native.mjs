@@ -70,7 +70,7 @@ async function runNativeFixture() {
     await app.whenReady();
     progress('Electron ready');
     window = new BrowserWindow({ width: 840, height: 640, useContentSize: true, show: false,
-      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } });
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
     window.setMenu(null);
     await window.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(`<!doctype html><html><head><title>Native frontend fixture</title>
       <style>body{font:16px sans-serif;background:#e8f3ff;margin:20px}button{padding:12px}#scroll{margin-top:20px;width:300px;height:120px;overflow:auto;background:white}#long{height:1200px;background:linear-gradient(#ffffff,#70a0e0)}</style></head>
@@ -130,6 +130,9 @@ async function runNativeFixture() {
     await evaluate(`if(globalThis.fixtureVisibilityDescriptor)Object.defineProperty(Element.prototype,'checkVisibility',globalThis.fixtureVisibilityDescriptor);else delete Element.prototype.checkVisibility;delete globalThis.fixtureVisibilityDescriptor;true`);
     await setMenus(false);
 
+    // The native input exercise needs sustained rendering between separate raw
+    // CDP calls. Fresh observation checks below return to production throttling.
+    window.webContents.setBackgroundThrottling(false);
     const center = selector => evaluate('(()=>{const r=document.querySelector(' + JSON.stringify(selector) + ').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()');
     const button = await center('#increment');
     await command('Input.dispatchMouseEvent', { type: 'mousePressed', ...button, button: 'left', clickCount: 1 });
@@ -153,6 +156,44 @@ async function runNativeFixture() {
     assert.ok(preview.width <= 1600 && preview.height <= 1000);
     assert.ok(Buffer.from(preview.imageUrl.split(',')[1], 'base64').length <= 1024 * 1024);
     assert.deepEqual(decoded.getSize(), { width: screenshot.width, height: screenshot.height });
+
+    progress('checking fresh hidden observations with production throttling');
+    window.webContents.setBackgroundThrottling(true);
+    assert.equal(window.isVisible(), false); assert.equal(window.isFocused(), false);
+    await evaluate(`(()=>{const turn=document.createElement('section');turn.id='fresh-turn';turn.className='next-chat-turn';turn.style.cssText='content-visibility:auto;contain-intrinsic-size:80px;position:fixed;left:0;top:0;width:400px;height:80px;z-index:10000;background:white';turn.innerHTML='<div id="fresh-swatch" style="position:absolute;left:0;top:0;width:80px;height:80px;background:rgb(192,32,48)"></div><span id="fresh-marker" style="margin-left:90px">before-hidden-update</span><span style="display:none">never-visible-fixture-text</span><input type="password" value="hidden-fixture-password"><span>hidden-fixture-password</span>';document.body.prepend(turn);return true})()`);
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.next-chat-turn')).contentVisibility"), 'auto');
+    const beforeHidden = await frontend.execute({ action: 'screenshot', rect: { x: 0, y: 0, width: 40, height: 40 } });
+    const pixel = receipt => {
+      const image = nativeImage.createFromDataURL(receipt.imageUrl), size = image.getSize(), bitmap = image.toBitmap();
+      const offset = (Math.floor(size.height / 2) * size.width + Math.floor(size.width / 2)) * 4;
+      return [...bitmap.subarray(offset, offset + 3)];
+    };
+    assert.deepEqual(pixel(beforeHidden), [48, 32, 192]);
+    const hiddenFreshness = [];
+    for (const [index, color] of [[1, [32, 160, 96]], [2, [80, 64, 208]]]) {
+      const lifecycle = index === 1 ? 'never-shown' : 'shown-then-hidden';
+      if (index === 2) {
+        window.showInactive();
+        assert.equal(window.isVisible(), true); assert.equal(window.isFocused(), false);
+        await frontend.execute({ action: 'screenshot', rect: { x: 0, y: 0, width: 40, height: 40 } });
+        window.hide();
+        await until(() => evaluate('document.visibilityState === "hidden"'), 'Previously shown renderer becoming hidden');
+      }
+      const marker = 'current-hidden-update-' + index;
+      await evaluate(`document.querySelector('#fresh-marker').textContent=${JSON.stringify(marker)};document.querySelector('#fresh-swatch').style.backgroundColor='rgb(${color.join(',')})';true`);
+      const current = await frontend.execute({ action: 'snapshot' });
+      assert.ok(current.snapshot.text.includes(marker), 'Hidden content-visibility turn must contain the current marker.');
+      assert.equal(current.snapshot.text.includes('never-visible-fixture-text'), false);
+      assert.equal(JSON.stringify(current.snapshot).includes('hidden-fixture-password'), false);
+      assert.equal(current.renderState.backgroundThrottling, true);
+      assert.equal(window.webContents.getBackgroundThrottling(), true);
+      const captured = await frontend.execute({ action: 'screenshot', rect: { x: 0, y: 0, width: 40, height: 40 } });
+      assert.deepEqual(pixel(captured), [...color].reverse(), 'Captured pixels must reflect the just-updated hidden DOM.');
+      assert.equal(captured.renderState.freshFrame, true);
+      assert.equal(window.isVisible(), false); assert.equal(window.isFocused(), false);
+      assert.equal(window.webContents.getBackgroundThrottling(), true);
+      hiddenFreshness.push({ lifecycle, contentVisibility: 'auto', marker, pixel: pixel(captured), throttleRestored: true, remainedHidden: true });
+    }
 
     await evaluate('console.log("native-frontend-event"); true');
     const events = await frontend.execute({ action: 'events', target: 'frontend', after: 0, limit: 1000 });
@@ -188,8 +229,8 @@ async function runNativeFixture() {
     assert.equal(window.webContents.debugger.isAttached(), false, 'Owned native debugger must detach on close.');
     await assert.rejects(frontend.execute({ action: 'state' }), { code: 'FRONTEND_DEVTOOLS_CLOSED' });
     result = { ok: true, hostPid: process.pid, rendererPid: state.window.rendererProcessId,
-      checks: { snapshot: true, snapshotVisibility: true, evaluate: true, rawClick: true, rawWheel: true, screenshot: true, events: true, exceptions: true, protocolErrors: true, developerSessionsClosed: true },
-      visibility, scrollTop, screenshot: { width: screenshot.width, height: screenshot.height,
+      checks: { snapshot: true, snapshotVisibility: true, hiddenFreshness: true, evaluate: true, rawClick: true, rawWheel: true, screenshot: true, events: true, exceptions: true, protocolErrors: true, developerSessionsClosed: true },
+      visibility, hiddenFreshness, scrollTop, screenshot: { width: screenshot.width, height: screenshot.height,
         preview: { width: preview.width, height: preview.height, mimeType: preview.mimeType } }, profiles };
   } catch (error) {
     result = { ok: false, error: error.stack || String(error) };

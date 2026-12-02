@@ -2,49 +2,53 @@
 
 This file describes the current Windows release. Earlier changes and installer evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
 
-## BLACKICE 2.40.98 — Interface, browser, and Windows fixes
+## BLACKICE 2.40.99 — Goal recovery, current captures, and PowerPoint reading
 
-### Models and settings
+### Accurate Goal progress and recovery
 
-- Model-picker counts now say what they count: visible or matching models and connections. Hidden saved connections are listed separately from **Add a provider** setup options. Custom API connections remain separate even when they share a name or model ID.
-- Routine provider health updates no longer reset the picker's controls, keyboard focus, or scroll position. Actual model and provider changes still update the list.
-- A delayed hide or restore response can no longer replace newer provider settings.
-- Explicit output limits accept positive safe integers consistently in the interface, saved settings, and direct tool. The model or provider can still impose a smaller limit. Direct provider configuration can also restore the provider's default output policy.
-- Changing a Config section resets that section's scroll position. Troubleshooting checks saved restart results when opened. App connections distinguish loading, no connections, a failed first load, and older results retained after a refresh fails.
+- Supported native form-fill inputs now use the same normalization for browser execution and Goal observation. Actual field advances count even when the model omits a progress checkpoint; verified advances reset the settled-turn progress counters.
+- Goals now recognize successful reads that return the same substantive evidence. Repeatedly inspecting an unchanged application or restating its blocker does not establish progress.
+- Comparison uses the complete delivered text. Changed field values and content near the end of a long result remain new evidence; rotating browser references, capture timestamps, and internal execution-owner run IDs alone do not.
+- Recovery guidance preserves an unfinished branch whose required information is unavailable and directs work toward another feasible action within the full objective. Useful reinspection remains available when state changes, an observation is incomplete, or an uncertain action needs reconciliation.
+- Model-authored milestone claims remain separate from host-observed advances. The fix adds no automatic stop, arbitrary turn limit, new approval requirement, or site-specific rule.
+- Invalid context references now give executable instructions for reading the saved user or assistant profile and observed local files. They no longer unconditionally recommend a file tool absent from the native run.
 
-### Browser and tool results
+### Current interface and browser evidence
 
-- A browser tab query for one conversation returns that conversation's summary. A general query can still find saved conversations with no open tabs.
-- Browser observations omit controls and text hidden inside a closed native details section. The section's summary remains visible, and its contents appear after expansion.
-- Each result records whether its own browser action was sent. A later read no longer inherits that flag from an earlier navigation. If a click or other input happened but reading the resulting page failed, the result preserves both facts.
-- Browser tool definitions include the shared arguments and limits needed by clients. BLACKICE still checks which arguments are valid for the chosen action.
-- Skill titles are read from the Markdown body, without confusing headings in the YAML metadata block for the title. Invalid direct-tool calls explain which argument constraint failed without echoing arbitrary submitted values.
+- Frontend snapshots and screenshots refresh the hidden or occluded app before capture. They retain current text and pixels without showing the window, taking focus, or permanently changing background throttling. Capture failures remain visible.
+- A failed browser navigation includes the created tab and its document identity, so recovery can reuse the same tab.
+- Native navigation facts distinguish a settled initial DNS or connection-refused failure from an uncertain click, redirected request, document commit, or existing-page navigation. Only the proven initial failure receives the narrower recovery classification. Older unknown effects remain protected, and a read does not silently repeat a navigation.
+- Completed page input retains its dispatch facts even if observing the resulting page fails.
+- Native action-receipt storage supports long Windows profile paths during database creation and reopening. Storage errors preserve bounded native diagnostics. A failure to save an outcome after dispatch does not claim that the action was never sent.
 
-### Windows startup and idle settings
+### Native PowerPoint read and search
 
-- Restores the missing helper for inspecting settings that can interrupt unattended work, including power, screen saver, Dynamic Lock, presence, and managed policy. Inspection does not change Windows settings.
-- When setup is explicitly requested, it keeps backups, reports settings it cannot verify, preserves managed policies, and checks the result of attempted changes.
-- Startup checks distinguish disabled, unknown, mismatched, and stale entries. Installer maintenance can repair a recognized old path for an enabled entry belonging to the current BLACKICE profile. It preserves Windows approval state and leaves unrelated or unrecognized entries alone.
-- The application fingerprint now includes the packaged PowerShell and C# helpers. Installer checks require both idle-helper files and run the installed helper's read-only inspection.
+- Workspace read and literal search now support PPTX without a manual export.
+- Reads follow the presentation's actual slide order and include selectable titles, body paragraphs, table cells, and related speaker notes. Hidden slides and shapes are labeled.
+- Paged reads retain slide boundaries and continuation information. Search results identify slide, section, line, and table-cell location.
+- Both folder-search backends discover PPTX files. Invalid or oversized documents, malformed relationships, checksum failures, and cancellation report errors rather than partial success. Reading does not change the source file.
 
 ## What was checked
 
-The audit covered Chat and model selection, active Goals, Browser, all Config sections, Runtime, installed native files, startup, and the release/install process.
+Focused regression suites cover unchanged observations, changed late-page content, unverified milestone claims, branch recovery, native navigation facts, context recovery, fresh hidden captures, and PowerPoint read/search.
 
-A local browser pilot checked a form with text, selection, checkbox, and file inputs. It also checked confirmation and prompt dialogs, expandable details, nested scrolling, shadow-root and same-origin iframe controls, and navigation history. It did not submit real external forms as a test.
+Offline Node and Electron checks reproduce and repair long-path receipt database creation and reopening. Guarded-action tests preserve refusal before dispatch and uncertain outcomes after dispatch when storage fails.
 
-Focused regression tests covered the fixes above: provider identity and counts, picker stability, delayed settings responses, output limits, conversation-specific tab queries, hidden details, action-result reporting, tool definitions, skill metadata, diagnostics, Config navigation, restart recovery, connection loading, and packaged helpers.
+Real Electron checks cover initial DNS and refused connections, a redirect followed by failure, observation without another navigation, and explicit recovery using the failed tab. Capture checks cover both never-shown and shown-then-hidden windows with current text, exact updated pixels, password redaction, and restored throttling.
 
-Windows setup changes were tested with isolated substitutes for operating-system calls. Checks on the actual computer were read-only. Startup migration was tested against an isolated registry fixture before the authorized installer maintenance step.
+A contained browser pilot verified one local form submission with Unicode text, selection, checkbox, and a file upload. It also exercised shadow-root and iframe controls, expanded details, a JavaScript prompt, and a recorded frame. These were local fictional forms.
 
-Publication uses the existing complete Windows source checks and checks of the exact installer. The recorded results are tied to the source version and built files. The per-user installer preserves the Relay profile. Consult the release manifest for signing status, checksums, and actual verification results.
+Native Luna-medium Goal pilots used the production scheduler and contained Electron browser. Starting from explicitly seeded, genuine unchanged-page observations, they advanced to a feasible fictional application, filled the supplied facts, submitted exactly once, received the independent server receipt, and finished with an accurate account of the outcome. The other application remained unsubmitted with its required verification code blank. Recorded full native field receipts also reproduced the false progress accounting and verified that the corrected observer credits those actual changes. A repeated final verification was detected and followed by truthful completion; repetition is assessed separately from sustained lack of progress. These are bounded local tests, not claims of new real-world job applications or universal prevention of redundant reads.
+
+Publication uses the existing complete Windows source qualification and qualification of the exact installer. Their published receipts bind the results to the source and application fingerprint. Local installation and preservation of the saved profile are verified separately.
 
 ## Practical limits
 
-- External clients must refresh their tool catalogs to see newer arguments. This release cannot replace definitions already cached by another app.
-- Managed Windows settings and settings that cannot be read remain marked as managed or unverified. Inspection does not apply changes, and installation does not change power or lock preferences.
-- Goals require BLACKICE and the Windows computer to remain available. Their results also depend on the selected model. These fixes and tests do not prove that a real-world objective succeeded; review the saved results for that task.
+- Direct document reads support files up to 10 MiB. PowerPoint support extracts selectable text and speaker notes. It does not render or OCR images, charts, SmartArt, master/layout content, or animation states; read and search results state this coverage.
+- Repeated-read recovery supplies evidence and guidance to the selected model. The release tests demonstrate the exercised behavior, not guaranteed success for every real-world objective.
+- Missing user information remains missing. A test does not authorize inventing it or replaying a possibly completed action.
+- External clients may retain an older tool catalog until they refresh it.
 
 ## Previous Windows releases
 
-The provider discovery, concrete reasoning choices, saved continuation evidence, browser dialog, input binding, screenshot preview, and MCP compatibility fixes from 2.40.97 remain included. The corresponding release tags retain their original verification details.
+The model-picker, settings, browser-result, startup, idle-inspection, native-helper, and MCP fixes from 2.40.98 remain included. Earlier release tags retain their original verification details.

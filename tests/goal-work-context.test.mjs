@@ -91,3 +91,14 @@ test('ordinary Goal continuation with Directory Off does not inherit the unobser
   assert.ok(events.every(event=>event.advisoryScope==='goal-turn'));
   assert.deepEqual(directory.read(),original);
 });
+
+
+test('goal recovery keeps a branch-local missing input from monopolizing the full objective',()=>{
+  const prompt=goalRecoveryPrompt({noProgressTurns:3,checkpoints:[],priorRoutes:[]});
+  assert.match(prompt,/unfinished authorized action/);
+  assert.match(prompt,/missing information or an unavailable precondition applies only to that branch/);
+  assert.match(prompt,/preserve its unfinished state/);
+  assert.match(prompt,/another feasible action within the full objective/);
+  assert.match(prompt,/uncertain-effect reconciliation/);
+  assert.doesNotMatch(prompt,/before starting another general discovery pass/);
+});

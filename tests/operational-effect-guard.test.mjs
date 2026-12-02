@@ -18,8 +18,10 @@ const descriptor=(effectKey='generic-effect',url='https://example.com/other',eff
   resources:[{key:'form:'+effectKey,access:'write',scopeOnly:false}],
   commit:{effectKey,destinationKey:'destination:'+url+'/application',pageUrl:url,payloadDigest:'digest:'+effectKey},
 });
-async function fixture(t){
-  const directory=await mkdtemp(path.join(tmpdir(),'blackice-standalone-effects-')),cwd=path.join(directory,'workspace'),dataDir=path.join(directory,'data');
+async function fixture(t,{minimumDataPathLength=0}={}){
+  const directory=await mkdtemp(path.join(tmpdir(),'blackice-standalone-effects-')),cwd=path.join(directory,'workspace');
+  let dataDir=path.join(directory,'data');
+  while(dataDir.length<minimumDataPathLength)dataDir=path.join(dataDir,'d'.repeat(Math.max(1,Math.min(40,minimumDataPathLength-dataDir.length-1))));
   await mkdir(cwd);
   const stores=[], makeStore=async()=>{const store=await new TaskStateStore({dataDir}).init();stores.push(store);return store;};
   const store=await makeStore();const events=[];
@@ -492,5 +494,106 @@ test('corrupted SQLite database fails closed without deleting or replaying saved
   const another=await run({...args('click','second-effect'),descriptor:descriptor('second')});
   assert.equal(another.success,false);
   assert.equal(f.counts().dispatched,1,'no effect was dispatched after corruption');
+  assert.equal(another.code,'OPERATIONAL_RECEIPTS_UNAVAILABLE');
+  assert.equal(JSON.parse(another.contentItems[0].text).actionDispatched,false);
+  const warning=f.events.filter(event=>event.type==='operation.receipt.warning').at(-1);
+  assert.match(warning.message,/ERR_SQLITE_ERROR; SQLite error 26; file is not a database/);
+  assert.doesNotMatch(warning.message,/damaged database|SELECT|stack/);
   assert.equal((await run({...args('snapshot'),descriptor:descriptor('read','https://example.net','observe')})).success,true);
+});
+
+
+for(const [label,minimumDataPathLength]of [['temporary',150],['final',280]])test('native ledger supports a long '+label+' SQLite path and durable exact-call recovery',async t=>{
+  const f=await fixture(t,{minimumDataPathLength}),g=f.guard('long-profile');
+  const database=f.store.file(g.scopeId)+'.effects.sqlite';
+  assert.ok(database.length+'.00000000-0000-0000-0000-000000000000.tmp'.length>260,
+    'The migration temporary database must exceed the ordinary Windows path limit.');
+  if(label==='temporary')assert.ok(database.length<=260,'This case isolates the longer migration temporary path.');
+  else assert.ok(database.length>260,'Reopening must also exercise a long final database path.');
+  const call={...args('click','durable-long-path'),descriptor:descriptor('long-path-effect')};
+  const result=await g.wrap(f.raw)(call);
+  assert.equal(result.success,true,JSON.stringify(result));
+  assert.equal(f.counts().dispatched,1);
+  const anchor=JSON.parse(await readFile(database+'.anchor','utf8'));
+  assert.equal(anchor.root,path.resolve(f.cwd),'Stored root identity remains canonical, not a native namespace spelling.');
+  const db=new DatabaseSync(path.toNamespacedPath(database),{readOnly:true});
+  try{
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM receipts').get().n,1);
+    assert.equal(db.prepare('SELECT value FROM meta WHERE key=?').get('root').value,path.resolve(f.cwd));
+  }finally{db.close();}
+  // A fresh module has no process-local replay cache; recovery must read SQLite.
+  const {createOperationalEffectGuard:coldGuard}=await import('../lib/operational-effect-guard.mjs?long-path-'+label);
+  const reopened=coldGuard({store:await f.makeStore(),cwd:f.cwd,taskId:'long-profile',runId:'run-long-profile',nodeId:'agent'});
+  assert.deepEqual(await reopened.wrap(f.raw)(call),result);
+  assert.equal(f.counts().dispatched,1,'Exact-call recovery must not dispatch again.');
+  const rows=await reopened.records();
+  assert.equal(rows.length,1);assert.equal(rows[0].callId,call.callId);assert.equal(rows[0].state,'unknown');
+  const saved=await reopened.handle({name:'relay_effects',arguments:{action:'read',operationId:rows[0].operationId}});
+  assert.equal(saved.success,true);assert.deepEqual(JSON.parse(saved.contentItems[0].text).result,result);
+  assert.equal((await reopened.wrap(f.raw)({...args('click','later-long-path'),descriptor:descriptor('later-effect')})).success,true);
+  assert.equal(f.counts().dispatched,2);assert.equal((await reopened.records()).length,2);
+});
+
+test('native ledger diagnostics retain bounded causes without SQL, payloads or stack text',async t=>{
+  const f=await fixture(t);
+  const {createOperationalEffectLedger}=await import('../lib/operational-effect-ledger.mjs');
+  const ledger=createOperationalEffectLedger({file:path.join(f.dataDir,'diagnostic.effects'),cwd:f.cwd,assertOwner:async()=>{}});
+  const privateText='PRIVATE_SQL_AND_PAYLOAD';
+  const source=new DatabaseSync(':memory:');
+  let native;
+  try{source.prepare('SELECT '+privateText+' FROM '+privateText);}catch(error){native=error;}finally{source.close();}
+  assert.equal(native.code,'ERR_SQLITE_ERROR');
+  assert.match(native.message,new RegExp(privateText));
+  await assert.rejects(ledger.transact(()=>{throw native;}),error=>{
+    assert.equal(error.code,'OPERATIONAL_RECEIPTS_UNAVAILABLE');
+    assert.match(error.message,/ERR_SQLITE_ERROR/);
+    assert.match(error.message,new RegExp('SQLite error '+native.errcode));
+    assert.ok(error.message.includes(native.errstr));
+    assert.doesNotMatch(error.message,new RegExp(privateText+'|SELECT|FROM|\\bat .*\\.mjs:'));
+    assert.doesNotMatch(error.message,/no external action|no consequential action/i);
+    assert.ok(error.message.length<500);return true;
+  });
+  const hostile=Object.assign(Error(privateText),{code:'ERR_SQLITE_ERROR',errcode:14,errstr:'SELECT "'+privateText+'";\n'+('x'.repeat(300))});
+  await assert.rejects(ledger.transact(()=>{throw hostile;}),error=>{
+    assert.equal(error.code,'OPERATIONAL_RECEIPTS_UNAVAILABLE');
+    assert.match(error.message,/ERR_SQLITE_ERROR; SQLite error 14/);
+    assert.doesNotMatch(error.message,new RegExp(privateText+'|SELECT'));return true;
+  });
+});
+
+test('native outcome-save failure after dispatch preserves uncertainty and prevents an exact replay',async t=>{
+  const f=await fixture(t),g=f.guard('outcome-failure');
+  const database=f.store.file(g.scopeId)+'.effects.sqlite';
+  let blocker,dispatched=0;
+  const raw=async(call,context)=>{
+    await context.onOperationDispatch(call.descriptor);
+    dispatched++;
+    blocker=new DatabaseSync(path.toNamespacedPath(database));
+    blocker.exec('BEGIN IMMEDIATE');
+    return {...receipt({actionDispatched:true,inputDispatched:true,fixtureDispatched:true}),actionDispatched:true,inputDispatched:true};
+  };
+  raw.describeOperation=async call=>call.descriptor;
+  const operation={...args('click','outcome-save-failure'),descriptor:descriptor('once-before-save-failure')};
+  let returned;
+  try{returned=await g.wrap(raw)(operation);}
+  finally{if(blocker){blocker.exec('ROLLBACK');blocker.close();blocker=null;}}
+  assert.equal(dispatched,1);
+  assert.equal(returned.success,true,'A receipt save failure does not rewrite the already returned action result.');
+  assert.equal(returned.actionDispatched,true);assert.equal(returned.inputDispatched,true);
+  assert.equal(JSON.parse(returned.contentItems[0].text).actionDispatched,true);
+  const note=returned.contentItems.map(item=>JSON.parse(item.text)).find(item=>item.type==='operational.effect');
+  assert.equal(note.state,'unknown');
+  const warning=f.events.find(event=>event.type==='operation.receipt.warning'&&event.code==='OPERATIONAL_RECEIPT_UNCERTAIN');
+  assert.ok(warning,'The failed outcome persistence must remain visible.');
+  assert.equal(warning.actionDispatched,undefined);assert.equal(warning.inputDispatched,undefined,
+    'A storage error cannot project false input flags onto a dispatched operation.');
+  assert.match(warning.message,/ERR_SQLITE_ERROR; SQLite error 5; database is locked/);
+  assert.doesNotMatch(warning.message,/no external action|no consequential action/i);
+  const rows=await g.records();
+  assert.equal(rows.length,1);assert.equal(rows[0].state,'unknown');assert.equal(rows[0].deliveryState,'dispatched');
+  assert.equal(rows[0].resultDigest,undefined,'A failed outcome transaction cannot claim durable delivery.');
+  const {createOperationalEffectGuard:coldGuard}=await import('../lib/operational-effect-guard.mjs?outcome-save-failure');
+  const reopened=coldGuard({store:await f.makeStore(),cwd:f.cwd,taskId:'outcome-failure',runId:'run-outcome-failure',nodeId:'agent'});
+  await assert.rejects(reopened.wrap(raw)(operation),{code:'OPERATIONAL_EFFECT_UNCERTAIN'});
+  assert.equal(dispatched,1,'A fresh guard must not replay the dispatched operation without its saved result.');
 });

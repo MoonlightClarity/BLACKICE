@@ -962,12 +962,16 @@ test('autonomous recovery preserves prepared work without steering destination s
   await waitFor(()=>[...engine.runs.values()].at(-1).settled);
 });
 
-test('distinct observed field advances survive omitted milestones, while repeated evidence and unknown edits stall', async t => {
+for (const inputName of ['text', 'value']) test('distinct observed field advances survive omitted milestones, while repeated evidence and unknown edits stall: '+inputName, async t => {
   const release=deferred();t.after(()=>release.resolve());
   let current, value = '', unknownDispatches = 0;
   const browser = {
     status: () => ({available:true, contained:true, tabs:current ? [{tabId:'draft',owner:{taskId:current.taskId,runId:current.id,nodeId:'agent'}}] : []}),
     async perform(args) {
+      if (args.action === 'fill') {
+        assert.equal(typeof args.text,'string','Native dispatch receives canonical text for either supported form.');
+        assert.equal(args.value,undefined);
+      }
       if (args.action === 'fill' && args.text === 'unknown') {
         unknownDispatches++;
         throw Object.assign(new Error('Connection lost after dispatch could have started'), {code:'BROWSER_ACTION_FAILED'});
@@ -977,24 +981,34 @@ test('distinct observed field advances survive omitted milestones, while repeate
     },
   };
   const {engine,goals,runtime} = await fixture(t, async (opts,n) => {
-    if(n===7){await release.promise;return output(n);}
     current = [...engine.runs.values()].at(-1);
+    if (n > 1) {
+      const saved = goals.raw(current.taskId || current.id);
+      assert.equal(saved.noProgressTurns,n <= 4 ? 0 : n-4,'Completed-turn accounting follows observed field changes.');
+      assert.equal(saved.noVerifiedMilestoneTurns,n <= 4 ? 0 : n-4);
+      assert.equal(saved.lastProgressBasis,n <= 4 ? 'host_observed_intermediate' : 'unverified');
+      assert.equal(saved.milestones.length,Math.min(n-1,3));
+    }
+    if(n===7){await release.promise;return output(n);}
     const call = args => opts.onToolCall({name:'relay_browser',arguments:{browser:'relay',tabId:'draft',...args}});
     const observed=await call({action:'snapshot'});
     assert.equal(observed.success,true,JSON.stringify(observed));
     const observationReceipt=JSON.parse(observed.contentItems[0].text).observationReceipt;
     const guard=observationReceipt?{observationReceipt}:{};
     if (n <= 3) {
-      const edit = await call({action:'fill',ref:'office',text:'Verified address '+n,...guard});
+      const edit = await call({action:'fill',ref:'office',[inputName]:'Verified address '+n,...guard});
       assert.equal(edit.success,true);
     } else if (n === 4) {
-      assert.equal((await call({action:'fill',ref:'office',text:'unknown',...guard})).success,false);
+      assert.equal((await call({action:'fill',ref:'office',[inputName]:'unknown',...guard})).success,false);
     } else if (n === 5) {
       assert.match(current.input,/reconcile current destination\/receipt read-only before ANY retry/);
-      await call({action:'fill',ref:'office',text:'Verified address 3',...guard});
+      await call({action:'fill',ref:'office',[inputName]:'Verified address 3',...guard});
     }
-    const evidence = n === 4 ? 'Office address unknown' : 'Office address Verified address '+Math.min(n,3);
-    assert.equal((await report(opts,'progress',{evidence})).result.success,true);
+    // Actual observed progress must survive an omitted progress report too.
+    if (n !== 2) {
+      const evidence = n === 4 ? 'Office address unknown' : 'Office address Verified address '+Math.min(n,3);
+      assert.equal((await report(opts,'progress',{evidence})).result.success,true);
+    }
     return output(n);
   },{engine:{browser}});
   const run = engine.startRun({workflow:graph(),input:{task:'Verify draft fields',goal:{objective:'Verify draft fields'}}});
@@ -1004,6 +1018,42 @@ test('distinct observed field advances survive omitted milestones, while repeate
   assert.equal(goals.raw(run.id).milestones.length,3);
   assert.equal(goals.raw(run.id).noProgressTurns,3);
   assert.equal(unknownDispatches,1);
+  await goals.control(run.id,{action:'pause_after_turn'});release.resolve();
+  await waitFor(()=>[...engine.runs.values()].at(-1).settled);
+});
+
+test('conflicting native fill aliases do not dispatch or create Goal progress from a claimed field change', async t => {
+  const release=deferred();t.after(()=>release.resolve());
+  let current, fillDispatches=0;
+  const browser={
+    status:()=>({available:true,contained:true,tabs:current?[{tabId:'draft',owner:{taskId:current.taskId,runId:current.id,nodeId:'agent'}}]:[]}),
+    async perform(args){
+      if(args.action==='fill')fillDispatches++;
+      return {tabId:'draft',url:'https://fixture.test/draft',documentId:'same',
+        frames:[{url:'https://fixture.test/draft',elements:[{ref:'office',tag:'input',type:'text',name:'Office address',value:''}]}]};
+    },
+  };
+  const {engine,goals,runtime}=await fixture(t,async(opts,n)=>{
+    current=[...engine.runs.values()].at(-1);
+    if(n===2){await release.promise;return output(n);}
+    const call=args=>opts.onToolCall({name:'relay_browser',arguments:{browser:'relay',tabId:'draft',...args}});
+    assert.equal((await call({action:'snapshot'})).success,true);
+    const invalid=await call({action:'fill',ref:'office',text:'Claimed address',value:'Conflicting address'});
+    assert.equal(invalid.success,false);
+    assert.equal(invalid.code,'BROWSER_VALIDATION');
+    assert.equal(invalid.actionDispatched,false);
+    assert.equal(fillDispatches,0,'The actual browser handler rejects the conflict before native dispatch.');
+    assert.equal((await report(opts,'progress',{evidence:'Office address Claimed address'})).result.success,true);
+    return output(n);
+  },{engine:{browser}});
+  const run=engine.startRun({workflow:graph(),input:{task:'Verify draft fields',goal:{objective:'Verify draft fields'}}});
+  await waitFor(()=>runtime.calls.length===2);
+  const saved=goals.raw(run.id);
+  assert.equal(saved.noProgressTurns,1);
+  assert.equal(saved.noVerifiedMilestoneTurns,1);
+  assert.equal(saved.lastProgressBasis,'unverified');
+  assert.equal((saved.milestones||[]).length,0);
+  assert.equal(fillDispatches,0);
   await goals.control(run.id,{action:'pause_after_turn'});release.resolve();
   await waitFor(()=>[...engine.runs.values()].at(-1).settled);
 });
@@ -1707,4 +1757,124 @@ test('Goal continuation scopes recovery to pending effects and current operation
     assert.equal(runtime.calls.length,2);
     assert.equal(clicks,scenario.effect?1:0,'continuation must never replay an effect by itself');
   });
+});
+
+
+test('repeated unchanged Goal reads retain recovery evidence and dispatch a distinct feasible branch without a new gate', async t => {
+  let current, destination='https://fixture.test/waiting', captures=0;
+  const performed=[];
+  const browser={
+    status:()=>({available:true,contained:true,tabs:current?[{tabId:'branch',
+      owner:{taskId:current.taskId,runId:current.id,nodeId:'agent'}}]:[]}),
+    async perform(args){
+      performed.push(args.action);
+      if(args.action==='navigate')destination=args.url;
+      captures++;
+      return {url:destination,tabId:'branch',documentId:'capture-'+captures,
+        observedAt:new Date(1700000000000+captures).toISOString(),
+        text:'Required input is unavailable for this branch; another authorized branch remains.',
+        frames:[{frame:'frame-'+captures,url:destination,elements:[
+          {ref:'field-'+captures,tag:'input',name:'Required information',value:'',required:true},
+        ]}]};
+    },
+  };
+  const {engine,goals,runtime,conversations}=await fixture(t,async(options,n)=>{
+    current=[...engine.runs.values()].at(-1);
+    const read=await options.onToolCall({name:'relay_browser',arguments:{action:'snapshot',browser:'relay',tabId:'branch'}});
+    assert.equal(read.success,true);
+    const text=read.contentItems.filter(row=>row.type==='inputText').map(row=>row.text).join('\n');
+    if(n===1)assert.doesNotMatch(text,/already observed during this Goal/);
+    if(n===2)assert.match(text,/already observed during this Goal/);
+    if(n<3){
+      const claimed=await report(options,'progress',{summary:'The same unavailable input was inspected again.',
+        milestone:'Claimed progress '+n,evidence:'The required field remains blank; this narrative names no changed state.'});
+      assert.equal(claimed.result.success,true);
+      assert.equal(current.goalProgress.observedMilestone,undefined,
+        'The host must not promote a model-authored milestone into observed progress.');
+    }
+    if(n===3){
+      assert.match(current.input,/Repeated read-only results/);
+      assert.match(current.input,/another feasible action within the full objective/);
+      assert.match(current.input,/preserve its unfinished state/);
+      const observationReceipt=JSON.parse(read.contentItems[0].text).observationReceipt;
+      const moved=await options.onToolCall({name:'relay_browser',arguments:{action:'navigate',browser:'relay',
+        tabId:'branch',url:'https://fixture.test/available',observationReceipt}});
+      assert.equal(moved.success,true,'Recovery is advisory and allows the distinct authorized action.');
+      assert.equal(destination,'https://fixture.test/available');
+      assert.equal((await report(options,'complete',{summary:'The distinct available branch was reached.',
+        evidence:'The native browser fixture returned the available destination after navigation.'})).result.success,true);
+    }
+    return output(n);
+  },{engine:{browser}});
+  const objective='Continue feasible work across available branches and preserve pending work.';
+  const first=engine.startRun({workflow:graph(),input:{task:objective,goal:{objective,maxTurns:null}}});
+  await waitFor(async()=>(await goals.get(first.id))?.status==='completed','repeated observation recovery');
+  const family=await conversations.family(first.id);
+  assert.equal(runtime.calls.length,3);assert.equal((await goals.get(first.id)).maxTurns,null);
+  assert.equal((await goals.get(first.id)).objective,objective);
+  assert.deepEqual(performed,['snapshot','snapshot','snapshot','navigate']);
+  assert.match(family.runs[1].goalEvidence[0].observationDigest,/^[a-f0-9]{64}$/);
+});
+
+
+test('Goal consumes native failed-open facts through the browser facade without clearing an unrelated unknown click', async t => {
+  let current, opened=false, callbackError;
+  const unavailable='https://unavailable.fixture.test/', formUrl='https://fixture.test/form';
+  const facts={code:'BROWSER_NAVIGATION_FAILED',actionDispatched:true,inputDispatched:false,
+    navigationSource:'fresh-open',navigationStage:'resolve',navigationErrorCode:'ERR_NAME_NOT_RESOLVED',
+    navigationErrorNumber:-105,navigationSettled:true,navigationRedirected:false,navigationCommitted:false};
+  const browser={
+    status:()=>({available:true,contained:true,tabs:current?[
+      {tabId:'form',url:formUrl,documentId:'form:1',owner:{taskId:current.taskId,runId:current.id,nodeId:'agent'}},
+      ...(opened?[{tabId:'failed',url:unavailable,documentId:'failed:1',
+        owner:{taskId:current.taskId,runId:current.id,nodeId:'agent'}}]:[]),
+    ]:[]}),
+    async perform(args){
+      if(args.action==='open'){
+        opened=true;
+        throw Object.assign(new Error('Initial native name resolution failed.'),facts,{
+          navigation:{tabId:'failed',documentId:'failed:1',requestedUrl:unavailable,currentUrl:unavailable}});
+      }
+      if(args.action==='click')throw Object.assign(new Error('Delivery lost after possible submission.'),
+        {code:'BROWSER_ACTION_FAILED',actionDispatched:true});
+      return {tabId:'form',url:formUrl,documentId:'form:1',
+        frames:[{frameId:'main',url:formUrl,elements:[{ref:'submit',role:'button',name:'Submit'}]}]};
+    },
+  };
+  const {engine,goals,runtime}=await fixture(t,async(options,n)=>{
+    try{
+      assert.equal(n,1);current=[...engine.runs.values()].at(-1);
+      const failed=await options.onToolCall({name:'relay_browser',arguments:{action:'open',browser:'relay',url:unavailable}});
+      assert.equal(failed.success,false);
+      const receipt=JSON.parse(failed.contentItems[0].text);
+      for(const [key,value]of Object.entries(facts)){
+        assert.equal(failed[key],value,'Top-level native failure fact '+key);
+        assert.equal(receipt[key],value,'JSON native failure fact '+key);
+      }
+      assert.equal(receipt.tabId,'failed');
+      assert.equal(receipt.navigation.requestedUrl,unavailable);
+      const opening=current.goalEvidence.find(row=>row.action==='open');
+      assert.equal(opening.kind,'recoverable_navigation_failure');
+      assert.equal(opening.actionDispatched,true);
+      const effects=async()=>JSON.parse((await options.onToolCall({name:'relay_goal',arguments:{action:'effects'}})).contentItems[0].text).receipts;
+      assert.deepEqual(await effects(),[],'A fully settled initial connection failure creates no unknown external effect.');
+
+      const snapshot=await options.onToolCall({name:'relay_browser',arguments:{action:'snapshot',browser:'relay',tabId:'form'}});
+      assert.equal(snapshot.success,true);
+      const observationReceipt=JSON.parse(snapshot.contentItems[0].text).observationReceipt;
+      const clicked=await options.onToolCall({name:'relay_browser',arguments:{action:'click',browser:'relay',
+        tabId:'form',ref:'submit',observationReceipt}});
+      assert.equal(clicked.success,false);
+      assert.equal(clicked.code,'BROWSER_ACTION_FAILED');
+      const pending=await effects();
+      assert.equal(pending.length,1);
+      assert.equal(pending[0].action,'click');
+      assert.equal(pending[0].kind,'uncertain_external_effect');
+      return output(n);
+    }catch(error){callbackError=error;throw error;}
+  },{engine:{browser}});
+  const first=engine.startRun({workflow:graph(),input:{task:'Inspect native navigation and submission receipts.',
+    goal:{objective:'Inspect native navigation and submission receipts.',maxTurns:1}}});
+  await waitFor(()=>{if(callbackError)throw callbackError;return goals.view(first.id)?.status==='budget_exhausted';});
+  assert.equal(runtime.calls.length,1);
 });

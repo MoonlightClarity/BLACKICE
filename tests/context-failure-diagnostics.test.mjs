@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {EventEmitter} from 'node:events';
 import {TaskExternalContextStore} from '../lib/task-external-context.mjs';
+import {createIdentityToolHandler} from '../lib/identity.mjs';
 import * as outcomes from '../lib/tool-outcomes.mjs';
 import {retainToolFailureHistory,projectToolFailureHistory,failureFingerprint} from '../public/next/chat/tool-failure.mjs';
 import {ConversationArchive} from '../lib/conversations.mjs';
@@ -64,6 +65,47 @@ test('reference diagnostics distinguish exact syntax, current exposure and uniqu
  assert.equal(inferred.contextDiagnostic.archiveReference,reference);assert.equal(inferred.contextDiagnostic.referenceExposed,true);
  assert.equal(inferred.contextDiagnostic.requestedMaxBytes,90000);assert.equal(inferred.contextDiagnostic.effectiveMaxBytes,8192);
 });
+test('invalid archive recovery supplies executable identity reads and preserves local-file and attachment boundaries',async t=>{
+ const {store,reference,text}=await fixture(t);
+ const first=await store.handle(call({action:'read',reference,maxBytes:128}));
+ const firstPage=JSON.parse(first.contentItems[0].text);
+ assert.equal(first.success,true);assert.equal(firstPage.complete,false);
+ const identityReads=[];
+ const identity=createIdentityToolHandler({store:{async readForContext(kind){
+  identityReads.push(kind);return {kind,text:'Fixture identity document.'};
+ }}});
+ for(const target of ['USER.md','SOUL.md',foreign]){
+  const failed=await store.handle(call({action:'read',reference:target}));
+  assert.equal(failed.success,false);
+  assert.equal(failed.code,target===foreign?'CONTEXT_ARCHIVE_NOT_FOUND':'CONTEXT_ARCHIVE_INVALID');
+  assert.equal(failed.contextDiagnostic.reason,target===foreign?'reference-not-found':'invalid-reference');
+  assert.equal(failed.contextDiagnostic.stage,target===foreign?'metadata-read':'reference-resolution');
+  const guidance=failed.contentItems[0].text;
+  assert.match(guidance,/This unsuccessful lookup is NOT evidence of absence/);
+  assert.match(guidance,/relay_context_page with \{"action":"list"\}/);
+  const user=JSON.parse(guidance.match(/USER\.md using relay_identity with (\{[^}]+\})/)[1]);
+  const soul=JSON.parse(guidance.match(/SOUL\.md with (\{[^}]+\})/)[1]);
+  assert.deepEqual(user,{action:'read',kind:'user'});
+  assert.deepEqual(soul,{action:'read',kind:'soul'});
+  for(const args of [user,soul]){
+   const result=await identity({name:'relay_identity',arguments:args});
+   assert.equal(result.success,true);
+   assert.equal(JSON.parse(result.contentItems[0].text).kind,args.kind);
+  }
+  assert.match(guidance,/observed local file with relay_workspace, action:"read", and its exact path/);
+  assert.match(guidance,/attachment tools and IDs actually supplied in this run/);
+  assert.match(guidance,/do not treat an attachment ID as a filesystem path or an archive reference/);
+  assert.doesNotMatch(guidance,/relay_files/);
+ }
+ assert.deepEqual(identityReads,['user','soul','user','soul','user','soul']);
+ const same=await store.handle(call({action:'read',reference,maxBytes:128}));
+ assert.deepEqual(same,first,'Invalid lookups must not change successful archive paging.');
+ const continuation=await store.handle(call({action:'read',reference,offset:firstPage.nextOffset,maxBytes:128}));
+ assert.equal(continuation.success,true);
+ const second=JSON.parse(continuation.contentItems[0].text);
+ assert.equal(firstPage.text+second.text,text.slice(0,second.nextOffset));
+});
+
 test('archive failures identify metadata, text and integrity checks while keeping original codes',async t=>{
  const {store,reference,metadataPath,textPath,text}=await fixture(t,'🌕'+('unchanged archive '.repeat(100)));
  const metadata=await readFile(metadataPath,'utf8');

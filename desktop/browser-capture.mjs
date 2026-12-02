@@ -53,8 +53,30 @@ function acquireCaptureDemand(contents) {
   };
 }
 
+/** Demand a current compositor frame without copying a bitmap (for DOM inspection). */
+export async function waitForNativeFrame(contents, { signal, assertCurrent = () => {}, timeoutMs = 1500 } = {}) {
+  const current = () => {
+    if (signal?.aborted) throw cancelled();
+    if (contents.isDestroyed()) throw failure('The browser page closed before rendering completed.', 'BROWSER_CLOSED');
+    assertCurrent();
+  };
+  current();
+  const releaseDemand = acquireCaptureDemand(contents);
+  try {
+    const frame = nativeFrameBoundary(contents);
+    if (frame) {
+      let ready;
+      try { ready = await bounded(frame, signal, Math.max(1, Math.min(1500, timeoutMs))); }
+      catch (cause) { if (cause?.code === 'BROWSER_CAPTURE_TIMEOUT') cause.captureStage = 'render-boundary'; throw cause; }
+      current();
+      if (ready !== true) throw failure('The native renderer did not confirm a fresh frame boundary.', 'BROWSER_CAPTURE_RENDER_UNAVAILABLE');
+    }
+    current();
+  } finally { releaseDemand(); }
+}
+
 /** Retry only the read-only frame copy. Consequential browser input is never retried here. */
-export async function captureHiddenPage(contents, { signal, assertCurrent = () => {}, timeoutMs = 4000, retryDelays = [50, 100] } = {}) {
+export async function captureHiddenPage(contents, { signal, assertCurrent = () => {}, timeoutMs = 4000, retryDelays = [50, 100], rect } = {}) {
   const deadline = Date.now() + Math.max(1, Math.min(12000, timeoutMs)), delays = retryDelays.slice(0, 2); let lastError;
   const current = () => { if (signal?.aborted) throw cancelled(); if (contents.isDestroyed()) throw failure('The browser page closed before capture completed.', 'BROWSER_CLOSED'); assertCurrent(); };
   current();
@@ -71,17 +93,12 @@ export async function captureHiddenPage(contents, { signal, assertCurrent = () =
         // also required for native parked views; never treat old pixels as fresh.
         // A throttled renderer must report a bounded render-stage failure rather
         // than silently returning the previous surface.
-        const frameDeadline = Math.min(deadline, Date.now() + 1500);
-        const frame=nativeFrameBoundary(contents);
-        if(frame){
-          let ready;
-          try { ready=await bounded(frame,signal,frameDeadline-Date.now()); }
-          catch(cause){ if(cause?.code==='BROWSER_CAPTURE_TIMEOUT')cause.captureStage='render-boundary'; throw cause; }
+        if (typeof contents.executeJavaScriptInIsolatedWorld === 'function') {
+          await waitForNativeFrame(contents, { signal, assertCurrent: current, timeoutMs: deadline - Date.now() });
           current();
-          if(ready!==true)throw failure('The native renderer did not confirm a fresh frame boundary.','BROWSER_CAPTURE_RENDER_UNAVAILABLE');
-          if(Date.now()>=deadline)throw failure('The browser did not produce a frame before the capture deadline.','BROWSER_CAPTURE_TIMEOUT');
+          if (Date.now() >= deadline) throw failure('The browser did not produce a frame before the capture deadline.', 'BROWSER_CAPTURE_TIMEOUT');
         }
-        try { image = await bounded(contents.capturePage(undefined, { stayHidden: true }), signal, deadline - Date.now()); }
+        try { image = await bounded(contents.capturePage(rect, { stayHidden: true }), signal, deadline - Date.now()); }
         catch(cause){ if(cause?.code==='BROWSER_CAPTURE_TIMEOUT')cause.captureStage='bitmap-copy'; throw cause; }
         current(); const size = image?.getSize?.(); if (!image || image.isEmpty?.() || !size?.width || !size?.height) throw new Error('Empty browser capture');
         return { image, retries: attempt };

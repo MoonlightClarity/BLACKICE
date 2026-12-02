@@ -32,9 +32,13 @@ class FakeInspector extends EventEmitter {
 
 function fakeWindow(debug = new FakeDebugger(), id = 21) {
   const contents = new EventEmitter();
+  let backgroundThrottling = true;
   Object.assign(contents, {
     id, debugger: debug, isDestroyed: () => false, getURL: () => 'http://127.0.0.1:1234/',
     getTitle: () => 'BLACKICE', getOSProcessId: () => 2000 + id, getZoomFactor: () => 1,
+    getBackgroundThrottling: () => backgroundThrottling,
+    setBackgroundThrottling: value => { backgroundThrottling = value; },
+    executeJavaScriptInIsolatedWorld: async () => true,
     capturePage: async () => ({ getSize: () => ({ width: 800, height: 600 }), toPNG: () => Buffer.from('PNG'), isEmpty: () => false }),
   });
   const window = { id: id + 100, webContents: contents, closes: 0, isDestroyed: () => false,
@@ -124,6 +128,83 @@ test('native screenshot forwards requested rect and returns PNG image dimensions
   assert.equal(received, rect); assert.equal(receipt.width, 240); assert.equal(receipt.height, 160);
   assert.equal(receipt.imageUrl, 'data:image/png;base64,iVBORw==');
   assert.equal(debug.attaches.length, 0);
+});
+
+test('snapshot waits for a current frame and restores production background throttling', async t => {
+  const frame = deferred(); let reads = 0;
+  const debug = new FakeDebugger({ handle: async () => { reads++; return { result: { value: { text: 'Current transcript' } } }; } });
+  const { controller, window } = setup(t, { debug }), contents = window.webContents;
+  contents.executeJavaScriptInIsolatedWorld = () => frame.promise;
+  const pending = controller.execute({ action: 'snapshot' });
+  assert.equal(contents.getBackgroundThrottling(), false); assert.equal(reads, 0);
+  frame.resolve(true);
+  const result = await pending;
+  assert.equal(result.snapshot.text, 'Current transcript'); assert.equal(reads, 1);
+  assert.equal(result.renderState.freshFrame, true);
+  assert.equal(result.renderState.backgroundThrottling, true);
+  assert.equal(contents.getBackgroundThrottling(), true);
+});
+
+test('a frontend capture cannot copy stale pixels before its render boundary', async t => {
+  const frame = deferred(), { controller, window } = setup(t), contents = window.webContents;
+  let captures = 0;
+  contents.executeJavaScriptInIsolatedWorld = () => frame.promise;
+  contents.capturePage = async (_rect, options) => {
+    captures++; assert.equal(contents.getBackgroundThrottling(), false); assert.equal(options.stayHidden, true);
+    return { getSize: () => ({ width: 4, height: 4 }), toPNG: () => Buffer.from('fresh'), isEmpty: () => false };
+  };
+  const pending = controller.execute({ action: 'screenshot' });
+  assert.equal(captures, 0); assert.equal(contents.getBackgroundThrottling(), false);
+  frame.resolve(true);
+  const result = await pending;
+  assert.equal(captures, 1); assert.equal(result.imageUrl, 'data:image/png;base64,ZnJlc2g=');
+  assert.equal(contents.getBackgroundThrottling(), true);
+});
+
+test('overlapping frontend observations retain rendering until their last reader finishes', async t => {
+  const { controller, window } = setup(t), contents = window.webContents, frames = [deferred(), deferred()];
+  let next = 0, begins = 0, ends = 0;
+  contents.executeJavaScriptInIsolatedWorld = () => frames[next++].promise;
+  contents.beginFrameSubscription = () => { begins++; };
+  contents.endFrameSubscription = () => { ends++; };
+  const first = controller.execute({ action: 'screenshot' });
+  const second = controller.execute({ action: 'snapshot' });
+  frames[0].resolve(true); await first;
+  assert.equal(contents.getBackgroundThrottling(), false); assert.equal(ends, 0);
+  frames[1].resolve(true); await second;
+  assert.equal(contents.getBackgroundThrottling(), true);
+  assert.equal(begins, 1); assert.equal(ends, 1);
+});
+
+test('failed, cancelled and replaced frontend captures restore render demand without copying', async t => {
+  for (const mode of ['failed', 'cancelled', 'replaced']) {
+    const frame = deferred(), first = fakeWindow(), replacement = fakeWindow(new FakeDebugger(), 42);
+    let current = first, copies = 0, ends = 0;
+    const { controller } = setup(t, { getWindow: () => current }), contents = first.webContents;
+    contents.executeJavaScriptInIsolatedWorld = () => frame.promise;
+    contents.beginFrameSubscription = () => {};
+    contents.endFrameSubscription = () => { ends++; };
+    contents.capturePage = async () => { copies++; throw Error('stale copy must never be requested'); };
+    const abort = new AbortController();
+    const pending = controller.execute({ action: 'screenshot' }, { signal: abort.signal });
+    if (mode === 'failed') frame.resolve(false);
+    if (mode === 'cancelled') abort.abort();
+    if (mode === 'replaced') { current = replacement; frame.resolve(true); }
+    await assert.rejects(pending, { code: { failed: 'BROWSER_CAPTURE_RENDER_UNAVAILABLE', cancelled: 'ABORT_ERR', replaced: 'FRONTEND_WINDOW_CHANGED' }[mode] });
+    await Promise.resolve();
+    assert.equal(copies, 0, mode); assert.equal(ends, 1, mode);
+    assert.equal(contents.getBackgroundThrottling(), true, mode);
+    assert.equal(replacement.webContents.getBackgroundThrottling(), true);
+    frame.resolve(true);
+  }
+});
+
+test('an owner-disabled throttle stays disabled after frontend inspection', async t => {
+  const { controller, window } = setup(t), contents = window.webContents;
+  contents.setBackgroundThrottling(false);
+  const result = await controller.execute({ action: 'screenshot' });
+  assert.equal(result.renderState.backgroundThrottling, false);
+  assert.equal(contents.getBackgroundThrottling(), false);
 });
 
 test('screenshot previews are lazy, use the captured frame and shrink proportionally within their byte budget', async t => {

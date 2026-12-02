@@ -452,8 +452,8 @@ test('BOM-tagged UTF-16 preserves Unicode in reads and returns a clipped excerpt
   assert.equal((await handler(call({ action: 'read', path: 'broken.txt' }))).success, false);
   await writeFile(path.join(cwd, 'slides.pptx'), Buffer.from([80,75,0,0]));
   const slides = parsed(await handler(call({ action: 'read', path: 'slides.pptx' })));
-  assert.equal(slides.code, 'WORKSPACE_PRESENTATION_CONVERSION');
-  assert.match(slides.error, /PowerPoint.*PDF.*startPage/);
+  assert.equal(slides.code, 'OFFICE_DOCUMENT_INVALID');
+  assert.match(slides.error, /supported PowerPoint presentation/);
 });
 
 test('an exact file with clipped ripgrep output returns a match-centered excerpt', async t => {

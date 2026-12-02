@@ -5088,3 +5088,107 @@ test('suspend and wake preserve the selected history entry, forward history and 
   assert.deepEqual(visits, ['about:blank', urls[1]]);
   assert.equal(restored.tabs[0].canGoForward, true);
 });
+
+
+test('native fresh-open network failure keeps exact tab identity and settled facts through the tool wrapper', async t => {
+  for (const [nativeCode, errno, stage] of [['ERR_NAME_NOT_RESOLVED', -105, 'resolve'], ['ERR_CONNECTION_REFUSED', -102, 'connect']]) await t.test(nativeCode, async t => {
+    let rejected = true, attempts = 0;
+    const requestedUrl = 'https://native-failure.example.test/source';
+    const { driver } = await fixture(t, { loadURL: async url => {
+      if (url.startsWith('https:')) { attempts++; if (rejected) throw Object.assign(new Error('Native navigation failed.'), { code: nativeCode, errno }); }
+    } });
+    const browser = new BrowserWorkspace({ driver }), handler = createBrowserToolHandler({ browser, owner: taskOwner(nativeCode) });
+    t.after(() => browser.close());
+    const result = await handler({ name: 'relay_browser', arguments: { action: 'open', url: requestedUrl } });
+    const receipt = JSON.parse(result.contentItems[0].text), tab = [...driver.tabs.values()][0];
+    const facts = { code: 'BROWSER_NAVIGATION_FAILED', actionDispatched: true, inputDispatched: false,
+      navigationSource: 'fresh-open', navigationStage: stage, navigationErrorCode: nativeCode, navigationErrorNumber: errno,
+      navigationSettled: true, navigationRedirected: false, navigationCommitted: false };
+    assert.equal(result.success, false);
+    for (const [key, value] of Object.entries(facts)) {
+      assert.equal(result[key], value, 'top-level ' + key); assert.equal(receipt[key], value, 'receipt ' + key);
+    }
+    assert.equal(receipt.tabId, tab.id);
+    assert.deepEqual(receipt.navigation, { tabId: tab.id, documentId: tab.id + ':' + tab.revision,
+      requestedUrl, currentUrl: 'about:blank', failedUrl: requestedUrl });
+    for (const action of ['read', 'snapshot']) {
+      const observed = await handler({ name: 'relay_browser', arguments: { action, tabId: receipt.tabId } });
+      const observedReceipt = JSON.parse(observed.contentItems[0].text);
+      assert.equal(observed.code, 'BROWSER_NAVIGATION_FAILED'); assert.equal(observed.actionDispatched, false);
+      assert.equal(observed.navigationSource, 'observation'); assert.equal(observed.navigationErrorCode, nativeCode);
+      assert.equal(observed.inputDispatched, undefined); assert.deepEqual(observedReceipt.navigation, receipt.navigation);
+      assert.equal(attempts, 1, 'Reading failed navigation must not dispatch another request.');
+    }
+    const failedRetry = await handler({ name: 'relay_browser', arguments: { action: 'navigate', tabId: receipt.tabId, url: requestedUrl } });
+    assert.equal(failedRetry.navigationSource, 'explicit-navigation'); assert.equal(failedRetry.inputDispatched, undefined);
+    assert.equal(attempts, 2);
+    rejected = false;
+    const recovered = await handler({ name: 'relay_browser', arguments: { action: 'navigate', tabId: receipt.tabId, url: 'https://native-failure.example.test/observed-alternative' } });
+    assert.equal(recovered.success, true); assert.equal(attempts, 3); assert.equal(driver.tabs.size, 1);
+  });
+});
+
+test('native navigation proof never comes from error prose and conflicting native facts remain unknown', async t => {
+  const cases = [
+    { name: 'prose-only', reason: () => new Error('ERR_NAME_NOT_RESOLVED (-105)'), stage: 'other' },
+    { name: 'native-code-only', reason: () => Object.assign(new Error('unrelated prose'), { code: 'ERR_NAME_NOT_RESOLVED' }), stage: 'resolve', code: 'ERR_NAME_NOT_RESOLVED' },
+    { name: 'native-event-number', event: -102, reason: () => new Error('unrelated prose'), stage: 'connect', code: 'ERR_CONNECTION_REFUSED', errno: -102 },
+    { name: 'conflicting-code-number', reason: () => Object.assign(new Error('unrelated prose'), { code: 'ERR_NAME_NOT_RESOLVED', errno: -102 }), stage: 'other', code: 'ERR_NAME_NOT_RESOLVED', errno: -102 },
+    { name: 'conflicting-event-promise', event: -105, reason: () => Object.assign(new Error('unrelated prose'), { code: 'ERR_CONNECTION_REFUSED', errno: -102 }), stage: 'other', code: 'ERR_CONNECTION_REFUSED', errno: -102 },
+  ];
+  for (const sample of cases) await t.test(sample.name, async t => {
+    const { driver } = await fixture(t, { loadURL: async (url, window) => {
+      if (!url.startsWith('https:')) return;
+      if (sample.event) window.webContents.emit('did-fail-load', {}, sample.event, 'Arbitrary renderer description', url, true, 1, 1);
+      throw sample.reason();
+    } });
+    await assert.rejects(driver.perform({ action: 'open', url: 'https://native-proof.example.test/' }), cause => {
+      assert.equal(cause.code, 'BROWSER_NAVIGATION_FAILED'); assert.equal(cause.navigationStage, sample.stage);
+      assert.equal(cause.navigationErrorCode, sample.code); assert.equal(cause.navigationErrorNumber, sample.errno);
+      assert.equal(cause.navigationSettled, true); return true;
+    });
+  });
+});
+
+test('redirects, every main-document commit and superseding navigation prevent a pristine fresh-open proof', async t => {
+  for (const mode of ['redirect', 'http-error-commit', 'superseding-navigation']) await t.test(mode, async t => {
+    const { driver } = await fixture(t, { loadURL: async (url, window) => {
+      if (!url.startsWith('https:')) return;
+      const redirected = 'https://failed-destination.example.test/';
+      if (mode === 'redirect') window.webContents.emit('did-redirect-navigation', {}, redirected, false, true, 1, 1);
+      if (mode === 'http-error-commit') {
+        window.url = url;
+        window.webContents.emit('did-frame-navigate', {}, url, 500, 'Server error', true, 1, 1);
+      }
+      if (mode === 'superseding-navigation') window.webContents.emit('did-start-navigation', {}, redirected, false, true, 1, 1);
+      throw Object.assign(new Error('Native resolution failed.'), { code: 'ERR_NAME_NOT_RESOLVED', errno: -105 });
+    } });
+    await assert.rejects(driver.perform({ action: 'open', url: 'https://initial-destination.example.test/' }), cause => {
+      assert.equal(cause.code, 'BROWSER_NAVIGATION_FAILED'); assert.equal(cause.navigationSource, 'fresh-open');
+      assert.equal(cause.navigationRedirected, mode === 'redirect'); assert.equal(cause.navigationCommitted, mode === 'http-error-commit');
+      assert.equal(cause.navigationStage, mode === 'superseding-navigation' ? 'other' : 'resolve');
+      return true;
+    });
+  });
+});
+
+test('native network failure after completed page input retains dispatch uncertainty and never replays it', async t => {
+  const { driver } = await fixture(t), tab = driver.newTab('https://form-navigation.example.test/'); await tab.loading;
+  rememberFixtureRef(driver, tab, 'observed-control');
+  let effects = 0;
+  driver.element = async () => {
+    effects++;
+    tab.window.webContents.emit('did-start-navigation', {}, 'https://submitted.example.test/', false, true, 1, 1);
+    tab.window.webContents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://submitted.example.test/', true, 1, 1);
+    return { frame: {}, result: { completed: true } };
+  };
+  await assert.rejects(driver.perform({ action: 'fill', tabId: tab.id, ref: 'observed-control', text: 'Owned value',
+    expectedUrl: tab.url, expectedDocumentId: tab.id + ':' + tab.revision }), cause => {
+    assert.equal(cause.code, 'BROWSER_NAVIGATION_FAILED'); assert.equal(cause.navigationSource, 'page-input');
+    assert.equal(cause.actionDispatched, true); assert.equal(cause.inputDispatched, true);
+    assert.equal(cause.navigationErrorCode, 'ERR_NAME_NOT_RESOLVED'); assert.equal(cause.navigationSettled, undefined);
+    return true;
+  });
+  await assert.rejects(driver.perform({ action: 'snapshot', tabId: tab.id }), { code: 'BROWSER_NAVIGATION_FAILED', actionDispatched: false });
+  assert.equal(effects, 1);
+});

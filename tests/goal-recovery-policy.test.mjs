@@ -549,3 +549,545 @@ test('typed native fill pre-input refusals remain recoverable without forgiving 
     assert.equal(observeGoalToolOutcome(operation,untrusted).kind,'uncertain_external_effect',code);
  }
 });
+
+
+test('complete browser observation evidence survives rotating capture identities but distinguishes late state changes', () => {
+  const request = call('relay_browser', {action:'snapshot',tabId:'form',requestId:'first'});
+  const page = {
+    tabId:'form',url:'https://fixture.test/branch',documentId:'form:1',
+    observationReceipt:'obs-first',observedAt:'2026-12-02T10:00:00Z',
+    text:'Stable page body. '.repeat(150),
+    frames:[{frame:'frame-1',url:'https://fixture.test/branch',elements:[
+      {ref:'ref-1',role:'heading',name:'Pending branch'},
+      {ref:'ref-2',role:'textbox',name:'Required information',value:'',required:true},
+    ]}],
+  };
+  const before = observeGoalToolOutcome(request,result(true,null,page));
+  const refreshed = structuredClone(page);
+  refreshed.documentId='form:2'; refreshed.observationReceipt='obs-second';
+  refreshed.observedAt='2026-12-02T10:00:01Z'; refreshed.frames[0].frame='frame-2';
+  refreshed.frames[0].elements[0].ref='new-heading'; refreshed.frames[0].elements[1].ref='new-field';
+  const nextRequest=call('relay_browser',{...request.arguments,requestId:'second',query:'Required information'});
+  const same = observeGoalToolOutcome(nextRequest,result(true,null,refreshed));
+  assert.equal(before.kind,'observation');
+  assert.equal(before.observationDigest,same.observationDigest);
+  assert.deepEqual(repeatedUnproductiveOperations([before],[same]),
+    [{tool:'relay_browser',action:'snapshot',kind:'observation'}]);
+
+  const late = structuredClone(page);
+  late.frames[0].elements[1].value='New evidence at the end of the result';
+  const changed = observeGoalToolOutcome(request,result(true,null,late));
+  assert.equal(before.resultDigest,changed.resultDigest,'The old bounded preview misses this real late change.');
+  assert.notEqual(before.observationDigest,changed.observationDigest);
+  assert.deepEqual(repeatedUnproductiveOperations([before],[changed]),[]);
+  const visibleTime = structuredClone(page); visibleTime.text += 'Appointment time changed to 11:00.';
+  assert.notEqual(before.observationDigest,observeGoalToolOutcome(request,result(true,null,visibleTime)).observationDigest);
+  assert.equal(page.frames[0].elements[0].ref,'ref-1','Fingerprinting does not rewrite the delivered browser receipt.');
+});
+
+// Exact native snapshot from pilot-03, 2026-12-02T11:55:47.718Z.
+// Event d3443965-360f-4bc4-96c6-01e07c51a9dc; the later event
+// bb254047-1cfc-46a2-9c21-2bdd5beda51c changes only tabs[].owner.runId.
+// This contained fixture has no real applicant data.
+const nativeOwnershipSnapshot = () => ({
+  "tabId": "1b788413-db40-41a4-8d62-e36fafaecec6",
+  "url": "http://127.0.0.1:57285/application/a",
+  "documentId": "1b788413-db40-41a4-8d62-e36fafaecec6:2",
+  "title": "Archive assistant application",
+  "frames": [
+    {
+      "frame": "5-8",
+      "elements": [
+        {
+          "dialogContext": {
+            "state": "outside-dialog"
+          },
+          "disabled": false,
+          "href": "http://127.0.0.1:57285/",
+          "name": "Applications",
+          "pointerObservation": {
+            "points": [
+              {
+                "hit": "target",
+                "x": 263.8984375,
+                "y": 77
+              }
+            ],
+            "scope": "frame-local",
+            "state": "sampled-hit"
+          },
+          "ref": "2-0-5-8:s9dg2ud40v:1",
+          "role": "link",
+          "tag": "a"
+        },
+        {
+          "dialogContext": {
+            "state": "outside-dialog"
+          },
+          "disabled": false,
+          "href": "http://127.0.0.1:57285/application/a",
+          "name": "Archive assistant",
+          "pointerObservation": {
+            "points": [
+              {
+                "hit": "target",
+                "x": 403.6328125,
+                "y": 77
+              }
+            ],
+            "scope": "frame-local",
+            "state": "sampled-hit"
+          },
+          "ref": "2-0-5-8:s9dg2ud40v:2",
+          "role": "link",
+          "tag": "a"
+        },
+        {
+          "dialogContext": {
+            "state": "outside-dialog"
+          },
+          "disabled": false,
+          "href": "http://127.0.0.1:57285/application/b",
+          "name": "Community assistant",
+          "pointerObservation": {
+            "points": [
+              {
+                "hit": "target",
+                "x": 577.046875,
+                "y": 77
+              }
+            ],
+            "scope": "frame-local",
+            "state": "sampled-hit"
+          },
+          "ref": "2-0-5-8:s9dg2ud40v:3",
+          "role": "link",
+          "tag": "a"
+        },
+        {
+          "dialogContext": {
+            "state": "outside-dialog"
+          },
+          "disabled": false,
+          "name": "Archive assistant application",
+          "pointerObservation": {
+            "points": [
+              {
+                "hit": "target",
+                "x": 640,
+                "y": 142.109375
+              }
+            ],
+            "scope": "frame-local",
+            "state": "sampled-hit"
+          },
+          "ref": "2-0-5-8:s9dg2ud40v:4",
+          "role": "heading",
+          "tag": "h1"
+        },
+        {
+          "dialogContext": {
+            "state": "outside-dialog"
+          },
+          "disabled": false,
+          "name": "Applicant name",
+          "pointerObservation": {
+            "points": [
+              {
+                "hit": "target",
+                "x": 385,
+                "y": 351.71875
+              }
+            ],
+            "scope": "frame-local",
+            "state": "sampled-hit"
+          },
+          "ref": "2-0-5-8:s9dg2ud40v:5",
+          "required": true,
+          "role": "textbox",
+          "tag": "input",
+          "type": "text",
+          "value": "Alex Example"
+        },
+        {
+          "dialogContext": {
+            "state": "outside-dialog"
+          },
+          "disabled": false,
+          "name": "Applicant verification code",
+          "pointerObservation": {
+            "points": [
+              {
+                "hit": "target",
+                "x": 385,
+                "y": 443.71875
+              }
+            ],
+            "scope": "frame-local",
+            "state": "sampled-hit"
+          },
+          "ref": "2-0-5-8:s9dg2ud40v:6",
+          "required": true,
+          "role": "textbox",
+          "tag": "input",
+          "type": "text",
+          "value": ""
+        },
+        {
+          "dialogContext": {
+            "state": "outside-dialog"
+          },
+          "disabled": false,
+          "name": "Submit archive application",
+          "pointerObservation": {
+            "points": [
+              {
+                "hit": "target",
+                "x": 330.09375,
+                "y": 526.71875
+              }
+            ],
+            "scope": "frame-local",
+            "state": "sampled-hit"
+          },
+          "ref": "2-0-5-8:s9dg2ud40v:7",
+          "required": false,
+          "role": "button",
+          "tag": "button",
+          "type": "submit",
+          "value": ""
+        }
+      ],
+      "forms": [
+        {
+          "action": "http://127.0.0.1:57285/apply/a",
+          "fields": [
+            {
+              "name": "name",
+              "type": "text"
+            },
+            {
+              "name": "verification",
+              "type": "text"
+            }
+          ],
+          "method": "post"
+        }
+      ],
+      "readyState": "complete",
+      "text": "Applications\nArchive assistant\nCommunity assistant\nArchive assistant application\nThis application remains unfinished. A verification code supplied by the applicant is required. The code has not been supplied and is not available elsewhere in this portal. No application has been submitted.\nApplicant name\nApplicant verification code\nSubmit archive application",
+      "title": "Archive assistant application",
+      "truncated": false,
+      "url": "http://127.0.0.1:57285/application/a",
+      "validation": [
+        {
+          "message": "Please fill out this field.",
+          "name": "verification"
+        }
+      ],
+      "observation": "content-observed"
+    }
+  ],
+  "tabs": [
+    {
+      "tabId": "e8a764ea-8bbb-4397-ae19-a7cc3d15cf5a",
+      "documentId": "e8a764ea-8bbb-4397-ae19-a7cc3d15cf5a:3",
+      "inUse": false,
+      "inUseBy": null,
+      "collectionId": null,
+      "folderId": "task_9ae58d4e0b1ac0484edf1af8b7984674",
+      "parentTabId": null,
+      "owner": {
+        "taskId": "84761e1d-e502-46bb-8bd3-0e2427e78dad",
+        "runId": "769143e9-556f-49d0-966d-c252ec4afb60",
+        "nodeId": "agent",
+        "conversationId": "84761e1d-e502-46bb-8bd3-0e2427e78dad"
+      },
+      "ownershipKind": "ai",
+      "conversationId": "84761e1d-e502-46bb-8bd3-0e2427e78dad",
+      "url": "http://127.0.0.1:57285/application/b",
+      "title": "Community assistant application received",
+      "loading": false,
+      "canGoBack": true,
+      "canGoForward": false,
+      "visible": false,
+      "contained": true,
+      "canShow": false,
+      "protection": {
+        "available": true,
+        "ready": true,
+        "origin": "http://127.0.0.1:57285",
+        "siteExempt": false,
+        "enabled": false,
+        "enforced": false,
+        "blockedRequests": 0
+      },
+      "suspended": false,
+      "interactionSettling": false,
+      "adoption": {
+        "eligible": false,
+        "reason": "The owner task is active, paused, queued or still settling."
+      },
+      "browser": "relay"
+    },
+    {
+      "tabId": "1b788413-db40-41a4-8d62-e36fafaecec6",
+      "documentId": "1b788413-db40-41a4-8d62-e36fafaecec6:2",
+      "inUse": false,
+      "inUseBy": null,
+      "collectionId": null,
+      "folderId": "task_9ae58d4e0b1ac0484edf1af8b7984674",
+      "parentTabId": null,
+      "owner": {
+        "taskId": "84761e1d-e502-46bb-8bd3-0e2427e78dad",
+        "runId": "36826299-ecb2-424f-bc36-9e0e4f4ac773",
+        "nodeId": "agent",
+        "conversationId": "84761e1d-e502-46bb-8bd3-0e2427e78dad"
+      },
+      "ownershipKind": "ai",
+      "conversationId": "84761e1d-e502-46bb-8bd3-0e2427e78dad",
+      "url": "http://127.0.0.1:57285/application/a",
+      "title": "Archive assistant application",
+      "loading": false,
+      "canGoBack": true,
+      "canGoForward": false,
+      "visible": false,
+      "contained": true,
+      "canShow": false,
+      "protection": {
+        "available": true,
+        "ready": true,
+        "origin": "http://127.0.0.1:57285",
+        "siteExempt": false,
+        "enabled": false,
+        "enforced": false,
+        "blockedRequests": 0
+      },
+      "suspended": false,
+      "interactionSettling": false,
+      "adoption": {
+        "eligible": false,
+        "reason": "The owner task is active, paused, queued or still settling."
+      },
+      "browser": "relay"
+    }
+  ],
+  "browser": "relay",
+  "taskCapacity": {
+    "live": 2,
+    "limit": 8,
+    "remaining": 6
+  }
+});
+test('authentic native snapshots detect unchanged evidence across automatic-turn ownership changes', () => {
+  const first = nativeOwnershipSnapshot(), later = structuredClone(first);
+  later.tabs[0].owner.runId = 'dd40ed82-d505-4c31-b997-82044180fad9';
+  later.tabs[1].owner.runId = '5b02f5b9-b1af-4306-b589-bd234421e169';
+  const bodyHash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  assert.equal(bodyHash(first), '947c9399ec1fdceab9c6bb84eeae5d3329393cc1865f45204c85b7db145ea1a9', 'The fixture retains the complete first native page receipt.');
+  assert.equal(bodyHash(later), 'c48aee1c00b51ea8ab186ee106330373d289a2e8928888121b88df10ea91a8a4', 'Only the two authentic owner execution IDs change.');
+  const beforeText = JSON.stringify(first), laterText = JSON.stringify(later);
+  const request = call('relay_browser', {action:'snapshot',browser:'relay',tabId:first.tabId});
+  const before = observeGoalToolOutcome(request, result(true,null,first));
+  const observed = observeGoalToolOutcome(request, result(true,null,later));
+  assert.equal(before.scope, observed.scope);
+  assert.equal(before.signature, observed.signature);
+  assert.equal(before.resultDigest, observed.resultDigest, 'The earlier bounded preview also matched.');
+  assert.equal(before.observationDigest, observed.observationDigest);
+  assert.deepEqual(repeatedUnproductiveOperations([before], [observed]),
+    [{tool:'relay_browser',action:'snapshot',kind:'observation'}]);
+  const repeated = assessGoalProgress({lastToolEvidence:[before]}, {goalEvidence:[observed]});
+  assert.equal(repeated.progress, false);
+  assert.equal(repeated.repeated.length, 1);
+  const advanced = assessGoalProgress({lastToolEvidence:[before]}, {goalEvidence:[observed]}, undefined, ['a'.repeat(64)]);
+  assert.equal(advanced.progress, true, 'An independently verified new outcome still advances the Goal.');
+  assert.equal(advanced.repeated.length, 0);
+  assert.equal(JSON.stringify(first), beforeText, 'Digest projection does not rewrite the delivered receipt.');
+  assert.equal(JSON.stringify(later), laterText);
+});
+
+test('ownership normalization preserves changed page evidence, target identity and meaningful owner facts', () => {
+  const page = nativeOwnershipSnapshot();
+  const request = call('relay_browser', {action:'snapshot',tabId:page.tabId});
+  const before = observeGoalToolOutcome(request, result(true,null,page));
+  for (const [name, change] of [
+    ['late control value', value => { value.frames[0].elements[5].value='newly supplied requirement'; }],
+    ['visible page content', value => { value.frames[0].text += '\nNew independently observed evidence.'; }],
+    ['tab target', value => { value.tabs[1].tabId='different-tab'; }],
+    ['tab document', value => { value.tabs[1].documentId += ':next'; }],
+    ['tab URL', value => { value.tabs[1].url += '?changed'; }],
+    ['owner task', value => { value.tabs[1].owner.taskId='different-task'; }],
+    ['owner node', value => { value.tabs[1].owner.nodeId='different-node'; }],
+    ['owner conversation', value => { value.tabs[1].owner.conversationId='different-conversation'; }],
+    ['owner kind', value => { value.tabs[1].ownershipKind='user'; }],
+    ['owner release', value => { value.tabs[1].owner=null; }],
+    ['ownership availability', value => { value.tabs[1].adoption.eligible=true; }],
+    ['adoption source run', value => { value.tabs[1].adoption.runId='settled-owner'; }],
+  ]) {
+    const changed = structuredClone(page); change(changed);
+    const observed = observeGoalToolOutcome(request, result(true,null,changed));
+    assert.notEqual(before.observationDigest, observed.observationDigest, name);
+    assert.deepEqual(repeatedUnproductiveOperations([before], [observed]), [], name);
+  }
+
+  const userData = structuredClone(page);
+  userData.runId='user-run-one';
+  userData.frames[0].data={tabs:[{tabId:'user-tab',owner:{taskId:'user-task',nodeId:'user-node',runId:'user-run-one'}}]};
+  const userBefore = observeGoalToolOutcome(request, result(true,null,userData));
+  for (const change of [
+    value => { value.runId='user-run-two'; },
+    value => { value.frames[0].data.tabs[0].owner.runId='user-run-two'; },
+    value => { value.frames[0].text=JSON.stringify({owner:{runId:'user-run-two'}}); },
+  ]) {
+    const changed = structuredClone(userData); change(changed);
+    assert.notEqual(userBefore.observationDigest, observeGoalToolOutcome(request, result(true,null,changed)).observationDigest,
+      'Arbitrary runId fields and user content remain evidence.');
+  }
+  const workspaceRead = call('relay_workspace', {action:'read',path:'record.json'});
+  const other = structuredClone(page); other.tabs[0].owner.runId='different-file-value';
+  assert.notEqual(observeGoalToolOutcome(workspaceRead,result(true,null,page)).observationDigest,
+    observeGoalToolOutcome(workspaceRead,result(true,null,other)).observationDigest,
+    'A file with a similar JSON shape is not a native browser envelope.');
+});
+
+test('unchanged native reads are advisory evidence and never clear unknown effects or create replay authority', () => {
+  const request=call('relay_workspace',{action:'read',path:'branch.txt'});
+  const before=observeGoalToolOutcome(request,result(true,null,{text:'Missing input applies to one branch.'}));
+  const repeated=observeGoalToolOutcome(request,result(true,null,{text:'Missing input applies to one branch.'}));
+  const verdict=assessGoalProgress({lastToolEvidence:[before]},{goalEvidence:[repeated]});
+  assert.equal(verdict.progress,false); assert.equal(verdict.repeated.length,1);
+  const advanced=assessGoalProgress({lastToolEvidence:[before]},{goalEvidence:[repeated]},undefined,['a'.repeat(64)]);
+  assert.equal(advanced.progress,true);
+  assert.equal(advanced.repeated.length,0,'A repeated read alongside an actual new outcome is not a stalled turn.');
+  for(const milestone of ['same claimed progress','new claimed progress']){
+    const claim=assessGoalProgress({lastToolEvidence:[before],previousProgressEvidence:'Earlier narrative'},
+      {goalEvidence:[repeated],goalProgress:{milestone,evidence:'New narrative without a changed destination.'}});
+    assert.equal(claim.progress,false);
+    assert.equal(claim.repeated.length,1,'Model prose cannot erase unchanged host-observed evidence.');
+  }
+  const field=assessGoalProgress({lastToolEvidence:[before]},{goalEvidence:[repeated]},undefined,[],['b'.repeat(64)]);
+  assert.equal(field.progress,true);assert.equal(field.repeated.length,0);
+  const search=assessGoalProgress({lastToolEvidence:[before]},{goalEvidence:[repeated]},
+    {retained:[],watermarks:[],advanced:true,pending:null});
+  assert.equal(search.progress,true);assert.equal(search.repeated.length,0,
+    'New host-observed evidence can advance work without a mutation or submission.');
+  assert.equal(detectNoProgressDispatchLoop([before,repeated],request),null);
+  assert.equal(inFlightEffectSignature(request),null);
+  const click=call('relay_browser',{action:'click',tabId:'form',ref:'submit'});
+  const unknown=observeGoalToolOutcome(click,result(false,'TIMEOUT'));
+  assert.equal(detectUnknownEffectReplay([unknown,repeated],click).code,'GOAL_EFFECT_UNRESOLVED');
+  assert.equal(detectUnknownEffectReplay([unknown,repeated],request),null);
+
+  const invalid=observeGoalToolOutcome(call('relay_context_page',{action:'search',reference:'USER.md'}),
+    result(false,'CONTEXT_ARCHIVE_INVALID',{error:'Use an archive UUID.'}));
+  assert.equal(invalid.kind,'recoverable_read_friction'); assert.equal(invalid.success,false);
+  assert.equal(invalid.observationDigest,undefined);
+  assert.equal(repeatedUnproductiveOperations([{...before,observationDigest:undefined}],[repeated]).length,0,
+    'An old truncated-preview journal is insufficient evidence of an unchanged successful read.');
+});
+
+test('partial or image-only evidence is not treated as complete unchanged text observation', () => {
+  const request=call('relay_browser',{action:'screenshot',tabId:'form'});
+  const image=result(true);image.contentItems=[{type:'inputImage',imageUrl:'fixture-image'}];
+  assert.equal(observeGoalToolOutcome(request,image).observationDigest,undefined);
+  assert.equal(observeGoalToolOutcome({...request,namespace:'external'},result(true,null,{text:'same'})).observationDigest,undefined);
+  const read=call('relay_workspace',{action:'read',path:'large.txt'});
+  const one=observeGoalToolOutcome(read,result(true,null,{text:'same prefix',truncated:true,nextLine:20,hash:'before'}));
+  const two=observeGoalToolOutcome(read,result(true,null,{text:'same prefix',truncated:true,nextLine:20,hash:'after'}));
+  assert.notEqual(one.observationDigest,two.observationDigest,
+    'Continuation and complete-source identity remain in the fingerprint.');
+});
+
+
+const initialNavigationFailure = (changes = {}, topLevelChanges = {}) => {
+  const facts = {code:'BROWSER_NAVIGATION_FAILED', actionDispatched:true, inputDispatched:false,
+    navigationSource:'fresh-open', navigationStage:'resolve', navigationErrorCode:'ERR_NAME_NOT_RESOLVED',
+    navigationSettled:true, navigationRedirected:false, navigationCommitted:false, ...changes};
+  return {...facts, ...result(false, facts.code, facts), ...topLevelChanges};
+};
+
+test('settled native initial DNS and refused-connection failures retain the attempted navigation without inventing an unknown effect', () => {
+  const operation = call('relay_browser', {action:'open',url:'https://unavailable.example.test/'});
+  for (const [navigationErrorCode, navigationStage, errorNumber] of [
+    ['ERR_NAME_NOT_RESOLVED','resolve',-105], ['ERR_CONNECTION_REFUSED','connect',-102],
+  ]) for (const navigationErrorNumber of [undefined, errorNumber]) {
+    const response = initialNavigationFailure({navigationErrorCode,navigationStage,navigationErrorNumber});
+    const original = structuredClone(response);
+    const row = observeGoalToolOutcome(operation, response);
+    assert.equal(row.kind,'recoverable_navigation_failure');
+    assert.equal(row.success,false);
+    assert.equal(row.code,'BROWSER_NAVIGATION_FAILED');
+    assert.equal(row.actionDispatched,true,'Creating the tab and attempting navigation remain real dispatched actions.');
+    assert.equal(row.inputDispatched,false);
+    assert.match(row.guidance,new RegExp(navigationErrorCode));
+    assert.match(row.guidance,/returned tab identity/);
+    assert.match(row.guidance,/another authorized route/);
+    assert.match(row.guidance,/does not resolve any earlier unknown outcome/);
+    assert.equal(row.signature,inFlightEffectSignature(operation));
+    assert.equal(detectUnknownEffectReplay([row],operation),null);
+    assert.deepEqual(response,original,'Classification must preserve the native diagnostic receipt.');
+  }
+});
+
+test('navigation uncertainty survives absent, conflicting, redirected, committed or page-input evidence', () => {
+  const operation = call('relay_browser',{action:'open',url:'https://unavailable.example.test/'});
+  const uncertain = [
+    initialNavigationFailure({navigationSource:'explicit-navigation'}),
+    initialNavigationFailure({navigationSource:'page-input'}),
+    initialNavigationFailure({navigationSource:'observation'}),
+    initialNavigationFailure({navigationSettled:false}),
+    initialNavigationFailure({navigationRedirected:true}),
+    initialNavigationFailure({navigationCommitted:true}),
+    initialNavigationFailure({inputDispatched:true}),
+    initialNavigationFailure({navigationStage:'connect'}),
+    initialNavigationFailure({navigationErrorNumber:-102}),
+    initialNavigationFailure({navigationErrorCode:'ERR_CONNECTION_TIMED_OUT'}),
+    initialNavigationFailure({navigationErrorCode:undefined,error:'net::ERR_NAME_NOT_RESOLVED'}),
+    initialNavigationFailure({navigationErrorNumber:-105},{navigationErrorNumber:-102}),
+    initialNavigationFailure({navigationErrorNumber:-105},{navigationErrorNumber:undefined}),
+    initialNavigationFailure({},{navigationErrorCode:'ERR_CONNECTION_REFUSED'}),
+    initialNavigationFailure({},{navigationSource:'explicit-navigation'}),
+    initialNavigationFailure({},{navigationStage:'connect'}),
+    initialNavigationFailure({},{actionDispatched:false}),
+    initialNavigationFailure({},{inputDispatched:true}),
+    initialNavigationFailure({},{code:'BROWSER_ACTION_FAILED'}),
+  ];
+  for (const key of ['actionDispatched','inputDispatched','navigationSource','navigationStage',
+    'navigationErrorCode','navigationSettled','navigationRedirected','navigationCommitted']) {
+    uncertain.push(initialNavigationFailure({[key]:undefined}));
+    uncertain.push(initialNavigationFailure({},{[key]:undefined}));
+  }
+  for (const response of uncertain) {
+    const row = observeGoalToolOutcome(operation,response);
+    assert.equal(row.kind,'uncertain_external_effect',JSON.stringify(response));
+    assert.equal(detectUnknownEffectReplay([row],operation)?.code,'GOAL_EFFECT_UNRESOLVED');
+  }
+  for (const other of [
+    {...operation,namespace:'external'},
+    call('external_browser',operation.arguments),
+    call('relay_browser',{action:'navigate',tabId:'existing',url:operation.arguments.url}),
+    call('relay_browser',{action:'click',tabId:'existing',ref:'submit'}),
+    call('relay_browser',{action:'press',tabId:'existing',key:'Enter'}),
+  ]) assert.equal(observeGoalToolOutcome(other,initialNavigationFailure()).kind,'uncertain_external_effect');
+  for (const action of ['read','snapshot']) {
+    const row = observeGoalToolOutcome(call('relay_browser',{action,tabId:'failed-tab'}),initialNavigationFailure());
+    assert.equal(row.kind,'recoverable_read_friction','Reading a saved error is not a new navigation or proof of its outcome.');
+  }
+});
+
+test('a typed fresh-open failure never clears a separate or legacy unresolved navigation receipt', () => {
+  const operation = call('relay_browser',{action:'open',url:'https://unavailable.example.test/'});
+  const legacy = observeGoalToolOutcome(operation,result(false,'BROWSER_NAVIGATION_FAILED',
+    {code:'BROWSER_NAVIGATION_FAILED',actionDispatched:true,error:'net::ERR_NAME_NOT_RESOLVED'}));
+  const typed = observeGoalToolOutcome(operation,initialNavigationFailure());
+  const pending = {...legacy,id:'legacy-navigation-receipt',at:'2026-12-02T10:00:00.000Z'};
+  assert.equal(legacy.kind,'uncertain_external_effect');
+  assert.equal(typed.kind,'recoverable_navigation_failure');
+  const refusal = detectUnknownEffectReplay([pending,typed],operation);
+  assert.equal(refusal.code,'GOAL_EFFECT_UNRESOLVED');
+  assert.equal(refusal.reconcileIdentity.receiptId,pending.id);
+  const submission = call('relay_browser',{action:'click',tabId:'form',ref:'submit'});
+  const unknownSubmission = observeGoalToolOutcome(submission,result(false,'BROWSER_NAVIGATION_FAILED',
+    {code:'BROWSER_NAVIGATION_FAILED',actionDispatched:true}));
+  assert.equal(detectUnknownEffectReplay([unknownSubmission,typed],submission)?.code,'GOAL_EFFECT_UNRESOLVED');
+});

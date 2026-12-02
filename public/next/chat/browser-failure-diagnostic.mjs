@@ -195,8 +195,20 @@ function releaseEvidence(input) {
   const priorInputCode = browserCode(read(input,'priorInputCode'));
   return {failedRelease,confirmedInputEvents:[...events],...(priorInputCode ? {priorInputCode} : {})};
 }
+function projectNavigationFailure(input) {
+  const safe = pickChoices(input, {
+    navigationSource: ['fresh-open', 'explicit-navigation', 'page-input', 'observation', 'other'],
+    navigationStage: ['resolve', 'connect', 'other'],
+  });
+  const code = read(input, 'navigationErrorCode'), number = read(input, 'navigationErrorNumber');
+  if (typeof code === 'string' && /^ERR_[A-Z0-9_]{1,75}$/.test(code)) safe.navigationErrorCode = code;
+  if (Number.isSafeInteger(number) && number < 0 && number >= -100000) safe.navigationErrorNumber = number;
+  Object.assign(safe, pickFlags(input, ['navigationSettled', 'navigationRedirected', 'navigationCommitted']));
+  return safe;
+}
 export function projectBrowserFailureFacts(input){
   const safe={},code=read(input,'code'),stage=read(input,'keyboardStage');
+  if(code==='BROWSER_NAVIGATION_FAILED')Object.assign(safe,projectNavigationFailure(input));
   if(code==='BROWSER_INPUT_RELEASE_UNCONFIRMED')Object.assign(safe,releaseEvidence(input));
   if(code==='BROWSER_INPUT_FOCUS_CHANGED'&&browserDiagnosticChoices.keyboardStage.includes(stage)){
     const focus=projectKeyboardFocus(read(input,'keyboardFocus'));
@@ -214,7 +226,7 @@ export function projectBrowserFailureFacts(input){
 }
 /** Reproject already bounded evidence for durable history/UI, where code lives on the receipt. */
 export function projectBrowserEvidence(input){
-  const safe={...pickChoices(input,browserDiagnosticChoices),...releaseEvidence(input)};
+  const safe={...pickChoices(input,browserDiagnosticChoices),...releaseEvidence(input),...projectNavigationFailure(input)};
   const validation=projectBrowserValidationDiagnostic(read(input,'validationDiagnostic'));if(validation)safe.validationDiagnostic=validation;
   if(safe.pointerCheck)Object.assign(safe,projectPointerEvidence(input));
   if(safe.keyboardStage){const focus=projectKeyboardFocus(read(input,'keyboardFocus'));if(Object.keys(focus).length)safe.keyboardFocus=focus;}

@@ -83,7 +83,39 @@ const folderName = value => {
   return value.trim();
 };
 const capacityError = (message, code) => Object.assign(error(message), { code, actionDispatched: false, [capacityAdmissionRejected]: true });
-const navigationFailure = (tab, actionDispatched) => Object.assign(error(`The browser could not load the requested page: ${String(tab.loadError || 'navigation failed').slice(0, 1000)}`), { code: 'BROWSER_NAVIGATION_FAILED', actionDispatched: actionDispatched === true });
+// Native code/number are evidence; error prose is never a network-stage proof.
+const nativeNavigationCodes = new Map([[-105, 'ERR_NAME_NOT_RESOLVED'], [-102, 'ERR_CONNECTION_REFUSED'], [-3, 'ERR_ABORTED']]);
+function nativeNavigationFailure(code, errno) {
+  const number = Number.isSafeInteger(errno) && errno < 0 && errno >= -100000 ? errno : undefined;
+  const named = typeof code === 'string' && /^ERR_[A-Z0-9_]{1,75}$/.test(code) ? code : nativeNavigationCodes.get(number);
+  const expected = named === 'ERR_NAME_NOT_RESOLVED' ? -105 : named === 'ERR_CONNECTION_REFUSED' ? -102 : undefined;
+  const consistent = expected !== undefined && (number === undefined || number === expected);
+  return { ...(named ? { navigationErrorCode: named } : {}), ...(number !== undefined ? { navigationErrorNumber: number } : {}),
+    navigationStage: consistent ? named === 'ERR_NAME_NOT_RESOLVED' ? 'resolve' : 'connect' : 'other' };
+}
+function retainNavigationFailure(tab, message, facts, failedUrl, attempt) {
+  tab.loadError = message;
+  tab.navigationFailureRecord = { message, facts, failedUrl, attempt };
+}
+function navigationFailure(tab, actionDispatched, action, inputCompleted = false) {
+  const record = tab.navigationFailureRecord?.message === tab.loadError ? tab.navigationFailureRecord : null;
+  const attempt = record?.attempt;
+  const navigationSource = action === 'open' && attempt?.explicit && attempt.initialBlank ? 'fresh-open'
+    : ['navigate', 'reload', 'back', 'forward'].includes(action) ? 'explicit-navigation'
+    : ['click', 'fill', 'select', 'upload', 'type', 'press', 'scroll', 'interaction'].includes(action) ? 'page-input'
+    : ['read', 'snapshot', 'screenshot', 'wait'].includes(action) ? 'observation' : 'other';
+  const facts = { navigationSource, ...(record?.facts || { navigationStage: 'other' }),
+    ...(attempt ? { navigationSettled: attempt.settled === true, navigationRedirected: attempt.redirected === true,
+      navigationCommitted: attempt.committed === true } : {}),
+    ...(attempt?.changed ? { navigationStage: 'other' } : {}),
+    ...(navigationSource === 'fresh-open' ? { inputDispatched: false } : inputCompleted ? { inputDispatched: true } : {}) };
+  const navigation = !tab.providerKeyProtected && tab.purpose !== 'chat-mode' ? {
+    tabId: tab.id, documentId: inputDocumentId(tab), requestedUrl: attempt?.requestedUrl || record?.failedUrl || tab.url,
+    currentUrl: tab.window?.webContents?.getURL() || '', ...(record?.failedUrl ? { failedUrl: record.failedUrl } : {}),
+  } : undefined;
+  return Object.assign(error(`The browser could not load the requested page: ${String(tab.loadError || 'navigation failed').slice(0, 1000)}`),
+    { code: 'BROWSER_NAVIGATION_FAILED', actionDispatched: actionDispatched === true, ...facts, ...(navigation ? { navigation } : {}) });
+}
 const rendererFailure = (tab, actionDispatched = false) => Object.assign(error(`This browser page stopped unexpectedly (${tab.rendererFailure?.reason || 'unknown'}). Reload or navigate this tab explicitly, then inspect it before repeating any action.`), { code: 'BROWSER_RENDERER_GONE', actionDispatched });
 const disposedFrame = reason => /\brender frame was disposed\b/i.test(String(reason?.message || reason));
 // Match ordinary file-picker metadata without changing the selected bytes/name.
@@ -1341,6 +1373,12 @@ export class ElectronBrowserDriver extends EventEmitter {
     wc.on('did-start-navigation', (event, _url, inPlace, isMainFrame, processId, routingId) => {
       if (!currentWindow()) return;
       const main = isMainFrame ?? event?.isMainFrame;
+      if (main === true && (inPlace ?? event?.isSameDocument) !== true) {
+        const attempt = tab.navigationAttempt, target = event?.url ?? _url;
+        if (attempt && !attempt.settled && typeof target === 'string' && target !== attempt.requestedUrl && !attempt.redirected)
+          attempt.changed = true;
+        else if (!attempt || attempt.settled) tab.navigationFailureRecord = null;
+      }
       if (main === true && this.liveSurface) this.cancelAuthentication(tab);
       if (main !== false || (inPlace ?? event?.isSameDocument) !== false) return;
       const frame = event?.frame;
@@ -1357,8 +1395,15 @@ export class ElectronBrowserDriver extends EventEmitter {
       for (const [node, pending] of pendingChildNavigations)
         if (pending.incoming === terminal) pendingChildNavigations.delete(node);
     };
+    wc.on('did-redirect-navigation', (event, _url, _inPlace, isMainFrame) => {
+      const attempt = tab.navigationAttempt;
+      if (currentWindow() && (isMainFrame ?? event?.isMainFrame) === true && attempt && !attempt.settled)
+        attempt.redirected = true;
+    });
     wc.on('did-frame-navigate', (_event, _url, _responseCode, _statusText, isMainFrame, frameProcessId, frameRoutingId) => {
       if (!currentWindow()) return;
+      if (isMainFrame === true && tab.navigationAttempt && !tab.navigationAttempt.settled)
+        tab.navigationAttempt.committed = true;
       if (isMainFrame === true) pendingChildNavigations.clear();
       else if (isMainFrame === false) finishChildNavigation(frameProcessId, frameRoutingId);
       // Only a successful new top-level HTTP document can supersede an aborted
@@ -1374,7 +1419,13 @@ export class ElectronBrowserDriver extends EventEmitter {
     wc.on('did-fail-load', (_event, code, description, _url, isMainFrame, processId, routingId) => {
       if (!currentWindow()) return;
       if (isMainFrame === false) { if (code !== -3) finishChildNavigation(processId, routingId); }
-      else if (code !== -3) { tab.abortedPageLoad = null; tab.loadError = String(description || `Navigation failed (${code}).`); this.emit('changed'); }
+      else if (code !== -3) {
+        tab.abortedPageLoad = null;
+        const attempt = tab.navigationAttempt && !tab.navigationAttempt.settled ? tab.navigationAttempt : undefined;
+        retainNavigationFailure(tab, String(description || `Navigation failed (${code}).`),
+          nativeNavigationFailure(undefined, code), _url, attempt);
+        this.emit('changed');
+      }
     });
     wc.on('page-title-updated', (_event, value) => { if (!currentWindow()) return; tab.title = value; this.persist(); this.emit('changed'); });
     const handoffExternal = (event, target) => {
@@ -1422,16 +1473,26 @@ export class ElectronBrowserDriver extends EventEmitter {
   }
   async loadPage(tab, window, url) {
     const commitBeforeLoad = tab.successfulPageCommit || 0;
+    const initialUrl = window.webContents.getURL();
+    const attempt = { explicit: true, requestedUrl: url, initialBlank: !initialUrl || initialUrl === 'about:blank',
+      redirected: false, committed: false, changed: false, settled: false };
+    tab.navigationAttempt = attempt; tab.navigationFailureRecord = null;
     try { await window.webContents.loadURL(url); }
     catch (reason) {
-      if (tab.window !== window) return;
+      if (tab.window !== window || tab.navigationAttempt !== attempt) return;
       const aborted = reason?.code === 'ERR_ABORTED' || reason?.errno === -3;
       if (aborted && (tab.successfulPageCommit || 0) > commitBeforeLoad) return;
       // An abort must not overwrite a separately reported hard load failure.
       if (aborted && tab.loadError && !tab.abortedPageLoad) return;
-      tab.loadError = reason?.message || String(reason);
+      const prior = tab.navigationFailureRecord?.attempt === attempt ? tab.navigationFailureRecord : null;
+      let facts = nativeNavigationFailure(reason?.code, reason?.errno);
+      if (!facts.navigationErrorCode && facts.navigationErrorNumber === undefined && prior) facts = prior.facts;
+      else if (prior && (prior.facts.navigationErrorCode && facts.navigationErrorCode && prior.facts.navigationErrorCode !== facts.navigationErrorCode
+        || prior.facts.navigationErrorNumber !== undefined && facts.navigationErrorNumber !== undefined && prior.facts.navigationErrorNumber !== facts.navigationErrorNumber))
+        facts = { ...facts, navigationStage: 'other' };
+      retainNavigationFailure(tab, reason?.message || String(reason), facts, prior?.failedUrl || url, attempt);
       tab.abortedPageLoad = aborted ? tab.loadError : null;
-    }
+    } finally { attempt.settled = true; }
   }
   tab(id) { const tab = this.tabs.get(id || this.activeTab); if (!tab || tab.window?.isDestroyed()) throw error('Choose an existing browser tab, or open a URL first.'); return tab; }
   removeTab(tab) {
@@ -3371,7 +3432,8 @@ export class ElectronBrowserDriver extends EventEmitter {
     const resumed = !!tab.pendingURL && args.action !== 'navigate';
     const currentNavigationFailure = () => navigationFailure(tab, inputCompleted || activationMayAffectPage
       || postInputObservation && ['fill', 'select', 'upload', 'scroll'].includes(args.action)
-      || ['open', 'navigate', 'reload', 'back', 'forward'].includes(args.action));
+      || ['open', 'navigate', 'reload', 'back', 'forward'].includes(args.action), args.action,
+      inputCompleted || postInputObservation && ['fill', 'select', 'upload', 'scroll'].includes(args.action));
     activationMayAffectPage = resumed || Boolean(tab.popupViewport || tab.surfaceNeedsSync) || !tab.window;
     const explicitIdentity = args.expectedUrl !== undefined || args.expectedDocumentId !== undefined;
     const guardedRead = args.action === 'read' && explicitIdentity;

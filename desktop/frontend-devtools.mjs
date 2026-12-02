@@ -1,9 +1,32 @@
 import { uiRegistry, prepareUIExpression } from './frontend-ui-controls.mjs';
+import { captureHiddenPage, waitForNativeFrame } from './browser-capture.mjs';
 import { Session } from 'node:inspector';
 import { performance, monitorEventLoopDelay } from 'node:perf_hooks';
 
 const DEFAULT_EVENT_LIMIT = 1000;
 const DEFAULT_EVENT_BYTES = 8 * 1024 * 1024;
+
+// Snapshot and screenshot readers share temporary render demand. The last reader
+// restores the owner's setting, even when another reader is cancelled first.
+const frontendRenderReaders = new WeakMap();
+function acquireFrontendRendering(contents) {
+  let entry = frontendRenderReaders.get(contents);
+  if (!entry) {
+    const throttled = contents.getBackgroundThrottling();
+    if (throttled) contents.setBackgroundThrottling(false);
+    entry = { readers: 0, throttled };
+    frontendRenderReaders.set(contents, entry);
+  }
+  entry.readers++;
+  let released = false;
+  return { throttled: entry.throttled, release() {
+    if (released) return;
+    released = true;
+    if (--entry.readers) return;
+    frontendRenderReaders.delete(contents);
+    if (entry.throttled && !contents.isDestroyed()) contents.setBackgroundThrottling(true);
+  } };
+}
 
 function failure(message, code) {
   return Object.assign(new Error(message), { code });
@@ -88,6 +111,7 @@ function snapshotExpression(options = {}) {
     });
     return {
       documentId: registry.documentId, url: location.href, title: document.title, readyState: document.readyState,
+      visibilityState: document.visibilityState,
       viewport: { width: innerWidth, height: innerHeight, devicePixelRatio, scrollX, scrollY },
       text: bodyText.slice(0, textLimit), textCharacters: bodyText.length, textTruncated: bodyText.length > textLimit,
       controls, controlCount: nodes.length, controlsTruncated: nodes.length > controlLimit,
@@ -377,6 +401,26 @@ export function createFrontendDevtools({ getWindow, getAppMetrics, browserRecord
     };
   }
 
+  async function rendered(window, signal, read) {
+    const contents = window.webContents, url = contents.getURL();
+    const combined = AbortSignal.any([signal, closeController.signal].filter(Boolean));
+    const assertCurrent = () => {
+      if (windowOf({ required: false }) !== window || window.webContents !== contents || contents.isDestroyed()) {
+        throw failure('The BLACKICE frontend changed while it was being inspected.', 'FRONTEND_WINDOW_CHANGED');
+      }
+      if (contents.getURL() !== url) throw failure('The frontend navigated while it was being inspected. Take a fresh observation.', 'FRONTEND_DOCUMENT_CHANGED');
+    };
+    assertCurrent();
+    const rendering = acquireFrontendRendering(contents);
+    const renderState = { windowVisible: window.isVisible?.() ?? null, windowFocused: window.isFocused?.() ?? null,
+      backgroundThrottling: rendering.throttled, freshFrame: true };
+    try {
+      const result = await read({ signal: combined, assertCurrent });
+      assertCurrent();
+      return { ...result, renderState };
+    } finally { rendering.release(); }
+  }
+
   async function execute(args = {}, { signal, receiptContext } = {}) {
     ensureOpen();
     if (signal?.aborted) throw Object.assign(new Error('Command cancelled before dispatch.'), {
@@ -426,24 +470,30 @@ export function createFrontendDevtools({ getWindow, getAppMetrics, browserRecord
       }
       case 'snapshot': {
         if (target !== 'frontend') throw failure('A DOM snapshot belongs to the frontend renderer. Use evaluate or cdp for the main process.', 'FRONTEND_DOM_TARGET_REQUIRED');
-        const receipt = await command(target, 'Runtime.evaluate', {
-          expression: snapshotExpression(args.snapshotOptions), awaitPromise: true, returnByValue: true,
-        }, args.sessionId, signal);
-        if (receipt.result.exceptionDetails) return receipt;
-        return { target, processId: receipt.processId, processRole: receipt.processRole, webContentsId: receipt.webContentsId,
-          snapshot: receipt.result.result?.value ?? null };
+        const window = windowOf();
+        return rendered(window, signal, async ({ signal: renderSignal, assertCurrent }) => {
+          await waitForNativeFrame(window.webContents, { signal: renderSignal, assertCurrent });
+          const receipt = await command(target, 'Runtime.evaluate', {
+            expression: snapshotExpression(args.snapshotOptions), awaitPromise: true, returnByValue: true,
+          }, args.sessionId, renderSignal);
+          if (receipt.result.exceptionDetails) return receipt;
+          return { target, processId: receipt.processId, processRole: receipt.processRole, webContentsId: receipt.webContentsId,
+            snapshot: receipt.result.result?.value ?? null };
+        });
       }
       case 'screenshot': {
         if (target !== 'frontend') throw failure('A screenshot belongs to the frontend renderer.', 'FRONTEND_SCREENSHOT_TARGET_REQUIRED');
         const window = windowOf(), identity = metadata(target, window);
-        const image = await dispatched(() => args.rect === undefined ? window.webContents.capturePage() : window.webContents.capturePage(args.rect),
-          { signal, target, method: 'webContents.capturePage' });
-        if (image.isEmpty?.()) throw failure('Native capture returned an empty image.', 'FRONTEND_CAPTURE_EMPTY');
-        const size = image.getSize();
-        return { ...identity, mimeType: 'image/png', ...size, imageUrl: 'data:image/png;base64,' + image.toPNG().toString('base64'),
-          // The in-process tool invokes this only if the original result will
-          // not fit inline. It uses this exact frame without another capture.
-          createImagePreview: () => screenshotPreview(image, size) };
+        return rendered(window, signal, async ({ signal: renderSignal, assertCurrent }) => {
+          const { image, retries } = await dispatched(() => captureHiddenPage(window.webContents, {
+            signal: renderSignal, assertCurrent, rect: args.rect,
+          }), { signal: renderSignal, target, method: 'webContents.capturePage' });
+          const size = image.getSize();
+          return { ...identity, mimeType: 'image/png', ...size, imageUrl: 'data:image/png;base64,' + image.toPNG().toString('base64'),
+            captureRetries: retries,
+            // Preview the exact frame; never take a later capture for transport.
+            createImagePreview: () => screenshotPreview(image, size) };
+        });
       }
       default: throw new TypeError('Unknown frontend developer action: ' + args.action);
     }
