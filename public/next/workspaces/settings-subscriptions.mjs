@@ -1,4 +1,5 @@
 import { createLocalModelSettings } from './settings-local-models.mjs';
+import { getProviderPreset } from '../../provider-catalog.mjs';
 
 /** Native account settings stay separate from optional API connections. */
 export function createSubscriptionModelSettings(props, createProvider) {
@@ -71,7 +72,13 @@ export function createSubscriptionModelSettings(props, createProvider) {
     enter(){if(destroyed||active)return;active=true;selectModelSection(modelSection);render();void load();},
     leave(){active=false;providers.setCodexActive?.(false);revision++;local.leave();render();if(expanded){providers.leave?.();expanded=false;}},
     updateStatus,
-    focusProvider(id){if(destroyed||!active)return;if(id==='local'){selectModelSection('local');return;}},
+    async focusProvider(id){
+      if(destroyed||!active)return false;
+      if(id==='local'){selectModelSection('local');return true;}
+      const preset=typeof id==='string'&&id.startsWith('preset:')?getProviderPreset(id.slice(7)):null;
+      if(!preset||preset.hidden||preset.deprecated)return false;
+      selectModelSection('api');return providers.focusPreset(preset.id);
+    },
     updateRuntimeSettings(value){providers.updateRuntimeSettings?.(value);},
     destroy(){if(destroyed)return;this.leave();destroyed=true;local.destroy();providers.destroy?.();mount.replaceChildren();}
   };

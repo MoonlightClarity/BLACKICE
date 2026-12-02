@@ -15,6 +15,27 @@ function limit(value, fallback, name) {
   return value;
 }
 
+function screenshotPreview(image, original) {
+  if (![original.width, original.height].every(value => Number.isSafeInteger(value) && value > 0)) {
+    throw failure('The captured screenshot has invalid dimensions.', 'FRONTEND_PREVIEW_DIMENSIONS');
+  }
+  const scale = Math.min(1, 1600 / original.width, 1000 / original.height);
+  let width = Math.max(1, Math.round(original.width * scale));
+  let height = Math.max(1, Math.round(original.height * scale));
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const preview = image.resize({ width, height, quality: 'best' });
+    if (preview.isEmpty?.()) throw failure('Screenshot preview resizing returned an empty image.', 'FRONTEND_PREVIEW_EMPTY');
+    const bytes = preview.toJPEG(80), size = preview.getSize();
+    if (bytes.length && bytes.length <= 1024 * 1024) return {
+      mimeType: 'image/jpeg', ...size, originalWidth: original.width, originalHeight: original.height,
+      imageUrl: 'data:image/jpeg;base64,' + bytes.toString('base64'),
+    };
+    width = Math.max(1, Math.floor(width * 0.75));
+    height = Math.max(1, Math.floor(height * 0.75));
+  }
+  throw failure('The screenshot preview could not fit its byte budget. The original capture is retained.', 'FRONTEND_PREVIEW_TOO_LARGE');
+}
+
 function snapshotExpression(options = {}) {
   const settings = {
     textLimit: limit(options.textLimit, 50000, 'snapshotOptions.textLimit'),
@@ -418,7 +439,11 @@ export function createFrontendDevtools({ getWindow, getAppMetrics, browserRecord
         const image = await dispatched(() => args.rect === undefined ? window.webContents.capturePage() : window.webContents.capturePage(args.rect),
           { signal, target, method: 'webContents.capturePage' });
         if (image.isEmpty?.()) throw failure('Native capture returned an empty image.', 'FRONTEND_CAPTURE_EMPTY');
-        return { ...identity, mimeType: 'image/png', ...image.getSize(), imageUrl: 'data:image/png;base64,' + image.toPNG().toString('base64') };
+        const size = image.getSize();
+        return { ...identity, mimeType: 'image/png', ...size, imageUrl: 'data:image/png;base64,' + image.toPNG().toString('base64'),
+          // The in-process tool invokes this only if the original result will
+          // not fit inline. It uses this exact frame without another capture.
+          createImagePreview: () => screenshotPreview(image, size) };
       }
       default: throw new TypeError('Unknown frontend developer action: ' + args.action);
     }

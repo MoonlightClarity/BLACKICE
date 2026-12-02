@@ -1,5 +1,5 @@
 import { missingApiModelConnection } from '../../provider-availability.mjs';
-import { reasoningChoices, reasoningSelectionSupported, reasoningSupport } from '../../reasoning-model.mjs';
+import { reasoningChoices, resolveReasoningEffort, reasoningSupport } from '../../reasoning-model.mjs';
 import { serviceTierSupport } from '../../service-tier-model.mjs';
 import { UNKNOWN_CHAT_MODEL } from './model.mjs';
 import {assertExecutablePlanningMode} from '../../response-cycle-model.mjs';
@@ -32,7 +32,7 @@ function effectiveOptions(status, raw) {
   const options = normalizeChatOptions(raw);
   const id = options.model === 'default' ? status.defaultModel : options.model;
   const model = status.models?.find(row => row.id === id);
-  if (!reasoningSelectionSupported(status, options.model)) options.effort = 'default';
+  options.effort = resolveReasoningEffort(status, options.model, options.effort);
   if (model?.providerId === 'google-account' && model.supportsReasoningSelection === false) {
     options.serviceTier = 'default';
   }

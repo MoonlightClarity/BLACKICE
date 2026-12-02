@@ -50,7 +50,7 @@ function openWorkspaceTarget(space){
   if(browserTabId){space?.instance?.openTabId?.(browserTabId);return;}
   if(settingsSection){space?.instance?.openSection?.(settingsSection);return;}
   if(knowledgeId!==undefined){space?.instance?.openSkillId?.(knowledgeId);return;}
-  if(modelProviderId){space?.instance?.openModelProvider?.(modelProviderId);return;}
+  if(modelProviderId)return space?.instance?.openModelProvider?.(modelProviderId);
   if(requestId)space?.instance?.openRequestId?.(requestId,{nodeId});
   else if(conversationId)space?.instance?.openConversationId?.(conversationId);
 }
@@ -62,7 +62,13 @@ async function show(name,{conversationId,requestId,nodeId,modelProviderId,knowle
   if(!modules[name])return;
   const previous=current;const target=++revision;
   const navigation={conversationId,requestId,nodeId,modelProviderId,knowledgeId,settingsSection,browserTabId};
-  if(previous===name){const space=spaces.get(name);if(space){space.navigation=navigation;openWorkspaceTarget(space);}return;}
+  const openProviderTarget=async space=>{
+    await space.loading;
+    if(current!==name||target!==revision)return false;
+    if(space.loadError)throw space.loadError;
+    return openWorkspaceTarget(space);
+  };
+  if(previous===name){const space=spaces.get(name);if(space){space.navigation=navigation;if(modelProviderId)return openProviderTarget(space);openWorkspaceTarget(space);}return;}
   if(previous && spaces.has(previous)){
     const item=spaces.get(previous);
     for(const dialog of item.mount.querySelectorAll('dialog[open]'))dialog.close();
@@ -86,9 +92,10 @@ async function show(name,{conversationId,requestId,nodeId,modelProviderId,knowle
       if(!spaces.has(name))return;
       const instance=factory({mount,api,events,notify,getStatus:()=>status,onNavigate:show});
       space.instance=instance;
-      if(current===name){instance.enter?.();instance.updateStatus?.(status);openWorkspaceTarget(space);}
+      if(current===name){instance.enter?.();instance.updateStatus?.(status);if(!space.navigation.modelProviderId)openWorkspaceTarget(space);}
       else mount.hidden=true;
     }).catch(error=>{
+      space.loadError=error;
       mount.textContent='';
       const wrapper=document.createElement('div');wrapper.className='next-panel next-empty';
       const heading=document.createElement('h2');heading.textContent='This workspace could not open.';
@@ -98,8 +105,9 @@ async function show(name,{conversationId,requestId,nodeId,modelProviderId,knowle
   }
   space.navigation=navigation;
   space.mount.hidden=false;
-  if(space.instance){space.instance.enter?.();space.instance.updateStatus?.(status);openWorkspaceTarget(space);}
+  if(space.instance){space.instance.enter?.();space.instance.updateStatus?.(status);if(!modelProviderId)openWorkspaceTarget(space);}
   try{history.replaceState(null,'','#'+name);}catch{}
+  if(modelProviderId)return openProviderTarget(space);
 }
 for(const tab of tabs){
   tab.addEventListener('click',()=>void show(tab.dataset.space));

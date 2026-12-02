@@ -88,11 +88,13 @@ test('oversized profile and PNG survive durable replay and reopen without repeat
   const profile = { nodes: [{ id: 1, callFrame: { functionName: 'profileFixture', url: 'fixture', lineNumber: 0, columnNumber: 0 } }],
     samples: Array(750000).fill(1), timeDeltas: Array(750000).fill(1000) };
   const png = oversizedPng(), imageUrl = 'data:image/png;base64,' + png.toString('base64');
+  const previewUrl = 'data:image/jpeg;base64,/9j/2Q=='; let previews = 0;
   const nativeProfile = { target: 'main', processId: 123, method: 'Profiler.stop', result: { profile } };
   let calls = 0;
   const frontend = { async execute(args) {
     calls++;
-    return args.action === 'screenshot' ? { target: 'frontend', width: 1, height: 1, imageUrl } : nativeProfile;
+    return args.action === 'screenshot' ? { target: 'frontend', width: 1, height: 1, imageUrl,
+      createImagePreview() { previews++; return { width: 1, height: 1, originalWidth: 1, originalHeight: 1, imageUrl: previewUrl }; } } : nativeProfile;
   } };
   const create = () => new DirectExecutionAPI({ dataDir, allowedRoot: cwd,
     additionalTools: [frontendDevtoolsTool({ frontend, artifactDirectory })] }).init();
@@ -113,6 +115,8 @@ test('oversized profile and PNG survive durable replay and reopen without repeat
   assert.equal(profileReceipt.artifact.bytes, profileBytes.length);
   const imageJob = await api.call('blackice_frontend', imageArgs, client), imageDone = await wait(api, imageJob.jobId);
   assert.equal(imageDone.status, 'succeeded');
+  assert.equal(imageDone.result.imageCount, 1); assert.equal(imageDone.result.images[0].imageUrl, previewUrl);
+  assert.equal(previews, 1);
   const imageReceipt = JSON.parse(imageDone.result.text.text);
   const imageBytes = await readFile(imageReceipt.artifact.path), savedImage = JSON.parse(imageBytes);
   assert.ok(imageBytes.length > DIRECT_JOB_LIMITS.resultBytes);
@@ -132,6 +136,9 @@ test('oversized profile and PNG survive durable replay and reopen without repeat
   assert.equal(calls, 2);
   assert.deepEqual(JSON.parse((await api.getJob(profileJob.jobId, client)).result.text.text), profileReceipt);
   assert.deepEqual(JSON.parse((await api.getJob(imageJob.jobId, client)).result.text.text), imageReceipt);
+  const reopenedImage = await api.getJob(imageJob.jobId, client, { includeImages: true });
+  assert.equal(reopenedImage.result.imageCount, 1); assert.equal(reopenedImage.result.images[0].imageUrl, previewUrl);
+  assert.equal(previews, 1, 'Saved preview retrieval and replay must not regenerate or recapture it.');
   assert.equal((await readFile(profileReceipt.artifact.path)).toString(), originalProfile);
   assert.ok((await readFile(imageReceipt.imageArtifacts[0].path)).equals(png));
   assert.equal((await readdir(artifactDirectory)).filter(name => name.endsWith('.tmp')).length, 0);

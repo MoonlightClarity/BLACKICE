@@ -33,7 +33,7 @@ function reasoningCapabilities(status, selection) {
   const levels = advertised.length ? [...new Set(advertised.filter(level => protocol.includes(level)))] : protocol;
   const fixed = REASONING_LEVELS.includes(model?.fixedEffort) ? model.fixedEffort : null;
   const retired = isChatModeModel(selection, status);
-  const adjustable = !retired && modelReasoningAdjustable(model);
+  const adjustable = !retired && modelReasoningAdjustable(model) && levels.length > 0;
   const declared = levels.includes(model?.defaultReasoningEffort) ? model.defaultReasoningEffort : null;
   return { model, fixed, retired, adjustable, declared, levels, advertised };
 }
@@ -42,15 +42,30 @@ export function reasoningSelectionSupported(status = {}, selection = 'default') 
   return reasoningCapabilities(status, selection).adjustable;
 }
 
-function automaticLabel({ fixed, declared, adjustable, model }) {
+function fixedReasoningLabel({ fixed, declared, model }) {
   if (fixed) return reasoningLabel(fixed) + ' (fixed)';
-  if (model?.reasoningDefaultEnabled === false) return adjustable ? 'Automatic (Off)' : 'Off by default (no effort control)';
-  if (!adjustable) return declared ? reasoningLabel(declared) + ' (fixed)' : 'Not adjustable';
-  return declared ? 'Automatic (' + reasoningLabel(declared) + ')' : 'No override';
+  if (model?.reasoningDefaultEnabled === false) return 'Off (not adjustable)';
+  return declared ? reasoningLabel(declared) + ' (fixed)' : 'Not adjustable';
+}
+
+/** Resolve legacy defaults before displaying or submitting an adjustable effort.
+ * Explicit unsupported levels remain visible so their intent is never replaced.
+ */
+export function resolveReasoningEffort(status = {}, selection = 'default', selected = 'default') {
+  const capabilities = reasoningCapabilities(status, selection);
+  if (!capabilities.adjustable) return 'default';
+  if (selected != null && selected !== 'default' && selected !== 'inherit') return selected;
+  const { levels, declared, model } = capabilities;
+  const preference = status.runtimeSettings?.defaultEffort;
+  if (levels.includes(preference)) return preference;
+  if (model?.reasoningDefaultEnabled === false && levels.includes('none')) return 'none';
+  if (declared) return declared;
+  return levels.includes('medium') ? 'medium' : levels[0];
 }
 
 export function defaultReasoningLabel(status = {}, selection = 'default') {
-  return automaticLabel(reasoningCapabilities(status, selection));
+  const capabilities = reasoningCapabilities(status, selection);
+  return capabilities.adjustable ? reasoningLabel(resolveReasoningEffort(status, selection)) : fixedReasoningLabel(capabilities);
 }
 
 function supportFor(capabilities, effort) {
@@ -60,7 +75,7 @@ function supportFor(capabilities, effort) {
   if (!capabilities.levels.includes(effort)) {
     const model = capabilities.model;
     const name = model?.displayName || model?.id || model?.model || 'This model';
-    return { available: false, verified: true, error: `${name} does not offer ${reasoningLabel(effort)} reasoning. Choose another level or model.` };
+    return { available: false, verified: true, error: name + ' does not offer ' + reasoningLabel(effort) + ' reasoning. Choose another level or model.' };
   }
   return { available: true, verified: capabilities.advertised.length > 0, error: '' };
 }
@@ -71,11 +86,11 @@ export function reasoningSupport(status = {}, selection = 'default', effort = 'd
 
 export function reasoningChoices(status = {}, selection = 'default', selected = 'default') {
   const capabilities = reasoningCapabilities(status, selection);
-  const values = capabilities.adjustable ? ['default', ...capabilities.levels] : ['default'];
-  if (!capabilities.retired && selected && !values.includes(selected)) values.push(selected);
+  const values = capabilities.adjustable ? [...capabilities.levels] : ['default'];
+  if (!capabilities.retired && selected && selected !== 'default' && selected !== 'inherit' && !values.includes(selected)) values.push(selected);
   return values.map(value => ({
     value,
-    label: value === 'default' ? automaticLabel(capabilities) : reasoningLabel(value),
+    label: value === 'default' ? fixedReasoningLabel(capabilities) : reasoningLabel(value),
     ...supportFor(capabilities, value),
   }));
 }

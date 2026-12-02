@@ -33,10 +33,11 @@ test('reasoning preferences show unavailable saved levels and disable a fixed mo
  const fixed=renderResponseDefaults(status);
  assert.match(fixed,/data-response-default="defaultEffort" disabled>.*?<option value="default" selected>[^<]*high/i);
  const saved=renderResponseDefaults({...status,runtimeSettings:{defaultEffort:'low'}});
- assert.match(saved,/data-response-default="defaultEffort">/);
- assert.match(saved,/value="low" selected disabled>Low · unavailable for this model/);
+ assert.match(saved,/data-response-default="defaultEffort" disabled>/);
+ assert.doesNotMatch(saved,/value="low"/);
  const unknown=renderResponseDefaults({defaultModel:'api::custom',models:[{id:'api::custom'}]});
- assert.match(unknown,/value="default" selected>No override<\/option>/);
+ assert.match(unknown,/value="medium" selected>Medium<\/option>/);
+ assert.doesNotMatch(unknown,/Automatic|No override|Use application preference/);
 });
 
 test('invalid context input never reaches API and a failed save keeps the draft editable',async()=>{

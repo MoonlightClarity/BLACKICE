@@ -1,10 +1,11 @@
-import {REASONING_LEVELS,reasoningChoices} from './reasoning-model.mjs';
+import {REASONING_LEVELS,reasoningChoices,resolveReasoningEffort} from './reasoning-model.mjs';
 import {serviceTierSupport} from './service-tier-model.mjs';
 const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const clone=value=>structuredClone(value);
 export function responseDefaults(settings={}){return{defaultEffort:['default',...REASONING_LEVELS].includes(settings.defaultEffort)?settings.defaultEffort:'default',defaultServiceTier:settings.defaultServiceTier==='fast'?'fast':'default',defaultContext:clone(settings.defaultContext||{preset:'model',windowTokens:null,autoCompact:true})};}
 export function renderResponseDefaults(status={},state={}) {
  const values={...responseDefaults(status.runtimeSettings),...(state.draft||{})};
+ values.defaultEffort=resolveReasoningEffort(status,'default',values.defaultEffort);
  const context=values.defaultContext||{},busy=state.loading||state.saving,disabled=busy?' disabled':'',fast=serviceTierSupport(status,'default','fast');
  const efforts=reasoningChoices(status,'default',values.defaultEffort);
  const window=context.preset==='900k'?'900k':context.preset==='custom'?Number(context.windowTokens||0).toLocaleString()+' tokens':'Model default';

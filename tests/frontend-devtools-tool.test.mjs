@@ -102,13 +102,62 @@ test('adapter cancellation stays a failure and the original signal is forwarded'
 
 test('screenshots become inputImage content while text retains metadata and excludes image bytes', async () => {
   const imageUrl = 'data:image/png;base64,iVBORw0KGgo=';
-  const receipt = Object.freeze({ target: 'frontend', processId: 1234, processRole: 'renderer', mimeType: 'image/png', width: 640, height: 480, imageUrl });
+  let previews = 0;
+  const receipt = Object.freeze({ target: 'frontend', processId: 1234, processRole: 'renderer', mimeType: 'image/png', width: 640, height: 480, imageUrl,
+    createImagePreview() { previews++; throw Error('A normal screenshot must not be recompressed.'); } });
   const tool = frontendDevtoolsTool({ frontend: { execute: async () => receipt } });
   const result = await tool.execute({ requestId: 'native-screen', action: 'screenshot', rect: { x: 0, y: 0, width: 640, height: 480 } });
   assert.equal(result.success, true);
   assert.deepEqual(receiptOf(result), { target: 'frontend', processId: 1234, processRole: 'renderer', mimeType: 'image/png', width: 640, height: 480 });
   assert.deepEqual(result.contentItems[1], { type: 'inputImage', imageUrl });
-  assert.equal(result.contentItems.length, 2); assert.equal(receipt.imageUrl, imageUrl);
+  assert.equal(result.contentItems.length, 2); assert.equal(receipt.imageUrl, imageUrl); assert.equal(previews, 0);
+});
+
+
+test('an oversized screenshot returns its same-frame preview while the exact full JSON and PNG remain available', async t => {
+  const artifactDirectory = await mkdtemp(path.join(tmpdir(), 'blackice-frontend-preview-'));
+  t.after(() => rm(artifactDirectory, { recursive: true, force: true }));
+  const png = Buffer.alloc(3200000, 65), imageUrl = 'data:image/png;base64,' + png.toString('base64');
+  const previewUrl = 'data:image/jpeg;base64,/9j/2Q=='; let captures = 0, previews = 0;
+  const native = { target: 'frontend', width: 3840, height: 2160, mimeType: 'image/png', imageUrl,
+    createImagePreview() { previews++; return { width: 1600, height: 900, originalWidth: 3840, originalHeight: 2160, imageUrl: previewUrl }; } };
+  const tool = frontendDevtoolsTool({ artifactDirectory, frontend: { async execute() { captures++; return native; } } });
+  const result = await tool.execute({ requestId: 'large-preview', action: 'screenshot' }), receipt = receiptOf(result);
+  assert.equal(captures, 1); assert.equal(previews, 1); assert.equal(result.success, true);
+  assert.deepEqual(result.contentItems[1], { type: 'inputImage', imageUrl: previewUrl });
+  assert.equal(receipt.imagePreview.source, 'same-captured-frame');
+  assert.equal(receipt.imagePreview.width, 1600); assert.equal(receipt.imagePreview.originalWidth, 3840);
+  assert.equal(receipt.imagePreview.scaleFromOriginalX, 1600 / 3840);
+  assert.equal(receipt.imagePreview.scaleFromOriginalY, 900 / 2160);
+  assert.match(receipt.imagePreview.note, /CSS rectangles/);
+  const full = JSON.parse(await readFile(receipt.artifact.path, 'utf8'));
+  assert.deepEqual(full.contentItems[1], { type: 'inputImage', imageUrl });
+  assert.deepEqual(JSON.parse(full.contentItems[0].text), { target: 'frontend', width: 3840, height: 2160, mimeType: 'image/png' });
+  assert.ok((await readFile(receipt.imageArtifacts[0].path)).equals(png));
+  assert.ok(Buffer.byteLength(JSON.stringify(result)) <= DIRECT_JOB_LIMITS.resultBytes);
+});
+
+test('preview errors are explicit and never discard or recapture an oversized original', async t => {
+  const artifactDirectory = await mkdtemp(path.join(tmpdir(), 'blackice-frontend-preview-errors-'));
+  t.after(() => rm(artifactDirectory, { recursive: true, force: true }));
+  const imageUrl = 'data:image/png;base64,' + Buffer.alloc(3200000, 65).toString('base64');
+  const metadata = { width: 1, height: 1, originalWidth: 1, originalHeight: 1 };
+  for (const [createImagePreview, expected] of [
+    [undefined, 'FRONTEND_PREVIEW_UNAVAILABLE'],
+    [() => { throw Error('Native JPEG encoder failed.'); }, 'FRONTEND_PREVIEW_FAILED'],
+    [() => ({ ...metadata, imageUrl: 'not an image' }), 'FRONTEND_PREVIEW_INVALID'],
+    [() => ({ ...metadata, imageUrl: 'data:image/jpeg;base64,' + Buffer.alloc(DIRECT_JOB_LIMITS.resultBytes).toString('base64') }), 'FRONTEND_PREVIEW_TOO_LARGE'],
+  ]) {
+    let captures = 0;
+    const tool = frontendDevtoolsTool({ artifactDirectory, frontend: { async execute() { captures++; return { target: 'frontend', width: 1, height: 1, imageUrl, createImagePreview }; } } });
+    const result = await tool.execute({ requestId: 'preview-failure-' + expected, action: 'screenshot' }), receipt = receiptOf(result);
+    assert.equal(captures, 1); assert.equal(result.success, true);
+    assert.equal(result.contentItems.length, 1); assert.equal(receipt.imagePreviewError.code, expected);
+    assert.equal(receipt.artifact.complete, true); assert.equal(receipt.imageArtifacts.length, 1);
+    const original = JSON.parse(await readFile(receipt.artifact.path, 'utf8'));
+    assert.equal(original.contentItems[1].imageUrl, imageUrl);
+    assert.equal(Object.hasOwn(receipt, 'imagePreview'), false);
+  }
 });
 
 test('oversized complete results are preserved atomically and failed evaluations retain their unsuccessful status', async t => {

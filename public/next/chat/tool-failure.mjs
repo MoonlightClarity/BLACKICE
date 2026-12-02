@@ -15,7 +15,7 @@ const argumentNames = ['action', 'browser', 'tabId', 'url', 'expectedUrl', 'expe
   'ref', 'chooserId', 'interactionId', 'decision', 'paths', 'query', 'path', 'cwd', 'command', 'script', 'oldText',
   'expectedHash', 'expectedRevision', 'reference', 'needle', 'offset', 'startOffset', 'maxBytes', 'limit', 'origin',
   'requestId', 'revision', 'credentialId', 'length', 'usernameRef', 'confirmationRef', 'passwordRef', 'submitRef', 'intent',
-  'text', 'value', 'key', 'modifiers', 'x', 'y', 'milestone'];
+  'text', 'value', 'key', 'modifiers', 'view', 'operation', 'observationMode', 'x', 'y', 'milestone'];
 const fieldTypes = ['string', 'array', 'object', 'number', 'boolean', 'null', 'undefined'];
 const invalidNames = new Set([...argumentNames, 'password', 'username', 'label', 'operation', 'loginOrigin']);
 const typeOf = value => value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
@@ -163,6 +163,11 @@ export function failureCause(evidence) {
     if (mismatch.some(value => value !== undefined)) cause.push(['control-identity', ...mismatch]);
   }
   const bounded = projectBrowserEvidence(evidence);
+  const validation=bounded.validationDiagnostic;
+  if(validation)cause.push(['browser-validation',validation.field,validation.reason,validation.providedType,validation.valueKind,
+    validation.providedValue,validation.acceptedForm,validation.modifiers?.providedType,validation.modifiers?.values,
+    validation.modifiers?.unrecognizedItems,validation.modifiers?.duplicateValues,
+    validation.taskTracked,validation.precedingMutation,validation.receiptProvided,validation.failedNavigation]);
   const proof = ['pointerResolvedObject','pointerNativeNodeType','pointerNativeConnected','pointerTargetConnected','pointerSameDocument','pointerStateDocumentMatches'].map(key=>bounded[key]);
   if(proof.some(value=>value!==undefined))cause.push(['pointer-comparison',...proof]);
   const reveal=bounded.revealDiagnostic;

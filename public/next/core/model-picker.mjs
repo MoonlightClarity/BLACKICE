@@ -1,5 +1,6 @@
 import { browseModels, groupModels, modelIsDefaultPickerVisible, modelProvider } from '../../model-browser.mjs';
 import { readyDisabledProvider } from '../../provider-availability.mjs';
+import { PROVIDER_PRESETS, getProviderPreset } from '../../provider-catalog.mjs';
 
 const PAGE=80;
 const idOf=model=>model?.value??model?.id??model?.model;
@@ -20,7 +21,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
   const current=create('p','next-model-picker-current'),results=create('div','next-model-picker-results'),summary=create('p','next-model-picker-summary');summary.setAttribute('role','status');summary.setAttribute('aria-live','polite');
   panel.append(header,search,current,results,summary);panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-label',`Choose ${label.toLowerCase()}`);panel.id=`${select.id||'next-model'}-picker`;trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls',panel.id);doc.body.append(panel);
   const wasHidden=select.hidden;select.hidden=true;
-  let opened=false,destroyed=false,models=[],status={},selected=select.value,signature='',expanded=new Map(),hiddenExpanded=false,limits=new Map(),activating=null,activationError='',openRevision=0,unavailable={};
+  let opened=false,destroyed=false,models=[],status={},selected=select.value,signature='',expanded=new Map(),hiddenExpanded=false,setupExpanded=false,limits=new Map(),activating=null,activationError='',openRevision=0,unavailable={};
   const providerOptions=()=>({providers:[...(status.providers||[]),...(status.subscriptionProviders||[])],defaultProviderId:'codex'});
   const hiddenProviders=()=>Array.isArray(status.runtimeSettings?.hiddenModelProviders)?status.runtimeSettings.hiddenModelProviders:[];
   let pendingAction=false,actionMessage='',visibilityRevision=0;
@@ -52,14 +53,21 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
   const localReason=model=>unavailable[model?.id==='default'?status.defaultModel:model?.id];
   const available=model=>Boolean(model)&&!localReason(model)&&model.disabled!==true&&model.available!==false;
   const canEnable=model=>!localReason(model)&&!model?.historical&&typeof onEnableProvider==='function'&&Boolean(readyDisabledProvider(status,model?.id));
+  const hasPreset=preset=>(status.providers||[]).some(provider=>{
+    const saved=getProviderPreset(provider.preset);
+    if(saved&&saved.id!=='compatible')return saved.id===preset.id;
+    return Boolean(preset.baseUrl)&&provider.type===preset.type&&String(provider.baseUrl||'').replace(/\/+$/,'')===preset.baseUrl.replace(/\/+$/,'');
+  });
   const setupProviders=()=>typeof onSetupProvider==='function'?[
     ...(status.localModelProfile?.available&&status.localModelProfile.offerSetup&&!hiddenProviders().includes(status.localModelProfile.providerId||'local_llamacpp')?[{id:'local',name:'MiniCPM for Local',localSetup:true}]:[]),
+    ...PROVIDER_PRESETS.filter(preset=>!preset.hidden&&!preset.deprecated&&(preset.id==='compatible'||!hasPreset(preset)))
+      .map(preset=>({id:'preset:'+preset.id,name:preset.name,requiresApiKey:preset.requiresApiKey,localEndpoint:/^http:\/\/127\.0\.0\.1(?::|\/)/.test(preset.baseUrl)})),
   ]:[];
   async function setupProvider(id){
     if(activating||!opened||destroyed||select.disabled||!setupProviders().some(provider=>provider.id===id))return;
     const revision=openRevision;activating='setup:'+id;activationError='';render();
-    try{await onSetupProvider(id);if(opened&&revision===openRevision)close({restoreFocus:false});}
-    catch(error){if(!destroyed&&opened&&revision===openRevision)activationError=error?.message||(id==='local'?'Local model settings could not open.':'Native account settings could not open.');}
+    try{if(await onSetupProvider(id)===false)return;if(opened&&revision===openRevision)close({restoreFocus:false});}
+    catch(error){if(!destroyed&&opened&&revision===openRevision)activationError=error?.message||(id==='local'?'Local model settings could not open.':'Model connection settings could not open.');}
     finally{activating=null;if(!destroyed&&opened)render();}
   }
   function setChildren(node,...children){while(node.children.length)node.children[0].remove();node.textContent='';node.append(...children);}
@@ -148,7 +156,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     return entry;
   }
   function render(){
-    if(!opened)return;const prior=doc.activeElement,focusValue=prior?.dataset?.modelValue,focusProvider=prior?.dataset?.modelProvider,focusSetup=prior?.dataset?.modelSetupProvider,focusRemove=prior?.dataset?.modelRemove,restore=results.contains(prior);
+    if(!opened)return;const prior=doc.activeElement,focusValue=prior?.dataset?.modelValue,focusProvider=prior?.dataset?.modelProvider,focusSetup=prior?.dataset?.modelSetupProvider,focusRemove=prior?.dataset?.modelRemove,focusSection=prior?.dataset?.modelPickerSection,restore=results.contains(prior);
     // Preserve the exact historical selection in the trigger, but never list
     // a retired native CLI as a new model choice, even with a stale catalog.
     const selectable=models.filter(model=>modelIsDefaultPickerVisible(model)&&!model.historical&&!/^(?:antigravity|qwen_code)::/.test(model.id));
@@ -160,16 +168,15 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     const shortcuts=[...aliases,...local];
     if(shortcuts.length){const defaults=create('div','next-model-picker-aliases');defaults.setAttribute('aria-label','Default model choices');for(const model of shortcuts)defaults.append(modelRow(model));results.append(defaults);}
     const query=search.value.trim().toLowerCase().split(/\s+/).filter(Boolean),connections=setupProviders().filter(provider=>query.every(word=>(provider.name+' '+provider.id).toLowerCase().includes(word)));
-    if(connections.length){
-      const section=create('div','next-model-picker-aliases');section.setAttribute('aria-label',connections.some(provider=>provider.localSetup)?'Model setup':'Native account connections');
-      for(const provider of connections){
-        const row=button('next-model-picker-option'),body=create('span','next-model-picker-option-body');row.dataset.modelSetupProvider=provider.id;row.disabled=Boolean(activating);
-        body.append(create('strong','',`Set up ${provider.name}`),create('small','',provider.localSetup?'Verified model setup':'Native account connection'));row.append(body);
-        row.setAttribute('aria-description',provider.localSetup?'Open local model settings without changing the selected model.':'Open native account settings without changing the selected model.');
-        row.addEventListener('click',event=>{event.preventDefault();return setupProvider(provider.id);});section.append(row);
-      }
-      results.append(section);
-    }
+    const setupRow=provider=>{
+      const row=button('next-model-picker-option'),body=create('span','next-model-picker-option-body');row.dataset.modelSetupProvider=provider.id;row.disabled=Boolean(activating);
+      const description=provider.localSetup?'Verified model setup':provider.localEndpoint?'Local model endpoint':provider.requiresApiKey?'API connection · API key required':'API connection';
+      body.append(create('strong','',`Set up ${provider.name}`),create('small','',description));row.append(body);
+      row.setAttribute('aria-description',provider.localSetup?'Open local model settings without changing the selected model.':'Open API connection settings without changing the selected model.');
+      row.addEventListener('click',event=>{event.preventDefault();return setupProvider(provider.id);});return row;
+    };
+    const localSetups=connections.filter(provider=>provider.localSetup),apiSetups=connections.filter(provider=>!provider.localSetup);
+    if(localSetups.length){const section=create('div','next-model-picker-aliases');section.setAttribute('aria-label','Local model setup');for(const provider of localSetups)section.append(setupRow(provider));results.append(section);}
     for(const group of groups){
       const details=create('details','next-model-picker-group'),caption=create('summary','next-model-picker-group-title'),name=create('span','',group.label),count=create('span','next-model-picker-count',`${group.models.length} model${group.models.length===1?'':'s'}`),body=create('div','next-model-picker-group-models');caption.dataset.modelProvider=group.id;caption.append(name,count);details.append(caption,body);details.dataset.modelProvider=group.id;if(api)caption.append(providerActions(group.id));
       const populate=()=>{
@@ -198,10 +205,18 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
         if(provider.id!=='codex'&&!canRefresh(provider.id)&&!withModels.has(provider.id))continue;
         shown.add(provider.id);const empty=create('div','next-model-picker-empty-provider');empty.append(create('span','',providerLabel(provider.id)),providerActions(provider.id));results.append(empty);
       }
-      if(hiddenProviders().length){const hidden=create('details','next-model-picker-hidden'),caption=create('summary','', 'Hidden providers ('+hiddenProviders().length+')');hidden.append(caption);hidden.open=hiddenExpanded;hidden.addEventListener('toggle',event=>{if(event.target===hidden)hiddenExpanded=hidden.open;});for(const id of hiddenProviders()){const item=create('div','next-model-picker-empty-provider');item.append(create('span','',providerLabel(id)),actionButton(id,'restore','Restore'));hidden.append(item);}results.append(hidden);}
+      const matchingHidden=hiddenProviders().filter(id=>query.every(word=>(providerLabel(id)+' '+id).toLowerCase().includes(word)));
+      if(matchingHidden.length){const hidden=create('details','next-model-picker-hidden'),caption=create('summary','next-model-picker-section-title', 'Hidden providers ('+matchingHidden.length+')');caption.dataset.modelPickerSection='hidden';hidden.append(caption);hidden.open=Boolean(query.length)||hiddenExpanded;hidden.addEventListener('toggle',event=>{if(event.target===hidden){if(!query.length)hiddenExpanded=hidden.open;position();}});for(const id of matchingHidden){const item=create('div','next-model-picker-empty-provider');item.append(create('span','',providerLabel(id)),actionButton(id,'restore','Restore'));hidden.append(item);}results.append(hidden);}
     }
-    summary.textContent=activationError||actionMessage||(activating?(activating.startsWith('remove:')?'Removing local model.':activating.startsWith('setup:')?'Opening model settings.':'Preparing the selected model.'):entries.length?`${entries.length} model${entries.length===1?'':'s'} in ${allGroups.length} provider${allGroups.length===1?'':'s'}.`:connections.length?'Set up a native account connection to load its model catalog.':'No matching models. Try another search.');
-    if(restore){const target=focusValue?Array.from(results.querySelectorAll('[data-model-value]')).find(node=>node.dataset.modelValue===focusValue):focusProvider?Array.from(results.querySelectorAll('summary')).find(node=>node.dataset.modelProvider===focusProvider):focusSetup?Array.from(results.querySelectorAll('[data-model-setup-provider]')).find(node=>node.dataset.modelSetupProvider===focusSetup):focusRemove?Array.from(results.querySelectorAll('[data-model-remove]')).find(node=>node.dataset.modelRemove===focusRemove):null;(target||search).focus({preventScroll:true});}
+    if(apiSetups.length){
+      const section=create('details','next-model-picker-setup'),caption=create('summary','next-model-picker-section-title','Add a provider ('+apiSetups.length+')'),body=create('div','next-model-picker-group-models');
+      caption.dataset.modelPickerSection='setup';section.setAttribute('aria-label','Provider setup');section.append(caption,body);
+      section.open=Boolean(search.value.trim())||setupExpanded;
+      for(const provider of apiSetups)body.append(setupRow(provider));
+      section.addEventListener('toggle',event=>{if(event.target===section){setupExpanded=section.open;position();}});results.append(section);
+    }
+    summary.textContent=activationError||actionMessage||(activating?(activating.startsWith('remove:')?'Removing local model.':activating.startsWith('setup:')?'Opening model settings.':'Preparing the selected model.'):entries.length?`${entries.length} model${entries.length===1?'':'s'} in ${allGroups.length} provider${allGroups.length===1?'':'s'}.`:connections.length?'Set up a connection to load its model catalog.':'No matching models. Try another search.');
+    if(restore){const target=focusValue?Array.from(results.querySelectorAll('[data-model-value]')).find(node=>node.dataset.modelValue===focusValue):focusProvider?Array.from(results.querySelectorAll('summary')).find(node=>node.dataset.modelProvider===focusProvider):focusSetup?Array.from(results.querySelectorAll('[data-model-setup-provider]')).find(node=>node.dataset.modelSetupProvider===focusSetup):focusRemove?Array.from(results.querySelectorAll('[data-model-remove]')).find(node=>node.dataset.modelRemove===focusRemove):focusSection?Array.from(results.querySelectorAll('summary')).find(node=>node.dataset.modelPickerSection===focusSection):null;(target||search).focus({preventScroll:true});}
     position();
   }
   function close({restoreFocus=true}={}){if(!opened)return;const owned=panel.contains(doc.activeElement);opened=false;openRevision++;panel.hidden=true;trigger.setAttribute('aria-expanded','false');if(restoreFocus&&owned&&!destroyed)trigger.focus({preventScroll:true});}
@@ -213,7 +228,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
       unavailable=result||{};render();
     }catch{/* Keep the prior check; the backend will still validate a load. */}
   }
-  function open(){if(destroyed||select.disabled)return;if(opened){close();return;}opened=true;openRevision++;activationError='';actionMessage='';expanded=new Map();hiddenExpanded=false;limits=new Map();search.value='';panel.hidden=false;trigger.setAttribute('aria-expanded','true');render();search.focus({preventScroll:true});void refreshAvailability(openRevision);}
+  function open(){if(destroyed||select.disabled)return;if(opened){close();return;}opened=true;openRevision++;activationError='';actionMessage='';expanded=new Map();hiddenExpanded=false;setupExpanded=false;limits=new Map();search.value='';panel.hidden=false;trigger.setAttribute('aria-expanded','true');render();search.focus({preventScroll:true});void refreshAvailability(openRevision);}
   const onTrigger=event=>{event.preventDefault();open();};
   const onTriggerKey=event=>{if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();if(!opened)open();}};
   const onFilter=()=>{expanded.clear();limits.clear();render();};

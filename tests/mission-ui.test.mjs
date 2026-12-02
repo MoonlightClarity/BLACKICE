@@ -256,7 +256,7 @@ test('structured next-action and repeat controls honor complete rather than the 
 test('Planning mode is independent of reasoning, follows each draft, and restores after reload', async t => {
   const a = plannedRun('detail-a', 'completed'), b = plannedRun('detail-b', 'completed'), saved = savedDrafts(''), storage = new Map([['relay.mission.draft', JSON.stringify(saved)]]), f = missionFixture(t, saved, storage), h = mountMission(f, statusSnapshot([a, b])); await turn();
   await h.ui.openConversation(a.id); await h.planningMode('ontology'); await h.effort('ultra'); assert.equal(h.ui.getDraft().planningMode, 'ontology'); assert.equal(h.ui.getDraft().effort, 'ultra');
-  await h.ui.openConversation(b.id); assert.equal(h.ui.getDraft().planningMode, 'ontology'); await h.planningMode('off'); assert.equal(h.ui.getDraft().effort, 'default');
+  await h.ui.openConversation(b.id); assert.equal(h.ui.getDraft().planningMode, 'ontology'); await h.planningMode('off'); assert.equal(h.ui.getDraft().effort, 'medium');
   await h.ui.openConversation(a.id); assert.equal(h.ui.getDraft().planningMode, 'ontology'); assert.equal(f.element('#mission-planning-mode').value, 'ontology'); h.ui.destroy();
   const reload = missionFixture(t, {}, storage), resumed = mountMission(reload, statusSnapshot([a, b])); await turn(); await resumed.ui.openConversation(b.id); assert.equal(resumed.ui.getDraft().planningMode, 'off'); await resumed.ui.openConversation(a.id); assert.equal(resumed.ui.getDraft().planningMode, 'ontology');
 });
@@ -411,17 +411,17 @@ test('checkpoint-only notes stay reachable in Off without becoming invented plan
 test('Planning Modules does not change model effort and preserves separately selected models', async t => {
   const f = missionFixture(t, savedDrafts('Plan this carefully')), snapshot = statusSnapshot(); snapshot.status.runtimeSettings = { defaultEffort: 'medium' };
   snapshot.status.models[0].supportedReasoningEfforts = ['medium', 'high', 'ultra']; snapshot.status.models[2].supportedReasoningEfforts = ['low', 'high'];
-  const h = mountMission(f, snapshot); await turn(); assert.equal(h.ui.getDraft().effort, 'medium'); assert.equal(Object.hasOwn(h.ui.getRequestDraft(), 'effort'), false);
+  const h = mountMission(f, snapshot); await turn(); assert.equal(h.ui.getDraft().effort, 'medium'); assert.equal(h.ui.getRequestDraft().effort, 'medium');
   await h.planningMode('ontology'); assert.equal(h.ui.getDraft().effort, 'medium'); assert.doesNotMatch(f.element('#mission-effort-note').textContent, /Maximal selects/);
-  await h.model('cloud::other'); assert.equal(h.ui.getDraft().effort, 'default'); assert.equal(f.element('#mission-start-button').disabled, false); assert.equal(Object.hasOwn(h.ui.getRequestDraft(), 'planDetail'), false);
-  await h.submit(); assert.equal(h.starts[0].planningMode, 'ontology'); assert.equal(h.starts[0].model, 'cloud::other'); assert.equal(Object.hasOwn(h.starts[0], 'effort'), false);
+  await h.model('cloud::other'); assert.equal(h.ui.getDraft().effort, 'low'); assert.equal(f.element('#mission-start-button').disabled, false); assert.equal(Object.hasOwn(h.ui.getRequestDraft(), 'planDetail'), false);
+  await h.submit(); assert.equal(h.starts[0].planningMode, 'ontology'); assert.equal(h.starts[0].model, 'cloud::other'); assert.equal(h.starts[0].effort, 'low');
 });
 
-test('an explicit effort override remains exact under Planning Modules and model default stays default', async t => {
+test('explicit concrete effort selections remain exact under Planning Modules', async t => {
   const f = missionFixture(t, savedDrafts('Use my exact level')), snapshot = statusSnapshot(); snapshot.status.models[0].supportedReasoningEfforts = ['low', 'high', 'ultra'];
   const h = mountMission(f, snapshot, { start: () => { throw new Error('Keep submitted receipt'); } }); await turn(); await h.planningMode('ontology'); await h.effort('low');
   assert.equal(h.ui.getDraft().effort, 'low'); await h.submit(); assert.equal(h.starts[0].effort, 'low');
-  await h.effort('default'); assert.equal(h.ui.getDraft().effort, 'default'); await h.submit(); assert.equal(h.starts[1].effort, 'default'); assert.notEqual(h.starts[1].requestId, h.starts[0].requestId);
+  await h.effort('high'); assert.equal(h.ui.getDraft().effort, 'high'); await h.submit(); assert.equal(h.starts[1].effort, 'high'); assert.notEqual(h.starts[1].requestId, h.starts[0].requestId);
 });
 
 test('continuing from Maximal to Off restores underlying effort intent while preserving saved notes and receipt ownership', async t => {
@@ -429,27 +429,27 @@ test('continuing from Maximal to Off restores underlying effort intent while pre
   const before = structuredClone(run.taskState), f = missionFixture(t, savedDrafts('')), snapshot = statusSnapshot([run]); snapshot.status.runtimeSettings = { defaultEffort: 'medium' }; snapshot.status.models[0].supportedReasoningEfforts = ['medium', 'ultra'];
   const h = mountMission(f, snapshot, { continue: () => { throw new Error('Response lost after acceptance'); } }); await turn(); await h.planningMode('off'); await h.text('Answer using the saved notes.');
   assert.equal(h.ui.getDraft().effort, 'medium'); await h.submit(); const original = h.mutations.find(item => item.continue).continue;
-  assert.equal(original.planningMode, 'off'); assert.equal(Object.hasOwn(original, 'effort'), false); snapshot.status.runtimeSettings.defaultEffort = 'ultra'; h.ui.update(); await h.submit();
+  assert.equal(original.planningMode, 'off'); assert.equal(original.effort, 'medium'); snapshot.status.runtimeSettings.defaultEffort = 'ultra'; h.ui.update(); await h.submit();
   assert.deepEqual(h.mutations.filter(item => item.continue)[1].continue, original); assert.deepEqual(run.taskState, before);
 });
 
 test('queued Planning Modules preserves mode and independent reasoning intent in its exact receipt', async t => {
   const working = fixtureRun('busy'), f = missionFixture(t, savedDrafts('Queue this larger task')), snapshot = statusSnapshot([working]); snapshot.status.runtimeSettings = { defaultEffort: 'medium' }; snapshot.status.models[0].supportedReasoningEfforts = ['medium', 'ultra'];
   const h = mountMission(f, snapshot, { queue: () => { throw new Error('Queue receipt lost'); } }); await turn(); await h.planningMode('ontology'); await h.submit(); const original = h.queued[0];
-  assert.equal(original.planningMode, 'ontology'); assert.equal(Object.hasOwn(original, 'effort'), false); assert.equal(Object.hasOwn(original, 'planDetail'), false);
+  assert.equal(original.planningMode, 'ontology'); assert.equal(original.effort, 'medium'); assert.equal(Object.hasOwn(original, 'planDetail'), false);
   working.status = 'completed'; working.settled = true; h.ui.update(); await h.submit(); assert.deepEqual(h.queued[1], original); assert.deepEqual(h.starts, []);
 });
 
-for (const [source, requestedEffort, effective, expected] of [['request', 'low', 'low', 'low'], ['request', 'default', 'default', 'default'], ['application-default', null, 'medium', undefined], ['maximal-model-catalog', null, 'ultra', undefined], ['maximal-model-catalog', 'default', 'ultra', 'default']]) test(`new Capture/Schedule recipes preserve ${source} reasoning intent (${String(requestedEffort)})`, async t => {
+for (const [source, requestedEffort, effective, expected] of [['request', 'low', 'low', 'low'], ['request', 'default', 'default', 'medium'], ['application-default', null, 'medium', 'medium'], ['maximal-model-catalog', null, 'ultra', 'medium'], ['maximal-model-catalog', 'default', 'ultra', 'medium']]) test(`new Capture/Schedule recipes capture resolved ${source} reasoning (${String(requestedEffort)})`, async t => {
   const run = plannedRun(`recipe-${source}-${requestedEffort}`, 'completed'); run.planningMode = source === 'maximal-model-catalog' ? 'maximal' : 'auto'; run.workflow.nodes[0].effort = effective; run.nodes.agent.effortSelection = { effort: effective, source, requestedEffort };
   const f = missionFixture(t, savedDrafts('')), h = mountMission(f, statusSnapshot([run]), { capture: () => ({ id: 'captured-intent' }) }); await turn(); await h.text('Save this as a separate recipe.');
   assert.equal(h.ui.getRequestDraft().effort, expected); assert.equal(Object.hasOwn(h.ui.getRequestDraft(), 'effort'), expected !== undefined);
   await h.action('capture'); assert.equal(h.captures[0].effort, expected); assert.equal(Object.hasOwn(h.captures[0], 'effort'), expected !== undefined); assert.equal(h.captures[0].planningMode, 'ontology');
 });
 
-test('legacy authored workflow effort survives a new recipe while continuing still relies on engine inheritance', async t => {
+test('legacy authored workflow effort is captured explicitly in new recipes and continuing requests', async t => {
   const run = plannedRun('legacy-explicit-recipe', 'completed'); run.workflow.nodes[0].effort = 'low'; const f = missionFixture(t, savedDrafts('')), h = mountMission(f, statusSnapshot([run])); await turn();
-  await h.text('Continue this work.'); assert.equal(h.ui.getRequestDraft().effort, 'low'); await h.submit(); assert.equal(Object.hasOwn(h.mutations.find(item => item.continue).continue, 'effort'), false);
+  await h.text('Continue this work.'); assert.equal(h.ui.getRequestDraft().effort, 'low'); await h.submit(); assert.equal(h.mutations.find(item => item.continue).continue.effort, 'low');
 });
 
 test('a saved native routing slug remains selected and sends through its matching hidden catalog row', async t => {
@@ -1063,36 +1063,36 @@ test('destroying a chat view prevents a late history response from changing its 
 
 test('context and reasoning are optional per-chat choices that continue the selected conversation exactly',async t=>{
   const a=fixtureRun('context-a','completed'),b=fixtureRun('context-b','completed');a.workflow.settings={context:{preset:'900k'}};a.workflow.nodes[0].effort='medium';b.workflow.nodes[0].context={preset:'custom',windowTokens:64000};b.workflow.nodes[0].effort='high';
-  const f=missionFixture(t,savedDrafts('')),snapshot=statusSnapshot([a,b]),h=mountMission(f,snapshot);await turn();await h.action('new-task');assert.equal(h.ui.getDraft().effort,'default');assert.equal(h.ui.getDraft().context,undefined);
+  const f=missionFixture(t,savedDrafts('')),snapshot=statusSnapshot([a,b]),h=mountMission(f,snapshot);await turn();await h.action('new-task');assert.equal(h.ui.getDraft().effort,'medium');assert.equal(h.ui.getDraft().context,undefined);
   await h.ui.openConversation(a.id);assert.deepEqual(h.ui.getDraft().context,{preset:'900k'});assert.equal(h.ui.getDraft().effort,'medium');h.ui.setContext({preset:'custom',windowTokens:128000});await h.effort('ultra');await h.text('Continue A with my exact settings');
   await h.ui.openConversation(b.id);assert.deepEqual(h.ui.getDraft().context,{preset:'custom',windowTokens:64000});assert.equal(h.ui.getDraft().effort,'high');h.ui.setContext({preset:'model'});await h.effort('max');
   await h.ui.openConversation(a.id);assert.deepEqual(h.ui.getDraft().context,{preset:'custom',windowTokens:128000});assert.equal(h.ui.getDraft().effort,'ultra');await h.submit();
   const sent=h.mutations.find(item=>item.continue).continue;assert.equal(sent.runId,a.id);assert.equal(sent.effort,'ultra');assert.deepEqual(sent.context,{preset:'custom',windowTokens:128000,autoCompact:true});assert.equal(b.workflow.nodes[0].effort,'high');
-  await h.action('new-task');assert.equal(h.ui.getDraft().effort,'default');assert.equal(h.ui.getDraft().context,undefined);assert.deepEqual(h.persisted().conversationDrafts[a.id].context,{preset:'custom',windowTokens:128000});
+  await h.action('new-task');assert.equal(h.ui.getDraft().effort,'medium');assert.equal(h.ui.getDraft().context,undefined);assert.deepEqual(h.persisted().conversationDrafts[a.id].context,{preset:'custom',windowTokens:128000});
 });
 
 test('collapsed Reasoning shows the selected chat settings compactly and resets without replacing focused controls',async t=>{
   const a=fixtureRun('summary-a','completed'),b=fixtureRun('summary-b','completed');a.workflow.settings={context:{preset:'900k'}};a.workflow.nodes[0].effort='default';b.workflow.nodes[0].effort='max';
   const f=missionFixture(t,savedDrafts('')),snapshot=statusSnapshot([a,b]),h=mountMission(f,snapshot);await turn();const summary=()=>f.element('#mission-context').querySelector('summary'), summaryValue=()=>summary().innerHTML.match(/class="conversation-setting-value">([^<]*)</)?.[1];
-  await h.action('new-task');assert.equal(summaryValue(),'No override');await h.effort('ultra');assert.equal(summaryValue(),'Ultra');h.ui.setContext({preset:'900k'});assert.equal(summaryValue(),'Ultra · 900k');assert.match(summary().getAttribute('aria-label'),/Reasoning settings: Ultra · 900k/);assert.match(summary().title,/900,000 tokens requested/);
+  await h.action('new-task');assert.equal(summaryValue(),'Medium');await h.effort('ultra');assert.equal(summaryValue(),'Ultra');h.ui.setContext({preset:'900k'});assert.equal(summaryValue(),'Ultra · 900k');assert.match(summary().getAttribute('aria-label'),/Reasoning settings: Ultra · 900k/);assert.match(summary().title,/900,000 tokens requested/);
   const effort=f.element('#mission-effort'),fields=f.element('#mission-context-fields');f.element('#mission-context').open=true;effort.focus();const choices=effort.innerHTML,markup=fields.innerHTML;h.ui.update();assert.equal(f.element('#mission-effort'),effort);assert.equal(effort.innerHTML,choices);assert.equal(fields.innerHTML,markup);assert.equal(globalThis.document.activeElement,effort);assert.equal(f.element('#mission-context').open,true);
-  h.ui.setContext({preset:'custom',windowTokens:256000});assert.equal(summaryValue(),'Ultra · 256k');await h.effort('default');assert.equal(summaryValue(),'No override · 256k');await h.action('reset-context');assert.equal(summaryValue(),'No override');
-  await h.ui.openConversation(a.id);assert.equal(summaryValue(),'No override · 900k');await h.effort('ultra');assert.equal(summaryValue(),'Ultra · 900k');h.ui.setContext({preset:'custom',windowTokens:128000});assert.equal(summaryValue(),'Ultra · 128k');await h.action('reset-context');assert.equal(summaryValue(),'Ultra · 900k','reset restores this chat’s saved context while retaining its chosen reasoning');
-  await h.ui.openConversation(b.id);assert.equal(summaryValue(),'Max');await h.ui.openConversation(a.id);assert.equal(summaryValue(),'Ultra · 900k');await h.action('new-task');assert.equal(summaryValue(),'No override','a new-chat default is independent of the saved chat settings');
+  h.ui.setContext({preset:'custom',windowTokens:256000});assert.equal(summaryValue(),'Ultra · 256k');await h.effort('medium');assert.equal(summaryValue(),'Medium · 256k');await h.action('reset-context');assert.equal(summaryValue(),'Medium');
+  await h.ui.openConversation(a.id);assert.equal(summaryValue(),'Medium · 900k');await h.effort('ultra');assert.equal(summaryValue(),'Ultra · 900k');h.ui.setContext({preset:'custom',windowTokens:128000});assert.equal(summaryValue(),'Ultra · 128k');await h.action('reset-context');assert.equal(summaryValue(),'Ultra · 900k','reset restores this chat’s saved context while retaining its chosen reasoning');
+  await h.ui.openConversation(b.id);assert.equal(summaryValue(),'Max');await h.ui.openConversation(a.id);assert.equal(summaryValue(),'Ultra · 900k');await h.action('new-task');assert.equal(summaryValue(),'Medium','a new-chat default is independent of the saved chat settings');
 });
 
 test('model changes keep an unavailable reasoning override visible and block sending until the user chooses a supported level',async t=>{
   const f=missionFixture(t,savedDrafts('Use maximum reasoning')),snapshot=statusSnapshot([]);snapshot.status.models[1].supportedReasoningEfforts=[{reasoningEffort:'medium'},{reasoningEffort:'max'},{reasoningEffort:'ultra'}];snapshot.status.models[2].supportedReasoningEfforts=['low','high'];
   const h=mountMission(f,snapshot);await turn();await h.model('cloud::chosen');await h.effort('ultra');assert.match(f.element('#mission-effort').innerHTML,/value="max"/);assert.match(f.element('#mission-effort').innerHTML,/value="ultra" selected/);assert.equal(f.element('#mission-start-button').disabled,false);
   await h.model('cloud::other');assert.equal(h.ui.getDraft().effort,'ultra');assert.match(f.element('#mission-effort').innerHTML,/Ultra · unavailable/);assert.equal(f.element('#mission-start-button').disabled,true);assert.match(f.element('#mission-reasoning-warning').textContent,/does not offer Ultra/);await h.submit();assert.equal(h.starts.length,0);assert.equal(f.element('#mission-context').open,true);
-  await h.effort('default');assert.equal(f.element('#mission-start-button').disabled,false);await h.submit();assert.equal(h.starts.length,1);assert.equal(h.starts[0].effort,'default');
+  await h.effort('low');assert.equal(f.element('#mission-start-button').disabled,false);await h.submit();assert.equal(h.starts.length,1);assert.equal(h.starts[0].effort,'low');
 });
 
 test('unverified reasoning and context survive ambiguous submissions and changes create a fresh request',async t=>{
   const f=missionFixture(t,savedDrafts('Try exact provider settings')),snapshot=statusSnapshot([]);let attempts=0;
   const h=mountMission(f,snapshot,{start:async()=>{if(++attempts<3)throw new Error('Response lost.');}});await turn();h.ui.setContext({preset:'900k'});await h.effort('max');await h.submit();const request=h.starts[0];assert.equal(request.effort,'max');assert.deepEqual(request.context,{preset:'900k',autoCompact:true});assert.match(f.element('#mission-effort-note').textContent,/unverified/);
   await h.submit();assert.equal(h.starts[1].requestId,request.requestId);assert.equal(h.starts[1].effort,'max');assert.deepEqual(h.persisted().conversationDrafts.new.pendingSend.config.context,{preset:'900k',autoCompact:true});
-  await h.effort('ultra');assert.equal(h.persisted().conversationDrafts.new.pendingSend,undefined);await h.submit();assert.notEqual(h.starts[2].requestId,request.requestId);assert.equal(h.starts[2].effort,'ultra');assert.equal(h.ui.getDraft().effort,'default');assert.equal(h.ui.getDraft().context,undefined,'one-off new-chat settings do not become application defaults');
+  await h.effort('ultra');assert.equal(h.persisted().conversationDrafts.new.pendingSend,undefined);await h.submit();assert.notEqual(h.starts[2].requestId,request.requestId);assert.equal(h.starts[2].effort,'ultra');assert.equal(h.ui.getDraft().effort,'medium');assert.equal(h.ui.getDraft().context,undefined,'one-off new-chat settings do not become application defaults');
 });
 
 test('context editor validates before sending and keeps focused fields intact during live metadata updates',async t=>{

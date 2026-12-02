@@ -126,6 +126,41 @@ test('native screenshot forwards requested rect and returns PNG image dimensions
   assert.equal(debug.attaches.length, 0);
 });
 
+test('screenshot previews are lazy, use the captured frame and shrink proportionally within their byte budget', async t => {
+  const { controller, window } = setup(t);
+  const original = Buffer.from('original captured PNG'), jpeg = Buffer.from([255, 216, 255, 217]);
+  const sizes = []; let captures = 0, encodes = 0;
+  window.webContents.capturePage = async () => {
+    captures++;
+    return { isEmpty: () => false, getSize: () => ({ width: 3840, height: 2160 }), toPNG: () => original,
+      resize(options) {
+        sizes.push(options);
+        return { isEmpty: () => false, getSize: () => ({ width: options.width, height: options.height }),
+          toJPEG(quality) { assert.equal(quality, 80); return ++encodes === 1 ? Buffer.alloc(1024 * 1024 + 1) : jpeg; } };
+      } };
+  };
+  const receipt = await controller.execute({ action: 'screenshot' });
+  assert.equal(captures, 1); assert.equal(sizes.length, 0, 'Normal screenshot transport never needs recompression.');
+  const preview = receipt.createImagePreview();
+  assert.equal(captures, 1, 'Previewing must not capture a later frame.');
+  assert.deepEqual(sizes, [{ width: 1600, height: 900, quality: 'best' }, { width: 1200, height: 675, quality: 'best' }]);
+  assert.deepEqual(preview, { mimeType: 'image/jpeg', width: 1200, height: 675, originalWidth: 3840, originalHeight: 2160, imageUrl: 'data:image/jpeg;base64,' + jpeg.toString('base64') });
+  assert.equal(receipt.imageUrl, 'data:image/png;base64,' + original.toString('base64'));
+});
+
+test('an unsuccessful preview remains separate from the successfully captured original image', async t => {
+  const { controller, window } = setup(t); let captures = 0, attempts = 0;
+  window.webContents.capturePage = async () => {
+    captures++;
+    return { isEmpty: () => false, getSize: () => ({ width: 3000, height: 2000 }), toPNG: () => Buffer.from('PNG'),
+      resize() { attempts++; return { isEmpty: () => false, getSize: () => ({ width: 1, height: 1 }), toJPEG: () => Buffer.alloc(1024 * 1024 + 1) }; } };
+  };
+  const receipt = await controller.execute({ action: 'screenshot' });
+  assert.throws(() => receipt.createImagePreview(), { code: 'FRONTEND_PREVIEW_TOO_LARGE' });
+  assert.equal(attempts, 4); assert.equal(captures, 1);
+  assert.equal(receipt.imageUrl, 'data:image/png;base64,UE5H');
+});
+
 test('events paginate both targets with explicit overflow, byte accounting and selective clearing', async t => {
   const { controller, debug, inspector } = setup(t);
   await controller.execute({ action: 'cdp', method: 'Runtime.enable', eventLimit: 2, eventByteLimit: 10000 });

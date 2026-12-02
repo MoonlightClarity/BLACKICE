@@ -5,6 +5,7 @@ import { createGroupedModelPicker } from '../core/model-picker.mjs';
 import { enableProviderForModel } from '../../provider-availability.mjs';
 import { createContextControls } from '../core/context-controls.mjs';
 import {chatTurnMode} from '../../chat-turn-defaults.mjs';
+import {getProviderPreset} from '../../provider-catalog.mjs';
 
 const chatDefaultFields=[['pastChats','Search Previous Chats',[['off','Off'],['on','On demand']]]];
 
@@ -174,9 +175,11 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     if(active&&section===name&&token===sectionRevision){panel.instance?.updateStatus?.(status);panel.instance?.enter?.();}
   }
   async function openModelProvider(id){
-    if(id!=='local'||destroyed||!active)return;
+    const preset=typeof id==='string'&&id.startsWith('preset:')?getProviderPreset(id.slice(7)):null;
+    if(destroyed||!active||id!=='local'&&(!preset||preset.hidden||preset.deprecated))return false;
     await selectSection('models');
-    if(active&&!destroyed&&section==='models')panels.get('models')?.instance?.focusProvider?.(id);
+    if(active&&!destroyed&&section==='models')return panels.get('models')?.instance?.focusProvider?.(id);
+    return false;
   }
   sectionButtons.forEach(button=>{
     button.addEventListener('click',()=>void selectSection(button.dataset.settingsSection));

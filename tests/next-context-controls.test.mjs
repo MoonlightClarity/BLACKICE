@@ -397,7 +397,7 @@ test('Chat waits for a Goal successor to open before admitting explicit live dir
   assert.deepEqual(posts()[0].body,{nodeId:'agent',message:'Direct the new Goal turn'});
 });
 
-test('Chat restores reasoning by conversation and keeps an unsent reset across reloads and rejected sends',async t=>{
+test('Chat restores reasoning by conversation and keeps an unsent concrete selection across reloads and rejected sends',async t=>{
   let rejectNext=false;
   const f=await chatFixture(t,{continueResponse:({route,body,families})=>{
     if(rejectNext){rejectNext=false;throw Error('Fixture rejected the reply.');}
@@ -418,15 +418,15 @@ test('Chat restores reasoning by conversation and keeps an unsent reset across r
   f.workspace.updateStatus(f.status);
   assert.equal(select().value,'medium');
   await f.open('a');assert.equal(select().value,'high');
-  select().value='default';await select().dispatch('change');
+  select().value='medium';await select().dispatch('change');
   await f.open('b');assert.equal(select().value,'low');
-  assert.equal(Object.hasOwn(await reply('Continue with saved settings','Message sent.'),'effort'),false);
-  await f.refresh();await f.open('a');assert.equal(select().value,'default');
+  assert.equal((await reply('Continue with saved settings','Message sent.')).effort,'low');
+  await f.refresh();await f.open('a');assert.equal(select().value,'medium');
   rejectNext=true;
-  assert.equal((await reply('Keep this reset','Fixture rejected the reply.')).effort,'default');
-  await f.open('b');await f.open('a');assert.equal(select().value,'default');
-  assert.equal((await reply('Reset now','Message sent.')).effort,'default');
-  assert.equal(Object.hasOwn(await reply('Inherit reset','Message sent.'),'effort'),false);
+  assert.equal((await reply('Keep this reset','Fixture rejected the reply.')).effort,'medium');
+  await f.open('b');await f.open('a');assert.equal(select().value,'medium');
+  assert.equal((await reply('Reset now','Message sent.')).effort,'medium');
+  assert.equal((await reply('Continue with saved selection','Message sent.')).effort,'medium');
   await f.click('#next-chat-new');assert.equal(select().value,'medium');
 });
 
@@ -496,22 +496,25 @@ test('Goal resume inherits saved speed and includes an explicit Standard reset',
   assert.equal((await resume(2)).serviceTier,'default');
 });
 
-test('Chat can return to the application preference or the saved chat setting after choosing an override',async t=>{
+test('Chat reasoning offers only concrete choices and sends the value shown for new and saved chats',async t=>{
   const f=await chatFixture(t,{continueResponse:({families})=>families.get('a').runs[0]});
   const select=()=>f.$('#next-chat-effort');
   const choose=async value=>{select().value=value;await select().dispatch('change');};
-  const inheritRow=()=>select().children.find(option=>option.value==='inherit');
+  const inspect=()=>{
+    assert.equal(select().children.some(option=>['inherit','default'].includes(option.value)),false);
+    assert.equal(select().children.some(option=>/Automatic|Use application preference|Use saved chat setting/.test(option.textContent)),false);
+  };
   f.status.runtimeSettings.defaultEffort='medium';f.workspace.updateStatus(f.status);
-  await choose('high');assert.equal(inheritRow().textContent,'Use application preference');
-  await choose('inherit');assert.equal(inheritRow(),undefined);assert.equal(select().value,'medium');
+  assert.equal(select().value,'medium');inspect();
+  await choose('high');inspect();
   f.status.runtimeSettings.defaultEffort='low';f.workspace.updateStatus(f.status);
-  assert.equal(select().value,'low');
-  f.families.get('a').runs[0].workflow.nodes[0].effort='high';
-  await f.open('a');await choose('default');assert.equal(inheritRow().textContent,'Use saved chat setting');
-  await choose('inherit');assert.equal(inheritRow(),undefined);assert.equal(select().value,'high');
-  await f.input('#next-chat-input','Inherit this chat');await f.$('#next-chat-form').dispatch('submit');
+  assert.equal(select().value,'high','A concrete draft stays selected when application preferences change.');
+  f.families.get('a').runs[0].workflow.nodes[0].effort='default';
+  await f.open('a');assert.equal(select().value,'low');inspect();
+  await choose('medium');inspect();
+  await f.input('#next-chat-input','Continue with Medium reasoning');await f.$('#next-chat-form').dispatch('submit');
   await until(()=>f.calls.some(call=>call.route.endsWith('/continue')));
-  assert.equal(Object.hasOwn(f.calls.find(call=>call.route.endsWith('/continue')).body,'effort'),false);
+  assert.equal(f.calls.find(call=>call.route.endsWith('/continue')).body.effort,'medium');
 });
 
 test('fixed-route replies and Goal resume reset stale provider effort even when legacy workflow effort is missing',async t=>{

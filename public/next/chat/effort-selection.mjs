@@ -1,4 +1,4 @@
-import { REASONING_LEVELS, reasoningSelectionSupported } from '../../reasoning-model.mjs';
+import { REASONING_LEVELS, reasoningSelectionSupported, resolveReasoningEffort } from '../../reasoning-model.mjs';
 import { selectPlanningEffort } from '../../planning-mode.mjs';
 import { serviceTierSupport } from '../../service-tier-model.mjs';
 import { replyTarget } from './model.mjs';
@@ -64,12 +64,19 @@ function createChatChoice(storage, { key, field, accepts, newValue, savedValue, 
 }
 
 export function createChatEffortSelection(storage) {
-  return createChatChoice(storage, {
+  const choices = createChatChoice(storage, {
     key: 'blackice.next.chatEfforts', field: 'effort', accepts: isChatEffort,
     newValue: (status, model) => selectPlanningEffort({ status, model, defaultEffort: status.runtimeSettings?.defaultEffort }).effort,
     savedValue: target => target?.effort,
     invalid: 'Choose a valid reasoning level.',
   });
+  return {
+    ...choices,
+    read(owner, runs, status = {}, model = 'default') {
+      const choice = choices.read(owner, runs, status, model);
+      return { ...choice, effort: resolveReasoningEffort(status, model, choice.effort) };
+    },
+  };
 }
 
 export function createChatServiceTierSelection(storage) {
@@ -88,6 +95,7 @@ export function chatServiceTierRequest(choice, effectiveTier) {
 export function chatEffortRequest(choice, status, model) {
   // A saved provider thread can retain an obsolete override even when the
   // archived workflow did not record it. Reset it on every fixed-route reply.
-  if (!reasoningSelectionSupported(status, model) && (choice.owner !== 'new' || choice.draft)) return 'default';
-  return choice.draft?.effort;
+  if (!reasoningSelectionSupported(status, model)) return choice.owner !== 'new' || choice.draft ? 'default' : undefined;
+  // The request captures the concrete value shown, including migrated defaults.
+  return resolveReasoningEffort(status, model, choice.effort);
 }

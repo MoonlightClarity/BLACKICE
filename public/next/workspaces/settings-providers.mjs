@@ -69,7 +69,7 @@ export function createProviderSettings({mount,api,events,notify=()=>{},onChanged
   const hiddenProviders=()=>new Set(Array.isArray(runtimeSettings.hiddenModelProviders)?runtimeSettings.hiddenModelProviders:[]);
   let nativeActive=false;
   const codexActive=()=>active||nativeActive;
-  let active=false,destroyed=false,selected=null,providers=[],listLimit=LIST_PAGE,listBusy=false,listSequence=0,listAbort,unsubscribe=null;
+  let active=false,destroyed=false,selected=null,providers=[],listLimit=LIST_PAGE,listBusy=false,listSequence=0,listAbort,listPending=null,unsubscribe=null;
   let busy=false,catalogBusy=false,catalogSequence=0,catalogAbort,catalogTimer=null,loaded=false,stale=false,codex=null,codexLimit=LIST_PAGE,codexSequence=0,codexAbort,codexBusy=false,uncertainCheck=false;
   const current=()=>drafts.get(selected);
   const add=(parent,tag,value='',className='')=>text(parent,value,tag,className);
@@ -152,7 +152,11 @@ export function createProviderSettings({mount,api,events,notify=()=>{},onChanged
   }
   function startPreset(id){
     if(busy)return;const preset=getProviderPreset(id);if(!preset)return;
-    const saved=providers.find(provider=>presetFor(provider).id===id||provider.type===preset.type&&provider.baseUrl===preset.baseUrl);if(saved){openSetup(saved);return;}
+    const saved=id==='compatible'?null:providers.find(provider=>{
+      const known=getProviderPreset(provider.preset);
+      if(known&&known.id!=='compatible')return known.id===id;
+      return Boolean(preset.baseUrl)&&provider.type===preset.type&&String(provider.baseUrl||'').replace(/\/+$/,'')===preset.baseUrl.replace(/\/+$/,'');
+    });if(saved){openSetup(saved);return;}
     cancelCatalog();const key=NEW_DRAFT+':'+id;
     if(!drafts.has(key)){
       const draft=makeDraft();Object.assign(draft,{id:providers.some(provider=>provider.id===id)?newId():id,name:preset.name,preset:id,type:preset.type,baseUrl:preset.baseUrl,modelsPath:preset.endpoints?.models||'',chatPath:preset.endpoints?.chatCompletions||'',freeOnly:Boolean(preset.freeOnly)});
@@ -314,13 +318,30 @@ export function createProviderSettings({mount,api,events,notify=()=>{},onChanged
     status(f.info,`${providers.length} saved connection${providers.length===1?'':'s'}.`);paintList();if(repaint)paintEditor();else savedNotes();
     if(reload)void catalog(0);
   }
-  async function load(){
-    if(!active||destroyed||listBusy||busy)return false;listBusy=true;const token=++listSequence,controller=new AbortController();listAbort=controller;
+  function load(){
+    if(!active||destroyed||busy)return Promise.resolve(false);
+    if(listBusy)return listPending||Promise.resolve(false);
+    listBusy=true;const token=++listSequence,controller=new AbortController();listAbort=controller;
     status(f.info,'Loading connections…');controls();
-    try{const result=await api('/api/providers','GET',undefined,{signal:controller.signal});
-      if(!active||destroyed||token!==listSequence)return false;applyProviders(result);return true;
-    }catch(error){if(active&&!destroyed&&token===listSequence)status(f.info,safeError(error),true);return false;}
-    finally{if(token===listSequence){listBusy=false;listAbort=null;if(active)controls();}}
+    listPending=(async()=>{
+      try{const result=await api('/api/providers','GET',undefined,{signal:controller.signal});
+        if(!active||destroyed||token!==listSequence)return false;applyProviders(result);return true;
+      }catch(error){if(active&&!destroyed&&token===listSequence)status(f.info,safeError(error),true);return false;}
+      finally{if(token===listSequence){listBusy=false;listAbort=null;if(active)controls();}}
+    })();
+    return listPending;
+  }
+  async function focusPreset(id){
+    const preset=getProviderPreset(id);
+    if(!active||destroyed||!preset||preset.hidden||preset.deprecated)return false;
+    if(busy)throw Error('Finish the current connection change before opening another setup.');
+    // A newer provider event can complete discovery while superseding this HTTP read.
+    if((!loaded||stale||listBusy)&&!await load()&&(!loaded||stale)){
+      if(!active||destroyed)return false;
+      throw Error(f.info.textContent||'Saved connections could not load. Refresh connections before setup.');
+    }
+    if(!active||destroyed)return false;
+    startPreset(id);return true;
   }
   function payload(draft){
     const id=draft.id.trim(),name=draft.name.trim(),baseUrl=draft.baseUrl.trim();
@@ -489,6 +510,7 @@ export function createProviderSettings({mount,api,events,notify=()=>{},onChanged
     else if(!listBusy)void load();
   };
   return {
+    focusPreset,
     setCodexActive(value){nativeActive=value===true;if(!codexActive())pauseCodex();else paintCodex();},
     updateRuntimeSettings(value){if(destroyed||!value||typeof value!=='object')return;runtimeSettings=copy(value);if(active)paintList();},
     enter(){if(destroyed||active)return;runtimeSettings=copy(getRuntimeSettings()||runtimeSettings);active=true;unsubscribe=events?.subscribe?.(onEvent)||null;paintList();paintEditor();paintCodex();if(!loaded||stale)void load();},

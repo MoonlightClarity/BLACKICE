@@ -1,5 +1,5 @@
 import { conversationTitle } from './task-title.mjs';
-import { REASONING_LEVELS, reasoningSelectionSupported } from './reasoning-model.mjs';
+import { REASONING_LEVELS, reasoningSelectionSupported, resolveReasoningEffort } from './reasoning-model.mjs';
 import { newerTaskState } from './run-state-model.mjs';
 import { PLANNING_INPUT_MODES, planningChoice, planningModeDetail, selectPlanningEffort } from './planning-mode.mjs';
 import { serviceTierSupport } from './service-tier-model.mjs';
@@ -113,7 +113,9 @@ export function conversationReasoningChoice({ draft = {}, preferences = {}, run,
   const mode = selectedConversationPlanningMode(draft, preferences, run), prior = run?.nodes?.[agent?.id]?.effortSelection;
   let requestedEffort = conversationEfforts.includes(draft.effort) ? draft.effort : agent?.effort;
   if (!conversationEfforts.includes(draft.effort) && prior && agent?.effort === prior.effort && (prior.source === 'maximal-model-catalog')) requestedEffort = prior.requestedEffort ?? undefined;
-  return selectPlanningEffort({ mode, status, model: selectedConversationModel(draft, preferences, agent), requestedEffort, defaultEffort: status.runtimeSettings?.defaultEffort });
+  const model = selectedConversationModel(draft, preferences, agent);
+  const choice = selectPlanningEffort({ mode, status, model, requestedEffort, defaultEffort: status.runtimeSettings?.defaultEffort });
+  return { ...choice, effort: resolveReasoningEffort(status, model, choice.effort) };
 }
 export const selectedConversationContext = (draft = {}, preferences = {}, agent, run) => draft.context || agent?.context || run?.workflow?.settings?.context || preferences.context;
 

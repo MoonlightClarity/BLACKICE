@@ -37,9 +37,9 @@ test('select-all and shift-tab aliases retain their exact normalized event plan'
 
 test('invalid press arguments fail before any input and do not share mutable key plans', () => {
   for (const args of [
-    { key: '' }, { key: 'Ctrl+V' }, { key: 'Shift+Enter' }, { key: 'ab' }, { key: 'é' }, { key: '😀' },
+    { key: '' }, { key: 'Ctrl+V' }, { key: 'Shift+UnsupportedKey' }, { key: 'ab' }, { key: 'é' }, { key: '😀' },
     { key: 'c', modifiers: ['Control'] }, { key: 'a', modifiers: ['Alt'] }, { key: 'A', modifiers: ['Alt', 'Meta'] },
-    { key: 'Tab', modifiers: ['Shift', 'Shift'] }, { key: 'Enter', modifiers: ['Ctrl'] },
+    { key: 'Tab', modifiers: ['Shift', 'Shift'] }, { key: 'Enter', modifiers: ['Super'] },
     { key: 'Ctrl+A', modifiers: ['Control'] }, { key: 'Shift+Tab', modifiers: ['Shift'] },
   ]) {
     assert.throws(() => preparePressRequest(args), { code: 'BROWSER_VALIDATION', actionDispatched: false, inputDispatched: false });

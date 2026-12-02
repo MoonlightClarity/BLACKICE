@@ -10,19 +10,19 @@ const storage=legacy=>{
   return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};
 };
 
-test('new chat previews the app preference and leaves the override absent on its workflow',async()=>{
+test('new chat captures the concrete effort displayed in its workflow',async()=>{
   const selected=createChatEffortSelection(storage('default')).read('new',[],status,'test');
   assert.equal(selected.effort,'medium');
   const writes=[];
   await submitChat({api:async(route,_method,body)=>{writes.push(body);return route==='/api/workflows'?body:{id:'new'};},
     runs:[],cwd:'C:/fixture',task:'Start a new chat',effort:chatEffortRequest(selected,status,'test')});
-  assert.equal(Object.hasOwn(writes[0].nodes.find(n=>n.type==='agent'),'effort'),false);
+  assert.equal(writes[0].nodes.find(n=>n.type==='agent').effort,'medium');
 });
 test('an existing concrete preference remains available for new chats without leaking into a legacy chat',()=>{
   const disk=storage('high');
   const drafts=createChatEffortSelection(disk);
   assert.equal(drafts.read('new',[],status,'test').effort,'high');
-  assert.equal(drafts.read('other',[],status,'test').effort,'default');
+  assert.equal(drafts.read('other',[],status,'test').effort,'medium');
   disk.setItem('blackice.next.chatOptions','{}');
   assert.equal(createChatEffortSelection(disk).read('new',[],status,'test').effort,'high');
 });
@@ -35,7 +35,7 @@ test('saved reasoning uses the actual reply target and projects only supported v
   const choice=createChatEffortSelection(storage()).read('chat',runs,status,'test');
   assert.equal(choice.effort,'low');
   assert.equal(Object.hasOwn(runs[0].workflow.nodes[2],'effort'),false);
-  assert.equal(chatEffortRequest(choice,status,'test'),undefined);
+  assert.equal(chatEffortRequest(choice,status,'test'),'low');
   assert.equal(chatEffortRequest(choice,{models:[{id:'fixed',supportsReasoningSelection:false}]},'fixed'),'default','Switching to a fixed route resets the incompatible retained effort');
 });
 test('new chat speed previews eligible defaults and only writes an explicit workflow override',async()=>{
@@ -75,5 +75,5 @@ test('acknowledgment only consumes the submitted reply draft, even on repeated e
   assert.equal(read('a').effort,'high');
   draft.consume(read('a'));
   assert.equal(read('a').draft,undefined);
-  assert.equal(chatEffortRequest(read('b'),status,'test'),'default');
+  assert.equal(chatEffortRequest(read('b'),status,'test'),'medium');
 });

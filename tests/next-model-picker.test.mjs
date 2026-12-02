@@ -156,8 +156,10 @@ test('Chat reasoning preserves a conflicting saved effort across repaint and sho
   assert.throws(()=>validateChatOptions(status,{model:'adjustable',effort:effort.value}),/Ultra/);
   paintModels({effort},status,{model:'adjustable',effort:'default'});
   assert.equal(effort.disabled,false);
-  assert.equal(effort.options[0].textContent,'Automatic (Low)');
-  assert.equal(validateChatOptions(status,{model:'adjustable',effort:effort.value}).effort,'default');
+  assert.equal(effort.value,'low');
+  assert.equal(effort.options[0].textContent,'Low');
+  assert.equal(effort.options.some(option=>['default','inherit'].includes(option.value)),false);
+  assert.equal(validateChatOptions(status,{model:'adjustable',effort:effort.value}).effort,'low');
   paintModels({effort},status,{model:'fixed',effort:'ultra'});
   assert.equal(effort.disabled,true);
   assert.equal(effort.value,'default');
@@ -165,7 +167,8 @@ test('Chat reasoning preserves a conflicting saved effort across repaint and sho
   assert.equal(effort.options[0].textContent,'High (fixed)');
   paintModels({effort},status,{model:'unknown',effort:'default'});
   assert.equal(effort.disabled,false);
-  assert.equal(effort.options[0].textContent,'No override');
+  assert.equal(effort.value,'medium');
+  assert.equal(effort.options.some(option=>['default','inherit'].includes(option.value)),false);
   assert.match(effort.options.find(option=>option.value==='high').textContent,/unverified/);
 });
 

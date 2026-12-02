@@ -1,17 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reasoningChoices,reasoningSupport} from '../public/reasoning-model.mjs';
+import {reasoningChoices,reasoningSupport,resolveReasoningEffort} from '../public/reasoning-model.mjs';
 import { selectPlanningEffort } from '../public/planning-mode.mjs';
+import { renderContextStatus } from '../public/context-ui.mjs';
 import {createMissionWorkflow,modelFailure} from '../public/mission-model.mjs';
 import {validateWorkflow} from '../lib/engine.mjs';
 import {providerModelIssues,renderProviderModelRows} from '../public/connections-ui.mjs';
 const status={defaultModel:'deep',models:[{id:'deep',supportedReasoningEfforts:[{reasoningEffort:'max'},{reasoningEffort:'ultra'}]},{id:'fast',displayName:'Fast',supportedReasoningEfforts:['low','medium']}]};
 test('advertised max and ultra are preserved; changing to a narrower model keeps the explicit selection actionable',()=>{
-  assert.deepEqual(reasoningChoices(status).map(item=>item.value),['default','max','ultra']);
+  assert.deepEqual(reasoningChoices(status).map(item=>item.value),['max','ultra']);
   assert.equal(reasoningSupport(status,'deep','ultra').available,true);
   const unsupported=reasoningChoices(status,'fast','ultra').find(item=>item.value==='ultra');
   assert.equal(unsupported.available,false);assert.match(unsupported.error,/Fast.*Ultra/);
   assert.equal(reasoningSupport(status,'fast','default').available,true);
+});
+test('historical default requests retain their no-override description without restoring default choices',()=>{
+  const text=renderContextStatus(null,{effort:'default'});
+  assert.match(text,/Reasoning request · No override/);
+  assert.doesNotMatch(text,/Not adjustable/);
+  assert.equal(reasoningChoices(status,'fast').some(choice=>choice.value==='default'),false);
+  assert.equal(reasoningChoices({models:[{id:'fixed',supportsReasoningSelection:false}]},'fixed')[0].label,'Not adjustable');
 });
 test('unknown API catalogs allow exact levels without claiming provider support',()=>{
   assert.equal(reasoningSupport({},'gateway::custom','ultra').available,true);
@@ -23,7 +31,7 @@ test('new chat inherits app reasoning while explicit model default, max and ultr
   assert.equal(graph().nodes[1].effort,undefined);assert.equal(graph('default').nodes[1].effort,'default');
   for(const effort of ['max','ultra'])assert.equal(graph(effort).nodes[1].effort,effort);
 });
-test('reasoning labels show only a declared consistent default on the exact model', () => {
+test('adjustable choices contain only concrete levels and legacy values resolve consistently', () => {
   const models = [
     { id: 'remote::native', model: 'native', defaultReasoningEffort: 'high' },
     { id: 'native', defaultReasoningEffort: 'medium', supportedReasoningEfforts: ['low', 'medium'] },
@@ -31,10 +39,23 @@ test('reasoning labels show only a declared consistent default on the exact mode
     { id: 'inconsistent', defaultReasoningEffort: 'high', supportedReasoningEfforts: ['low'] },
   ];
   const status = { defaultModel: 'native', models };
-  assert.equal(reasoningChoices(status)[0].label, 'Automatic (Medium)');
-  assert.equal(reasoningChoices(status, 'remote::native')[0].label, 'Automatic (High)');
-  for (const id of ['unknown', 'inconsistent', 'missing']) assert.equal(reasoningChoices(status, id)[0].label, 'No override');
-  assert.equal(reasoningChoices({ models: [{ model: 'legacy', defaultReasoningEffort: 'low' }] }, 'legacy')[0].label, 'Automatic (Low)');
+  assert.equal(resolveReasoningEffort(status), 'medium');
+  assert.equal(resolveReasoningEffort(status, 'remote::native'), 'high');
+  assert.equal(resolveReasoningEffort(status, 'inconsistent'), 'low');
+  assert.equal(resolveReasoningEffort(status, 'missing'), 'medium');
+  assert.equal(resolveReasoningEffort({ models: [{ model: 'legacy', defaultReasoningEffort: 'low' }] }, 'legacy'), 'low');
+  for (const id of ['native', 'remote::native', 'unknown', 'inconsistent', 'missing']) {
+    const choices = reasoningChoices(status, id);
+    assert.ok(choices.length > 0);
+    assert.ok(choices.every(choice => !['default', 'inherit'].includes(choice.value)));
+    assert.ok(choices.every(choice => !/Automatic|application preference|No override/i.test(choice.label)));
+  }
+  const preferred = { ...status, runtimeSettings: { defaultEffort: 'low' } };
+  assert.equal(resolveReasoningEffort(preferred, 'native', 'default'), 'low');
+  assert.equal(resolveReasoningEffort(preferred, 'native', 'inherit'), 'low');
+  assert.equal(resolveReasoningEffort(preferred, 'native', 'medium'), 'medium');
+  assert.equal(resolveReasoningEffort(preferred, 'native', 'ultra'), 'ultra', 'An explicit unsupported level stays visible for correction.');
+  assert.equal(resolveReasoningEffort({ ...status, runtimeSettings: { defaultEffort: 'ultra' } }, 'native'), 'medium');
 });
 
 test('fixed and catalog-managed models keep a prior explicit effort visible for correction', () => {
@@ -54,24 +75,26 @@ test('fixed and catalog-managed models keep a prior explicit effort visible for 
   }
 });
 
-test('reported off by default describes the automatic behavior independently of effort controls', () => {
+test('reported reasoning off resolves to concrete None when adjustable and remains read-only otherwise', () => {
   const model = { id: 'gateway', reasoningDefaultEnabled: false, defaultReasoningEffort: 'medium' };
-  assert.equal(reasoningChoices({ models: [model] }, model.id)[0].label, 'Automatic (Off)');
+  assert.equal(resolveReasoningEffort({ models: [model] }, model.id), 'none');
+  assert.equal(reasoningChoices({ models: [model] }, model.id)[0].label, 'None');
   model.supportsReasoningSelection = false;
   const choices = reasoningChoices({ models: [model] }, model.id);
   assert.equal(choices.length, 1);
-  assert.equal(choices[0].label, 'Off by default (no effort control)');
+  assert.equal(choices[0].label, 'Off (not adjustable)');
+  assert.equal(resolveReasoningEffort({ models: [model] }, model.id, 'high'), 'default');
 });
 
 test('Messages excludes protocol-incompatible choices and preserves explicit unsupported history', () => {
   const model = { id: 'claude', providerType: 'anthropic' };
   const status = { models: [model] };
-  assert.deepEqual(reasoningChoices(status, 'claude').map(choice => choice.value), ['default', 'low', 'medium', 'high', 'xhigh', 'max']);
+  assert.deepEqual(reasoningChoices(status, 'claude').map(choice => choice.value), ['low', 'medium', 'high', 'xhigh', 'max']);
   for (const level of ['ultra', 'minimal', 'none']) assert.equal(reasoningSupport(status, 'claude', level).available, false);
   assert.equal(reasoningChoices(status, 'claude', 'ultra').at(-1).available, false);
   assert.equal(reasoningSupport(status, 'claude', 'medium').verified, false);
   model.supportedReasoningEfforts = ['medium', 'ultra'];
-  assert.deepEqual(reasoningChoices(status, 'claude').map(choice => choice.value), ['default', 'medium']);
+  assert.deepEqual(reasoningChoices(status, 'claude').map(choice => choice.value), ['medium']);
   assert.equal(reasoningSupport(status, 'claude', 'medium').verified, true);
 });
 

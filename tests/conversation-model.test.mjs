@@ -50,9 +50,9 @@ test('Planning On/Off and legacy aliases never select model reasoning effort', (
   assert.deepEqual(chosen({ planningMode: 'maximal' }), { effort: 'medium', source: 'application-default', requestedEffort: null });
   assert.equal(chosen({ planningMode: 'on' }).effort, 'medium');
   assert.equal(chosen({ planningMode: 'off' }).effort, 'medium');
-  assert.equal(chosen({ planningMode: 'on', model: 'narrow' }).effort, 'default','Unsupported inherited effort falls back to the model default.');
+  assert.equal(chosen({ planningMode: 'on', model: 'narrow' }).effort, 'minimal','Unsupported inherited effort resolves to a concrete supported level.');
   assert.equal(chosen({ planningMode: 'on', effort: 'high' }).effort, 'high');
-  assert.equal(chosen({ planningMode: 'on', effort: 'default' }).effort, 'default');
+  assert.equal(chosen({ planningMode: 'on', effort: 'default' }).effort, 'medium');
   const agent = { id: 'agent', model: 'wide', effort: 'ultra' }, run = { planningMode: 'maximal', nodes: { agent: { effortSelection: { effort: 'ultra', source: 'maximal-model-catalog', requestedEffort: null } } } };
   assert.equal(conversationReasoningChoice({ draft: { planningMode: 'off' }, agent, run, status }).effort, 'medium');
   agent.effort = 'medium'; run.planningMode = 'auto'; run.nodes.agent.effortSelection = { effort: 'medium', source: 'application-default', requestedEffort: null };
@@ -66,7 +66,7 @@ test('legacy Maximal keeps its saved model but planning activation no longer sel
     const agent = conversationAgents(run, state.status === 'completed' ? 'continue' : 'steer')[0];
     const displayedModel = selectedConversationModel({}, {}, agent || run.workflow.nodes.find(node => node.type === 'agent'));
     assert.equal(displayedModel, 'narrow');
-    assert.equal(conversationReasoningChoice({ run, agent, status }).effort, 'default');
+    assert.equal(conversationReasoningChoice({ run, agent, status }).effort, 'low');
   }
 });
 

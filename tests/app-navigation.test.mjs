@@ -6,6 +6,7 @@ import { webcrypto } from 'node:crypto';
 import * as workspaceIntegrationModel from '../public/workspace-integrations.mjs';
 import * as runStateModel from '../public/run-state-model.mjs';
 import * as conversationSearchModel from '../public/conversation-search.mjs';
+import { resolveReasoningEffort } from '../public/reasoning-model.mjs';
 
 const held=()=>{let resolve;const promise=new Promise(done=>{resolve=done;});return{promise,resolve};};
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
@@ -63,6 +64,33 @@ async function fixture({pauseModule,apiResponse,desktop=true}={}){
   const app=context.app;app.state.workflow={id:'draft',name:'Unfinished workflow',nodes:[],edges:[],settings:{cwd:'C:\\fixture'}};app.state.dirty=false;
   return{...app,configureCallbacks:()=>configureCallbacks,observeCallbacks:()=>observeCallbacks,observedEntries,planningCallbacks:()=>planningCallbacks,inboxCallbacks:()=>inboxCallbacks,modal:()=>modal,activateAction(action){const button={tagName:'BUTTON',dataset:{action},isConnected:true,closest(selector){return selector==='[data-action]'?this:null;}};document.activeElement=button;return listeners.get('click')({target:button,detail:0});},toastRoot,pendingTimers:()=>timers.size,advance(milliseconds){const target=clock+milliseconds;for(;;){const next=[...timers].filter(([,item])=>item.at<=target).sort((a,b)=>a[1].at-b[1].at||a[0]-b[0])[0];if(!next)break;clock=next[1].at;timers.delete(next[0]);next[1].callback();}clock=target;},tabs,actions,menu,mount,document,skip,destinations,canvas,world,effects,setFocusables(items){focusables=items;},key(key,options={}){const event={key,code:key===' '?'Space':key,preventDefault(){this.defaultPrevented=true;},...options};app.handleGlobalKey(event);return event;},opened,cancelled,messages,draft,settingsDraft,loaded,release:()=>pending?.resolve(),flush(){while(frames.length)frames.shift()();}};
 }
+
+test('legacy Studio model changes persist the displayed effort before recording edit history',async()=>{
+  const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const registration=source.split(/\r?\n/).find(line=>line.trimStart().startsWith("document.addEventListener('input',event=>"));
+  assert.ok(registration,'The real delegated input handler is present.');
+  const agent={id:'agent',type:'agent',model:'wide',effort:'high'},history=[],listeners=new Map();
+  const status={defaultModel:'wide',runtimeSettings:{defaultEffort:'medium'},models:[
+    {id:'wide',supportedReasoningEfforts:['medium','high']},
+    {id:'fixed',supportsReasoningSelection:false,fixedEffort:'low'},
+    {id:'narrow',supportedReasoningEfforts:['low']},
+  ]};
+  vm.runInNewContext(registration,{
+    document:{addEventListener:(type,handler)=>listeners.set(type,handler)},
+    state:{status},selectedNode:()=>agent,resolveReasoningEffort,
+    markDirty:key=>history.push({key,model:agent.model,effort:agent.effort}),renderGraph(){},
+  });
+  const select=value=>listeners.get('input')({target:{dataset:{nodeField:'model'},type:'select-one',value}});
+  select('fixed');
+  assert.equal(agent.effort,'default');
+  assert.deepEqual(history.at(-1),{key:'agent:model',model:'fixed',effort:'default'});
+  select('wide');
+  assert.equal(agent.effort,'medium','The fixed/default sentinel becomes the concrete displayed preference.');
+  assert.equal(history.at(-1).effort,'medium');
+  agent.effort='high';select('narrow');
+  assert.equal(agent.effort,'high','Unsupported explicit adjustable intent stays visible for validation.');
+  assert.equal(history.at(-1).effort,'high');
+});
 
 test('the legacy Desktop route is not exposed by the current UI',async()=>{
   const source=await readFile(new URL('../public/app.js',import.meta.url),'utf8');

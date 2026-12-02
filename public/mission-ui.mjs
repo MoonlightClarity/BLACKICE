@@ -18,7 +18,7 @@ import { createConversationAttention, atConversationEnd, captureConversationScro
 import { renderTaskState, renderTaskFiles, bindTaskStateEvents } from './task-state-ui.mjs';
 import { initTaskPlanUI } from './task-plan-ui.mjs';
 import { taskPlanView, savedPlanNotes } from './task-plan-model.mjs';
-import { PLANNING_MODES, PLANNING_MODE_OPTIONS, planningModeDescription, planningEffortIntent } from './planning-mode.mjs';
+import { PLANNING_MODES, PLANNING_MODE_OPTIONS, planningModeDescription } from './planning-mode.mjs';
 import { isActiveRun, isSettlingRun, conversationRecovery, createRegisteredArtifactResolver, conversationId, conversationRuns, conversationSidebarItems, conversationSummaries, selectedConversationModel, selectedConversationContext, selectedConversationEffort, selectedConversationServiceTier, selectedConversationPlanDetail, selectedConversationPlanningMode, conversationPlanningConfig, conversationReasoningChoice, conversationPlanDetails, conversationEfforts, restoreConversationDrafts, searchConversations, mergeConversationRuns, conversationTurn, conversationAgents, runUserText, shouldSendConversationKey } from './conversation-model.mjs';
 
 export function initMissionUI({ mount, getSnapshot, onStart, onQueue, onStopAll, onCapture, onInbox, onArtifact, api, pickFiles, onOpenRun, onContinue, onRetry, onStop, onDirect, onStudio, onSchedule, onRepeatTask, onSwarm, onConnections, onProjects, onOpenPlanning, onRunLimits, onPrompts, onSavePrompt, onAgent, onLearning, onCompact, onFeedback, onBrowser, onKnowledge, onDesktop, onWorkspace, onOpenBrowserOS, onObserve, onCopy, pickFolder, escape, icon, toast }) {
@@ -905,9 +905,9 @@ export function initMissionUI({ mount, getSnapshot, onStart, onQueue, onStopAll,
     const runs = family(snapshot); if (runs.length) switchDraft(conversationId(runs[0], runs)); else if (state.forceNew) switchDraft(NEW);
     renderSidebarVisibility(); renderTimeline(snapshot); renderComposer(snapshot); renderSidebar(snapshot); renderConversationActions(snapshot); renderHistoryNotice(); if (!state.forceNew && state.runId && !state.historyLoaded.has(state.runId) && !state.historyPending.has(state.runId) && !state.historyError) loadHistory(state.runId);
   }
-  function configForMessage({ newWorkflow = false } = {}) {
+  function configForMessage() {
     const snapshot = getSnapshot(), mode = composerMode(snapshot), node = mode.agent;
-    const model = selectedConversationModel(draft(), state.prefs, node), effort = !reasoningSelectionSupported(snapshot.status, model) ? 'default' : conversationEfforts.includes(draft().effort) ? draft().effort : newWorkflow ? planningEffortIntent(node, mode.run?.nodes?.[node?.id]) : undefined, serviceTier = effectiveServiceTier(mode);
+    const model = selectedConversationModel(draft(), state.prefs, node), effort = reasoningChoice(mode).effort, serviceTier = effectiveServiceTier(mode);
     return { task: draft().task.trim(), model, ...(effort === undefined ? {} : { effort }), ...(serviceTier === undefined ? {} : { serviceTier }), ...conversationPlanningConfig(draft(), state.prefs, mode.run), cwd: mode.run?.cwd || state.prefs.cwd, desktop: mode.run ? Boolean(node?.desktop) : missionDesktopPreference(state.prefs, snapshot.desktop), context: {...effectiveContext(mode),autoCompact:true}, attachmentIds: [...new Set([...(mode.run?.attachmentIds || []), ...draft().attachmentIds])] };
   }
   async function selectRun(id) {

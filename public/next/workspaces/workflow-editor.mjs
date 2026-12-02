@@ -1,4 +1,4 @@
-import {reasoningChoices} from '../../reasoning-model.mjs';
+import {reasoningChoices,resolveReasoningEffort} from '../../reasoning-model.mjs';
 import {applyWorkflowStageEdits,workflowSnapshot} from './workflow-edit-model.mjs';
 import {workflowStageIndex} from './workflow-overview-model.mjs';
 
@@ -81,12 +81,14 @@ export function createWorkflowEditor({mount,api,getStatus=()=>({}),getBusy=()=>f
     ui.compact.disabled=!active;
   }
   function paintReasoning(selected){
-    const choices=reasoningChoices(getStatus()||{},ui.model.value.trim()||'default',selected==='inherit'?'default':selected);
+    const status=getStatus()||{},model=ui.model.value.trim()||'default';
+    const effort=resolveReasoningEffort(status,model,selected);
+    const choices=reasoningChoices(status,model,effort);
     const signature=JSON.stringify(choices);
     if(ui.effort.dataset.choices!==signature){
       ui.effort.dataset.choices=signature;
       ui.effort.replaceChildren();
-      for(const choice of [{value:'inherit',label:'Use application default',available:true},...choices]){
+      for(const choice of choices){
         const option=ui.effort.ownerDocument.createElement('option');
         option.value=choice.value;
         option.textContent=choice.label+(choice.available?'':' · unavailable');
@@ -94,7 +96,8 @@ export function createWorkflowEditor({mount,api,getStatus=()=>({}),getBusy=()=>f
         ui.effort.append(option);
       }
     }
-    ui.effort.value=selected;
+    ui.effort.value=effort;
+    ui.effort.disabled=choices.length<=1;
   }
   function paintStage(){
     const node=findNode();
@@ -205,8 +208,9 @@ export function createWorkflowEditor({mount,api,getStatus=()=>({}),getBusy=()=>f
   ui.model.addEventListener('input',()=>{
     setAgentOption('model',ui.model.value.trim()||null);
     paintReasoning(ui.effort.value);
+    setAgentOption('effort',ui.effort.value);
   });
-  ui.effort.addEventListener('change',()=>setAgentOption('effort',ui.effort.value==='inherit'?null:ui.effort.value));
+  ui.effort.addEventListener('change',()=>setAgentOption('effort',ui.effort.value));
   ui.tier.addEventListener('change',()=>setAgentOption('serviceTier',ui.tier.value==='inherit'?null:ui.tier.value));
   const changeContext=()=>{
     contextControls();

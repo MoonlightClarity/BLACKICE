@@ -146,6 +146,13 @@ async function runNativeFixture() {
     assert.equal(decoded.isEmpty(), false);
     assert.deepEqual(decoded.getSize(), { width: screenshot.width, height: screenshot.height });
     assert.ok(screenshot.width > 100 && screenshot.height > 100);
+    const preview = screenshot.createImagePreview(), previewImage = nativeImage.createFromDataURL(preview.imageUrl);
+    assert.equal(preview.mimeType, 'image/jpeg'); assert.equal(previewImage.isEmpty(), false);
+    assert.deepEqual(previewImage.getSize(), { width: preview.width, height: preview.height });
+    assert.equal(preview.originalWidth, screenshot.width); assert.equal(preview.originalHeight, screenshot.height);
+    assert.ok(preview.width <= 1600 && preview.height <= 1000);
+    assert.ok(Buffer.from(preview.imageUrl.split(',')[1], 'base64').length <= 1024 * 1024);
+    assert.deepEqual(decoded.getSize(), { width: screenshot.width, height: screenshot.height });
 
     await evaluate('console.log("native-frontend-event"); true');
     const events = await frontend.execute({ action: 'events', target: 'frontend', after: 0, limit: 1000 });
@@ -182,7 +189,8 @@ async function runNativeFixture() {
     await assert.rejects(frontend.execute({ action: 'state' }), { code: 'FRONTEND_DEVTOOLS_CLOSED' });
     result = { ok: true, hostPid: process.pid, rendererPid: state.window.rendererProcessId,
       checks: { snapshot: true, snapshotVisibility: true, evaluate: true, rawClick: true, rawWheel: true, screenshot: true, events: true, exceptions: true, protocolErrors: true, developerSessionsClosed: true },
-      visibility, scrollTop, screenshot: { width: screenshot.width, height: screenshot.height }, profiles };
+      visibility, scrollTop, screenshot: { width: screenshot.width, height: screenshot.height,
+        preview: { width: preview.width, height: preview.height, mimeType: preview.mimeType } }, profiles };
   } catch (error) {
     result = { ok: false, error: error.stack || String(error) };
   } finally {

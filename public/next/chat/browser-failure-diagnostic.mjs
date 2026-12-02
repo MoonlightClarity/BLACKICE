@@ -29,6 +29,79 @@ const pickChoices=(input,choices)=>Object.fromEntries(Object.entries(choices).fl
 const pickFlags=(input,names)=>Object.fromEntries(names.flatMap(key=>typeof read(input,key)==='boolean'?[[key,read(input,key)]]:[]));
 const finite=(value,minimum=-10000000,maximum=10000000)=>typeof value==='number'&&Number.isFinite(value)&&value>=minimum&&value<=maximum;
 const coordinate=value=>value===0?0:Math.round(value*100)/100;
+
+// Validation receipts preserve control vocabulary, never free-form request text.
+const validationFields=['view','key','modifiers','operation','observationMode'];
+const validationActions=['status','tabs','open','close','snapshot','read','screenshot','navigate','back','forward','reload','wait','suspend','handoff','click','hover','fill','select','upload','type','press','scroll','interaction','recording','take_ownership','transfer_ownership','debug_reset','stop'];
+const validationTypes=['string','array','object','number','boolean','null','undefined'];
+const validationReasons=['invalid-value','invalid-type','unsupported-for-action','invalid-combination','lifecycle-mismatch'];
+const validationForms=['omit','omit-or-structure','omit-text-or-structure','supported-page-key','unique-keyboard-modifiers','recording-operation','observation-lifecycle'];
+const validationNames={
+  view:['structure','text','dom','tree','full','compact','interactive','accessibility','aria','html','default'],
+  key:['Enter','Return','Tab','Escape','Esc','Backspace','Delete','Del','Home','End','PageUp','PageDown','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Down','Up','Left','Right','Space','Spacebar','Control','Ctrl','Meta','Command','Cmd','Alt','Shift',...Array.from({length:24},(_,i)=>'F'+(i+1))],
+  modifiers:['Alt','Control','Meta','Shift','Ctrl','Command','Cmd','Option','Super'],
+  operation:['start','stop','status','events','frame','delete','list','read','pause','resume'],
+  observationMode:['observed','initial','failed-navigation-recovery','auto','automatic','current','fresh','recovery'],
+};
+const validationValue=(field,value)=>{
+  if(typeof value!=='string'||value.length>64)return undefined;
+  if(validationNames[field]?.some(name=>name.toLowerCase()===value.toLowerCase()))return value;
+  // Named keyboard chords are command syntax, not typed characters or text.
+  if(field==='key'&&/^(?:(?:Control|Ctrl|Meta|Command|Cmd|Alt|Shift)\s*\+\s*){1,4}(?:[a-z0-9]|Enter|Return|Tab|Escape|Esc|Backspace|Delete|Del|Home|End|PageUp|PageDown|ArrowDown|ArrowUp|ArrowLeft|ArrowRight|Space|F(?:[1-9]|1[0-9]|2[0-4]))$/i.test(value))return value;
+  return undefined;
+};
+const validationType=value=>value===null?'null':Array.isArray(value)?'array':typeof value;
+function validationModifiers(value){
+  const safe={providedType:validationType(value)};
+  if(!validationTypes.includes(safe.providedType))return undefined;
+  if(!Array.isArray(value))return safe;
+  const count=read(value,'length');if(!Number.isSafeInteger(count)||count<0)return safe;
+  safe.itemCount=Math.min(count,4096);
+  const values=[];
+  for(let i=0;i<Math.min(count,16);i++){const named=validationValue('modifiers',read(value,i));if(named!==undefined)values.push(named);}
+  if(values.length)safe.values=values;
+  safe.unrecognizedItems=count>16||values.length!==count;
+  safe.duplicateValues=new Set(values).size!==values.length;
+  return safe;
+}
+export function projectBrowserValidationDiagnostic(input){
+  const field=read(input,'field');if(!validationFields.includes(field))return undefined;
+  const safe={field,...pickChoices(input,{
+    action:validationActions,reason:validationReasons,providedType:validationTypes,acceptedForm:validationForms,
+    valueKind:['named-control','single-printable-character','single-other-character','unrecognized-string'],
+  })};
+  const value=validationValue(field,read(input,'providedValue'));if(value!==undefined)safe.providedValue=value;
+  const length=read(input,'valueLength');if(Number.isSafeInteger(length)&&length>=0&&length<=1000000000)safe.valueLength=length;
+  const supplied=read(input,'modifiers');
+  if(object(supplied)){
+    const modifiers=pickChoices(supplied,{providedType:validationTypes});
+    const count=read(supplied,'itemCount');if(Number.isSafeInteger(count)&&count>=0&&count<=4096)modifiers.itemCount=count;
+    const values=read(supplied,'values');if(Array.isArray(values)){
+      const named=[];for(let i=0;i<Math.min(read(values,'length')||0,16);i++){const value=validationValue('modifiers',read(values,i));if(value!==undefined)named.push(value);}
+      if(named.length)modifiers.values=named;
+    }
+    Object.assign(modifiers,pickFlags(supplied,['unrecognizedItems','duplicateValues']));
+    if(Object.keys(modifiers).length)safe.modifiers=modifiers;
+  }
+  Object.assign(safe,pickFlags(input,['taskTracked','precedingMutation','receiptProvided','failedNavigation']));
+  return safe;
+}
+/** Call only for a rejected field. Unknown strings are classified, not copied. */
+export function browserValidationDiagnostic(args,field,reason='invalid-value',context={}){
+  const value=read(args,field),providedType=validationType(value);
+  const safe={field,action:read(args,'action'),reason,providedType,
+    acceptedForm:field==='view'?(read(args,'action')==='snapshot'?'omit-text-or-structure':'omit'):
+      field==='key'?'supported-page-key':field==='modifiers'?(read(args,'action')==='press'?'unique-keyboard-modifiers':'omit'):
+      field==='operation'?'recording-operation':'observation-lifecycle'};
+  if(typeof value==='string'){
+    safe.valueLength=Math.min(value.length,1000000000);
+    safe.providedValue=validationValue(field,value);
+    safe.valueKind=safe.providedValue!==undefined?'named-control':value.length===1?(/^[\x20-\x7e]$/.test(value)?'single-printable-character':'single-other-character'):'unrecognized-string';
+  }
+  if(field==='key'||field==='modifiers')safe.modifiers=validationModifiers(read(args,'modifiers'));
+  if(field==='observationMode')Object.assign(safe,pickFlags(context,['taskTracked','precedingMutation','receiptProvided','failedNavigation']));
+  return projectBrowserValidationDiagnostic(safe);
+}
 const focusNames=['targetFocused','documentFocused','mainFrame','offscreenMain','targetConnected'];
 export const projectKeyboardFocus=input=>object(input)?pickFlags(input,focusNames):{};
 const credentialFailureCodes=new Set(['CREDENTIAL_MISSING','CREDENTIAL_REVISION_CONFLICT','CREDENTIAL_ORIGIN_MISMATCH','CREDENTIAL_USE_FAILED','CREDENTIAL_AUTH_NOT_DISPATCHED','CREDENTIAL_AUTH_UNCONFIRMED','BROWSER_CREDENTIAL_TARGET_CHANGED','BROWSER_CREDENTIAL_FILL_UNCONFIRMED','BROWSER_CREDENTIAL_USERNAME_UNAVAILABLE','BROWSER_CREDENTIAL_AUTH_UNSUPPORTED','BROWSER_CREDENTIAL_AUTH_NOT_DISPATCHED','BROWSER_CREDENTIAL_AUTH_UNCONFIRMED','BROWSER_CREDENTIAL_FAILED']);
@@ -142,6 +215,7 @@ export function projectBrowserFailureFacts(input){
 /** Reproject already bounded evidence for durable history/UI, where code lives on the receipt. */
 export function projectBrowserEvidence(input){
   const safe={...pickChoices(input,browserDiagnosticChoices),...releaseEvidence(input)};
+  const validation=projectBrowserValidationDiagnostic(read(input,'validationDiagnostic'));if(validation)safe.validationDiagnostic=validation;
   if(safe.pointerCheck)Object.assign(safe,projectPointerEvidence(input));
   if(safe.keyboardStage){const focus=projectKeyboardFocus(read(input,'keyboardFocus'));if(Object.keys(focus).length)safe.keyboardFocus=focus;}
   if(safe.pointerStage==='pre-pointer-identity'){const reveal=projectRevealDiagnostic(read(input,'revealDiagnostic'));if(reveal)safe.revealDiagnostic=reveal;}
@@ -159,7 +233,10 @@ function projectFailureDiagnostic(input,allowChild){
   Object.assign(safe,pickFlags(input,['actionDispatched','inputDispatched','hostHandlerEntered']));
   if(!code)return safe;
   Object.assign(safe,projectBrowserFailureFacts(input));
-  if(code==='BROWSER_VALIDATION'&&read(input,'stage')==='validation')safe.stage='validation';
+  if(code==='BROWSER_VALIDATION'){
+    if(read(input,'stage')==='validation')safe.stage='validation';
+    const validation=projectBrowserValidationDiagnostic(read(input,'validationDiagnostic'));if(validation)safe.validationDiagnostic=validation;
+  }
   if(code==='BROWSER_REOBSERVE_REQUIRED'&&browserDiagnosticChoices.receiptState.includes(read(input,'receiptState')))safe.receiptState=read(input,'receiptState');
   if(code==='BROWSER_CAPTURE_TIMEOUT'&&browserDiagnosticChoices.captureStage.includes(read(input,'captureStage')))safe.captureStage=read(input,'captureStage');
   if(code==='BROWSER_CAPTURE_TIMEOUT'&&read(input,'pointerStage')==='pre-pointer-capture')safe.pointerStage='pre-pointer-capture';
