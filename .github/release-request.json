@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.96",
+  "version": "2.40.97",
   "publish": true,
-  "appFingerprint": "d0fc07a0eb3e36a3f00e26220ccb7c0bdb037fd8b75bbcd2015f7c60ff67bcd4",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.96.json",
+  "appFingerprint": "76d0ccd7ad30e448fb325060d9def56a57feb81f6ae9ecdc67b62838d79dc15c",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.97.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.96",
-    "reviewedAppFingerprint": "d0fc07a0eb3e36a3f00e26220ccb7c0bdb037fd8b75bbcd2015f7c60ff67bcd4",
+    "reviewedVersion": "2.40.97",
+    "reviewedAppFingerprint": "76d0ccd7ad30e448fb325060d9def56a57feb81f6ae9ecdc67b62838d79dc15c",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Operator-reviewed source 3c79e38e includes published main 3c79e38e, independently accepted development 15d9927a, and canonical HEAD 74372062. The canonical checkout retains 89 uncommitted entries; those unaccepted working bytes remain preserved and are not asserted included. Installation must preserve the existing Relay profile, conversations, Goals, owner edits, deletion tombstones and Runtime Skills. This acknowledgement binds the observed lineage warning and accepted ancestry to this version and application fingerprint. Complete Windows qualification passed on exact committed source bytes: 12064 passed, zero failed, zero required skips and 12 explicitly recorded optional native skips. A prior local fixture line-ending mismatch was corrected to the existing committed LF bytes and the full suite was rerun; source index 77e1b77994f9bdf3fed49c683d8ca20c43084bb6ad234f31856ac3113ae55891 now matches all 2485 committed records. Exact-installer qualification and installed runtime acceptance remain separate required verification."
+    "note": "Operator-reviewed source 422a51c9 includes published 2.40.96 source fb300ea0, independently accepted development 15d9927a, and canonical HEAD 74372062. The canonical checkout retains 89 uncommitted entries; those unaccepted working bytes remain preserved and are not asserted included. This acknowledgement binds the observed lineage warning and accepted ancestry to version 2.40.97 and its application fingerprint. Complete Windows Node 24.22.2 qualification passed: 12074 passed, zero failed, zero required skips and 12 explicitly recorded optional native skips, covering all 1190 test files. All 2486 source records exactly match committed Git bytes, source index f1d24b873924a4bd8fee1a59d88947ac6c0458171560b22b48bfaf5961f34bd9. Separate live/offscreen Electron and contained Chromium checks verified pending dialog decisions, surface attachment, explicit UI controls and no replay. Exact-installer qualification and final installed runtime acceptance remain separate verification."
   }
 }
