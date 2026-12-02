@@ -53,7 +53,7 @@ const projectHistoricalBrowserContracts = tools => withoutDescriptions(tools).ma
     assert.deepEqual(operation, { enum: ['status', 'events', 'frame'] }, 'Recording inspection remains read-only');
     assert.deepEqual(recordingId, reviewedRecordingFields.recordingId);
     assert.deepEqual(atMs, reviewedRecordingFields.atMs);
-    assert.deepEqual(view, { type: 'string', const: 'structure' }, 'The reviewed snapshot view is bounded structure');
+    assert.deepEqual(view, { type: 'string', enum: ['text', 'structure'] }, 'Snapshot views retain structure and the reviewed explicit default-text alias');
     assert.deepEqual(pdfCursor, {
       type: 'object', additionalProperties: false, required: ['documentId', 'startPage', 'startChar'],
       properties: {
@@ -291,7 +291,9 @@ test('current catalog matches its live provider schemas and preserves runtime co
   for (const action of read.inputSchema.properties.action.enum.filter(action => action !== 'recording')) {
     const args = { requestId: 'snapshot-view', action };
     assert.equal(validDirectArguments(args, read.inputSchema), true, action);
-    assert.equal(validDirectArguments({ ...args, view: 'structure' }, read.inputSchema), action === 'snapshot', action);
+    for (const view of ['text', 'structure'])
+      assert.equal(validDirectArguments({ ...args, view }, read.inputSchema), action === 'snapshot', action + ' view ' + view);
+    assert.equal(validDirectArguments({ ...args, view: 'html' }, read.inputSchema), false, action + ' rejects unsupported views');
     assert.equal(validDirectArguments({ ...args, pdfCursor }, read.inputSchema), action === 'read', action);
   }
   const recordingStatus = { requestId: 'recording-status', action: 'recording', operation: 'status' };
