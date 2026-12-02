@@ -9,7 +9,7 @@ async function until(read) {
   throw Error('Native browser workspace did not settle.');
 }
 
-async function fixture(t,{closeReceipt}={}) {
+async function fixture(t,{closeReceipt,interactionResponse}={}) {
   const dom = planningDOM(t), win = globalThis.window, subscribers = new Set(), surfaceCalls = [];
   dom.document.defaultView = win;
   Object.assign(win, {
@@ -32,7 +32,7 @@ async function fixture(t,{closeReceipt}={}) {
     { tabId: 'search', browser: 'relay', contained: true, visible: true, url: 'https://www.google.com/search?q=mistral', title: 'Search results' },
     { tabId: 'other', browser: 'relay', contained: true, visible: false, url: 'https://chat.mistral.ai/work', title: 'Vibe Work' },
   ], activeTab: 'search' };
-  let reads = 0,closes=0;const notifications=[];
+  let reads = 0,closes=0;const notifications=[],actions=[];
   const workspace = createNativeBrowserWorkspace({ mount: dom.mount, notify(message) {notifications.push(message);},
     events: { subscribe(handler) { subscribers.add(handler); return () => subscribers.delete(handler); } },
     api: async (route, method = 'GET', body) => {
@@ -43,14 +43,19 @@ async function fixture(t,{closeReceipt}={}) {
         return closeReceipt;
       }
       assert.equal(route, '/api/browser/action'); assert.equal(method, 'POST');
+      actions.push(structuredClone(body));
       const tab = state.tabs.find(value => value.tabId === body.tabId); assert.ok(tab);
       if (body.action === 'navigate') { tab.url = body.url; tab.title = 'Navigated page'; }
+      if (body.action === 'interaction') {
+        await interactionResponse?.(body);
+        if (tab.pendingInteraction?.id === body.interactionId) delete tab.pendingInteraction;
+      }
       return structuredClone(tab);
     },
   });
   t.after(() => workspace.destroy()); workspace.enter();
   await until(() => dom.$('#next-browser-url').value === state.tabs[0].url && surfaceCalls.some(call => call.action === 'attach'));
-  return { ...dom, state, workspace,surfaceCalls,notifications,get closes(){return closes;},
+  return { ...dom, state, workspace,surfaceCalls,notifications,actions,get closes(){return closes;},
     async refresh() {
       const previous = reads;
       for (const handler of subscribers) handler({ type: 'browser.status' });
@@ -92,20 +97,65 @@ test('native bulk close reports marked tabs staying open without an incomplete w
  await until(()=>f.notifications.some(message=>message.includes('Tabs marked in use stayed open')));
  assert.equal(f.closes,1);assert.equal(f.$('#next-browser-status').dataset.error,'false');
 });
-test('native prompt form only displays the selected tab and its current document', async t => {
+for (const dialogType of ['prompt', 'confirm']) test('native '+dialogType+' form only displays the selected tab and its current document', async t => {
   const f=await fixture(t), selected=f.state.tabs[0], other=f.state.tabs[1];
   selected.documentId='search:1';other.documentId='other:1';
-  const dialog={id:'prompt-other',kind:'javascript_dialog',dialogType:'prompt',status:'pending',message:'Other page',
+  const dialog={id:dialogType+'-other',kind:'javascript_dialog',dialogType,status:'pending',message:'Other page',
     tabId:other.tabId,documentId:other.documentId,url:other.url};
   other.pendingInteraction=dialog;
   await f.refresh();
   assert.equal(f.$('#next-browser-prompt').hidden,true);
-  selected.pendingInteraction={...dialog,tabId:selected.tabId,url:selected.url};
-  await f.refresh();
-  assert.equal(f.$('#next-browser-prompt').hidden,true);
-  selected.pendingInteraction={...dialog,id:'prompt-selected',tabId:selected.tabId,url:selected.url,documentId:selected.documentId};
+  const current={...dialog,id:dialogType+'-selected',tabId:selected.tabId,url:selected.url,documentId:selected.documentId};
+  for (const invalid of [
+    {...current,tabId:other.tabId}, {...current,url:other.url}, {...current,documentId:other.documentId},
+    {...current,id:''}, {...current,documentId:undefined}, {...current,status:'blocked'}, {...current,automatic:true},
+  ]) {
+    selected.pendingInteraction=invalid;
+    await f.refresh();
+    assert.equal(f.$('#next-browser-prompt').hidden,true);
+    await f.$('#next-browser-prompt').dispatch('submit');
+    await f.click('#next-browser-prompt-cancel');
+    assert.equal(f.actions.length,0,'An unbound or retired dialog cannot send a decision.');
+  }
+  selected.pendingInteraction=current;
   await f.refresh();
   assert.equal(f.$('#next-browser-prompt').hidden,false);
+  assert.equal(f.$('#next-browser-prompt-response').hidden,dialogType!=='prompt');
+  const attached=f.surfaceCalls.filter(call=>call.action==='attach').length;
+  f.workspace.leave();f.workspace.enter();
+  await until(()=>f.$('#next-browser-prompt').hidden===false && f.surfaceCalls.filter(call=>call.action==='attach').length>attached);
+  assert.equal(f.actions.length,0,'Displaying or attaching a pending dialog sends no decision.');
+});
+
+for (const decision of ['accept', 'dismiss']) test('native confirmation '+decision+' sends one exact decision without prompt text', async t => {
+  let release;const response=new Promise(resolve=>{release=resolve;});
+  const f=await fixture(t,{interactionResponse:()=>response}),selected=f.state.tabs[0];
+  t.after(()=>release());
+  selected.documentId='search:1';
+  const dialog={id:'confirm-'+decision,kind:'javascript_dialog',dialogType:'confirm',status:'pending',
+    message:'<b>Proceed?</b>',tabId:selected.tabId,url:selected.url,documentId:selected.documentId};
+  selected.pendingInteraction=dialog;
+  await f.refresh();
+  assert.equal(f.$('#next-browser-prompt').hidden,false);
+  assert.equal(f.$('#next-browser-prompt-title').textContent,'Website confirmation');
+  assert.equal(f.$('#next-browser-prompt-message').textContent,'<b>Proceed?</b>');
+  assert.equal(f.$('#next-browser-prompt-response').hidden,true);
+  assert.equal(f.$('#next-browser-prompt-text').disabled,true);
+  f.$('#next-browser-prompt-text').value='Stale prompt draft';
+  assert.equal(f.actions.length,0);
+  if(decision==='accept')await f.$('#next-browser-prompt').dispatch('submit');
+  else await f.click('#next-browser-prompt-cancel');
+  await until(()=>f.actions.length===1);
+  assert.deepEqual(f.actions[0],{action:'interaction',browser:'relay',tabId:selected.tabId,interactionId:dialog.id,
+    expectedUrl:dialog.url,expectedDocumentId:dialog.documentId,decision});
+  assert.equal(f.$('#next-browser-prompt-accept').disabled,true);
+  assert.equal(f.$('#next-browser-prompt-cancel').disabled,true);
+  await f.$('#next-browser-prompt').dispatch('submit');
+  await f.click('#next-browser-prompt-cancel');
+  assert.equal(f.actions.length,1,'Repeated input cannot decide the same pending dialog twice.');
+  release();
+  await until(()=>f.$('#next-browser-prompt').hidden);
+  assert.equal(f.actions.length,1);
 });
 
 test('native page navigation updates the URL even when shell focus remains on the address input', async t => {

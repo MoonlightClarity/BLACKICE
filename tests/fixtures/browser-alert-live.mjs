@@ -8,6 +8,7 @@ import {activeBrowserOwnerStatus} from '../../lib/browser-stopped-adoption.mjs';
 import {createLiveBrowserWindow} from '../../desktop/browser-surface.mjs';
 import {checkClickableParagraph,clickableParagraphHTML} from './browser-clickable-paragraph-native.mjs';
 import {checkHumanPrompt,checkNativePrompts,promptFixtureHTML} from './browser-prompt-checks.mjs';
+import {checkDirectDialogs} from './browser-direct-dialog-checks.mjs';
 const arg=n=>process.argv.find(x=>x.startsWith('--'+n+'='))?.slice(n.length+3);
 const dataDir=arg('fixture-data'),mode=arg('fixture-mode');
 if(!dataDir||!path.isAbsolute(dataDir)||!['live','offscreen'].includes(mode))throw Error('Disposable fixture required');
@@ -55,6 +56,8 @@ app.whenReady().then(async()=>{
  checks.push('production-click-and-upload-return-success-without-pending-interaction');
  assert.ok([...BrowserWindow.getAllWindows(),...windowsSeen].every(w=>!w.isVisible()&&!w.isFocused()));
  checks.push('actual-alert-resolves-once','no-effect-replay','message-retained','no-browser-window-show-or-focus');
+ const directDialogs=await checkDirectDialogs(driver,dataDir);
+ checks.push('direct-dialog-preflight-after-real-form-submission');
  const promptURL='http://127.0.0.1:'+server.address().port+'/prompt';
  const prompts=await checkNativePrompts(driver,promptURL,owner);
  await checkClickableParagraph(driver,tab,owner,'http://127.0.0.1:'+server.address().port+'/clickable-paragraph');
@@ -65,7 +68,7 @@ app.whenReady().then(async()=>{
    finally{shell.destroy();}
  }
  assert.deepEqual(observations,[]);
- result={ok:true,prompts,elapsedMs:Date.now()-start,state,afterUpload,dialogs,commands,electron:process.versions.electron};
+ result={ok:true,prompts,directDialogs,elapsedMs:Date.now()-start,state,afterUpload,dialogs,commands,electron:process.versions.electron};
  }catch(e){result={ok:false,error:e.stack};}
  try{await driver?.close();if(server)await new Promise(r=>{server.closeAllConnections();server.close(r)});}catch(e){result.ok=false;result.shutdownError=e.stack;}
  write(result);clearTimeout(timer);app.exit(result.ok?0:1);

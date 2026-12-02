@@ -2,8 +2,9 @@
 
 This file describes the current Windows release. Historical details and exact installer evidence remain available in the [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
 
-## BLACKICE 2.40.96 — Provider discovery, concrete reasoning, and tool compatibility
+## BLACKICE 2.40.97 — Provider discovery, concrete reasoning, and browser decisions
 
+- Fixes a direct browser preflight failure after form activity. A pending JavaScript confirmation or prompt can be inspected and answered using its exact current identity without querying the blocked page. Reads return the pending interaction and diagnostics remain available. Unrelated page input remains blocked, and resolving the dialog does not repeat the opening click or an earlier form submission. Switching to the Browser workspace retains a pending confirmation and presents explicit accept/dismiss controls instead of silently cancelling it.
 - Adds searchable setup entries for supported API providers, including Mistral, directly to the model picker. Set up opens the matching API connection draft in Settings. Existing saved connections remain distinct from providers that still need configuration, and unsaved connection details survive navigation and catalog updates.
 - Keeps expanded Hidden providers within the available window space with a scrollable results area and wrapping labels. Searching filters hidden Restore entries as well as provider setup entries, so unrelated hidden providers do not obscure a matching result.
 - Removes Automatic and Use application preference from adjustable reasoning choices. Legacy inherited/default choices resolve to a supported concrete effort before display and submission. Model changes save the effort actually shown, including the fixed-model reset; explicit unsupported choices remain visible for correction. Historical request descriptions remain accurate.
@@ -22,7 +23,7 @@ Focused tests cover provider setup navigation and asynchronous catalog races, re
 
 A real saved Goal history was replayed through the revised checkpoint without starting a model: the previously evicted source read was retained with its relevant facts, all prior risk identities, and the newest tool observation. This checks context construction; it does not establish that a model will use every retained fact correctly.
 
-Hands-on checks in the contained Chromium browser exercised search navigation, text replacement, select and checkbox controls, a local file attachment, exactly one local form submission, native details, a nested target, a shadow-root control, an iframe control, and a JavaScript confirmation. The actual source model picker was inspected at wide and narrow viewport sizes. Native Electron tests verify screenshot preview encoding and same-frame artifact preservation.
+Hands-on checks in the contained Chromium browser exercised search navigation, text replacement, select and checkbox controls, a local file attachment, exactly one local form submission, native details, a nested target, a shadow-root control, an iframe control, and a JavaScript confirmation. The actual source model picker was inspected at wide and narrow viewport sizes. Native Electron tests verify screenshot preview encoding and same-frame artifact preservation. Additional live and offscreen browser tests exercise the complete direct execution API after one real local form submission, then inspect and resolve confirmations and prompts. They check exact dialog identity, explicit decision dispatch, settlement of the opening job, no replay, and no operating-system focus. Native surface attachment is checked to preserve a pending confirmation without sending a decision; the existing dialog form covers both confirmation choices and prompt text.
 
 Interoperability checks use the official MCP TypeScript SDK 2.4.0 with modern-only, dual-protocol, and legacy stdio servers plus a strict modern HTTP handler. They verify discovery, tool listing and a single tool call, Unicode header routing, and the absence of the legacy initialization/session lifecycle in modern mode.
 
@@ -38,6 +39,6 @@ MCP servers that require OAuth or a subsequent interactive input step report tha
 
 Goals require BLACKICE and the Windows computer to remain running and awake. Their completion still depends on an evidence-bearing model report after the run settles. Retained source evidence improves continuation context but does not independently prove that an objective has been satisfied.
 
-## Previous Windows release: 2.40.95
+## Previous Windows releases
 
-Outbound MCP tools in native chats, executable browser contract lookup, semantic popup observations, same-tab user handoff, archived page identity, typed stale-dialog recovery, and prior-result and skill-discovery corrections remain included. Their exact verification scope is retained with the corresponding release tag.
+The provider, reasoning, continuation, screenshot, browser input, and MCP compatibility changes from 2.40.96 remain included. Outbound MCP tools in native chats, executable browser contract lookup, semantic popup observations, same-tab user handoff, archived page identity, typed stale-dialog recovery, and prior-result and skill-discovery corrections from earlier releases remain included. Their exact verification scope is retained with the corresponding release tags.

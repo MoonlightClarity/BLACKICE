@@ -128,7 +128,9 @@ function nativeTrace(context, phase, detail = {}) {
 const interactionError = () => Object.assign(error('This page is waiting for an explicit local dialog decision.'), { code: 'BROWSER_INTERACTION_PENDING' });
 const interactionChanged = () => Object.assign(error('This exact browser interaction is no longer current. Inspect the page before continuing.'), { code: 'BROWSER_INTERACTION_CHANGED' });
 const interactionText = value => typeof value === 'string' ? value.slice(0, 4096) : '';
-const hasPendingPrompt = tab => tab.pendingInteraction?.dialogType === 'prompt' && tab.pendingInteraction.status === 'pending';
+const hasPendingDialogDecision = tab => tab.pendingInteraction?.kind === 'javascript_dialog'
+  && ['prompt', 'confirm'].includes(tab.pendingInteraction.dialogType)
+  && tab.pendingInteraction.status === 'pending' && !tab.pendingInteraction.automatic;
 const authenticationChanged = () => Object.assign(error('This website sign-in request is no longer current. Inspect the selected tab before signing in.'), { code: 'BROWSER_AUTHENTICATION_CHANGED', status: 409 });
 const authenticationFields = (details, authInfo, fallback) => {
   let page;
@@ -1804,7 +1806,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   async activate(tab, signal, { forHumanSurface = false, observeCurrentPopup = false } = {}) {
     if (tab.rendererFailure) throw rendererFailure(tab);
     if (!tab.window) this.materialize(tab, undefined, true);
-    if (tab.authenticationChallenge || forHumanSurface && hasPendingPrompt(tab)) return;
+    if (tab.authenticationChallenge || forHumanSurface && hasPendingDialogDecision(tab)) return;
     await this.ensureContained(tab, signal);
     if (tab.authenticationChallenge) return;
     if (tab.surfaceNeedsSync) await this.setHumanSurface(tab, tab.humanSurface);
@@ -2292,6 +2294,16 @@ export class ElectronBrowserDriver extends EventEmitter {
       throw capacityError('The result document changed before receipt inspection.', 'BROWSER_INPUT_DOCUMENT_CHANGED');
     this.assertInputDocument(tab, args);
     const documentId = inputDocumentId(tab), url = tab.window.webContents.getURL();
+    const pending = tab.pendingInteraction;
+    if (pending?.kind === 'javascript_dialog' && pending.status === 'pending' && !pending.automatic
+      && ['interaction', 'diagnostics', 'read', 'snapshot', 'screenshot'].includes(args.action)
+      && !recoveryInspection && receiptBindings.length === 0) {
+      // A modal suspends page inspection, including submission frame probes.
+      // These actions need only its exact host identity before their normal
+      // dispatch path; this metadata is not DOM, receipt or completion evidence.
+      this.currentInteraction(tab, { ...args, interactionId: args.action === 'interaction' ? args.interactionId : pending.id });
+      return { current: false, tabId: tab.id, documentId, url };
+    }
     let control;
     if (args.ref && ['click', 'hover', 'fill', 'select', 'upload', 'press'].includes(args.action)) {
       try { control = (await this.element(tab, { ...args, hostRecoveryInspection: recoveryInspection === true }, 'host-inspect', signal)).result; }
@@ -2812,14 +2824,14 @@ export class ElectronBrowserDriver extends EventEmitter {
   async setHumanSurface(tab, enabled) {
     tab.humanSurface = enabled === true;
     if (tab.humanSurface) tab.humanCreated = true;
-    // HTTP authentication can pause DevTools commands as well as navigation.
-    // Move the existing native view immediately; apply its latest input mode
-    // after the challenge is answered and the network request settles.
-    if (tab.authenticationChallenge || hasPendingPrompt(tab)) { tab.surfaceNeedsSync = true; return; }
+    // Moving the existing view must preserve an explicit prompt or confirm
+    // decision. HTTP authentication can also pause DevTools and navigation.
+    // Apply the latest input mode after that exact interaction is answered.
+    if (tab.authenticationChallenge || hasPendingDialogDecision(tab)) { tab.surfaceNeedsSync = true; return; }
     const pending = (tab.surfaceTransition || Promise.resolve()).catch(() => {}).then(async () => {
       const wc = tab.window?.webContents;
       if (!wc || wc.isDestroyed()) return;
-      if (tab.authenticationChallenge || hasPendingPrompt(tab)) { tab.surfaceNeedsSync = true; return; }
+      if (tab.authenticationChallenge || hasPendingDialogDecision(tab)) { tab.surfaceNeedsSync = true; return; }
       if (tab.humanSurface && tab.pendingInteraction && tab.pendingInteraction.kind !== 'http_auth') {
         const interaction = tab.pendingInteraction;
         if (interaction.status === 'pending' && wc.debugger.isAttached()) {

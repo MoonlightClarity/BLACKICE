@@ -3756,6 +3756,151 @@ test('legacy exposed owner key works through model handler and direct API withou
 
 });
 
+async function pendingDialogDescriptionFixture(t) {
+  const f = await fixture(t);
+  const owner = { taskId: 'pending-description-task', nodeId: 'agent', runId: 'pending-description-run' };
+  const tab = f.driver.newTab('https://example.test/submitted', { owner });
+  await tab.loading;
+  await f.driver.ensureContained(tab);
+  // The native integration arms this through a real POST. Here its presence
+  // forces any generic description down the actual frame-inspection path.
+  const { BrowserSubmissionObservations } = await import('../desktop/browser-submission-observation.mjs');
+  tab.submissionObservations = new BrowserSubmissionObservations();
+  const pending = f.driver.setInteraction(tab, {
+    kind: 'javascript_dialog', status: 'pending', dialogType: 'confirm', automatic: false,
+  });
+  const args = { action: 'interaction', browser: 'relay', tabId: tab.id,
+    interactionId: pending.id, expectedUrl: pending.url, expectedDocumentId: pending.documentId, decision: 'accept' };
+  const browser = new BrowserWorkspace({ driver: new BrowserRouter({ independent: f.driver }) });
+  t.after(() => browser.close());
+  return { ...f, owner, tab, pending, args, browser, handler: createBrowserToolHandler({ browser, owner }) };
+}
+
+test('pending dialog descriptions retain host identity without page or submission evidence', async t => {
+  const f = await pendingDialogDescriptionFixture(t), before = f.windows[0].protocol.length;
+  for (const action of ['interaction', 'diagnostics', 'read', 'snapshot', 'screenshot']) {
+    const args = action === 'interaction' ? f.args : { action, browser: 'relay', tabId: f.tab.id };
+    const observation = await f.driver.observeOperation(args, { owner: f.owner });
+    assert.deepEqual(observation, { current: false, tabId: f.tab.id,
+      documentId: f.pending.documentId, url: f.pending.url });
+    const descriptor = await f.handler.describeOperation({ name: 'relay_browser', arguments: args });
+    assert.equal(descriptor.applicationPage, undefined);
+    assert.equal(descriptor.commit, undefined);
+    assert.ok(descriptor.resources.some(resource => resource.key === 'document:' + f.pending.documentId));
+  }
+  assert.equal(f.windows[0].protocol.length, before);
+  const call = { name: 'relay_browser', arguments: f.args };
+  const descriptor = await f.handler.describeOperation(call);
+  const result = await f.handler(call, { operationDescriptor: descriptor });
+  assert.equal(result.success, true, JSON.stringify(result));
+  assert.deepEqual(f.windows[0].protocol.slice(before), [
+    { method: 'Page.handleJavaScriptDialog', params: { accept: true } },
+  ]);
+  assert.equal(f.tab.pendingInteraction, null);
+  assert.equal(JSON.parse(result.contentItems[0].text).receipt.replayed, false);
+});
+
+test('pending dialog preflight preserves owner live document and exact interaction guards', async t => {
+  const f = await pendingDialogDescriptionFixture(t), before = f.windows[0].protocol.length;
+  const savedWindow = f.tab.window, savedPending = f.tab.pendingInteraction;
+  for (const scenario of [
+    { args: { interactionId: undefined }, code: 'BROWSER_INTERACTION_CHANGED' },
+    { args: { interactionId: 'browser_input_' + randomUUID() }, code: 'BROWSER_INTERACTION_CHANGED' },
+    { args: { expectedUrl: 'https://example.test/changed' }, code: 'BROWSER_INPUT_DOCUMENT_CHANGED' },
+    { args: { expectedDocumentId: f.tab.id + ':999' }, code: 'BROWSER_INPUT_DOCUMENT_CHANGED' },
+    { owner: { ...f.owner, taskId: 'another-task' }, code: 'BROWSER_TAB_OWNERSHIP' },
+    { pending: { id: 'browser_input_' + randomUUID() }, code: 'BROWSER_INTERACTION_CHANGED' },
+    { pending: { tabId: 'another-tab' }, code: 'BROWSER_INTERACTION_CHANGED' },
+    { pending: { url: 'https://example.test/changed' }, code: 'BROWSER_INTERACTION_CHANGED' },
+    { pending: { documentId: f.tab.id + ':999' }, code: 'BROWSER_INTERACTION_CHANGED' },
+    { tab: { providerKeyProtected: true }, code: 'BROWSER_INPUT_DOCUMENT_CHANGED' },
+    { tab: { rendererFailure: { reason: 'crashed' } }, code: 'BROWSER_INPUT_DOCUMENT_CHANGED' },
+    { tab: { pendingURL: 'https://example.test/changed' }, code: 'BROWSER_INPUT_DOCUMENT_CHANGED' },
+    { tab: { window: null }, code: 'BROWSER_INPUT_DOCUMENT_CHANGED' },
+  ]) {
+    Object.assign(f.tab, scenario.tab || {});
+    if (scenario.pending) f.tab.pendingInteraction = { ...savedPending, ...scenario.pending };
+    try {
+      await assert.rejects(f.driver.observeOperation({ ...f.args, ...scenario.args },
+        { owner: scenario.owner || f.owner }), { code: scenario.code });
+    } finally {
+      Object.assign(f.tab, { window: savedWindow, pendingInteraction: savedPending,
+        providerKeyProtected: false, rendererFailure: null, pendingURL: null });
+    }
+  }
+  assert.equal(f.windows[0].protocol.length, before);
+});
+
+test('pending dialog metadata cannot replace recovery receipts or unrelated action inspection', async t => {
+  const f = await pendingDialogDescriptionFixture(t), before = f.windows[0].protocol.length;
+  let probes = 0;
+  const inspect = new Error('Required page inspection remains in force');
+  f.driver.currentSubmissionObservations = async () => { probes++; throw inspect; };
+  for (const options of [{ recoveryInspection: true }, { receiptBindings: [{ format: 'unsupported' }] }])
+    await assert.rejects(f.driver.observeOperation(f.args, { owner: f.owner, ...options }), error => error === inspect);
+  for (const pending of [
+    { ...f.pending, kind: 'file_chooser' },
+    { ...f.pending, kind: 'http_auth' },
+    { ...f.pending, status: 'blocked' },
+    { ...f.pending, automatic: true },
+  ]) {
+    f.tab.pendingInteraction = pending;
+    await assert.rejects(f.driver.observeOperation(f.args, { owner: f.owner }), error => error === inspect);
+  }
+  f.tab.pendingInteraction = f.pending;
+  const unrelated = { action: 'press', tabId: f.tab.id, key: 'Enter',
+    expectedUrl: f.pending.url, expectedDocumentId: f.pending.documentId };
+  await assert.rejects(f.driver.observeOperation(unrelated, { owner: f.owner }), error => error === inspect);
+  const blocked = await f.driver.perform(unrelated, { owner: f.owner });
+  assert.equal(blocked.actionDispatched, false);
+  assert.equal(blocked.pendingInteraction.id, f.pending.id);
+  assert.equal(probes, 7);
+  assert.equal(f.windows[0].protocol.length, before);
+});
+
+test('a dialog replaced after description is rejected before the native decision', async t => {
+  const f = await pendingDialogDescriptionFixture(t), before = f.windows[0].protocol.length;
+  const call = { name: 'relay_browser', arguments: f.args };
+  const operationDescriptor = await f.handler.describeOperation(call);
+  const replacement = f.driver.setInteraction(f.tab, {
+    kind: 'javascript_dialog', status: 'pending', dialogType: 'confirm', automatic: false,
+  });
+  const result = await f.handler(call, { operationDescriptor });
+  assert.equal(result.success, false);
+  assert.equal(result.code, 'BROWSER_INTERACTION_CHANGED');
+  assert.equal(result.actionDispatched, false);
+  assert.equal(f.tab.pendingInteraction.id, replacement.id);
+  assert.equal(f.windows[0].protocol.length, before);
+});
+
+test('human surface attachment preserves pending prompt and confirm decisions until explicit input', async t => {
+  for (const dialogType of ['prompt', 'confirm']) await t.test(dialogType, async t => {
+    const f = await pendingDialogDescriptionFixture(t);
+    f.pending.dialogType = dialogType;
+    rememberFixtureRef(f.driver, f.tab, 'observed-dialog-trigger');
+    const before = f.windows[0].protocol.length, revision = f.tab.revision, refs = [...f.tab.refs.keys()];
+    await f.driver.setHumanSurface(f.tab, true);
+    await f.driver.activate(f.tab, undefined, { forHumanSurface: true });
+    assert.equal(f.tab.humanSurface, true);
+    assert.equal(f.tab.surfaceNeedsSync, true);
+    assert.equal(f.tab.pendingInteraction, f.pending);
+    assert.equal(f.tab.revision, revision);
+    assert.deepEqual([...f.tab.refs.keys()], refs);
+    assert.equal(f.windows[0].protocol.length, before);
+
+    const result = await f.driver.perform(f.args, { owner: f.owner });
+    assert.equal(result.receipt.replayed, false);
+    assert.equal(result.receipt.interactionId, f.pending.id);
+    assert.deepEqual(f.windows[0].protocol.slice(before), [
+      { method: 'Page.handleJavaScriptDialog', params: { accept: true } },
+    ]);
+    assert.equal(f.tab.pendingInteraction, null);
+    await f.driver.activate(f.tab);
+    assert.equal(f.tab.surfaceNeedsSync, false);
+    assert.equal(f.windows[0].protocol.filter(command => command.method === 'Page.handleJavaScriptDialog').length, 1);
+  });
+});
+
 test('navigation admission does not depend on the previous document or inspect its DOM', async t => {
   const { driver, windows } = await fixture(t), tab = driver.newTab('https://example.test/old'); await tab.loading;
   const browser = new BrowserWorkspace({ driver }), handler = createBrowserToolHandler({ browser }); t.after(() => browser.close());
