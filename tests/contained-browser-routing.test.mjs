@@ -48,10 +48,10 @@ test('contained ownership and sign-in pause retain BLACKICE-only task browser ro
    assert.ok(options.developerInstructions.includes(BLACKICE_HARNESS_INSTRUCTIONS));
    const browserTool=options.dynamicTools.find(tool=>tool.name==='relay_browser');
    assert.equal(browserTool.description,BROWSER_TOOL.description);
-   assert.match(browserTool.description,/foreign ownershipCandidates are not readable through this tool/);
-   assert.match(browserTool.description,/take_ownership: pass its tabId/);
-   assert.match(browserTool.description,/ownerKey to expectedOwnerKey, url to expectedUrl and documentId to expectedDocumentId from one eligible stopped-task ownershipCandidates row/);
-   assert.match(browserTool.description,/tabs lists this task's pages; empty does not mean signed out/);
+   assert.match(browserTool.description,/foreign ownershipCandidates are not readable/);
+   assert.match(browserTool.description,/take_ownership:one eligible stopped-task ownershipCandidates row;pass its tabId/);
+   assert.match(browserTool.description,/ownerKey to expectedOwnerKey,url to expectedUrl,documentId to expectedDocumentId/);
+   assert.match(browserTool.description,/tabs:task pages;empty ≠ signed out/);
    assert.doesNotMatch(browserTool.description,/First decompose|critical-path|relevant job boards|known webmail service/);
    assert.doesNotMatch(options.prompt,/Do not call (?:host )?Chrome|Preserve an in-progress form/);
    assert.equal(options.dynamicTools.some(tool=>tool.name==='relay_connections'),false);

@@ -169,12 +169,12 @@ test('the legacy relay history setting preserves native continuation and contain
   const browserDefinition=(await wire()).find(record=>record.method==='thread/start').params.dynamicTools.find(tool=>tool.name==='relay_browser');
   assert.match(firstReceipt.instructions,/relay_browser:.*stopped-task-recovery/);
   assert.ok(browserDefinition.inputSchema.properties.action.enum.includes('recording'));
-  assert.equal(browserDefinition.inputSchema.properties.view.const,'structure');
+  assert.deepEqual(browserDefinition.inputSchema.properties.view.enum,['text','structure']);
   assert.match(firstReceipt.instructions,/Before multi-step form input/);
   assert.match(firstReceipt.instructions,/recordingId.*events.*frame.*atMs/);
-  assert.match(browserDefinition.description, /BLACKICE's contained browser/);
+  assert.equal(browserDefinition.description, BROWSER_TOOL.description, 'The history setting must preserve the actual browser definition');
   assert.match(browserDefinition.description, /expectedUrl, expectedDocumentId and x\/y in CSS viewport pixels/);
-  assert.match(browserDefinition.description, /tabs lists this task's pages; empty does not mean signed out/);
+  assert.match(browserDefinition.description, /tabs:task pages;empty ≠ signed out/);
   assert.match(browserDefinition.description, /foreign ownershipCandidates are not readable/);
   assert.doesNotMatch(browserDefinition.description, /relevant job boards|educated inference|First decompose/);
   const originalBrowserAudit=one.nodes.agent.instructionAudit.sections.find(item=>item.layer==='tool-definition'&&item.toolName==='relay_browser');
