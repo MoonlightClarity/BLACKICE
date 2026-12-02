@@ -31,7 +31,7 @@ const workflow = () => ({ id: 'coordination-fixture', name: 'Coordination fixtur
 // Host authority precedes the agent brief; match the exact brief, not the prompt prefix.
 function agentId(options){const id=options.prompt.match(/^You are (worker|coordinator)\.\n\nAGENT INSTRUCTIONS\n/m)?.[1];assert.ok(id,'Expected an explicit fixture agent brief.');return id;}
 async function complete(options){const id=agentId(options);return{output:`Checked ${id} fixture result.`};}
-async function fixture(t, { grace, execute = complete, maxConcurrentRuns } = {}) {
+async function fixture(t, { grace, execute = complete, maxConcurrentRuns, beforeClose } = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'blackice-coordination-'));
   const tasks = await new TaskStateStore({ dataDir: directory }).init(), clock = new Clock(), entered = [];
   class Runtime extends EventEmitter {
@@ -41,7 +41,7 @@ async function fixture(t, { grace, execute = complete, maxConcurrentRuns } = {})
   // These fixtures exercise the explicit shared execution guardrail and its coordination deadline.
   const engine = await new HarnessEngine({ runtime: new Runtime(), dataDir: directory, defaultCwd: directory, tasks, coordinationWaitMs: grace, coordinationTiming: clock, maxConcurrentRuns }).init();
   engine.runtimeSettings = { get: () => ({ executionGuardrails: true, planningOntology: {version:2,modules:{decomposition:true}} }) };
-  t.after(async () => { await engine.close(); await tasks.close(); const resolved = path.resolve(directory); assert.ok(resolved.startsWith(`${path.resolve(os.tmpdir())}${path.sep}`) && path.basename(resolved).startsWith('blackice-coordination-')); await fs.rm(resolved, { recursive: true, force: true }); });
+  t.after(async () => { await beforeClose?.(); await engine.close(); await tasks.close(); const resolved = path.resolve(directory); assert.ok(resolved.startsWith(`${path.resolve(os.tmpdir())}${path.sep}`) && path.basename(resolved).startsWith('blackice-coordination-')); await fs.rm(resolved, { recursive: true, force: true }); });
   const start = () => engine.startRun({ workflow: workflow(), input: 'Complete the local fixture task.' });
   const settled = id => until(() => { const run = engine.getRun(id); return run.settled && run; }, 'settled run');
   return { directory, tasks, clock, entered, engine, start, settled };
@@ -64,4 +64,59 @@ test('a long active prerequisite is excluded even while its final coordinator is
 
 test('current shared graph runs prerequisites in order without historical readiness or branch-choice injection',async t=>{const f=await fixture(t);assert.equal(f.engine.coordinationWaitMs,60000);const run=await f.settled(f.start().id);assert.equal(run.status,'completed',run.error);assert.equal(run.planningContractVersion,14);assert.equal(f.entered.length,2);assert.equal(agentId(f.entered[0]),'worker');assert.equal(agentId(f.entered[1]),'coordinator');assert.equal(f.clock.timers.size,0);assert.equal(run.events.some(e=>e.data?.type==='coordination.stalled'),false);});
 test('cancelling a real active prerequisite prevents queued coordinator dispatch and late stall',async t=>{let release;const held=new Promise(r=>release=r);const f=await fixture(t,{execute:async options=>{options.signal.addEventListener('abort',release,{once:true});await held;return complete(options);}});const run=f.start();await until(()=>f.entered.length===1);f.engine.cancelRun(run.id);release();const stopped=await f.settled(run.id);f.clock.advance(3600000);assert.equal(stopped.status,'cancelled');assert.equal(f.entered.length,1);assert.notEqual(stopped.nodes.coordinator.status,'completed');assert.equal(stopped.events.some(e=>e.data?.type==='coordination.stalled'),false);assert.equal(f.clock.timers.size,0);});
-test('operation queue keeps actual running work owned until failure settles then retries without overlapping',async t=>{const releases=[];const f=await fixture(t,{maxConcurrentRuns:1,execute:async options=>{await new Promise(resolve=>{releases.push(resolve);options.signal.addEventListener('abort',resolve,{once:true});});throw Error('Synthetic provider failure after admission');}});const inbox=await new TaskInbox({dataDir:f.directory,engine:f.engine}).init();const operations=await new OperationsStore({dataDir:f.directory,inbox,engine:f.engine,clock:()=>1792790000000+f.clock.now(),pollMs:10000}).init();operations.kick=()=>{};t.after(async()=>{for(const r of releases)r();await operations.close();await inbox.close();});const deployment=await operations.create({name:'Current queue fixture',input:'Complete fixture',cwd:f.directory,workflow:workflow(),overlap:'queue',retry:{maxAttempts:1,backoffSeconds:1}});const first=await operations.trigger(deployment.id),second=await operations.trigger(deployment.id);await operations.poll();await until(()=>releases.length===1);const firstRunId=operations.getJob(first.id).attempts[0].runId;await operations.poll();assert.equal(operations.getJob(first.id).status,'running');assert.equal(operations.getJob(second.id).status,'queued');releases[0]();await f.settled(firstRunId);await operations.poll();assert.equal(operations.getJob(first.id).status,'retry_wait');assert.equal(inbox.get(operations.getJob(first.id).attempts[0].inboxId).status,'failed');f.clock.advance(1000);await operations.poll();await until(()=>releases.length===2);const retry=operations.getJob(first.id);assert.equal(retry.attempts.length,2);assert.notEqual(retry.attempts[1].runId,firstRunId);assert.equal(operations.getJob(second.id).status,'queued');releases[1]();await f.settled(retry.attempts[1].runId);await operations.poll();assert.equal(operations.getJob(first.id).status,'failed');assert.equal(operations.getJob(second.id).status,'running');f.engine.cancelRun(operations.getJob(second.id).attempts[0].runId);});
+test('operation queue keeps actual running work owned until failure settles then retries without overlapping',async t => {
+  const releases = [];
+  let inbox, operations;
+  const f = await fixture(t, {
+    maxConcurrentRuns: 1,
+    execute: async options => {
+      await new Promise(resolve => {
+        releases.push(resolve);
+        options.signal.addEventListener('abort', resolve, { once: true });
+      });
+      throw Error('Synthetic provider failure after admission');
+    },
+    beforeClose: async () => {
+      for (const release of releases) release();
+      await operations?.close();
+      await inbox?.close();
+    },
+  });
+  inbox = await new TaskInbox({ dataDir: f.directory, engine: f.engine }).init();
+  operations = await new OperationsStore({ dataDir: f.directory, inbox, engine: f.engine, clock: () => 1792790000000 + f.clock.now(), pollMs: 10000 }).init();
+  operations.kick = () => {};
+  const deployment = await operations.create({
+    name: 'Current queue fixture', input: 'Complete fixture', cwd: f.directory, workflow: workflow(),
+    overlap: 'queue', retry: { maxAttempts: 1, backoffSeconds: 1 },
+  });
+  const first = await operations.trigger(deployment.id);
+  const second = await operations.trigger(deployment.id);
+  await operations.poll();
+  await until(() => releases.length === 1);
+  const firstRunId = operations.getJob(first.id).attempts[0].runId;
+  await operations.poll();
+  assert.equal(operations.getJob(first.id).status, 'running');
+  assert.equal(operations.getJob(second.id).status, 'queued');
+
+  releases[0]();
+  await f.settled(firstRunId);
+  await operations.poll();
+  assert.equal(operations.getJob(first.id).status, 'retry_wait');
+  assert.equal(inbox.get(operations.getJob(first.id).attempts[0].inboxId).status, 'failed');
+  f.clock.advance(1000);
+  await operations.poll();
+  await until(() => releases.length === 2);
+  const retry = operations.getJob(first.id);
+  assert.equal(retry.attempts.length, 2);
+  assert.notEqual(retry.attempts[1].runId, firstRunId);
+  assert.equal(operations.getJob(second.id).status, 'queued');
+
+  releases[1]();
+  await f.settled(retry.attempts[1].runId);
+  await operations.poll();
+  assert.equal(operations.getJob(first.id).status, 'failed');
+  assert.equal(operations.getJob(second.id).status, 'running');
+  const secondRunId = operations.getJob(second.id).attempts[0].runId;
+  f.engine.cancelRun(secondRunId);
+  assert.equal((await f.settled(secondRunId)).status, 'cancelled');
+});
