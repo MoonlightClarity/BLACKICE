@@ -5192,3 +5192,41 @@ test('native network failure after completed page input retains dispatch uncerta
   await assert.rejects(driver.perform({ action: 'snapshot', tabId: tab.id }), { code: 'BROWSER_NAVIGATION_FAILED', actionDispatched: false });
   assert.equal(effects, 1);
 });
+
+test('a task can open a page after auto-reclaiming an empty generated folder at folder capacity', async t => {
+  const { driver, directory } = await fixture(t, { limits: { maxSavedTabs: 4 } });
+  const stale = driver.folderFor(taskOwner('stale-empty'));
+  const occupied = driver.folderFor(taskOwner('occupied'));
+  const original = await driver.perform({ action: 'open', url: 'https://occupied.example/' }, { owner: taskOwner('occupied') });
+  const other = driver.folderFor(taskOwner('other-empty'));
+  assert.equal(driver.folders.size, 4);
+  const reopened = await driver.perform({ action: 'open', url: 'https://recovered.example/' }, { owner: taskOwner('fresh') });
+  assert.ok(reopened.tabId);
+  assert.equal(driver.folders.size, 4);
+  assert.equal(driver.folders.has(stale.id), false, 'oldest empty generated folder is reclaimed');
+  assert.equal(driver.folders.has(occupied.id), true, 'folder containing a saved page is preserved');
+  assert.equal(driver.folders.has(other.id), true, 'one reclaim is sufficient');
+  assert.equal(driver.folders.has('folder_user'), true, 'personal folder is preserved');
+  assert.equal(driver.tabs.has(original.tabId), true, 'existing task page is untouched');
+  const saved = JSON.parse(await readFile(path.join(directory, 'browser-tabs.json'), 'utf8'));
+  assert.equal(saved.folders.some(folder => folder.id === stale.id), false);
+  assert.equal(saved.tabs.some(tab => tab.tabId === original.tabId), true);
+});
+
+test('manual folder creation reclaims only empty auto task folders and still refuses when none exist', async t => {
+  const { driver } = await fixture(t, { limits: { maxSavedTabs: 4 } });
+  const stale = driver.folderFor(taskOwner('stale-for-manual'));
+  const own = (await driver.perform({ action: 'folder_create', name: 'Pinned by user' }, { source: 'user' })).folder;
+  const open = await driver.perform({ action: 'open', url: 'https://active.example/' }, { owner: taskOwner('active') });
+  assert.equal(driver.folders.size, 4);
+  const added = (await driver.perform({ action: 'folder_create', name: 'New user folder' }, { source: 'user' })).folder;
+  assert.ok(added.id);
+  assert.equal(driver.folders.has(stale.id), false);
+  assert.equal(driver.folders.has(own.id), true);
+  assert.equal(driver.tabs.has(open.tabId), true);
+  const { driver: full } = await fixture(t, { limits: { maxSavedTabs: 2 } });
+  await full.perform({ action: 'folder_create', name: 'Protected manual' }, { source: 'user' });
+  const before = [...full.folders.keys()];
+  await assert.rejects(full.perform({ action: 'folder_create', name: 'No available slot' }, { source: 'user' }), { code: 'BROWSER_FOLDER_LIMIT' });
+  assert.deepEqual([...full.folders.keys()], before, 'no user folder is reclaimed');
+});

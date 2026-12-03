@@ -1145,6 +1145,19 @@ export class ElectronBrowserDriver extends EventEmitter {
     this.persist(); this.emit('changed');
     return this.savedStatus({ ownershipReceipt: receipt });
   }
+  // Auto-created task folders are recyclable only when no saved page uses them.
+  // User-created folders and folders containing pages are never reclaimed.
+  reclaimEmptyGeneratedTaskFolder() {
+    const occupied = new Set([...this.tabs.values()].map(tab => tab.folderId));
+    for (const [id, folder] of this.folders) {
+      if (folder?.kind !== 'task' || typeof folder.taskId !== 'string' || occupied.has(id)) continue;
+      const expected = 'task_' + createHash('sha256').update(folder.taskId).digest('hex').slice(0, 32);
+      if (id !== expected) continue;
+      this.folders.delete(id);
+      return id;
+    }
+    return null;
+  }
   folderFor(owner, folderId) {
     if (folderId != null) {
       const folder = this.folders.get(folderId);
@@ -1154,6 +1167,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (!owner) return this.folders.get(DEFAULT_FOLDER);
     const id = `task_${createHash('sha256').update(owner.taskId).digest('hex').slice(0, 32)}`;
     if (!this.folders.has(id)) {
+      if (this.folders.size >= this.maxSavedTabs) this.reclaimEmptyGeneratedTaskFolder();
       if (this.folders.size >= this.maxSavedTabs) throw capacityError('The saved browser folder capacity is full. Remove an unneeded folder in the browser workspace.', 'BROWSER_FOLDER_LIMIT');
       const now = new Date().toISOString(); this.folders.set(id, { id, name: owner.label || `Task ${owner.taskId}`, kind: 'task', taskId: owner.taskId, createdAt: now, updatedAt: now });
     }
@@ -1693,6 +1707,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       this.persist();this.emit('changed');return this.savedStatus();
     }
     if (args.action === 'folder_create') {
+      if (this.folders.size >= this.maxSavedTabs) this.reclaimEmptyGeneratedTaskFolder();
       if (this.folders.size >= this.maxSavedTabs) throw capacityError('The browser folder capacity is full.', 'BROWSER_FOLDER_LIMIT');
       const now = new Date().toISOString(), folder = { id: `folder_${randomUUID()}`, name: folderName(args.name), kind: owner ? 'task' : 'user', ...(owner ? { taskId: owner.taskId } : {}), createdAt: now, updatedAt: now };
       this.folders.set(folder.id, folder); this.persist(); this.emit('changed'); return this.savedStatus({ folder: { ...folder } });

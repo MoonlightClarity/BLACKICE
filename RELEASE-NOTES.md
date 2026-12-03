@@ -5,6 +5,7 @@ This file describes the current Windows release. Earlier changes and installer e
 ## BLACKICE 2.40.101 — Quiet tool failures and deep diagnostics
 
 - Individual tool-call failures no longer produce a live diagnostic alarm banner or repeated screen-reader announcements in Chat. Failures remain recorded in Receipts, including detailed occurrences and distinct categories.
+- New goal-owned browser pages reclaim an unused automatically generated task folder when the folder capacity is full. Personal folders, manually created folders, and every folder containing saved pages are preserved; user task-folder overflow no longer blocks goals with zero saved tabs.
 - Terminal run failures and actionable errors from the user's own commands still appear. Suppressing a notification does not suppress error evidence, alter recovery, or convert a failed action into success.
 - The optional Debug trace switch is now named **Deep diagnostics** and placed under **Advanced** in Chat. It remains Off by default. When enabled, it records expanded local provider/tool activity, with sensitive-input redaction and downloadable trace export from Receipts. Ordinary Receipts do not depend on it.
 
