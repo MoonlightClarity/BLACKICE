@@ -1,6 +1,6 @@
 ﻿# Conversation-owned browser windows: local development checkpoint (2026-12-03)
 
-Status: **NOT RELEASE QUALIFIED. Do not publish/install this candidate.**
+Status: **Native lifecycle blocker reproduced and fixed. Full Windows source-suite and installer qualification remain separate pending gates.**
 
 ## Scope
 
@@ -21,13 +21,10 @@ Status: **NOT RELEASE QUALIFIED. Do not publish/install this candidate.**
 - Focused browser suite excluding the long contained driver suite: 176 passed, 0 failed, 2 declared native-test skips; see .build/multiwindow-small-suite.log in local checkout.
 - npm run docs:check: passed, 134 files/77 local targets.
 
-## Blocker
+## Previously observed native lifecycle blocker — resolved in source
 
-RELAY_LIVE_BROWSER_QA=1 node --test tests/browser-conversation-chrome.integration.test.mjs:
+The Electron controller fixture previously reached two independent native browser windows and confirmed their respective pages, but the process would not exit. Isolation tests identified the BrowserWindow closed event handler as the cause. It read window.webContents.id after Electron had destroyed webContents, causing TypeError on precisely the same line each time.
 
-- Real isolated Electron renderer and scoped IPC reached the expected state: two independent windows, each with its own native page attached and correct title and selected tab. A disposable test run wrote a positive result-chrome.json.
-- However the child Electron process remained alive until the test harness terminated it. Test exit was null, not 0. This remains a genuine failed native-lifecycle qualification, not a pass.
-- Experiments with HTTP server teardown, a custom privileged resource protocol, a retained shell window, and page/window destruction order have not resolved the child exit failure.
-- A separate LinkedIn Ad Options modal issue remains out of scope and unverified.
+The handler now captures the WebContents ID while the window exists, retires both window registries before emitting cleanup events, and never notifies a destroyed renderer. A regression deliberately destroys WebContents before the closed event; both native Electron tests pass and the fixture exits normally.
 
-Full Windows source suite and published installer/install verification have **not** run on this candidate. Installed BLACKICE remains v2.40.102. Do not claim release readiness, native chrome lifecycle success, or live two-conversation deployment.
+Full Windows source suite, signed or unsigned installer verification, and installed runtime smoke must qualify separately before publication. The real LinkedIn Ad Options modal remains unverified.

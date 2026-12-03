@@ -49,14 +49,14 @@ function publicTab(tab) {
  * continues to own the actual tabs and the single authenticated session.
  * Nothing about a background agent action creates or foregrounds a window. */
 export class ConversationBrowserWindows {
-  constructor({ driver, BrowserWindow, origin, preload, icon, onError = () => {} }) {
+  constructor({ driver, BrowserWindow, origin, preload, icon, onError = (_cause) => {} }) {
     this.driver = driver; this.BrowserWindow = BrowserWindow; this.origin = origin;
     this.preload = preload; this.icon = icon; this.onError = onError;
     this.byTask = new Map(); this.byContents = new Map(); this.closed = false;
     this.changed = () => {
       for (const record of this.byTask.values()) {
         const wc = record.window.webContents;
-        if (!wc.isDestroyed() && wc.getURL().startsWith(this.origin + '/conversation-browser.html'))
+        if (wc && !wc.isDestroyed() && wc.getURL().startsWith(this.origin + '/conversation-browser.html'))
           wc.send('relay:conversation-browser-updated');
       }
     };
@@ -90,16 +90,20 @@ export class ConversationBrowserWindows {
     window.removeMenu();
     const surface = this.driver.createConversationSurface(taskId);
     const record = { taskId, title, window, surface, selected: preferredTab || null, ready: null };
-    this.byTask.set(taskId, record); this.byContents.set(window.webContents.id, record);
+    const contentsId = window.webContents.id;
+    this.byTask.set(taskId, record); this.byContents.set(contentsId, record);
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', (event, url) => {
       if (url !== this.origin + '/conversation-browser.html') event.preventDefault();
     });
     window.on('close', () => surface.hide());
     window.on('closed', () => {
-      surface.hide(); this.driver.releaseConversationSurface(surface);
-      this.byContents.delete(window.webContents.id);
+      // Electron destroys BrowserWindow.webContents before it fires 'closed'.
+      // Retire both lookups first: surface.hide() may emit a driver change
+      // synchronously, and must never observe or notify a destroyed window.
+      this.byContents.delete(contentsId);
       if (this.byTask.get(taskId) === record) this.byTask.delete(taskId);
+      surface.hide(); this.driver.releaseConversationSurface(surface);
     });
     // A failed chrome load remains a visible failure, not a background success.
     record.ready = window.loadURL(this.origin + '/conversation-browser.html').catch(cause => {
@@ -116,12 +120,15 @@ export class ConversationBrowserWindows {
     record.window.webContents.send('relay:conversation-browser-updated');
     return { opened: true, conversationId: record.taskId, tabId, windowCount: this.byTask.size };
   }
+  /** @param {any} tab @param {any} args @param {{signal?: AbortSignal}} [options] */
   async handoff(tab, args, { signal } = {}) {
     const record = this.create(tab.owner.taskId, tab.id);
     record.selected = tab.id;
     await record.ready;
     if (record.window.isDestroyed()) throw invalid('Conversation browser closed before handoff.', 'BROWSER_WINDOW_CLOSED');
-    record.window.show(); record.window.focus();
+    // An agent-to-human handoff may show the task browser, but it must not
+    // steal keyboard focus from another conversation's active work.
+    record.window.showInactive();
     return requestBrowserHandoff({
       driver: this.driver, host: record.window, surface: record.surface, tab, args, signal,
       sendToRenderer: () => record.window.webContents.send('relay:conversation-browser-updated'),

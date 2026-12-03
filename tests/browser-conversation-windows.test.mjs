@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { BrowserSurfaceHost } from '../desktop/browser-surface.mjs';
@@ -22,7 +22,7 @@ class TestWindow extends EventEmitter {
   getContentSize(){return [1180,800];}
   show(){this.visible=true;}
   focus(){this.focused=true;}
-  destroy(){this.emit('close');this.destroyed=true;this.emit('closed');}
+  destroy(){this.emit('close');this.destroyed=true;this.webContents=null;this.emit('closed');}
 }
 function createFixture(){
   const driver=new EventEmitter();driver.tabs=new Map();driver.ownerActiveTabs=new Map();
@@ -146,5 +146,26 @@ test('new tabs belong only to the selecting conversation and preserve other wind
   assert.equal(driver.tabs.get(result.activeTab).owner.taskId,'job');
   assert.equal(manager.status(b).tabs.length,1);
   assert.equal(manager.status(b).activeTab,'linked-1');
+  manager.closeAll();
+});
+
+
+test('closed Electron window retires captured WebContents ID before synchronous driver notifications',async()=>{
+  const {driver,manager}=createFixture();
+  await manager.showForTab('job-1');await manager.showForTab('linked-1');
+  const closed=manager.byTask.get('job');
+  const survivor=manager.byTask.get('linked');
+  const contentsId=closed.window.webContents.id;
+  await manager.perform(closed.window.webContents,{action:'surface',operation:'attach',tabId:'job-1',bounds});
+  await manager.perform(survivor.window.webContents,{action:'surface',operation:'attach',tabId:'linked-1',bounds});
+  assert.equal(manager.byContents.has(contentsId),true);
+  // Electron destroys WebContents before it emits the BrowserWindow closed event.
+  assert.doesNotThrow(()=>closed.window.destroy());
+  assert.equal(closed.window.webContents,null);
+  assert.equal(manager.byContents.has(contentsId),false);
+  assert.equal(manager.byTask.has('job'),false);
+  assert.equal(driver.tabs.has('job-1'),true,'Close does not erase the saved conversation tab.');
+  assert.equal(survivor.surface.status().attached,true,'The other conversation retains its page.');
+  assert.doesNotThrow(()=>driver.emit('changed'),'No destroyed renderer may receive window status.');
   manager.closeAll();
 });

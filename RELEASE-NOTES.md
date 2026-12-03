@@ -2,6 +2,19 @@
 
 This file describes the current Windows release. Earlier changes and installer evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
 
+## BLACKICE 2.40.103 — Conversation-owned browser windows and parallel work
+
+- Conversations can open their own contained native browser window, with multiple tabs and a separate active-tab selection. The existing signed-in native browser session and page WebContents remain shared across the browser runtime, but window display and tab navigation are conversation-scoped.
+- Parallel job-search and LinkedIn conversations keep independent windows and browser pages. Background agent work does not create or foreground another conversation's window; explicit user window opening and handoff use the current conversation's verified page ownership.
+- Native page attachments revoke only a competing attachment of the same tab, not another conversation's window. Ownership transfers and tab closure revoke stale attachments without moving or discarding unrelated pages.
+- Concurrent handoffs are tracked per conversation instead of superseding each other through a global pending slot. Agent-to-human handoff no longer steals foreground keyboard focus from a different conversation.
+- Browser-window shutdown no longer reads a destroyed Electron WebContents in its closed event. The handler captures the content ID before closure, retires the window from both registries before emitting cleanup events, and avoids notifying destroyed renderers.
+- The new browser modules underwent an explicit JavaScript type check, correcting actual callback signature and DOM-input type mismatches. Existing unrelated repository-wide TypeScript diagnostics remain outside the scope of this release.
+
+### Verification and limits
+
+Focused contract and ownership tests, two real isolated Electron concurrency tests, and a regression that destroys WebContents before closed validate this change. Complete Windows source-suite and published installer qualification are required separately; recorded unit and native fixtures do not by themselves prove real LinkedIn publication. The separate LinkedIn Ad Options dialog behavior remains unverified.
+
 ## BLACKICE 2.40.102 — Background browser recovery and scroll diagnostics
 
 - Browser snapshots expose actual scrollable regions in dynamic feeds. When a document has no scroll range, an untargeted directional scroll selects the scrollable ancestor under the visible viewport point, without relying on website names or selectors. A reference-targeted scroll still acts only on its observed element.

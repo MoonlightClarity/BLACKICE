@@ -3,10 +3,11 @@ const error = (message, code, dispatched, cause) => Object.assign(new Error(mess
   {code, actionDispatched:dispatched, inputDispatched:false});
 
 /** Open the existing native page inside BLACKICE; never focus or launch an OS window. */
+/** @param {{driver?: any, host?: any, tab?: any, args?: any, signal?: AbortSignal, timeoutMs?: number, surface?: any, sendToRenderer?: (id: string) => unknown}} [options] */
 export function requestBrowserHandoff({driver,host,tab,args,signal,timeoutMs=15000,
   surface=driver?.surface, sendToRenderer=id=>host.webContents.send('relay:browser-handoff',id)} = {}) {
   const unavailable = message => error(message,'BROWSER_HANDOFF_UNAVAILABLE',false);
-  if (!surface || !host || host.isDestroyed?.() || !host.webContents || host.webContents.isDestroyed?.())
+  if (!driver || !surface || !host || host.isDestroyed?.() || !host.webContents || host.webContents.isDestroyed?.())
     return Promise.reject(unavailable('The BLACKICE Browser workspace is unavailable.'));
   const contents = tab?.window?.webContents;
   if (!contents || tab.pendingURL || !tab.window.liveSurface || tab.window.isDestroyed?.() || contents.isDestroyed?.())

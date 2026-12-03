@@ -44,6 +44,8 @@ const optionalWindowsSourceTests = new Set([
   'native Chromium capture observes fresh compositor state across parked, resized and offscreen views',
   'native renderer lifetimes and exact control input survive unrelated frame churn',
   'isolated native browser recovers same-control drift and preserves input/observation boundaries across action types',
+  'real Electron conversation chrome binds separate authenticated native views through scoped IPC',
+  'real native Chromium pages remain independently attached to two conversation windows',
   // These disposable Electron input fixtures explicitly opt in through RELAY_LIVE_BROWSER_QA.
   'live contained input updates application state and delivers editing keys without OS focus',
   'offscreen contained input updates application state and delivers editing keys without OS focus',
@@ -73,6 +75,10 @@ const nativeBrowserStressSkipReasons = new Map([
     'Set RELAY_LIVE_BROWSER_QA=1 for isolated native browser stress testing.'],
   ['isolated native browser recovers same-control drift and preserves input/observation boundaries across action types',
     'Set RELAY_LIVE_BROWSER_QA=1 for the isolated native fixture.'],
+  ['real Electron conversation chrome binds separate authenticated native views through scoped IPC',
+    'Set RELAY_LIVE_BROWSER_QA=1 for isolated Electron validation.'],
+  ['real native Chromium pages remain independently attached to two conversation windows',
+    'Set RELAY_LIVE_BROWSER_QA=1 for isolated Electron-native validation.'],
 ]);
 // These skips report unexecuted containment assertions, not successful checks.
 const fileSymlinkCapabilityTests = new Map([

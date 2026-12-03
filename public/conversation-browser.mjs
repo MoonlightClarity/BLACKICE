@@ -1,9 +1,9 @@
-﻿const bridge = globalThis.conversationBrowser;
+const bridge = globalThis.conversationBrowser;
 const byId = id => document.getElementById(id);
 const ui = {
-  title:byId('conversation-title'),tabs:byId('tabs'),address:byId('address'),
-  form:byId('address-form'),back:byId('back'),forward:byId('forward'),
-  reload:byId('reload'),new:byId('new'),close:byId('close'),notice:byId('notice'),
+  title:byId('conversation-title'),tabs:byId('tabs'),address:/** @type {HTMLInputElement} */ (byId('address')),
+  form:byId('address-form'),back:/** @type {HTMLButtonElement} */ (byId('back')),forward:/** @type {HTMLButtonElement} */ (byId('forward')),
+  reload:/** @type {HTMLButtonElement} */ (byId('reload')),new:byId('new'),close:/** @type {HTMLButtonElement} */ (byId('close')),notice:byId('notice'),
   page:byId('native-page'),
 };
 let state=null,alive=true,refreshQueued=false,selectionSerial=0,attached=null;
@@ -140,5 +140,5 @@ bridge.onShortcut?.(action=>{
     void select(state.tabs[(index+state.tabs.length+delta)%state.tabs.length].tabId);
   }
 });
-addEventListener('beforeunload',()=>{alive=false;void surface('hide').catch(()=>{});});
+addEventListener('beforeunload',()=>{alive=false;if(geometryTimer!==null)clearTimeout(geometryTimer);});
 void refresh(true);
