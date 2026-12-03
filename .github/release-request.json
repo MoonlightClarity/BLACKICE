@@ -1,16 +1,16 @@
 {
-  "format": 1,
-  "version": "2.40.100",
-  "publish": true,
-  "appFingerprint": "cc078cd1b18ffbb4b7812b3c4df7ca1d403668b256aa1104defaf225ed7d540f",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.100.json",
-  "lineageReview": {
-    "format": 1,
-    "acknowledged": true,
-    "reviewedVersion": "2.40.100",
-    "reviewedAppFingerprint": "cc078cd1b18ffbb4b7812b3c4df7ca1d403668b256aa1104defaf225ed7d540f",
-    "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
-    "reviewedOutcome": "included",
-    "note": "Operator-reviewed source d1204dc1 contains accepted development 15d9927a and canonical HEAD 74372062. Canonical checkout retains 89 uncommitted entries, preserved but not represented in this release. Windows Node v24.22.2 full source qualification: 12233 pass, 0 fail, 0 required skips, 12 named optional skips, 1197 test files and 2497 verified source records. Installer and installed runtime verification are separate GitHub release checks."
-  }
+    "format":  1,
+    "version":  "2.40.101",
+    "publish":  true,
+    "appFingerprint":  "6d7abd6cfeb9a698e914590b9bcf18de9ebf44c8fd0d674161624bac6a063ce9",
+    "sourceTestReceipt":  "verification/windows-source-publication-2.40.101.json",
+    "lineageReview":  {
+                          "format":  1,
+                          "acknowledged":  true,
+                          "reviewedVersion":  "2.40.101",
+                          "reviewedAppFingerprint":  "6d7abd6cfeb9a698e914590b9bcf18de9ebf44c8fd0d674161624bac6a063ce9",
+                          "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
+                          "reviewedOutcome":  "included",
+                          "note":  "Operator-reviewed source 6d5ab7c43be130227163581b0f6692c3beded180 includes accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. Canonical checkout retains 89 uncommitted entries, preserved separately and not represented in this source. Windows Node v24.22.2 source qualification: 12236 passed, 0 failed, 0 required skipped, 12 named optional skipped; 1198 test files and 2498 verified source records. Windows installer and installed runtime require independent GitHub release checks."
+                      }
 }
