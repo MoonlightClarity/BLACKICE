@@ -2,6 +2,15 @@
 
 This file describes the current Windows release. Earlier changes and installer evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
 
+## BLACKICE 2.40.101 — Quiet tool failures and deep diagnostics
+
+- Individual tool-call failures no longer produce a live diagnostic alarm banner or repeated screen-reader announcements in Chat. Failures remain recorded in Receipts, including detailed occurrences and distinct categories.
+- Terminal run failures and actionable errors from the user's own commands still appear. Suppressing a notification does not suppress error evidence, alter recovery, or convert a failed action into success.
+- The optional Debug trace switch is now named **Deep diagnostics** and placed under **Advanced** in Chat. It remains Off by default. When enabled, it records expanded local provider/tool activity, with sensitive-input redaction and downloadable trace export from Receipts. Ordinary Receipts do not depend on it.
+
+### Verification and limits
+
+Focused checks cover silent notification behavior, preserved tool-failure Receipts, ordinary terminal errors, deep-diagnostic defaults, and trace export. Source, installer and installed-runtime qualification are separate release checks.
 ## BLACKICE 2.40.100 — Instruction transparency, browser guidance and Goal receipts
 
 - The Runtime editor now distinguishes saved common Instructions from what the execution layer actually delivers. It reports when a replacement is active, when the intended Instructions are disabled, and when effective delivery cannot be verified, instead of implying that saved text was sent.

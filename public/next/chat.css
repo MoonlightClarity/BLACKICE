@@ -272,3 +272,5 @@
 .markdown-table { max-width: 100%; overflow-x: auto; }
 .markdown-table table { border-collapse: collapse; }
 .markdown-table :is(th, td) { padding: .35em .65em; text-align: start; vertical-align: top; border: 1px solid currentColor; }
+
+.next-chat-advanced-diagnostics{position:relative;color:#a5bac9;font-size:10px;flex:none}.next-chat-advanced-diagnostics summary{cursor:pointer;white-space:nowrap}.next-chat-advanced-diagnostics[open]{display:grid;gap:6px}.next-chat-advanced-diagnostics[open] label{white-space:nowrap}

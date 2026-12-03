@@ -61,7 +61,7 @@ export function createChatFrame(mount) {
     '<label>Reasoning <select id="next-chat-effort"><option value="default">Loading…</option></select></label>',
     '<label>Speed <select id="next-chat-tier"><option value="default">Standard</option></select></label>',
     '<label title="Allow explicit BLACKICE lookups into other saved chats. This does not change the current conversation, browser state, local files, or model-provider memory. Saves when you send.">Search other chats <select id="next-chat-past-chats" aria-label="Search other BLACKICE chats"><option value="off">Off</option><option value="on">On demand</option></select></label>',
-    '<label title="Save detailed local diagnostics for the next response. Sensitive values are redacted. This does not change the task.">Debug trace <select id="next-chat-debug-trace" aria-label="Debug trace for the next response"><option value="off">Off</option><option value="on">On</option></select></label>',
+    '<details class="next-chat-advanced-diagnostics"><summary>Advanced</summary><label title="Capture an expanded local provider and tool activity trace for the next turn. Export it from Receipts. Private inputs are redacted. Leave Off for ordinary use.">Deep diagnostics <select id="next-chat-debug-trace" aria-label="Capture deep diagnostics for the next response"><option value="off">Off</option><option value="on">On</option></select></label></details>',
     '<input id="next-chat-execution-mode" type="hidden" value="automatic">',
     '<button id="next-chat-goal-toggle" class="next-chat-goal-toggle" type="button" role="switch" aria-checked="false">Goal: Off</button><span class="next-chat-spacer"></span><button class="next-primary" type="submit" id="next-chat-send">Send</button></div>',
     '</form>',

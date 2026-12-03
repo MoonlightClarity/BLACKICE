@@ -118,7 +118,8 @@ test('the compact control defaults Off and the reader preserves only an actual B
   assert.ok(view.debugTrace);
   assert.equal(view.debugTrace.id,'next-chat-debug-trace');
   assert.equal(view.debugTrace.value,'off');
-  assert.equal(view.debugTrace.getAttribute('aria-label'),'Debug trace for the next response');
+  assert.equal(view.debugTrace.getAttribute('aria-label'),'Capture deep diagnostics for the next response');
+  assert.ok(dom.mount.querySelector('.next-chat-advanced-diagnostics'),'Advanced contains opt-in deep diagnostics');
   for(const value of [undefined,false,true,'true']){
     const family=projectFamily({runs:[{id:'r',taskId:'r',nodes:{},debugTrace:value}]});
     assert.equal(family.runs[0].debugTrace,value===true);
