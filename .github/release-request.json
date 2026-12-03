@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.99",
+  "version": "2.40.100",
   "publish": true,
-  "appFingerprint": "b5a6a1c915f8f8cdc02007815e6183c5a541e72f080b3c39c9cdce01df41fdce",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.99.json",
+  "appFingerprint": "cc078cd1b18ffbb4b7812b3c4df7ca1d403668b256aa1104defaf225ed7d540f",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.100.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.99",
-    "reviewedAppFingerprint": "b5a6a1c915f8f8cdc02007815e6183c5a541e72f080b3c39c9cdce01df41fdce",
+    "reviewedVersion": "2.40.100",
+    "reviewedAppFingerprint": "cc078cd1b18ffbb4b7812b3c4df7ca1d403668b256aa1104defaf225ed7d540f",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Operator-reviewed source a58972e1 includes accepted development 15d9927a and canonical HEAD 74372062. The canonical checkout retains 89 uncommitted entries; those unaccepted working bytes remain preserved and are not asserted included. This acknowledgement binds the observed lineage warning and accepted ancestry to version 2.40.99 and its application fingerprint. Complete Windows Node 24.22.2 qualification passed: 12227 passed, zero failures, zero required skips and 12 named optional skips across 1197 test files and 2497 source records. Native Goal pilot05 remains applicable through unchanged production and harness hashes. Exact-installer qualification and installed-runtime acceptance remain separate verification."
+    "note": "Operator-reviewed source d1204dc1 contains accepted development 15d9927a and canonical HEAD 74372062. Canonical checkout retains 89 uncommitted entries, preserved but not represented in this release. Windows Node v24.22.2 full source qualification: 12233 pass, 0 fail, 0 required skips, 12 named optional skips, 1197 test files and 2497 verified source records. Installer and installed runtime verification are separate GitHub release checks."
   }
 }
