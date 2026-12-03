@@ -44,6 +44,24 @@ test('direct goal retries recover the same durable admission across connector re
   assert.equal(changes.length, 1);
 });
 
+test('direct goal resume projects native run identity without serializing cyclic or oversized engine state', async () => {
+  const native = { id: 'native-resumed', taskId: 'native-task', status: 'running', settled: false,
+    expandedHistory: 'a'.repeat(5 * 1024 * 1024) };
+  native.circular = native;
+  const goals = {
+    get: async () => null,
+    control: async () => ({ goal: { id: 'fixture-goal', revision: 2, status: 'active' }, run: native }),
+  };
+  const tool = conversationGoalsDirectTool({ goals });
+  const response = await tool.execute(
+    { requestId: 'resume-cyclic-run', conversationId: 'fixture-conversation', action: 'resume' }, { client });
+  assert.equal(response.success, true);
+  const receipt = JSON.parse(response.contentItems[0].text);
+  assert.deepEqual(receipt.run, { id: 'native-resumed', taskId: 'native-task', status: 'running', settled: false });
+  assert.equal(receipt.goal.revision, 2);
+  assert.ok(JSON.stringify(response).length < 1000, 'The direct receipt is bounded, even with a huge run.');
+});
+
 test('goal controls honor actual cancellation and shutdown without changing the conversation', async () => {
   const changes = [], goals = { get: async () => null, control: async (...args) => { changes.push(args); } };
   const aborted = new AbortController(); aborted.abort();
