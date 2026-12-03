@@ -1,16 +1,16 @@
 {
-  "format": 1,
-  "version": "2.40.102",
-  "publish": true,
-  "appFingerprint": "4688de54e724cd49926896e9904b91cc0a4da9d921b240e883cab296addd63a5",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.102.json",
-  "lineageReview": {
-    "format": 1,
-    "acknowledged": true,
-    "reviewedVersion": "2.40.102",
-    "reviewedAppFingerprint": "4688de54e724cd49926896e9904b91cc0a4da9d921b240e883cab296addd63a5",
-    "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
-    "reviewedOutcome": "included",
-    "note": "Candidate 80fa2553 contains accepted development 15d9927a; independently executed 12241 successful Windows Node v24.22.2 source assertions, 0 failures, 12 declared optional skips and 1198 source-test files. Local native nested-feed test passed; installer/publication are separately verified."
-  }
+    "format":  1,
+    "version":  "2.40.103",
+    "publish":  true,
+    "appFingerprint":  "3f4cdb6f7fe62b5939fbf85daff259f9478a9225eade50d982170535a7087496",
+    "sourceTestReceipt":  "verification/windows-source-publication-2.40.103.json",
+    "lineageReview":  {
+                          "format":  1,
+                          "acknowledged":  true,
+                          "reviewedVersion":  "2.40.103",
+                          "reviewedAppFingerprint":  "3f4cdb6f7fe62b5939fbf85daff259f9478a9225eade50d982170535a7087496",
+                          "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
+                          "reviewedOutcome":  "included",
+                          "note":  "The candidate includes accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a; Windows v24.22.2 full source qualification completed 12248 passing assertions, 0 failures and 14 declared optional skips across 1201 files. Two independent live Electron concurrency tests also passed. Installer verification is a separate publication gate."
+                      }
 }
