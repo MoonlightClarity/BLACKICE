@@ -2,15 +2,15 @@
     "format":  1,
     "version":  "2.40.103",
     "publish":  true,
-    "appFingerprint":  "3f4cdb6f7fe62b5939fbf85daff259f9478a9225eade50d982170535a7087496",
+    "appFingerprint":  "68d2dfed2063b045a6a93630e2743924b52ea4f3995645f9d226bcac18d5ddbd",
     "sourceTestReceipt":  "verification/windows-source-publication-2.40.103.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
                           "reviewedVersion":  "2.40.103",
-                          "reviewedAppFingerprint":  "3f4cdb6f7fe62b5939fbf85daff259f9478a9225eade50d982170535a7087496",
+                          "reviewedAppFingerprint":  "68d2dfed2063b045a6a93630e2743924b52ea4f3995645f9d226bcac18d5ddbd",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "The candidate includes accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a; Windows v24.22.2 full source qualification completed 12248 passing assertions, 0 failures and 14 declared optional skips across 1201 files. Two independent live Electron concurrency tests also passed. Installer verification is a separate publication gate."
+                          "note":  "The candidate includes accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a. A general Git checkout-byte guard rejects noncanonical line endings, untracked release inputs and uncommitted source changes before the full source suite. Exactly 12254 assertions passed across 1202 files with 0 failures and 14 declared optional skips. Installed product verification remains a separate publication gate."
                       }
 }
