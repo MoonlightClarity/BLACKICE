@@ -1,16 +1,16 @@
 {
-    "format":  1,
-    "version":  "2.40.101",
-    "publish":  true,
-    "appFingerprint":  "7f790b6eabb96865fbcfe1c1a03c18a5c15de26780e5b662440b7b583d679f1f",
-    "sourceTestReceipt":  "verification/windows-source-publication-2.40.101.json",
-    "lineageReview":  {
-                          "format":  1,
-                          "acknowledged":  true,
-                          "reviewedVersion":  "2.40.101",
-                          "reviewedAppFingerprint":  "7f790b6eabb96865fbcfe1c1a03c18a5c15de26780e5b662440b7b583d679f1f",
-                          "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
-                          "reviewedOutcome":  "included",
-                          "note":  "Operator-reviewed source 01cd76264ed1d1a44a62b0eb3d218f878250662d includes accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. Canonical checkout retains 89 uncommitted entries, preserved separately and not represented in this source. Windows Node v24.22.2 source qualification: 12236 passed, 0 failed, 0 required skipped, 12 named optional skipped; 1198 test files and 2498 verified source records. Windows installer and installed runtime require independent GitHub release checks."
-                      }
+  "format": 1,
+  "version": "2.40.102",
+  "publish": true,
+  "appFingerprint": "4688de54e724cd49926896e9904b91cc0a4da9d921b240e883cab296addd63a5",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.102.json",
+  "lineageReview": {
+    "format": 1,
+    "acknowledged": true,
+    "reviewedVersion": "2.40.102",
+    "reviewedAppFingerprint": "4688de54e724cd49926896e9904b91cc0a4da9d921b240e883cab296addd63a5",
+    "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
+    "reviewedOutcome": "included",
+    "note": "Candidate 80fa2553 contains accepted development 15d9927a; independently executed 12241 successful Windows Node v24.22.2 source assertions, 0 failures, 12 declared optional skips and 1198 source-test files. Local native nested-feed test passed; installer/publication are separately verified."
+  }
 }
