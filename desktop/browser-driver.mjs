@@ -967,6 +967,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (liveSurface && typeof createSurfaceWindow !== 'function') throw error('A native browser view factory is required.');
     this.liveSurface = liveSurface === true; this.createSurfaceWindow = createSurfaceWindow; this.openExternal = openExternal; this.handoffToUser = handoffToUser;
     this.surface = this.liveSurface ? new BrowserSurfaceHost(this) : null;
+    this.surfaces = new Set(this.surface ? [this.surface] : []);
     if (![maxTabs, maxLiveTabs, maxTaskTabs, maxSavedTabs].every(value => Number.isSafeInteger(value) && value > 0 && value <= 1024)) throw error('Browser capacity limits must be positive whole numbers up to 1024.');
     this.collections = new Map(); this.dataDir = dataDir; this.downloadDir = downloadDir; this.maxTabs = maxTabs; this.maxLiveTabs = maxLiveTabs; this.maxTaskTabs = maxTaskTabs; this.maxSavedTabs = maxSavedTabs; this.tabs = new Map(); this.folders = new Map([[DEFAULT_FOLDER, { id: DEFAULT_FOLDER, name: 'Personal', kind: 'user', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }]]); this.ownerActiveTabs = new Map(); this.downloads = []; this.activeDownloadItems = new Map(); this.activeTab = null; this.key = `__relay_${randomUUID().replaceAll('-', '')}`; this.writeChain = Promise.resolve(); this.closed = false;
     // Retire the 2.4.2 partition that could contain transferred site credentials.
@@ -1167,6 +1168,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (!family) for (const child of this.tabs.values()) if (child.parentTabId === tab.id) child.parentTabId = null;
     for (const moved of moving) {
       moved.owner = change.owner ? { ...change.owner } : null; moved.folderId = folder.id;
+      this.revokeMismatchedSurfaces(moved);
       moved.humanCreated = family || !change.owner; moved.userPinned = family || !change.owner;
       if (change.adoption) {
         // Explicit adoption carries the stopped owner's own protection with the page.
@@ -1554,7 +1556,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   tab(id) { const tab = this.tabs.get(id || this.activeTab); if (!tab || tab.window?.isDestroyed()) throw error('Choose an existing browser tab, or open a URL first.'); return tab; }
   removeTab(tab) {
     this.cancelAuthentication(tab);
-    if (this.surface?.current === tab || this.surface?.pending === tab) this.surface.hide();
+    this.revokeTabSurfaces(tab);
     this.tabs.delete(tab.id); this.protection.forgetTab(tab.id);
     for (const child of this.tabs.values()) if (child.parentTabId === tab.id) child.parentTabId = this.tabs.has(tab.parentTabId) ? tab.parentTabId : null;
     for (const [key, id] of this.ownerActiveTabs) if (id === tab.id) { const next = [...this.tabs.values()].find(item => browserOwnerKey(item.owner) === key); if (next) this.ownerActiveTabs.set(key, next.id); else this.ownerActiveTabs.delete(key); }
@@ -1620,7 +1622,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   }
   closeTab(tab) {
     this.cancelAuthentication(tab);
-    if (this.surface?.current === tab || this.surface?.pending === tab) this.surface.hide();
+    this.revokeTabSurfaces(tab);
     tab.closing = true; tab.suspending = false;
     if (tab.window && !tab.window.isDestroyed()) tab.window.destroy(); else this.removeTab(tab);
     this.persist(); this.emit('changed');
@@ -1784,7 +1786,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         (tab.owner?.taskId === folder.taskId ? tab.owner : { taskId: folder.taskId, runId: 'user', nodeId: conversationBrowserNode, conversationId: folder.taskId }) : tab.owner;
       for (const id of branch) {
         const moved = this.tabs.get(id); moved.folderId = folder.id;
-        if (source === 'user') { moved.owner = ownerRecord(destinationOwner); moved.humanCreated = true; moved.userPinned = true; }
+        if (source === 'user') { moved.owner = ownerRecord(destinationOwner); moved.humanCreated = true; moved.userPinned = true; this.revokeMismatchedSurfaces(moved); }
       }
       if (source === 'user') {
         for (const [key, id] of this.ownerActiveTabs) if (browserOwnerKey(this.tabs.get(id)?.owner) !== key) {
@@ -2954,6 +2956,36 @@ export class ElectronBrowserDriver extends EventEmitter {
     await bounded(ready, signal, 8000); cancel(signal); currentConnection();
     if (tab.containmentReady !== ready) throw lost();
   }
+  allSurfaces() {
+    // The desktop may swap its host surface during renderer recovery; never
+    // leave a current surface outside the revocation set.
+    return new Set([this.surface, ...this.surfaces].filter(Boolean));
+  }
+  createConversationSurface(ownerTaskId) {
+    if (!this.surface || this.closed || typeof ownerTaskId !== 'string' || !ownerTaskId || ownerTaskId.length > 200)
+      throw error('A live conversation browser is unavailable.');
+    const surface = new BrowserSurfaceHost(this, { ownerTaskId });
+    this.surfaces.add(surface);
+    return surface;
+  }
+  releaseConversationSurface(surface) {
+    if (surface !== this.surface && this.surfaces.delete(surface)) surface.hide();
+  }
+  claimSurface(tab, claimant) {
+    for (const surface of this.allSurfaces())
+      if (surface !== claimant && (surface.current === tab || surface.pending === tab)) surface.hide();
+  }
+  revokeTabSurfaces(tab) {
+    for (const surface of this.allSurfaces())
+      if (surface.current === tab || surface.pending === tab) surface.hide();
+  }
+  revokeMismatchedSurfaces(tab) {
+    // An ownership transfer must revoke the old conversation's native display
+    // before its renderer can continue reading a page it no longer owns.
+    for (const surface of this.allSurfaces())
+      if (surface.ownerTaskId !== null && surface.ownerTaskId !== tab.owner?.taskId
+        && (surface.current === tab || surface.pending === tab)) surface.hide();
+  }
   setHostSurface(host, request) {
     if (!this.surface || this.closed) throw error('The live BLACKICE browser is unavailable.');
     return this.surface.perform(host, request);
@@ -3989,7 +4021,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   close() {
     if (this.closePromise) return this.closePromise;
     this.personalBrowser?.dispose();
-    this.surface?.hide();
+    for (const surface of this.allSurfaces()) surface.hide();
     this.persist(); this.closed = true;
     clearTimeout(this.subframeChangeTimer); this.subframeChangeTimer = null;
     const closingProtection = Promise.resolve().then(() => this.protection.close()); this.protection.off('updated', this.protectionListener);

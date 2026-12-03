@@ -68,3 +68,18 @@ test('a newer handoff supersedes the older pending request and a hidden host is 
   f.host.isVisible=()=>false;const second=f.request();f.attach();await rejected;
   const result=await second;assert.equal(result.handoff.windowVisible,false);assert.equal(f.sent.length,2);
 });
+test('two different conversations can hand off simultaneously without superseding each other',async()=>{
+  const first=fixture(),second=fixture();
+  second.tab.id='linkedin-tab';second.tab.owner.taskId='linkedin';
+  second.args.tabId='linkedin-tab';
+  first.driver.tabs.set(second.tab.id,second.tab);
+  const pendingFirst=first.request({timeoutMs:250});
+  const pendingSecond=second.request({driver:first.driver,surface:second.driver.surface,timeoutMs:250});
+  first.attach();
+  second.attach();first.driver.emit('changed');
+  const [one,two]=await Promise.all([pendingFirst,pendingSecond]);
+  assert.equal(one.tabId,'owned-tab');
+  assert.equal(two.tabId,'linkedin-tab');
+  assert.equal(first.driver.listenerCount('changed'),0);
+  assert.equal(first.sent.length,1);assert.equal(second.sent.length,1);
+});

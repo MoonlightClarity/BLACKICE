@@ -1,0 +1,26 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>BLACKICE — Conversation browser</title>
+  <link rel="stylesheet" href="/conversation-browser.css">
+  <script type="module" src="/conversation-browser.mjs"></script>
+</head>
+<body>
+  <header>
+    <div class="title"><strong>BLACKICE BROWSER</strong><span id="conversation-title">Conversation</span><span class="subtle">Independent window</span></div>
+    <div class="toolbar">
+      <button id="back" type="button" title="Back (Alt+Left)">←</button>
+      <button id="forward" type="button" title="Forward (Alt+Right)">→</button>
+      <button id="reload" type="button" title="Reload">↻</button>
+      <form id="address-form"><input id="address" type="text" spellcheck="false" autocomplete="url" aria-label="Website address" placeholder="Enter a website address"><button type="submit">Go</button></form>
+      <button id="new" type="button" title="New tab (Ctrl+T)">+ Tab</button>
+      <button id="close" type="button" title="Close selected tab (Ctrl+W)">Close tab</button>
+    </div>
+    <nav id="tabs" class="tabs" aria-label="Conversation browser tabs"></nav>
+  </header>
+  <main><div id="notice" role="status" aria-live="polite"></div><div id="native-page" aria-label="Browser page" tabindex="-1"></div></main>
+</body>
+</html>

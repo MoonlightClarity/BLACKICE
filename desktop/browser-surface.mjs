@@ -1,4 +1,6 @@
 import { EventEmitter } from 'node:events';
+import { browserOwnerKey } from '../lib/browser-tab-selection.mjs';
+import { conversationBrowserNode } from '../lib/browser-conversations.mjs';
 
 /** Keep each page's real Chromium view alive while moving it between the shell
  * and a hidden parking window. The driver always observes the same WebContents. */
@@ -94,7 +96,7 @@ export function browserSurfaceBounds(value, host) {
 /** Native view mutations are generation-scoped: hide revokes an in-flight
  * activation immediately, so a late page load cannot cover another workspace. */
 export class BrowserSurfaceHost {
-  constructor(driver) { this.driver = driver; this.generation = 0; this.current = null; this.pending = null; this.host = null; this.bounds = null; }
+  constructor(driver, { ownerTaskId = null } = {}) { this.driver = driver; this.ownerTaskId = ownerTaskId; this.generation = 0; this.current = null; this.pending = null; this.host = null; this.bounds = null; }
   status() { return { attached: Boolean(this.current?.window && !this.current.window.isDestroyed()), tabId: this.current?.id || null, bounds: this.bounds }; }
   hide() {
     this.generation++;
@@ -124,7 +126,14 @@ export class BrowserSurfaceHost {
     }
     if (typeof request.tabId !== 'string' || !request.tabId || request.tabId.length > 200) throw Error('Choose a current BLACKICE browser tab.');
     const tab = this.driver.tab(request.tabId);
+    // A conversation window must never attach a page owned by another conversation.
+    // The trusted main process sets ownerTaskId; the renderer cannot supply it.
+    if (this.ownerTaskId !== null && (tab.owner?.taskId !== this.ownerTaskId || tab.purpose === 'chat-mode'))
+      throw Object.assign(new Error('This browser window belongs to another conversation.'), { code: 'BROWSER_WINDOW_OWNERSHIP', actionDispatched: false });
     this.hide(); const generation = this.generation;
+    // Revoke only competing attachments for *this page*. Other conversations
+    // retain their own visible page and their own pending native activation.
+    this.driver.claimSurface?.(tab, this);
     this.pending = tab;
     // Script/file dialogs can be retired before native interaction takes over.
     // HTTP authentication remains pending while its live view is attached.
@@ -140,7 +149,12 @@ export class BrowserSurfaceHost {
       if (host.isDestroyed() || tab.window.isDestroyed()) return this.hide();
       tab.window.attach(host, bounds); tab.userPinned = true; this.pending = null;
       this.current = tab; this.host = host; this.bounds = bounds;
-      this.driver.activeTab = tab.id; this.driver.persist(); this.driver.emit('changed');
+      if (this.ownerTaskId === null) this.driver.activeTab = tab.id;
+      else if (tab.owner) {
+        this.driver.ownerActiveTabs.set(browserOwnerKey(tab.owner), tab.id);
+        this.driver.ownerActiveTabs.set(browserOwnerKey({ taskId: tab.owner.taskId, nodeId: conversationBrowserNode }), tab.id);
+      }
+      this.driver.persist(); this.driver.emit('changed');
       await this.driver.savedStatus();
       if (generation !== this.generation) return this.status();
       if (host.isDestroyed() || tab.window.isDestroyed()) return this.hide();

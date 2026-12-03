@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('relayDesktop', Object.freeze({
   },
   detachDesktop: () => ipcRenderer.invoke('relay:detach-desktop'),
   browserSurface: request => ipcRenderer.invoke('relay:browser-surface', request),
+  browserWindow: request => ipcRenderer.invoke('relay:browser-window', request),
   browserPersonal: request => ipcRenderer.invoke('relay:browser-personal', request),
   onBrowserHandoff: callback => {
     if (typeof callback !== 'function') return () => {};

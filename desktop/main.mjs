@@ -39,6 +39,7 @@ import { electronExitReceipt } from './electron-exit-diagnostics.mjs';
 import { initializeLocalCrashReporting } from './local-crash-reporting.mjs';
 import { nativeOwnershipPossible, assertNativeParentUnowned, createNativeParentRetainer, createNativeParentCloseHandler, createNativeSafeQuitHandler } from './native-parent-lifetime.mjs';
 import { createLiveBrowserWindow, performBrowserSurface } from './browser-surface.mjs';
+import { ConversationBrowserWindows } from './conversation-browser-windows.mjs';
 import { requestBrowserHandoff } from './browser-handoff.mjs';
 import { createFrontendDevtools } from './frontend-devtools.mjs';
 import { BrowserTabRecorder } from './browser-recording.mjs';
@@ -68,6 +69,7 @@ const APP_USER_MODEL_ID = 'com.agentdesk.workbench';
 const APP_DIR = path.dirname(DESKTOP_DIR);
 const ACTIVE = new Set(['queued', 'running', 'waiting']);
 let mainWindow, harness, origin, shutdownPromise, didClose = false;
+let conversationBrowserWindows = null;
 const browserRecordings = createBrowserRecordingDevtools({
   getDriver: () => liveBrowserDriver(), createRecorder: () => new BrowserTabRecorder({ BrowserWindow, session, ipcMain }),
   outputDirectory: () => path.join(app.getPath('userData'), 'data', 'frontend-development', 'recordings'),
@@ -256,6 +258,7 @@ async function shutdown() {
     void diagnostics.record({ component: 'desktop', event: 'stopping' });
     globalShortcut.unregisterAll();
     nativeAppSurface.close();
+    conversationBrowserWindows?.closeAll(); conversationBrowserWindows = null;
     clearTimeout(windowSaveTimer);
     const savingWindow=saveWindowState();
     // Normal shutdown drains queues and cancels active work through harness.close().
@@ -347,12 +350,17 @@ async function startLocalHarness(dataDir, defaultCwd) {
   let port = 0;
   try { const saved = JSON.parse(await fs.readFile(portFile, 'utf8')); if (Number.isInteger(saved.port) && saved.port >= 1024 && saved.port <= 65535) port = saved.port; } catch {}
   const createInstance = async selectedPort => {
-    const independent = await startupPhase(diagnostics, 'browser', () => new ElectronBrowserDriver({ dataDir, downloadDir: path.join(app.getPath('userData'), 'downloads'), liveSurface: true, handoffToUser: (tab,args,{signal}={}) => requestBrowserHandoff({driver:independent,host:mainWindow,tab,args,signal}), openExternal: url => shell.openExternal(url),
+    const independent = await startupPhase(diagnostics, 'browser', () => new ElectronBrowserDriver({ dataDir, downloadDir: path.join(app.getPath('userData'), 'downloads'), liveSurface: true, handoffToUser: (tab,args,{signal}={}) => tab.owner && conversationBrowserWindows ? conversationBrowserWindows.handoff(tab,args,{signal}) : requestBrowserHandoff({driver:independent,host:mainWindow,tab,args,signal}), openExternal: url => shell.openExternal(url),
       createSurfaceWindow: options => createLiveBrowserWindow({ WebContentsView, BaseWindow, options,
         onShortcut: (action, host) => {
-          if (host !== mainWindow || host.isDestroyed()) return;
-          if (['address', 'new-tab', 'next-tab', 'previous-tab', 'find', 'bookmark', 'downloads'].includes(action)) host.webContents.focus();
-          host.webContents.send('relay:browser-shortcut', action);
+          if (!host || host.isDestroyed()) return;
+          if (host === mainWindow) {
+            if (['address', 'new-tab', 'next-tab', 'previous-tab', 'find', 'bookmark', 'downloads'].includes(action)) host.webContents.focus();
+            host.webContents.send('relay:browser-shortcut', action);
+          } else if (conversationBrowserWindows?.hasHost(host)) {
+            if (['address', 'new-tab', 'next-tab', 'previous-tab'].includes(action)) host.webContents.focus();
+            host.webContents.send('relay:conversation-browser-shortcut', action);
+          }
         },
         onContextMenu: (contents, params, host) => {
           const template = params.isEditable ? [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { type: 'separator' }, { role: 'selectAll' }]
@@ -633,6 +641,11 @@ if (!app.requestSingleInstanceLock({ headless: launch.headless, background: laun
     // Live desktop UIA is retired. Starting the contained browser must not enable it.
     harness.server.on('relay.shutdown', () => app.quit());
     origin = local.url;
+    conversationBrowserWindows = new ConversationBrowserWindows({
+      driver: liveBrowserDriver(), BrowserWindow, origin,
+      preload: path.join(DESKTOP_DIR, 'conversation-browser-preload.cjs'), icon: DESKTOP_ICON,
+      onError: error => { void diagnostics.recordError('browser', 'conversation_window_failed', error); },
+    });
     const ownerRecoveryHandlers = createOwnerRecoveryHandlers({ trustedSender, control: harness.ownerRecovery, showMessageBox: options => dialog.showMessageBox(mainWindow, options) });
     ipcMain.handle('relay:review-retained-effect', ownerRecoveryHandlers.review);
     ipcMain.handle('relay:cancel-retained-effect', ownerRecoveryHandlers.cancel);
@@ -649,6 +662,17 @@ if (!app.requestSingleInstanceLock({ headless: launch.headless, background: laun
       }
       liveBrowserDriver()?.personalBrowser?.synchronize();
       return result;
+    });
+    ipcMain.handle('relay:browser-window', (event, request) => {
+      if (!trustedSender(event) || !request || typeof request !== 'object'
+        || Array.isArray(request) || Object.keys(request).some(key => !['action', 'tabId'].includes(key))
+        || request.action !== 'show' || typeof request.tabId !== 'string')
+        throw new Error('Choose a current conversation browser tab.');
+      return conversationBrowserWindows.showForTab(request.tabId);
+    });
+    ipcMain.handle('relay:conversation-browser', (event, request) => {
+      if (!conversationBrowserWindows) throw new Error('The conversation browser is unavailable.');
+      return conversationBrowserWindows.perform(event.sender, request);
     });
     ipcMain.handle('relay:browser-personal', (event, request) => {
       if (!trustedSender(event)) throw new Error('Personal browser requests must come from BLACKICE.');

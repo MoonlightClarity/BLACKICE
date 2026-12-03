@@ -122,6 +122,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     '<button type="button" id="next-browser-reload" aria-label="Reload page" title="Reload page (Ctrl+R)">↻</button>',
     '<input class="next-field" type="text" id="next-browser-url" autocomplete="url" spellcheck="false" inputmode="url" aria-label="Website address" placeholder="Search or enter a website address">',
     '<button type="submit" id="next-browser-go" class="next-primary">Go</button>',
+    '<button type="button" id="next-browser-window" title="Open this conversation in its own browser window">Window</button>',
     '<button type="button" id="next-browser-new" aria-label="New tab" title="New tab (Ctrl+T)">+ Tab</button>',
     '<button type="button" id="next-browser-passwords">Passwords</button>',
     '<button type="button" id="next-browser-tools-toggle" aria-expanded="false" aria-controls="next-browser-tools">Tools</button>',
@@ -151,6 +152,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     tabs:$('next-browser-tabs'),url:$('next-browser-url'),form:$('next-browser-form'),
     back:$('next-browser-back'),forward:$('next-browser-forward'),reload:$('next-browser-reload'),
     go:$('next-browser-go'),newTab:$('next-browser-new'),closeAll:$('next-browser-close-all'),page:$('next-browser-native-page'),
+    separateWindow:$('next-browser-window'),
     siteNotice:$('next-browser-site-notice'),status:$('next-browser-status'),downloads:$('next-browser-downloads'),downloadsToggle:$('next-browser-downloads-toggle'),
     auth:$('next-browser-auth'),authTitle:$('next-browser-auth-title'),authRealm:$('next-browser-auth-realm'),
     authUser:$('next-browser-auth-user'),authPassword:$('next-browser-auth-password'),authSubmit:$('next-browser-auth-submit'),
@@ -169,6 +171,12 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     ['go','go','Go to address'],['tools-toggle','tools','Browser tools'],['downloads-toggle','download','Downloads'],
     ['close','close','Close tab'],['refresh','reload','Refresh tabs'],['inspect','read','Read page'],['shot','camera','Refresh view']
   ]){const button=$('next-browser-'+id);if(button)browserIconButton(button,icon,label,button.title||label);}
+  ui.separateWindow.hidden=typeof bridge.browserWindow!=='function';
+  ui.separateWindow.addEventListener('click',async()=>{
+    const tab=current();if(!tab?.owner?.taskId||busy)return;
+    try{await bridge.browserWindow({action:'show',tabId:tab.tabId});}
+    catch(error){notice(error.message||'Conversation window could not be opened.',true);}
+  });
   $('next-browser-passwords').hidden=typeof onNavigate!=='function';
   $('next-browser-passwords').addEventListener('click',()=>onNavigate?.('settings',{settingsSection:'passwords'}));
   let active=false,destroyed=false,selected=null,tabs=[],downloads=[],busy=false,openingBlank=null,
@@ -371,6 +379,8 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     ui.back.disabled=busy||!tab||tab.canGoBack===false;
     ui.forward.disabled=busy||!tab||tab.canGoForward===false;
     ui.reload.disabled=busy||!tab;
+    ui.separateWindow.hidden=typeof bridge.browserWindow!=='function'||!tab?.owner?.taskId;
+    ui.separateWindow.disabled=busy;
     ui.go.disabled=busy||Boolean(openingBlank);ui.newTab.disabled=false;ui.closeAll.disabled=busy||tabs.length===0;
     if(paintKey!==emptyKey){
       emptyKey=paintKey;ui.page.replaceChildren();ui.page.dataset.attached='false';

@@ -4,9 +4,9 @@ const error = (message, code, dispatched, cause) => Object.assign(new Error(mess
 
 /** Open the existing native page inside BLACKICE; never focus or launch an OS window. */
 export function requestBrowserHandoff({driver,host,tab,args,signal,timeoutMs=15000,
-  sendToRenderer=id=>host.webContents.send('relay:browser-handoff',id)} = {}) {
+  surface=driver?.surface, sendToRenderer=id=>host.webContents.send('relay:browser-handoff',id)} = {}) {
   const unavailable = message => error(message,'BROWSER_HANDOFF_UNAVAILABLE',false);
-  if (!driver?.surface || !host || host.isDestroyed?.() || !host.webContents || host.webContents.isDestroyed?.())
+  if (!surface || !host || host.isDestroyed?.() || !host.webContents || host.webContents.isDestroyed?.())
     return Promise.reject(unavailable('The BLACKICE Browser workspace is unavailable.'));
   const contents = tab?.window?.webContents;
   if (!contents || tab.pendingURL || !tab.window.liveSurface || tab.window.isDestroyed?.() || contents.isDestroyed?.())
@@ -15,7 +15,12 @@ export function requestBrowserHandoff({driver,host,tab,args,signal,timeoutMs=150
     return Promise.reject(error(cause.message,cause.code || 'BROWSER_INPUT_DOCUMENT_CHANGED',false,cause));
   }
   if (signal?.aborted) return Promise.reject(Object.assign(error('Browser handoff cancelled.','ABORT_ERR',false),{name:'AbortError'}));
-  pending.get(driver)?.();
+  // Pending handoffs are independent across conversations. A newer request
+  // supersedes only that conversation's previous unresolved handoff.
+  let scopes = pending.get(driver);
+  if (!scopes) { scopes = new Map(); pending.set(driver, scopes); }
+  const scope = tab?.owner?.taskId || 'personal';
+  scopes.get(scope)?.();
   return new Promise((resolve,reject) => {
     let settled=false,dispatched=false,checking=false,timer;
     const ownerBefore=JSON.stringify(tab.owner || null);
@@ -23,7 +28,7 @@ export function requestBrowserHandoff({driver,host,tab,args,signal,timeoutMs=150
       clearTimeout(timer);driver.removeListener('changed',observe);
       contents.removeListener?.('destroyed',closed);host.removeListener?.('closed',closed);
       signal?.removeEventListener('abort',aborted);
-      if(pending.get(driver)===superseded)pending.delete(driver);
+      if(scopes.get(scope)===superseded)scopes.delete(scope);
     };
     const fail=(cause,code)=>{if(settled)return;settled=true;cleanup();
       reject(error(cause?.message || String(cause),code || cause?.code || 'BROWSER_HANDOFF_FAILED',dispatched,cause));};
@@ -36,7 +41,7 @@ export function requestBrowserHandoff({driver,host,tab,args,signal,timeoutMs=150
         throw error('The live page changed during handoff. Inspect its current identity.','BROWSER_INPUT_DOCUMENT_CHANGED',dispatched);
       driver.assertInputDocument(tab,args);
     };
-    const attached=()=>{const surface=driver.surface.status();return surface.attached===true && surface.tabId===tab.id;};
+    const attached=()=>{const state=surface.status();return state.attached===true && state.tabId===tab.id;};
     const observe=()=>{
       if(settled || checking)return;
       try{unchanged();if(!attached())return;}catch(cause){fail(cause);return;}
@@ -54,7 +59,7 @@ export function requestBrowserHandoff({driver,host,tab,args,signal,timeoutMs=150
       },cause=>{checking=false;fail(cause);});
     };
     driver.on('changed',observe);contents.once?.('destroyed',closed);host.once?.('closed',closed);
-    signal?.addEventListener('abort',aborted,{once:true});pending.set(driver,superseded);
+    signal?.addEventListener('abort',aborted,{once:true});scopes.set(scope,superseded);
     timer=setTimeout(()=>fail(new Error('The Browser workspace was requested, but attachment was not confirmed. Inspect the current tab before another handoff.'),'BROWSER_HANDOFF_NOT_CONFIRMED'),timeoutMs);
     try{unchanged();dispatched=true;Promise.resolve(sendToRenderer(tab.id)).catch(cause=>fail(cause));}
     catch(cause){fail(cause);}
