@@ -13,6 +13,11 @@ const body=result=>JSON.parse(result.contentItems.find(item=>item.type==='inputT
 
 test('native browser guidance names executable scroll, upload and recording fields',()=>{
   assert.match(BROWSER_TOOL.description,/omit view for text/i);
+  assert.match(BROWSER_TOOL.description,/scroll\(ref,direction/);
+  assert.doesNotMatch(BROWSER_TOOL.description,/ref-scroll/i,'Do not advertise a nonexistent browser action.');
+  assert.ok(BROWSER_TOOL.inputSchema.properties.action.enum.includes('scroll'));
+  assert.ok(!BROWSER_TOOL.inputSchema.properties.action.enum.includes('ref-scroll'));
+  assert.match(BROWSER_TOOL.inputSchema.properties.key.description,/one printable ASCII character/);
   assert.match(BROWSER_TOOL.description,/action:"scroll"[^.]*deltaX[^.]*deltaY/);
   assert.match(BROWSER_TOOL.description,/coordinate[^.]*observationReceipt/i);
   assert.match(BROWSER_TOOL.description,/paths:\[absolutePath\]/);
