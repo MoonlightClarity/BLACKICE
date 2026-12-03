@@ -2,15 +2,15 @@
     "format":  1,
     "version":  "2.40.101",
     "publish":  true,
-    "appFingerprint":  "6d7abd6cfeb9a698e914590b9bcf18de9ebf44c8fd0d674161624bac6a063ce9",
+    "appFingerprint":  "7f790b6eabb96865fbcfe1c1a03c18a5c15de26780e5b662440b7b583d679f1f",
     "sourceTestReceipt":  "verification/windows-source-publication-2.40.101.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
                           "reviewedVersion":  "2.40.101",
-                          "reviewedAppFingerprint":  "6d7abd6cfeb9a698e914590b9bcf18de9ebf44c8fd0d674161624bac6a063ce9",
+                          "reviewedAppFingerprint":  "7f790b6eabb96865fbcfe1c1a03c18a5c15de26780e5b662440b7b583d679f1f",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "Operator-reviewed source 6d5ab7c43be130227163581b0f6692c3beded180 includes accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. Canonical checkout retains 89 uncommitted entries, preserved separately and not represented in this source. Windows Node v24.22.2 source qualification: 12236 passed, 0 failed, 0 required skipped, 12 named optional skipped; 1198 test files and 2498 verified source records. Windows installer and installed runtime require independent GitHub release checks."
+                          "note":  "Operator-reviewed source 01cd76264ed1d1a44a62b0eb3d218f878250662d includes accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. Canonical checkout retains 89 uncommitted entries, preserved separately and not represented in this source. Windows Node v24.22.2 source qualification: 12236 passed, 0 failed, 0 required skipped, 12 named optional skipped; 1198 test files and 2498 verified source records. Windows installer and installed runtime require independent GitHub release checks."
                       }
 }
