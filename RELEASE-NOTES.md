@@ -2,15 +2,16 @@
 
 This file describes the current Windows release. Earlier changes and installer evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
 
-## BLACKICE 2.40.100 — Truthful instruction status and accurate browser tool guidance
+## BLACKICE 2.40.100 — Instruction transparency, browser guidance and Goal receipts
 
 - The Runtime editor now distinguishes saved common Instructions from what the execution layer actually delivers. It reports when a replacement is active, when the intended Instructions are disabled, and when effective delivery cannot be verified, instead of implying that saved text was sent.
 - The native browser tool description no longer advertises the nonexistent `ref-scroll` action. It directs agents to the supported `scroll` action with an observed region reference and direction, or an ordinary page/coordinate scroll.
+- Native Goal controls now return bounded run identifiers and status instead of the full internal engine run. Resume/replay receipts no longer fail to serialize after a successful control because of cyclic references or oversized internal state.
 - These are tool-contract and status-reporting fixes. The browser's document, reference, focus and covered-target safety checks remain enforced; a rejected action is not counted as a completed submission.
 
 ### Verification and limits
 
-Focused Runtime and browser contract regressions exercise the corrected status and tool guidance. The Windows source and installer qualification are separately bound to the exact release candidate. Existing saved conversations and job-application receipts remain user data and are not reset by these changes.
+Focused Runtime, browser contract and Goal-control regressions exercise the corrected status, tool guidance and bounded run receipts. The Windows source and installer qualification are separately bound to the exact release candidate. Existing saved conversations and job-application receipts remain user data and are not reset by these changes.
 
 ## BLACKICE 2.40.99 — Goal recovery, current captures, and PowerPoint reading
 
