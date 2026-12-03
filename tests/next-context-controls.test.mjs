@@ -786,25 +786,22 @@ test('legacy ordinary Chat displays the current Past Chats default and submits o
  assert.equal(sent[1].pastChats,'on');
 });
 
-test('a verified runtime diagnostic appears live, is scoped to the selected turn and can be dismissed without a tool call',async t=>{
- const f=await chatFixture(t);
- await f.open('a');
- const alarm=f.$('#next-chat-diagnostic-alarm'),message=f.$('#next-chat-diagnostic-message');
- const data={revision:1,rows:[{tool:'relay_browser',action:'click',code:'BROWSER_REF_STALE',knownNotDispatched:true,count:1,message:'PRIVATE secret'}]};
- assert.equal(alarm.hidden,true);
- const original=f.calls.length;
- f.emit({type:'diagnostic.alarm',runId:'b',data});assert.equal(alarm.hidden,true);
- f.emit({type:'diagnostic.alarm',runId:'a',data});assert.equal(alarm.hidden,false);
- assert.match(message.textContent,/Browser tool failed.*No page input was dispatched.*may have changed/);
- assert.doesNotMatch(message.textContent,/PRIVATE secret/);
- await f.$('#next-chat-diagnostic-dismiss').dispatch('click');
- assert.equal(alarm.hidden,true);
- f.emit({type:'diagnostic.alarm',runId:'a',data:{...data,revision:2,rows:[{...data.rows[0],count:2}]}});
- assert.match(message.textContent,/Repeated 2 times/);assert.equal(alarm.hidden,false);
- f.emit({type:'diagnostic.alarm',runId:'a',data});assert.match(message.textContent,/Repeated 2 times/);
- assert.equal(f.calls.length,original,'a diagnostic never initiates recovery or another tool action');
+test('live diagnostic events remain quiet and never trigger extra tool calls',async t=>{
+  const f=await chatFixture(t);
+  await f.open('a');
+  const data={revision:1,rows:[{tool:'relay_browser',action:'click',code:'BROWSER_REF_STALE',knownNotDispatched:true,count:1,message:'PRIVATE secret'}]};
+  const original=f.calls.length;
+  assert.equal(f.$('#next-chat-diagnostic-alarm'),null,'no live diagnostic notification is mounted');
+  assert.equal(f.$('#next-chat-diagnostic-message'),null);
+  f.emit({type:'diagnostic.alarm',runId:'b',data});
+  f.emit({type:'diagnostic.alarm',runId:'a',data});
+  f.emit({type:'diagnostic.alarm',runId:'a',data:{...data,revision:2,rows:[{...data.rows[0],count:2}]}});
+  f.emit({type:'diagnostic.alarm',runId:'a',data});
+  assert.equal(f.$('#next-chat-diagnostic-alarm'),null,'repeated failures never display an alarm');
+  assert.doesNotMatch(f.$('#next-chat').textContent,/PRIVATE secret|Browser tool failed/);
+  assert.equal(f.calls.length,original,'diagnostics do not initiate recovery or any other tool action');
+  // Separate Receipts tests cover durable per-call evidence; this asserts notification behavior only.
 });
-
 test('Chat exposes normal and Long Context model choices without a separate settings panel',async t=>{
   const f=await chatFixture(t,{continueResponse:({body,families})=>{
     const next=saved('b-next',body.context,{taskId:'b'});
