@@ -12,7 +12,7 @@ The guiding principle is **user sovereignty**: follow your intent, make delegate
 
 - **Work alongside your agent.** Browse in one tab while the agent works in another.
 - **Keep longer tasks moving.** Goals can continue across turns, including overnight while BLACKICE and the computer stay awake.
-- **Inspect and change how it works.** Saved action records show tool results and failures. Runtime lets you edit instructions, skills, and the descriptions models receive for internal tools.
+- **Inspect and change how it works.** Saved action records show tool results and failures. Not all tool failures are bugs. Runtime lets you edit instructions, skills, and the descriptions models receive for internal tools.
 - **Connect in either direction.** BLACKICE can use external MCP tools, and another assistant can call BLACKICE's tools. MCP is the connection protocol used for those tools.
 
 ## Get started
