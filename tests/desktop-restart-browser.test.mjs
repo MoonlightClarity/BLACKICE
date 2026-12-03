@@ -136,7 +136,8 @@ test('ordinary desktop quit closes the harness without persisting an emergency p
   const recordingCalls = [], recoveryStarted = held(), recoveryClosed = held(), developerStarted = held(), developerClosed = held();
   const browserRecoveryRecordings = { close: async () => { recordingCalls.push('recovery-start'); recoveryStarted.resolve(); await recoveryClosed.promise; recordingCalls.push('recovery-closed'); } };
   const browserRecordings = { close: async () => { recordingCalls.push('developer-start'); developerStarted.resolve(); await developerClosed.promise; recordingCalls.push('developer-closed'); } };
-  const {shutdown} = new Function('harness','diagnostics','profile','browserRecoveryRecordings','browserRecordings',`
+  const conversationWindowRegistry = { closeAll: () => recordingCalls.push('browser-windows-closed') };
+  const {shutdown} = new Function('harness','diagnostics','profile','browserRecoveryRecordings','browserRecordings','conversationBrowserWindows',`
     let shutdownPromise, runtimeRecord, windowSaveTimer, restartReady, desktopRestart, rendererRecovery;
     const runtimeWriteChain=Promise.resolve(), restartClosing=false;
     const noop=()=>{};
@@ -147,7 +148,7 @@ test('ordinary desktop quit closes the harness without persisting an emergency p
     const app={getPath:()=>profile}, session={};
     ${source}
     return {shutdown};
-  `)(f.app,diag,f.directory,browserRecoveryRecordings,browserRecordings);
+  `)(f.app,diag,f.directory,browserRecoveryRecordings,browserRecordings,conversationWindowRegistry);
   const beforeOperations=f.app.operations.status(),beforeInbox=f.app.inbox.status();
   assert.equal(beforeOperations.retired,true);
   assert.equal(beforeOperations.readOnly,true);
@@ -159,18 +160,18 @@ test('ordinary desktop quit closes the harness without persisting an emergency p
   try {
     await recoveryStarted.promise;
     assert.equal(settled, false);
-    assert.deepEqual(recordingCalls, ['recovery-start']);
+    assert.deepEqual(recordingCalls, ['browser-windows-closed', 'recovery-start']);
     assert.equal(f.effects.includes('close'), false, 'Harness close must wait for the ordinary recording service.');
     recoveryClosed.resolve();
     await developerStarted.promise;
     assert.equal(settled, false);
-    assert.deepEqual(recordingCalls, ['recovery-start', 'recovery-closed', 'developer-start']);
+    assert.deepEqual(recordingCalls, ['browser-windows-closed', 'recovery-start', 'recovery-closed', 'developer-start']);
     assert.equal(f.effects.includes('close'), false, 'Harness close must also wait for developer recordings.');
   } finally {
     recoveryClosed.resolve(); developerClosed.resolve();
     await pending;
   }
-  assert.deepEqual(recordingCalls, ['recovery-start', 'recovery-closed', 'developer-start', 'developer-closed']);
+  assert.deepEqual(recordingCalls, ['browser-windows-closed', 'recovery-start', 'recovery-closed', 'developer-start', 'developer-closed']);
   assert.equal(await readFile(operationsFile,'utf8'),operationsArchive,'Ordinary quit must not rewrite retired schedule history or persist an emergency pause.');
   const dir=path.join(f.directory,'data');
   for(const file of ['operations.json','inbox.json']){
