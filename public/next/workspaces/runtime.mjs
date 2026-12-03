@@ -8,6 +8,27 @@ const enc=value=>encodeURIComponent(value);
 const RUNTIME_SKILL_PAGE_SIZE=200;
 const RUNTIME_ROWS_PER_PAGE=50;
 const sourceLabel=item=>item.catalog==='installed'?(item.source==='user'?'Owner edit · Installed library':'Installed library'):(item.source||'');
+function coreDeliveryStatus(layer,source){
+ const unknown={state:'unknown',text:'Unknown — current instruction delivery is unverified. Refresh to check the saved source and layer configuration.'};
+ if(!layer||typeof source?.content!=='string'||!Number.isSafeInteger(source.revision)||
+  typeof source.hash!=='string'||!source.hash||typeof layer.text!=='string'||
+  layer.defaultText!==source.content||
+  layer.sourceRevision!==undefined&&layer.sourceRevision!==source.revision||
+  layer.sourceHash!==undefined&&layer.sourceHash!==source.hash)return unknown;
+ if(layer.enabled===false&&layer.mode==='disabled'&&layer.text===''&&typeof layer.inactiveText==='string')
+  return{state:'disabled',text:'Disabled — these Instructions are not sent to the model.'+
+   (layer.inactiveText===source.content?' The retained text matches the current saved Instructions.':
+    ' Enabling this layer would use retained replacement text that differs from the current saved Instructions.')};
+ if(layer.enabled===true&&layer.mode==='replacement')
+  return{state:'replaced',text:'Replaced — this layer uses an explicit replacement that '+
+   (layer.text===source.content?'matches':'differs from')+' the current saved Instructions.'+
+   (layer.text.trim()?'':' The replacement is empty; no instruction text is sent.')};
+ if(layer.enabled===true&&layer.mode==='default'&&layer.text===source.content)
+  return{state:'active',text:source.content.trim()?'Active — this layer uses the current saved Instructions.':
+   'Active — the current saved source is empty; no instruction text is sent.'};
+ return unknown;
+}
+
 export async function readRuntimeSkillPages(api,{source='all',isCurrent=()=>true}={}){
  const entries=[],ids=new Set();let offset=0,first;
  for(;;){
@@ -116,6 +137,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   </aside><section class="next-card next-skills-inspector" aria-label="Runtime item">
    <h2 id="runtime-heading">Select a runtime item</h2>
    <p id="runtime-source" class="next-help"></p>
+   <p id="runtime-core-delivery" class="next-help" role="status" aria-live="polite" hidden></p>
    <div id="runtime-placement" class="runtime-placement" hidden>
     <label class="next-label" for="runtime-move-target">Category<select id="runtime-move-target" class="next-field"></select></label>
     <button id="runtime-move" type="button">Move</button>
@@ -181,7 +203,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
  </div></div>`;
  const $=id=>mount.querySelector('#runtime-'+id);
  let active=false,destroyed=false,loading=false,saving=false,epoch=0,selected=null,pendingSelection=null,items=[],revisions={layer:0,tool:0},
-  core=null,coreDefault=null,current=null,editDrafts=new Map(),confirmation=null,
+  core=null,coreDefault=null,coreDelivery=coreDeliveryStatus(),current=null,editDrafts=new Map(),confirmation=null,
   organization=null,organizationReady=false,organizing=false,categoryParent=null,orgEpoch=0,
   newKind='skill',newDrafts=new Map(),newContext=null,newReturnSelection=null,createdEntry=null,uncertainCreation=null,lastLoadError='';
  const expanded=new Set(GROUPS.filter(([id])=>id!=='deleted').map(([id])=>ROOT(id)));
@@ -201,6 +223,10 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   };
  }
  const status=(message,save=false)=>{$(save?'save-status':'status').textContent=message;};
+ function paintCoreDelivery(){
+  const node=$('core-delivery');node.dataset.state=coreDelivery.state;node.textContent=coreDelivery.text;
+  node.hidden=selected!==key('layer','core');
+ }
  const draft=()=>{if(!current)return;if(changed())editDrafts.set(current.item.key,readFields());
    else editDrafts.delete(current.item.key);};
  function controls(){
@@ -415,6 +441,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   selected=key;
   const item=selectedItem();
   $('new-form').hidden=true;$('delete-confirm').hidden=true;confirmation=null;
+  paintCoreDelivery();
   if(item)reveal(item);
   paint();
   if(!item){hideEditors();$('heading').textContent='Select a runtime item';return false;}
@@ -491,7 +518,8 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
  async function load(){
   if(!active||saving||organizing||destroyed)return null;
   const restoreNew=!$('new-form').hidden;rememberNewDraft();lastLoadError='';
-  const token=++epoch;loading=true;controls();status('Loading current runtime instructions and tools…');
+  const token=++epoch;loading=true;coreDelivery=coreDeliveryStatus();paintCoreDelivery();
+  controls();status('Loading current runtime instructions and tools…');
   try{
    const [layer,tool,skill,deleted,ownerCore,ownerCoreDefault,org]=await Promise.all([
     api('/api/execution-layers','GET'),
@@ -507,6 +535,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
    if(org.value){organization=org.value;organizationReady=true;$('organization-status').textContent='';}
    else{organizationReady=false;$('organization-status').textContent='Category organization unavailable: '+err(org.error)+'. Runtime items can still be edited.';}
    const coreRow=layer.layers.find(item=>item.id==='core');
+   coreDelivery=coreDeliveryStatus(coreRow,ownerCore);paintCoreDelivery();
    if(coreRow){coreRow.defaultText=ownerCoreDefault.content;
     coreRow.sourceRevision=ownerCore.revision;coreRow.sourceHash=ownerCore.hash;}
    revisions={layer:layer.revision,tool:tool.revision};items=groupCatalog({layer,tool,skill,deleted});
@@ -528,12 +557,14 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
    return true;
   }catch(error){
    if(destroyed||!active||token!==epoch)return null;
-   lastLoadError=err(error);status(lastLoadError);loading=false;controls();return false;
+   lastLoadError=err(error);coreDelivery=coreDeliveryStatus();paintCoreDelivery();
+   status(lastLoadError);loading=false;controls();return false;
   }
  }
  async function mutate(action){
   if(!current||saving||loading)return;
   const item=current.item,values=readFields(),savedSnapshot=current.snapshot;
+  if(item.kind==='layer'&&item.id==='core'){coreDelivery=coreDeliveryStatus();paintCoreDelivery();}
   saving=true;controls();status('Saving '+item.name+'…',true);
   let partialCoreWrite=false;
   try{
@@ -564,9 +595,12 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
     const body=values.title!==savedSnapshot.title?skillWithTitle(values.text,values.title.trim()):values.text;
     await api('/api/skills/'+enc(item.id),'POST',{expectedRevision:values.revision,content:body});
    }
-   editDrafts.delete(item.key);current=null;notify('Runtime item saved.');saving=false;await load();
+   editDrafts.delete(item.key);current=null;notify('Runtime item saved.');saving=false;
+   const refreshed=await load();
+   if(refreshed===null)return;
    if(pendingSelection){const target=pendingSelection;pendingSelection=null;await select(target);}
-   status(item.name+' saved for future turns.',true);
+   status(item.name+' saved. '+(item.kind==='layer'&&item.id==='core'?coreDelivery.text:
+    refreshed?'Changes are available for future turns.':'Current runtime state is unverified. Refresh to check.'),true);
   }catch(error){status(partialCoreWrite
    ?'Canonical system instructions were saved, but the effective layer update failed. The model may still receive an older instruction override. Reload and reconcile. The current draft was retained. '+err(error)
    :err(error)+' The current draft was retained.',true);saving=false;controls();}
@@ -682,7 +716,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   $('new-text').maxLength=kind==='layer'?24000:200000;
   $('new-text-label').textContent=kind==='skill'?'Markdown instructions':'Instructions';
   $('heading').textContent=createdEntry?'Item created':kind==='skill'?'New skill or method':kind==='layer'?'New instruction':'Configure an internal tool';
-  $('source').textContent='';
+  $('source').textContent='';$('core-delivery').hidden=true;
   $('new-help').textContent=kind==='skill'?'Add reusable instructions as Markdown. The name becomes the document heading.':
    kind==='layer'?'Add an instruction for future model turns.'+(!organizationReady&&!createdEntry?' Refresh to load category organization before creating it.':''):
    'Internal tools are provided by BLACKICE. Choose an existing tool to edit its model-facing description, input guidance, or enabled state.';

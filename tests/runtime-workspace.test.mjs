@@ -402,3 +402,137 @@ test('Runtime reports a partially saved core edit after an execution-layer confl
  await wait(()=>layers.project('core','NEW_CANONICAL_BUT_PENDING_EFFECTIVE').text===
   'NEW_CANONICAL_BUT_PENDING_EFFECTIVE','effective override synchronized on retry');
 });
+
+
+async function coreDeliveryFixture(t,{replacement,disabled=false,initial='OWNER_CURRENT_CORE'}={}){
+ const dataDir=await env(t);
+ const ownerCore=await new InstructionStore({dataDir,defaultContent:initial}).init();
+ const layers=await new ExecutionLayerOverrides({dataDir}).init();
+ t.after(()=>ownerCore.close());
+ const definitions=async()=>{
+  const source=await ownerCore.read();
+  return[{id:'core',title:'System instructions',source:'instruction-store',role:'developer',
+   text:source.content,sourceRevision:source.revision,sourceHash:source.hash}];
+ };
+ if(replacement!==undefined)await layers.save({action:'replace',id:'core',text:replacement,
+  expectedRevision:layers.revision},await definitions());
+ if(disabled)await layers.save({action:'disable',id:'core',expectedRevision:layers.revision},await definitions());
+ const calls=[];
+ let readLayer=value=>value;
+ const api=async(route,method='GET',body)=>{
+  calls.push({route,method,body});
+  if(route==='/api/execution-layers')return method==='GET'
+   ?readLayer(layers.list(await definitions())):layers.save(body,await definitions());
+  if(route==='/api/instructions/core')return method==='GET'?ownerCore.read():ownerCore.update(body);
+  if(route==='/api/instructions/core/versions/0')return ownerCore.readVersion(0);
+  if(route==='/api/tool-descriptions')return{revision:0,tools:[]};
+  if(route==='/api/skills'||route==='/api/skills?source=deleted')return{entries:[]};
+  throw Error('Unexpected Runtime fixture request '+route);
+ };
+ const f=planningDOM(t),ui=createRuntimeWorkspace({mount:f.mount,api});
+ t.after(()=>ui.destroy());ui.enter();
+ await wait(()=>f.$('#runtime-text').value===(replacement??initial),'core editor loaded');
+ return{f,ui,ownerCore,layers,definitions,calls,setLayerRead:callback=>{readLayer=callback;}};
+}
+
+test('Runtime core delivery status distinguishes current source, replacements and stale source identity',async t=>{
+ const {f,layers,definitions,setLayerRead}=await coreDeliveryFixture(t);
+ const delivery=()=>f.$('#runtime-core-delivery');
+ assert.ok(delivery(),'core delivery status remains visible alongside save messages');
+ assert.equal(delivery().dataset.state,'active');
+ assert.match(delivery().textContent,/current saved/i);
+ await layers.save({action:'replace',id:'core',text:'DIFFERENT_EFFECTIVE_REPLACEMENT',
+  expectedRevision:layers.revision},await definitions());
+ await f.click('#runtime-refresh');
+ await wait(()=>f.$('#runtime-text').value==='DIFFERENT_EFFECTIVE_REPLACEMENT','replacement loaded');
+ assert.equal(delivery().dataset.state,'replaced');
+ assert.match(delivery().textContent,/different|differs/i);
+ setLayerRead(value=>({...value,layers:value.layers.map(layer=>({...layer,sourceHash:'stale-source-hash'}))}));
+ await f.click('#runtime-refresh');
+ await wait(()=>delivery().dataset.state==='unknown'&&!f.$('#runtime-text').disabled,'stale source identity disclosed');
+ assert.doesNotMatch(delivery().textContent,/current saved.*(active|sent)/i);
+ setLayerRead(value=>({...value,layers:value.layers.map(layer=>({...layer,sourceRevision:layer.sourceRevision+1}))}));
+ await f.click('#runtime-refresh');
+ await wait(()=>delivery().dataset.state==='unknown'&&!f.$('#runtime-text').disabled,'stale source revision disclosed');
+ setLayerRead(value=>({...value,layers:[]}));
+ await f.click('#runtime-refresh');
+ await wait(()=>delivery().dataset.state==='unknown'&&!f.$('#runtime-text').disabled,
+  'missing source cannot retain verified delivery');
+ assert.equal(delivery().dataset.state,'unknown');
+});
+
+test('Runtime disabled core save preserves the retained replacement and truthfully reports no delivery',async t=>{
+ const {f,ownerCore,layers,definitions,calls}=await coreDeliveryFixture(t,{
+  replacement:'OLDER_DISABLED_REPLACEMENT',disabled:true});
+ const delivery=()=>f.$('#runtime-core-delivery');
+ assert.ok(delivery(),'disabled core has a persistent delivery status');
+ assert.equal(delivery().dataset.state,'disabled');
+ assert.match(delivery().textContent,/not sent/i);
+ assert.match(delivery().textContent,/different|differs/i);
+ const layerRevision=layers.revision;
+ await f.input('#runtime-text','NEW_CANONICAL_WHILE_DISABLED');
+ await f.$('#runtime-editor').dispatch('submit');
+ await wait(async()=> (await ownerCore.read()).content==='NEW_CANONICAL_WHILE_DISABLED','canonical edit saved');
+ await wait(()=>f.$('#runtime-save-status').textContent.startsWith('System instructions saved.'),'save settled');
+ assert.equal(delivery().dataset.state,'disabled');
+ assert.match(f.$('#runtime-save-status').textContent,/disabled|not sent/i);
+ assert.doesNotMatch(f.$('#runtime-save-status').textContent,/saved for future turns/i);
+ assert.equal(f.$('#runtime-enabled').checked,false,'save never enables the layer');
+ const row=layers.list(await definitions()).layers.find(layer=>layer.id==='core');
+ assert.equal(row.enabled,false);
+ assert.equal(row.inactiveText,'OLDER_DISABLED_REPLACEMENT','the explicit retained replacement is preserved');
+ assert.equal(layers.revision,layerRevision,'saving canonical text does not change layer configuration');
+ assert.equal(calls.filter(call=>call.route==='/api/execution-layers'&&call.method!=='GET').length,0,
+  'status rendering never resets, enables or rewrites the explicit override');
+});
+
+test('Runtime reports unknown delivery when a successful core save cannot refresh',async t=>{
+ const {f,ownerCore,setLayerRead,calls}=await coreDeliveryFixture(t);
+ assert.equal(f.$('#runtime-core-delivery')?.dataset.state,'active');
+ setLayerRead(()=>{throw Error('Execution layer read unavailable');});
+ await f.input('#runtime-text','CANONICAL_SAVED_BEFORE_READ_FAILURE');
+ await f.$('#runtime-editor').dispatch('submit');
+ await wait(async()=> (await ownerCore.read()).content==='CANONICAL_SAVED_BEFORE_READ_FAILURE','write succeeded');
+ await wait(()=>f.$('#runtime-save-status').textContent.startsWith('System instructions saved.'),'save acknowledgement settled');
+ assert.equal(f.$('#runtime-core-delivery').dataset.state,'unknown','failed refresh invalidates previous active state');
+ assert.match(f.$('#runtime-save-status').textContent,/unverified|could not verify/i);
+ assert.doesNotMatch(f.$('#runtime-save-status').textContent,/saved for future turns/i);
+ assert.equal(calls.filter(call=>call.route==='/api/instructions/core'&&call.method==='PUT').length,1,
+  'read failure does not retry a completed write');
+});
+
+test('Runtime empty saved core reports that no instruction text is sent',async t=>{
+ const {f}=await coreDeliveryFixture(t,{initial:''});
+ await wait(()=>f.$('#runtime-heading').textContent==='System instructions','empty core loaded');
+ assert.equal(f.$('#runtime-core-delivery')?.dataset.state,'active');
+ assert.match(f.$('#runtime-core-delivery').textContent,/empty/i);
+ assert.match(f.$('#runtime-core-delivery').textContent,/no instruction text/i);
+});
+
+test('Runtime core delivery status hides during Add and returns with the core editor',async t=>{
+ const {f,calls}=await coreDeliveryFixture(t,{replacement:'RETAINED_DISABLED_CORE',disabled:true});
+ const delivery=()=>f.$('#runtime-core-delivery');
+ assert.equal(delivery().hidden,false);
+ assert.equal(delivery().dataset.state,'disabled');
+ const currentStatus=delivery().textContent;
+ await f.click('#runtime-add');
+ assert.equal(f.$('#runtime-new-form').hidden,false);
+ assert.equal(f.$('#runtime-heading').textContent,'New skill or method');
+ assert.equal(delivery().hidden,true,'the core status does not describe a new skill');
+ f.$('#runtime-new-kind').value='layer';
+ await f.$('#runtime-new-kind').dispatch('change');
+ assert.equal(f.$('#runtime-heading').textContent,'New instruction');
+ assert.equal(delivery().hidden,true,'the core status does not describe a new instruction');
+ await f.click('#runtime-new-cancel');
+ await wait(()=>f.$('#runtime-heading').textContent==='System instructions','cancel restores core selection');
+ assert.equal(delivery().hidden,false);
+ assert.equal(delivery().textContent,currentStatus,'cancel restores the verified disabled status');
+ await f.click('#runtime-add');
+ assert.equal(delivery().hidden,true);
+ await f.click('[data-runtime-item="layer:core"]');
+ await wait(()=>!f.$('#runtime-editor').hidden,'core reselected');
+ assert.equal(f.$('#runtime-new-form').hidden,true);
+ assert.equal(delivery().hidden,false);
+ assert.equal(delivery().textContent,currentStatus,'explicit selection restores the same delivery state');
+ assert.equal(calls.filter(call=>call.method!=='GET').length,0,'navigation does not alter instructions or layers');
+});
