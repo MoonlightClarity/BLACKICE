@@ -14,7 +14,6 @@ The guiding principle is **user sovereignty**: follow your intent, make delegate
 - **Keep longer tasks moving.** Goals can continue across turns, including overnight while BLACKICE and the computer stay awake.
 - **Inspect and change how it works.** Saved action records show tool results and failures. Runtime lets you edit instructions, skills, and the descriptions models receive for internal tools.
 - **Connect in either direction.** BLACKICE can use external MCP tools, and another assistant can call BLACKICE's tools. MCP is the connection protocol used for those tools.
-- **Expect development in progress.** BLACKICE is undergoing stability testing. There is no promised date for a stable release. Testing has focused on GPT-6 Luna at Medium reasoning; other models may behave differently.
 
 ## Get started
 
