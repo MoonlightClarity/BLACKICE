@@ -478,7 +478,12 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
       }
       const role = controlRole(el);
       const namedContainer = !!(el.getAttribute('aria-label') || el.getAttribute('aria-labelledby'));
-      const control = (!!role && (namedContainer || !/^(main|navigation|region|list|listitem|article|group|presentation|none|rowgroup|table|grid)$/.test(role))) || el.isContentEditable || el.tabIndex >= 0 || el.tagName === 'CANVAS';
+      // Expose the real scroll containers in modern SPAs whose document root cannot scroll.
+      // They receive ordinary document-bound refs; the agent can select one for scroll(ref).
+      const scrollableY = ['auto','scroll','overlay'].includes(style.overflowY) && el.scrollHeight > el.clientHeight + 1;
+      const scrollableX = ['auto','scroll','overlay'].includes(style.overflowX) && el.scrollWidth > el.clientWidth + 1;
+      const scrollable = el !== document.documentElement && el !== document.body && (scrollableY || scrollableX);
+      const control = (!!role && (namedContainer || !/^(main|navigation|region|list|listitem|article|group|presentation|none|rowgroup|table|grid)$/.test(role))) || el.isContentEditable || el.tabIndex >= 0 || el.tagName === 'CANVAS' || scrollable;
       // Reading every ancestor's innerText/geometry can repeatedly lay out a
       // large feed. Only controls need boxes and accessible names.
       const box = control ? el.getBoundingClientRect() : null;
@@ -496,7 +501,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
         const supportsMaxLength = el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' && ['text','search','tel','url','email','password'].includes(el.type);
         const maxLength = supportsMaxLength && Number.isSafeInteger(el.maxLength) && el.maxLength >= 0 ? el.maxLength : undefined;
         const matches = !query || `${label} ${value ?? ''}`.toLowerCase().includes(needle)
-          || (typeof el.type === 'string' && el.type.toLowerCase().includes(needle));
+          || (typeof el.type === 'string' && el.type.toLowerCase().includes(needle)) || (scrollable && /scroll|region/.test(needle));
         if (matches) {
           // The native host consumes this one control's readback before publishing
           // frames. Only the opaque ref and length limit enter this renderer.
@@ -518,7 +523,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
           const ariaSelected = role === 'option' ? el.getAttribute('aria-selected') : null;
           const ariaReadOnly = el.getAttribute('aria-readonly');
           const interactionRegion = containingRegion(el);
-          items.push({ ref, ...(el === focusedElement ? { focused: true } : {}), ...(interactionRegion ? { interactionRegion } : {}), pointerObservation: observePointer(el, box), dialogContext: dialogContext(el), ...(uploadOnly ? { uploadOnly: true, hidden: true } : {}), role: role || (el.isContentEditable ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : 'element'), name: label, tag: el.tagName.toLowerCase(), ...(el.type ? { type: el.type } : {}), ...(required === undefined ? {} : { required }), ...(value === undefined ? {} : { value: value.slice(0, 300) }), disabled: Boolean(el.disabled || el.matches?.(':disabled') || el.getAttribute('aria-disabled') === 'true'), ...(el.tagName === 'INPUT' && ['radio','checkbox'].includes(el.type) && typeof el.checked === 'boolean' ? { checked: el.checked } : {}),
+          items.push({ ref, ...(el === focusedElement ? { focused: true } : {}), ...(interactionRegion ? { interactionRegion } : {}), pointerObservation: observePointer(el, box), dialogContext: dialogContext(el), ...(uploadOnly ? { uploadOnly: true, hidden: true } : {}), role: role || (el.isContentEditable ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : scrollable ? 'scroll-region' : 'element'), name: label, tag: el.tagName.toLowerCase(), ...(scrollable ? { scrollable: true, scroll: { x: el.scrollLeft, y: el.scrollTop, maxX: Math.max(0, el.scrollWidth - el.clientWidth), maxY: Math.max(0, el.scrollHeight - el.clientHeight) } } : {}), ...(el.type ? { type: el.type } : {}), ...(required === undefined ? {} : { required }), ...(value === undefined ? {} : { value: value.slice(0, 300) }), disabled: Boolean(el.disabled || el.matches?.(':disabled') || el.getAttribute('aria-disabled') === 'true'), ...(el.tagName === 'INPUT' && ['radio','checkbox'].includes(el.type) && typeof el.checked === 'boolean' ? { checked: el.checked } : {}),
             ...(!(el.tagName==='INPUT' && ['checkbox','radio'].includes(el.type)) && ['true','false'].includes(ariaChecked) ? {checked:ariaChecked==='true'} : {}),
             ...(role==='checkbox' && ariaChecked==='mixed' && el.tagName!=='INPUT' ? {checked:'mixed'} : {}),
             ...(['true','false'].includes(ariaSelected) ? {selected:ariaSelected==='true'} : {}),
@@ -617,17 +622,55 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
 }
 
 async function smoothPageScroll(target, top, left, inspectDiagnostics) {
-  // Agent directional scroll is a state change, not a visible animation.
-  // Hidden/parked Chromium surfaces can acknowledge smooth scrolling before
-  // their compositor ever advances. Use one deterministic movement and report
-  // the actual resulting position. Native wheel input retains its own path.
+  // A directional scroll must move the actual content, not just acknowledge
+  // a request to a non-scrollable document root. Modern apps commonly keep
+  // document scrolling disabled and host their feed inside a nested scroller.
+  // Resolve from the visible viewport's hit-tested ancestry, not site names,
+  // selectors, or a guessed application-specific DOM structure.
+  const doc = target?.ownerDocument || globalThis.document;
+  const root = doc?.scrollingElement || doc?.documentElement;
+  const axis = top !== 0 ? 'y' : left !== 0 ? 'x' : null;
+  let destination = target, scrollTarget;
+  const rootExtent = axis === 'y' ? target?.scrollHeight - target?.clientHeight
+    : axis === 'x' ? target?.scrollWidth - target?.clientWidth : 0;
+  if (axis && target === root && Number.isFinite(rootExtent) && rootExtent <= 1
+      && typeof doc?.elementFromPoint === 'function') {
+    const view = doc.defaultView || globalThis;
+    const x = view.innerWidth / 2, y = view.innerHeight / 2;
+    if (Number.isFinite(x) && Number.isFinite(y) && x > 0 && y > 0) {
+      const seen = new Set();
+      let node = doc.elementFromPoint(x, y);
+      for (let depth = 0; node && depth < 64 && !seen.has(node); depth++) {
+        seen.add(node);
+        if (node !== root && node !== doc.body && typeof node.scrollBy === 'function') {
+          const style = view.getComputedStyle(node);
+          const overflow = axis === 'y' ? style.overflowY : style.overflowX;
+          const extent = axis === 'y' ? node.scrollHeight - node.clientHeight : node.scrollWidth - node.clientWidth;
+          const position = axis === 'y' ? node.scrollTop : node.scrollLeft;
+          const delta = axis === 'y' ? top : left;
+          const available = delta > 0 ? extent - position : position;
+          if (['auto','scroll','overlay'].includes(overflow) && Number.isFinite(extent)
+              && Number.isFinite(available) && extent > 1 && available > 0.5) {
+            destination = node;
+            scrollTarget = { source: 'visible-scroll-ancestor', axis,
+              tag: String(node.tagName || '').toLowerCase() };
+            break;
+          }
+        }
+        node = node.assignedSlot || node.parentElement || node.getRootNode?.()?.host || null;
+      }
+    }
+  }
+  // This method never claims movement unless the actual destination's measured
+  // scroll offsets changed. Explicit scroll(ref) retains that exact target.
   const inspect = (kind, options) => {
-    try { return inspectDiagnostics(kind, target, options); }
+    try { return inspectDiagnostics(kind, destination, options); }
     catch { return { diagnosticFailures: [{ stage: 'scroll-position', category: 'exception' }] }; }
   };
   const before = inspect('scroll-before');
-  target.scrollBy({top,left,behavior:'instant'});
-  return {scrollTop:target.scrollTop,scrollLeft:target.scrollLeft,...inspect('scroll-after',{before,top,left})};
+  destination.scrollBy({top,left,behavior:'instant'});
+  return {scrollTop:destination.scrollTop,scrollLeft:destination.scrollLeft,
+    ...(scrollTarget ? {scrollTarget} : {}),...inspect('scroll-after',{before,top,left})};
 }
 
 function elementAction(key, ref, action, args, scrollPage, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics) {
@@ -1041,7 +1084,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   liveTabs() { return [...this.tabs.values()].filter(tab => tab.window && !tab.window.isDestroyed()); }
   status() {
     const live = this.liveTabs();
-    const status = { contained: true, canShow: false, canHandoff: this.liveSurface && typeof this.handoffToUser === 'function', compatibility: { ...this.compatibilityStatus }, protection: this.protection.status(), persistence: { healthy: !this.persistenceError, ...(this.persistenceError ? { error: 'Browser folders and pages could not be saved.' } : {}) }, collections: [...this.collections.values()].map(folder => ({ ...folder })), folders: [...this.folders.values()].map(folder => ({ ...folder })), capacity: { live: live.filter(tab => tab.purpose !== 'chat-mode').length, maxLive: this.maxLiveTabs, saved: this.tabs.size, maxSaved: this.maxSavedTabs, perTaskLive: this.maxTaskTabs }, ownerActiveTabs: Object.fromEntries(this.ownerActiveTabs), tabs: [...this.tabs.values()].map(t => ({ tabId: t.id, documentId: inputDocumentId(t), inUse:t.inUse===true,inUseBy:t.inUse?structuredClone(t.inUseBy):null, collectionId: t.collectionId || null, folderId: t.folderId, parentTabId: t.parentTabId || null, ...(t.owner ? { owner: { ...t.owner } } : {}), ownershipKind: t.owner ? 'ai' : 'user', ...(t.inheritedEffects ? { inheritedEffects: structuredClone(t.inheritedEffects) } : {}), ...(t.externalHandoff?.status === 'pending' ? { effectInFlight: true } : {}), conversationId: t.owner?.conversationId || null, ...(t.humanCreated ? { humanCreated: true } : {}), ...(t.userPinned ? { userPinned: true } : {}), ...(t.adoptionUncertainEffects || t.submissionObservations?.pending?.size || t.externalHandoff && t.externalHandoff.status !== 'handed-to-os' ? { uncertainEffects: true } : {}), ...(t.purpose === 'chat-mode' ? { purpose: 'chat-mode' } : {}), ...(t.providerKeyProtected ? { protectedContent: true } : {}), url: this.tabURL(t), title: this.tabTitle(t), loading: !t.pendingURL && Boolean(t.window?.webContents.isLoading()), canGoBack: t.pendingURL ? t.suspendedNavigation?.index > 0 : Boolean(t.window?.webContents.navigationHistory?.canGoBack?.()), canGoForward: t.pendingURL ? Boolean(t.suspendedNavigation?.entries?.[t.suspendedNavigation.index + 1]) : Boolean(t.window?.webContents.navigationHistory?.canGoForward?.()), visible: Boolean(t.window?.isVisible()), contained: true, canShow: false, protection: this.protection.tabStatus(t.id, this.tabURL(t)), suspended: !t.window || Boolean(t.pendingURL), interactionSettling: t.suspendedWork.size > 0, ...(t.rendererFailure ? { rendererFailure: { ...t.rendererFailure } } : {}), ...(t.siteNotices?.length ? { siteNotices: structuredClone(t.siteNotices) } : {}), ...(t.pendingInteraction ? { pendingInteraction: structuredClone(t.pendingInteraction) } : {}) })), activeTab: this.activeTab, downloads: this.downloads.filter((item, index) => item.status === 'downloading' || index >= this.downloads.length - 20), activeDownloads: this.downloads.filter(item => item.status === 'downloading').length, profile: 'BLACKICE contained browser · saved locally', ...(this.diagnostics ? { diagnostics: this.diagnostics.snapshot() } : {}) };
+    const status = { contained: true, canShow: false, backgroundAutomation: { requiresForeground: false, snapshot: true, screenshot: true, input: true }, canHandoff: this.liveSurface && typeof this.handoffToUser === 'function', compatibility: { ...this.compatibilityStatus }, protection: this.protection.status(), persistence: { healthy: !this.persistenceError, ...(this.persistenceError ? { error: 'Browser folders and pages could not be saved.' } : {}) }, collections: [...this.collections.values()].map(folder => ({ ...folder })), folders: [...this.folders.values()].map(folder => ({ ...folder })), capacity: { live: live.filter(tab => tab.purpose !== 'chat-mode').length, maxLive: this.maxLiveTabs, saved: this.tabs.size, maxSaved: this.maxSavedTabs, perTaskLive: this.maxTaskTabs }, ownerActiveTabs: Object.fromEntries(this.ownerActiveTabs), tabs: [...this.tabs.values()].map(t => ({ tabId: t.id, documentId: inputDocumentId(t), inUse:t.inUse===true,inUseBy:t.inUse?structuredClone(t.inUseBy):null, collectionId: t.collectionId || null, folderId: t.folderId, parentTabId: t.parentTabId || null, ...(t.owner ? { owner: { ...t.owner } } : {}), ownershipKind: t.owner ? 'ai' : 'user', ...(t.inheritedEffects ? { inheritedEffects: structuredClone(t.inheritedEffects) } : {}), ...(t.externalHandoff?.status === 'pending' ? { effectInFlight: true } : {}), conversationId: t.owner?.conversationId || null, ...(t.humanCreated ? { humanCreated: true } : {}), ...(t.userPinned ? { userPinned: true } : {}), ...(t.adoptionUncertainEffects || t.submissionObservations?.pending?.size || t.externalHandoff && t.externalHandoff.status !== 'handed-to-os' ? { uncertainEffects: true } : {}), ...(t.purpose === 'chat-mode' ? { purpose: 'chat-mode' } : {}), ...(t.providerKeyProtected ? { protectedContent: true } : {}), url: this.tabURL(t), title: this.tabTitle(t), loading: !t.pendingURL && Boolean(t.window?.webContents.isLoading()), canGoBack: t.pendingURL ? t.suspendedNavigation?.index > 0 : Boolean(t.window?.webContents.navigationHistory?.canGoBack?.()), canGoForward: t.pendingURL ? Boolean(t.suspendedNavigation?.entries?.[t.suspendedNavigation.index + 1]) : Boolean(t.window?.webContents.navigationHistory?.canGoForward?.()), visible: Boolean(t.window?.isVisible()), contained: true, canShow: false, canOperateInBackground: Boolean(t.window && !t.pendingURL), protection: this.protection.tabStatus(t.id, this.tabURL(t)), suspended: !t.window || Boolean(t.pendingURL), interactionSettling: t.suspendedWork.size > 0, ...(t.rendererFailure ? { rendererFailure: { ...t.rendererFailure } } : {}), ...(t.siteNotices?.length ? { siteNotices: structuredClone(t.siteNotices) } : {}), ...(t.pendingInteraction ? { pendingInteraction: structuredClone(t.pendingInteraction) } : {}) })), activeTab: this.activeTab, downloads: this.downloads.filter((item, index) => item.status === 'downloading' || index >= this.downloads.length - 20), activeDownloads: this.downloads.filter(item => item.status === 'downloading').length, profile: 'BLACKICE contained browser · saved locally', ...(this.diagnostics ? { diagnostics: this.diagnostics.snapshot() } : {}) };
     return decorateStoppedTabAdoption(status, this.stoppedOwnerResolver);
   }
   setActiveOwnerResolver(resolve) { this.activeOwnerResolver = resolve; }
@@ -3724,7 +3767,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       const amount = Math.min(2000, Math.max(1, Number(args.amount) || 450)), direction = args.direction || 'down';
       const movement = { top: ['up','down'].includes(direction) ? amount * (direction === 'up' ? -1 : 1) : 0, left: ['left','right'].includes(direction) ? amount * (direction === 'left' ? -1 : 1) : 0 };
       if (args.ref) receipt = (await this.element(tab, args, 'scroll', signal, movement)).result;
-      else receipt = await bounded(tab.window.webContents.executeJavaScript(`(async()=>{const evidence=await (${smoothPageScroll.toString()})(document.scrollingElement||document.documentElement,${movement.top},${movement.left},${browserActionDiagnostics.toString()});return {scrollY,scrollX,...(evidence.scrollDiagnostic?{scrollDiagnostic:evidence.scrollDiagnostic}:{}),...(evidence.diagnosticFailures?{diagnosticFailures:evidence.diagnosticFailures}:{})};})()`), signal);
+      else receipt = await bounded(tab.window.webContents.executeJavaScript(`(async()=>{const evidence=await (${smoothPageScroll.toString()})(document.scrollingElement||document.documentElement,${movement.top},${movement.left},${browserActionDiagnostics.toString()});return {scrollY,scrollX,...(evidence.scrollDiagnostic?{scrollDiagnostic:evidence.scrollDiagnostic}:{}),...(evidence.scrollTarget?{scrollTarget:evidence.scrollTarget,scrollTop:evidence.scrollTop,scrollLeft:evidence.scrollLeft}:{}),...(evidence.diagnosticFailures?{diagnosticFailures:evidence.diagnosticFailures}:{})};})()`), signal);
     }
     if (args.action === 'upload') {
       const invalid = message => capacityError(message, 'BROWSER_VALIDATION');
@@ -3916,7 +3959,8 @@ export class ElectronBrowserDriver extends EventEmitter {
     }
     const editOutcome = fieldEdit && !result.protectedContent
       ? browserFieldEditOutcome(args.action, fieldEdit.expected, fieldEdit.observed, receipt) : {};
-    return { ...result, ...(resumed && tab.resumeObservation ? { resume: tab.resumeObservation } : {}), ...(receipt ? { receipt } : {}), ...editOutcome,
+    return { ...result, ...(resumed && tab.resumeObservation ? { resume: tab.resumeObservation } : {}), ...(receipt ? { receipt } : {}),
+      ...(args.action === 'scroll' && receipt?.scrollDiagnostic?.noMovement === true ? { scrollOutcome: { moved: false, next: 'The observed scroll container did not move. Inspect current frames[].elements[] for scrollable:true and scroll(ref) on the relevant container; alternatively use a wheel scroll at an observed point inside the content pane. Use a live screenshot or recording(status/frame) to locate the intended control. Do not repeat the identical no-effect scroll.' } } : {}), ...editOutcome,
       ...(inputCompleted ? {actionDispatched:true,inputDispatched:true} : {}),
       ...(capacityReclamation ? {capacityReclamation} : {}), tabs: this.status().tabs };
     } catch (reason) {

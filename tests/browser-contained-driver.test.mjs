@@ -964,6 +964,109 @@ async function observedSelectFixture(t, names) {
   return { driver, tab, frame, context, document, controls };
 }
 
+test('an agent no-effect scroll attaches a live screenshot and a task-owned recent recording without input replay', async t => {
+  const { driver, windows } = await fixture(t), owner = taskOwner('visual-scroll');
+  let opened, screenshotReads = 0, recordingReads = 0;
+  const recordings = { execute: async (args, context) => {
+    assert.equal(args.action, 'recording');
+    assert.equal(args.operation, 'status');
+    assert.equal(context.owner.taskId, owner.taskId);
+    recordingReads++;
+    return { recordings: [{ recordingId: '01234567-89ab-4def-8123-456789abcdef',
+      tabId: opened.tabId, status: 'completed', startedAt: new Date().toISOString(),
+      artifact: { sha256: 'a'.repeat(64) } }] };
+  } };
+  const browser = new BrowserWorkspace({ driver, recordings }); t.after(() => browser.close());
+  opened = await browser.perform({ action: 'open', browser: 'relay', url: 'https://example.test/feed' }, { owner });
+  const original = driver.perform.bind(driver);
+  let scrollCalls = 0;
+  driver.perform = async (args, options) => {
+    if (args.action === 'scroll') {
+      scrollCalls++;
+      return { tabId: opened.tabId, url: opened.url, documentId: opened.documentId,
+        receipt: { scrollDiagnostic: { requestedY: 600, beforeY: 0, afterY: 0, maxY: 0, noMovement: true } },
+        scrollOutcome: { moved: false, next: 'Choose an observed scroll region.' } };
+    }
+    if (args.action === 'screenshot') {
+      screenshotReads++;
+      assert.equal(args.tabId, opened.tabId);
+      assert.equal(args.expectedUrl, opened.url);
+      assert.equal(args.expectedDocumentId, opened.documentId);
+      assert.equal(options.source, 'agent');
+      return { tabId: opened.tabId, url: opened.url, documentId: opened.documentId,
+        viewport: { width: 1280, height: 900, devicePixelRatio: 1 }, imageScale: { x: 1, y: 1 },
+        imageUrl: 'data:image/png;base64,fixture' };
+    }
+    return original(args, options);
+  };
+  const result = await browser.perform({ action: 'scroll', browser: 'relay', tabId: opened.tabId,
+    direction: 'down', amount: 600 }, { owner });
+  assert.equal(scrollCalls, 1, 'The original website scroll is never replayed.');
+  assert.equal(screenshotReads, 1, 'A no-movement result triggers a read-only visual diagnostic.');
+  assert.equal(recordingReads, 1, 'An existing owned recording is discoverable without starting another capture.');
+  assert.equal(result.imageUrl, 'data:image/png;base64,fixture');
+  assert.equal(result.scrollOutcome.moved, false);
+  assert.equal(result.scrollOutcome.visualRecovery.status, 'captured');
+  assert.equal(result.scrollOutcome.recordingReview.nextCall.operation, 'frame');
+  assert.ok(windows.every(window => !window.visible), 'The recovery must not foreground a browser window.');
+});
+
+test('a failed automatic recovery screenshot preserves the scroll receipt and exposes its failure', async t => {
+  const { driver } = await fixture(t), owner = taskOwner('visual-error');
+  const browser = new BrowserWorkspace({ driver }); t.after(() => browser.close());
+  const opened = await browser.perform({ action: 'open', browser: 'relay', url: 'https://example.test/feed' }, { owner });
+  const original = driver.perform.bind(driver);
+  let dispatchedScroll = 0;
+  driver.perform = async (args, options) => {
+    if (args.action === 'scroll') {
+      dispatchedScroll++;
+      return { tabId: opened.tabId, url: opened.url, documentId: opened.documentId,
+        receipt: { scrollDiagnostic: { noMovement: true, beforeY: 0, afterY: 0 } },
+        scrollOutcome: { moved: false } };
+    }
+    if (args.action === 'screenshot') throw Object.assign(Error('Page replaced during capture.'), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED' });
+    return original(args, options);
+  };
+  const result = await browser.perform({ action: 'scroll', browser: 'relay', tabId: opened.tabId,
+    direction: 'down', amount: 600 }, { owner });
+  assert.equal(dispatchedScroll, 1);
+  assert.equal(result.receipt.scrollDiagnostic.noMovement, true);
+  assert.equal(result.scrollOutcome.visualRecovery.status, 'failed');
+  assert.equal(result.scrollOutcome.visualRecovery.code, 'BROWSER_INPUT_DOCUMENT_CHANGED');
+  assert.equal(result.imageUrl, undefined);
+});
+
+test('nested SPA scroll container is observable and scrollable while its browser stays offscreen', async t => {
+  const f = await observedSelectFixture(t, ['Search']);
+  const pane = {
+    ...f.controls[0], tagName: 'DIV', type: undefined, value: undefined, isConnected: true,
+    scrollTop: 0, scrollLeft: 0, clientHeight: 180, scrollHeight: 680, clientWidth: 700, scrollWidth: 700,
+    getAttribute: key => key === 'aria-label' ? 'Results feed' : null,
+    scrollBy({ top, left, behavior }) {
+      assert.equal(behavior, 'instant');
+      this.scrollTop = Math.max(0, Math.min(this.scrollHeight - this.clientHeight, this.scrollTop + top));
+      this.scrollLeft += left;
+    },
+  };
+  f.document.documentElement.children.unshift(pane);
+  f.context.getComputedStyle = node => ({
+    display: 'block', visibility: 'visible', overflowY: node === pane ? 'auto' : 'visible', overflowX: 'visible',
+    direction: 'ltr', writingMode: 'horizontal-tb', flexDirection: 'row',
+  });
+  const before = await f.driver.perform({ action: 'snapshot', tabId: f.tab.id }, { source: 'user' });
+  const region = before.frames[0].elements.find(element => element.scrollable);
+  assert.ok(region?.ref, 'The actual inner scroll region must have an observed ref.');
+  assert.equal(region.name, 'Results feed');
+  assert.deepEqual(region.scroll, { x: 0, y: 0, maxX: 0, maxY: 500 });
+  const result = await f.driver.perform({ action: 'scroll', tabId: f.tab.id, ref: region.ref,
+    direction: 'down', amount: 120, expectedUrl: before.url, expectedDocumentId: before.documentId });
+  assert.equal(pane.scrollTop, 120);
+  assert.equal(result.receipt.scrollTop, 120);
+  assert.equal(result.receipt.scrollDiagnostic.noMovement, false);
+  assert.equal(result.scrollOutcome, undefined);
+  assert.equal(f.tab.window.isVisible(), false, 'Nested scrolling must not require foregrounding the page.');
+});
+
 test('a completed select preserves its receipt when its change event updates the page URL', async t => {
   const f = await observedSelectFixture(t, ['Location filter']);
   const before = await f.driver.perform({ action: 'snapshot', tabId: f.tab.id }, { source: 'user' });
@@ -1970,6 +2073,8 @@ test('actual driver pages and captures remain offscreen, nonfocusable and outsid
   const { driver, windows } = await fixture(t), tab = driver.newTab('https://example.test/'); await tab.loading; assertContained(windows[0]);
   const image = await driver.perform({ action: 'screenshot', tabId: tab.id }); assert.equal(image.imageUrl, 'data:image/png;base64,fixture'); assert.deepEqual(windows[0].captureArgs, [undefined, { stayHidden: true }]);
   const status = driver.status(); assert.equal(status.contained, true); assert.equal(status.canShow, false); assert.equal(status.tabs[0].contained, true); assert.equal(status.tabs[0].canShow, false); assert.equal(status.tabs[0].visible, false);
+  assert.deepEqual(status.backgroundAutomation, { requiresForeground: false, snapshot: true, screenshot: true, input: true });
+  assert.equal(status.tabs[0].canOperateInBackground, true, 'A hidden page remains automatable; canShow is only the foreground UI capability.');
 });
 
 test('account-page navigation does not introduce a credential capture restriction', async t => {
@@ -4658,6 +4763,47 @@ test('diagnostic producer labels document replacement observed after completed w
   assert.equal(wheels,1);
 });
 
+test('untargeted native page scroll selects visible nested content only when document has no scroll range', async t => {
+  const {driver}=await fixture(t),tab=driver.newTab('https://nested-content.test/');
+  await tab.loading;
+  let rootScrollAttempts=0;
+  const root={scrollTop:0,scrollLeft:0,clientWidth:1280,clientHeight:900,scrollWidth:1280,scrollHeight:900,tagName:'HTML',
+    scrollBy(){rootScrollAttempts++;}};
+  const pane={scrollTop:0,scrollLeft:0,clientWidth:750,clientHeight:800,scrollWidth:750,scrollHeight:1800,tagName:'MAIN',
+    parentElement:root,scrollBy({top,left,behavior}){assert.equal(behavior,'instant');this.scrollTop=Math.max(0,Math.min(1000,this.scrollTop+top));this.scrollLeft+=left;}};
+  const leaf={tagName:'ARTICLE',parentElement:pane};
+  const styles=n=>n===pane
+    ? {overflowY:'auto',overflowX:'visible',direction:'ltr',writingMode:'horizontal-tb',flexDirection:'row'}
+    : {overflowY:'visible',overflowX:'visible',direction:'ltr',writingMode:'horizontal-tb',flexDirection:'row'};
+  const doc={scrollingElement:root,documentElement:root,body:{},defaultView:null,elementFromPoint(x,y){
+    assert.equal(x,640);assert.equal(y,450);return leaf;
+  }};
+  const view={innerWidth:1280,innerHeight:900,getComputedStyle:styles};doc.defaultView=view;
+  root.ownerDocument=doc;pane.ownerDocument=doc;
+  const context=vm.createContext({document:doc,innerWidth:1280,innerHeight:900,getComputedStyle:styles,
+    get scrollY(){return root.scrollTop;},get scrollX(){return root.scrollLeft;}});
+  const wc=tab.window.webContents,execute=wc.executeJavaScript;
+  wc.executeJavaScript=async script=>script.includes('document.scrollingElement||document.documentElement')
+    ? JSON.parse(JSON.stringify(await vm.runInContext(script,context))) : execute(script);
+  const result=await driver.perform({action:'scroll',tabId:tab.id,direction:'down',amount:550});
+  assert.equal(pane.scrollTop,550);
+  assert.equal(root.scrollTop,0);
+  assert.equal(rootScrollAttempts,0,'The root must not consume input when a real visible pane can scroll.');
+  assert.equal(result.receipt.scrollDiagnostic.noMovement,false);
+  assert.equal(result.receipt.scrollDiagnostic.afterY,550);
+  assert.equal(result.receipt.scrollTarget.source,'visible-scroll-ancestor');
+  assert.equal(result.receipt.scrollTarget.tag,'main');
+  assert.equal(result.scrollOutcome,undefined);
+  // An uncovered visible point is required; never guess a hidden or
+  // unrelated scroll container when the native hit-test offers none.
+  pane.scrollTop=0;doc.elementFromPoint=()=>null;
+  const noTarget=await driver.perform({action:'scroll',tabId:tab.id,direction:'down',amount:550});
+  assert.equal(noTarget.receipt.scrollDiagnostic.noMovement,true);
+  assert.equal(noTarget.scrollOutcome.moved,false);
+  assert.equal(rootScrollAttempts,1,'If no visible nested pane exists, retain a measured no-effect root scroll.');
+  assert.equal(pane.scrollTop,0);
+});
+
 test('diagnostic producer returns observed directional scroll position and boundary evidence', async t => {
   const {driver}=await fixture(t),tab=driver.newTab('https://scroll.test/');await tab.loading;
   const node={scrollLeft:0,scrollTop:500,clientWidth:800,clientHeight:400,scrollWidth:800,scrollHeight:900,
@@ -4669,6 +4815,8 @@ test('diagnostic producer returns observed directional scroll position and bound
   const result=await driver.perform({action:'scroll',tabId:tab.id,direction:'down',amount:80});
   assert.equal(result.receipt.scrollY,500);assert.equal(result.receipt.scrollX,0);
   assert.deepEqual(result.receipt.scrollDiagnostic,{requestedX:0,requestedY:80,beforeX:0,beforeY:500,afterX:0,afterY:500,maxX:0,maxY:500,noMovement:true,atLimitX:false,atLimitY:true});
+  assert.equal(result.scrollOutcome.moved, false, 'A no-effect scroll cannot masquerade as progress.');
+  assert.match(result.scrollOutcome.next, /scrollable:true.*wheel scroll.*recording\(status\/frame\)/);
 });
 
 

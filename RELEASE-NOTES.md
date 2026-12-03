@@ -2,6 +2,17 @@
 
 This file describes the current Windows release. Earlier changes and installer evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
 
+## BLACKICE 2.40.102 — Background browser recovery and scroll diagnostics
+
+- Browser snapshots expose actual scrollable regions in dynamic feeds. When a document has no scroll range, an untargeted directional scroll selects the scrollable ancestor under the visible viewport point, without relying on website names or selectors. A reference-targeted scroll still acts only on its observed element.
+- A scroll that produces zero measured movement now returns `scrollOutcome.moved:false` with concrete alternatives rather than implying useful progress. Goal receipts distinguish this observed no-effect from a completed task operation.
+- Browser status explicitly separates the unavailable foreground pop-out (`canShow:false`) from usable background snapshot, capture and input capabilities. When an agent-owned scroll produces no movement, BLACKICE attaches a current screenshot as visual evidence and identifies a recent task-owned recording for frame review when one exists. Capture errors remain visible in the original scroll receipt; no website input is retried.
+- The existing recording tool remains available to the agent and completed frames can be reviewed when indicated by the no-movement receipt. This release does not claim automatic historical playback or guaranteed LinkedIn publication. Browser recording frames are historical evidence, while live input still requires current document identity and observed controls.
+
+### Verification and limits
+
+Focused tests cover nested scroll containers, native visible-ancestor targeting, genuine no-effect receipts, hidden background control and Goal no-effect classification. An isolated native Electron test confirmed that a zero-range document root did not scroll, while a nested feed did and a previously offscreen submit control became reachable; a second independent task tab remained hidden and intact. Windows source-suite, installer and installed-runtime qualification are separate gates before public publication.
+
 ## BLACKICE 2.40.101 — Quiet tool failures and deep diagnostics
 
 - Individual tool-call failures no longer produce a live diagnostic alarm banner or repeated screen-reader announcements in Chat. Failures remain recorded in Receipts, including detailed occurrences and distinct categories.

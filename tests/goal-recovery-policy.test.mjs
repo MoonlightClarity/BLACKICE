@@ -270,6 +270,23 @@ test('a browser wait timeout is observation failure and cannot erase or replay a
   assert.equal(observeGoalToolOutcome(call('other_tool',{action:'wait'}),result(false,'TIMEOUT')).kind,'uncertain_external_effect');
 });
 
+test('a completed scroll reporting no movement is recorded as no effect, not task advancement', () => {
+  const action = call('relay_browser', { action: 'scroll', tabId: 'owned', direction: 'down', amount: 600 });
+  const unchanged = result(true, null, {
+    tabId: 'owned', receipt: { scrollDiagnostic: { beforeY: 0, afterY: 0, noMovement: true } },
+    scrollOutcome: { moved: false },
+  });
+  const evidence = observeGoalToolOutcome(action, unchanged);
+  assert.equal(evidence.kind, 'observed_no_effect');
+  assert.match(evidence.guidance, /correct pane|wheel event/);
+  assert.equal(assessGoalProgress({ milestones: [] }, { goalEvidence: [evidence] }).progress, false);
+  const unsupported = result(true, null, { scrollOutcome: { moved: false } });
+  assert.equal(observeGoalToolOutcome(action, unsupported).kind, 'tool_executed_unverified');
+  assert.equal(observeGoalToolOutcome(action, result(true, null, {
+    receipt: { scrollDiagnostic: { noMovement: false } },
+  })).kind, 'tool_executed_unverified');
+});
+
 test('a tool success and self-declared milestone are not verified progress', () => {
   const row = observeGoalToolOutcome(call('relay_browser',{action:'click',tabId:'t',ref:'button'}), result(true,null,{ok:true}));
   assert.equal(row.kind,'tool_executed_unverified');
