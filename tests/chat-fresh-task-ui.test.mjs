@@ -25,7 +25,7 @@ test('retired Tasks UI leaves saved grouped chats, drafts, Goals, Archive and Tr
   const tasks=new Map([['old',record('old','Original saved chat')],['fresh',record('fresh','Independent saved chat')],
     ['archived',record('archived','Archived sibling','archived')],['trash',record('trash','Trashed sibling','deleted')]]);
   const browserLaunches=[];
-  globalThis.window.relayDesktop={browserWindow:async request=>{browserLaunches.push(request);return{opened:true};}};
+  globalThis.window.relayDesktop={browserConversation:async request=>{browserLaunches.push(request);return{opened:true};}};
   const calls=[],storage=new Map([['blackice.next.selected','old'],['blackice.next.drafts',JSON.stringify({old:'Unsent old reply'})],
     ['blackice.next.attachments',JSON.stringify({old:['file_old']})]]);
   const oldWorker=globalThis.Worker,oldStorage=globalThis.localStorage;
@@ -61,14 +61,14 @@ test('retired Tasks UI leaves saved grouped chats, drafts, Goals, Archive and Tr
   assert.equal(dom.$('#next-chat-input').value,'Unsent old reply');
   assert.equal(dom.$('#next-chat-browser').hidden,false);
   await dom.click('#next-chat-browser');
-  assert.deepEqual(browserLaunches,[{action:'show',conversationId:'old'}]);
+  assert.deepEqual(browserLaunches,[{action:'open',conversationId:'old'}]);
   assert.equal(dom.$('#next-chat-archive').textContent,'Archive');
   assert.equal(dom.$('#next-chat-delete').textContent,'Move to Trash');
   workspace.openConversationId('fresh');
   await until(()=>workspace.getState().selected==='fresh'&&workspace.getState().runCount===1);
   assert.equal(dom.$('#next-chat-title').textContent,'Independent saved chat');
   await dom.click('#next-chat-browser');
-  assert.deepEqual(browserLaunches.at(-1),{action:'show',conversationId:'fresh'});
+  assert.deepEqual(browserLaunches.at(-1),{action:'open',conversationId:'fresh'});
   assert.equal(dom.$('#next-chat-goal-card').hidden,true);
   assert.equal(dom.$('#next-chat-input').value,'');
   assert.doesNotMatch(dom.$('#next-chat-timeline').textContent,/Original saved chat/);

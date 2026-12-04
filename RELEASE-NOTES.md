@@ -2,6 +2,12 @@
 
 This file describes the current Windows release. Earlier changes and installer evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
 
+## BLACKICE 2.40.107 — Restore the existing Browser workspace (candidate)
+
+- The previous separate-window experiment and the subsequent in-Chat browser dock were both inappropriate user-interface changes. Both are retired. The Chat **Browser** control now navigates to the existing Browser workspace with the selected conversation's tabs; it does not spawn a separate window or obscure Chat with another browser layout.
+- Conversation-owned tabs render and accept input directly in the standard Browser workspace. **New Tab** on an owned page remains in that conversation. All pages use BLACKICE's existing contained Chromium driver, shared session and native desktop host, without cloning or abandoning live WebContents.
+- Headless conversation pages are adopted into the native host exactly once on first display. Subsequent tab switches only change visibility. Agent tools retain their page ownership and background behavior.
+- Source, real Electron, packaged desktop and installed-GUI validation are separate release qualifications; a passing backend assertion alone cannot approve publication.
 ## BLACKICE 2.40.106 — Restore installed startup for embedded conversation browsers
 
 - The 2.40.105 draft failed clean Windows installed-runtime validation with `STARTUP_EXITED` and was not published. Its browser-pane controller was constructed before the application's main native window existed. Headless operation has no window by design; the controller must never be created in that path.

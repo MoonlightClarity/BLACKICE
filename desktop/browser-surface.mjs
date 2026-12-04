@@ -173,6 +173,12 @@ export class BrowserSurfaceHost {
       if (generation !== this.generation) return this.status();
       if (host.isDestroyed()) return this.hide();
       if (!tab.window?.liveSurface) throw Error('This browser page does not have a live native view.');
+      // An existing headless conversation page is adopted into BLACKICE's
+      // one Browser host exactly once. Switching tabs never reparents it.
+      if (tab.owner?.taskId && tab.window.homeHost !== host
+          && tab.window.adoptHomeHost?.(host) !== true)
+        throw Object.assign(Error('Could not display the original conversation page in Browser.'),
+          {code:'BROWSER_HOME_MISMATCH',actionDispatched:false});
       await this.driver.setHumanSurface(tab, true);
       if (generation !== this.generation) return this.status();
       if (host.isDestroyed() || tab.window.isDestroyed()) return this.hide();

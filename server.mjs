@@ -1544,7 +1544,7 @@ export async function createHarnessServer(options = {}) {
       files['/token-usage.mjs'] = 'token-usage.mjs';
       files['/provider-availability.mjs'] = 'provider-availability.mjs';
       files['/chat-turn-defaults.mjs'] = 'chat-turn-defaults.mjs';
-      const nextFiles = ['schedule-folders.css','visuals.css','index.html','base.css','chat.css','chat-management.css','brand.css','work-visual.css','intelligence-planning.css','intelligence-map.css','controls.css','layout-fixes.css','planning-ontology.css','planning-browser.css','planning-current.css','guard.js','app.mjs','conversation-browser-panes.mjs','conversation-browser-panes.css',
+      const nextFiles = ['schedule-folders.css','visuals.css','index.html','base.css','chat.css','chat-management.css','brand.css','work-visual.css','intelligence-planning.css','intelligence-map.css','controls.css','layout-fixes.css','planning-ontology.css','planning-browser.css','planning-current.css','guard.js','app.mjs',
         'core/api.mjs','core/workspace-navigation.mjs','core/dom.mjs','core/events.mjs','core/model-picker.mjs','core/context-controls.mjs','model-picker.css',
         'chat/chat.mjs','chat/folders.mjs','chat/visuals.mjs','chat/model.mjs','chat/model-context-options.mjs','chat/render.mjs','chat/svg-previews.mjs','chat/send.mjs','chat/goals.mjs','chat/planning-timeline.mjs',
         'chat/activity-inspector.mjs','chat/turn-receipts-inspector.mjs','chat/action-directory.mjs','chat/effort-selection.mjs','chat/options-model.mjs','chat/artifacts.mjs','parity.css',

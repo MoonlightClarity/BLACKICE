@@ -39,7 +39,7 @@ import { electronExitReceipt } from './electron-exit-diagnostics.mjs';
 import { initializeLocalCrashReporting } from './local-crash-reporting.mjs';
 import { nativeOwnershipPossible, assertNativeParentUnowned, createNativeParentRetainer, createNativeParentCloseHandler, createNativeSafeQuitHandler } from './native-parent-lifetime.mjs';
 import { createLiveBrowserWindow, performBrowserSurface } from './browser-surface.mjs';
-import { InAppConversationBrowser } from './conversation-browser-panels.mjs';
+import { ConversationBrowserNavigation } from './conversation-browser-navigation.mjs';
 import { resolveBrowserConversationOwner } from '../lib/browser-conversations.mjs';
 import { requestBrowserHandoff } from './browser-handoff.mjs';
 import { createFrontendDevtools } from './frontend-devtools.mjs';
@@ -70,7 +70,7 @@ const APP_USER_MODEL_ID = 'com.agentdesk.workbench';
 const APP_DIR = path.dirname(DESKTOP_DIR);
 const ACTIVE = new Set(['queued', 'running', 'waiting']);
 let mainWindow, harness, origin, shutdownPromise, didClose = false;
-let conversationBrowserPanels = null;
+let conversationBrowserNavigation = null;
 const browserRecordings = createBrowserRecordingDevtools({
   getDriver: () => liveBrowserDriver(), createRecorder: () => new BrowserTabRecorder({ BrowserWindow, session, ipcMain }),
   outputDirectory: () => path.join(app.getPath('userData'), 'data', 'frontend-development', 'recordings'),
@@ -259,7 +259,7 @@ async function shutdown() {
     void diagnostics.record({ component: 'desktop', event: 'stopping' });
     globalShortcut.unregisterAll();
     nativeAppSurface.close();
-    conversationBrowserPanels?.closeAll(); conversationBrowserPanels = null;
+    conversationBrowserNavigation = null;
     clearTimeout(windowSaveTimer);
     const savingWindow=saveWindowState();
     // Normal shutdown drains queues and cancels active work through harness.close().
@@ -351,15 +351,12 @@ async function startLocalHarness(dataDir, defaultCwd) {
   let port = 0;
   try { const saved = JSON.parse(await fs.readFile(portFile, 'utf8')); if (Number.isInteger(saved.port) && saved.port >= 1024 && saved.port <= 65535) port = saved.port; } catch {}
   const createInstance = async selectedPort => {
-    const independent = await startupPhase(diagnostics, 'browser', () => new ElectronBrowserDriver({ dataDir, downloadDir: path.join(app.getPath('userData'), 'downloads'), liveSurface: true, handoffToUser: (tab,args,{signal}={}) => tab.owner && conversationBrowserPanels ? conversationBrowserPanels.handoff(tab,args,{signal}) : requestBrowserHandoff({driver:independent,host:mainWindow,tab,args,signal}), openExternal: url => shell.openExternal(url),
+    const independent = await startupPhase(diagnostics, 'browser', () => new ElectronBrowserDriver({ dataDir, downloadDir: path.join(app.getPath('userData'), 'downloads'), liveSurface: true, handoffToUser: (tab,args,{signal}={}) => requestBrowserHandoff({driver:independent,host:mainWindow,tab,args,signal}), openExternal: url => shell.openExternal(url),
       createSurfaceWindow: (options, tab) => createLiveBrowserWindow({ WebContentsView, BaseWindow, options,
         homeHost: tab?.owner?.taskId ? mainWindow : null,
         onShortcut: (action, host) => {
           if (!host || host.isDestroyed()) return;
-          if (host === mainWindow && tab?.owner?.taskId) {
-            if (['address', 'new-tab', 'next-tab', 'previous-tab'].includes(action)) host.webContents.focus();
-            host.webContents.send('relay:conversation-pane-shortcut', {conversationId:tab.owner.taskId,action});
-          } else if (host === mainWindow) {
+          if (host === mainWindow) {
             if (['address', 'new-tab', 'next-tab', 'previous-tab', 'find', 'bookmark', 'downloads'].includes(action)) host.webContents.focus();
             host.webContents.send('relay:browser-shortcut', action);
           }
@@ -424,14 +421,6 @@ function createWindow() {
   });
   mainWindow.removeMenu();
   const contents = mainWindow.webContents;
-  // The embedded browser owns this actual host. Headless startup has no
-  // BrowserWindow, so constructing its pane controller during server startup
-  // would dereference a missing window and kill the installed application.
-  conversationBrowserPanels?.closeAll();
-  conversationBrowserPanels = new InAppConversationBrowser({
-    driver: liveBrowserDriver(), host: window,
-    onError: error => { void diagnostics.recordError('browser', 'conversation_pane_failed', error); },
-  });
   bindInterfaceReloadShortcuts(contents);
   contents.on('did-start-navigation', (_event, _url, _inPlace, isMainFrame) => { if (isMainFrame) hideBrowserSurface(); });
   contents.on('render-process-gone', () => { hideBrowserSurface(); });
@@ -495,7 +484,6 @@ function createWindow() {
     ordinaryClose(event);
   });
   mainWindow.on('closed', () => {
-    if (conversationBrowserPanels?.host === window) { conversationBrowserPanels.closeAll(); conversationBrowserPanels = null; }
     if (mainWindow === window) { mainWindow = null; launcherWindowClosed(window); }
   });
   return recovery.loadInitial();
@@ -654,6 +642,7 @@ if (!app.requestSingleInstanceLock({ headless: launch.headless, background: laun
     // Live desktop UIA is retired. Starting the contained browser must not enable it.
     harness.server.on('relay.shutdown', () => app.quit());
     origin = local.url;
+    conversationBrowserNavigation = new ConversationBrowserNavigation({driver: liveBrowserDriver(),getHost:()=>mainWindow});
     const ownerRecoveryHandlers = createOwnerRecoveryHandlers({ trustedSender, control: harness.ownerRecovery, showMessageBox: options => dialog.showMessageBox(mainWindow, options) });
     ipcMain.handle('relay:review-retained-effect', ownerRecoveryHandlers.review);
     ipcMain.handle('relay:cancel-retained-effect', ownerRecoveryHandlers.cancel);
@@ -662,10 +651,6 @@ if (!app.requestSingleInstanceLock({ headless: launch.headless, background: laun
       if (!trustedSender(event)) throw new Error('Browser surface requests must come from BLACKICE.');
       let result;
       try {
-        // The legacy Browser workspace may not claim a conversation's page.
-        // That page is permanently hosted by the in-app conversation pane.
-        if (request?.action === 'attach' && liveBrowserDriver()?.tabs.get(request.tabId)?.owner?.taskId)
-          throw Object.assign(new Error('Open this tab in its conversation browser pane.'), {code:'BROWSER_PANE_HOME_MISMATCH',actionDispatched:false});
         result = await performBrowserSurface(harness?.browser?.driver, mainWindow, request);
       } catch (error) {
         // Keep the original surface error discoverable after a later UI retry.
@@ -675,23 +660,15 @@ if (!app.requestSingleInstanceLock({ headless: launch.headless, background: laun
       liveBrowserDriver()?.personalBrowser?.synchronize();
       return result;
     });
-    ipcMain.handle('relay:browser-window', (event, request) => {
+    ipcMain.handle('relay:browser-conversation', (event, request) => {
       if (!trustedSender(event) || !request || typeof request !== 'object' || Array.isArray(request)
-        || request.action !== 'show') throw new Error('Choose a saved conversation or an owned browser tab.');
-      const keys = Object.keys(request).sort().join(',');
-      if (keys === 'action,tabId' && typeof request.tabId === 'string')
-        return conversationBrowserPanels.showForTab(request.tabId);
-      if (keys === 'action,conversationId' && typeof request.conversationId === 'string') {
-        // Resolve the owner against the saved archive, never renderer-supplied owner data.
-        const owner = resolveBrowserConversationOwner(request.conversationId, harness?.browser?.conversations);
-        harness.browser.assertConversationOpen(owner);
-        return conversationBrowserPanels.showForConversation(owner);
-      }
-      throw new Error('Choose a saved conversation or an owned browser tab.');
-    });
-    ipcMain.handle('relay:conversation-pane', (event, request) => {
-      if (!trustedSender(event) || !conversationBrowserPanels) throw new Error('The in-app conversation browser is unavailable.');
-      return conversationBrowserPanels.perform(event.sender, request);
+        || !['open','new-tab'].includes(request.action)
+        || Object.keys(request).sort().join(',') !== 'action,conversationId'
+        || typeof request.conversationId !== 'string') throw Error('Choose an active saved conversation.');
+      const owner = resolveBrowserConversationOwner(request.conversationId, harness?.browser?.conversations);
+      harness.browser.assertConversationOpen(owner);
+      if (!conversationBrowserNavigation) throw Error('The native Browser workspace is unavailable.');
+      return conversationBrowserNavigation.open(owner,{newTab:request.action==='new-tab'});
     });
     ipcMain.handle('relay:browser-personal', (event, request) => {
       if (!trustedSender(event)) throw new Error('Personal browser requests must come from BLACKICE.');

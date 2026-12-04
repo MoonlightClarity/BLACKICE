@@ -179,7 +179,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     executionNotice.hidden=Boolean(item)||root()!=='new'||bucket!=='active'||state.options.planningExecutionMode!=='plan_only';
     enableAutomatic.disabled=busy||state.loading||state.attachmentsPending;
     view.title.textContent=item?.rootTitle||item?.title||(newFolderId?'New chat in '+(folderUI.folderNames().get(newFolderId)||'removed folder'):'New conversation · Unfiled');
-    view.browser.hidden = !item || bucket !== 'active' || typeof globalThis.window?.relayDesktop?.browserWindow !== 'function';
+    view.browser.hidden = !item || bucket !== 'active' || typeof globalThis.window?.relayDesktop?.browserConversation !== 'function';
     view.browser.disabled = browserLaunching;
     view.goalCard.setAttribute('aria-label','Persistent Goal Mode');
     view.closeChat.hidden=!item;view.closeChat.disabled=busy;view.closeChat.title='Close this view without deleting history or stopping work';
@@ -755,11 +755,11 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   view.newButton.addEventListener('click',()=>startNew(null));
   view.browser.addEventListener('click',async()=>{
     if (browserLaunching || !state.selected || selectedBucket() !== 'active') return;
-    const open = globalThis.window?.relayDesktop?.browserWindow;
+    const open = globalThis.window?.relayDesktop?.browserConversation;
     if (typeof open !== 'function') return showError('The native conversation browser is unavailable in this window.');
     const conversationId = root();
     browserLaunching = true; updateHead();
-    try { await open({ action: 'show', conversationId }); }
+    try { await open({ action: 'open', conversationId }); }
     catch (error) { showError(error); }
     finally { browserLaunching = false; updateHead(); }
   });
