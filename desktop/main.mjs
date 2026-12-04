@@ -424,6 +424,14 @@ function createWindow() {
   });
   mainWindow.removeMenu();
   const contents = mainWindow.webContents;
+  // The embedded browser owns this actual host. Headless startup has no
+  // BrowserWindow, so constructing its pane controller during server startup
+  // would dereference a missing window and kill the installed application.
+  conversationBrowserPanels?.closeAll();
+  conversationBrowserPanels = new InAppConversationBrowser({
+    driver: liveBrowserDriver(), host: window,
+    onError: error => { void diagnostics.recordError('browser', 'conversation_pane_failed', error); },
+  });
   bindInterfaceReloadShortcuts(contents);
   contents.on('did-start-navigation', (_event, _url, _inPlace, isMainFrame) => { if (isMainFrame) hideBrowserSurface(); });
   contents.on('render-process-gone', () => { hideBrowserSurface(); });
@@ -486,7 +494,10 @@ function createWindow() {
     if (!prepareQuit.ownsClose(window) && (desktopRestart?.isPending() || maintenancePromise || plannedQuit)) { event.preventDefault(); return; }
     ordinaryClose(event);
   });
-  mainWindow.on('closed', () => { if (mainWindow === window) { mainWindow = null; launcherWindowClosed(window); } });
+  mainWindow.on('closed', () => {
+    if (conversationBrowserPanels?.host === window) { conversationBrowserPanels.closeAll(); conversationBrowserPanels = null; }
+    if (mainWindow === window) { mainWindow = null; launcherWindowClosed(window); }
+  });
   return recovery.loadInitial();
 }
 
@@ -643,10 +654,6 @@ if (!app.requestSingleInstanceLock({ headless: launch.headless, background: laun
     // Live desktop UIA is retired. Starting the contained browser must not enable it.
     harness.server.on('relay.shutdown', () => app.quit());
     origin = local.url;
-    conversationBrowserPanels = new InAppConversationBrowser({
-      driver: liveBrowserDriver(), host: mainWindow,
-      onError: error => { void diagnostics.recordError('browser', 'conversation_pane_failed', error); },
-    });
     const ownerRecoveryHandlers = createOwnerRecoveryHandlers({ trustedSender, control: harness.ownerRecovery, showMessageBox: options => dialog.showMessageBox(mainWindow, options) });
     ipcMain.handle('relay:review-retained-effect', ownerRecoveryHandlers.review);
     ipcMain.handle('relay:cancel-retained-effect', ownerRecoveryHandlers.cancel);

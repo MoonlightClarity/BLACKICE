@@ -89,3 +89,17 @@ test('embedded pane IPC enforces main-window sender, conversation ownership, and
   assert.equal(f.manager.status(f.manager.byTask.get('b')).tabs[0].url,'about:blank');
   f.manager.closeAll();
 });
+
+test('window replacement retires the pane without dereferencing a destroyed host WebContents',async()=>{
+  const f=fixture();
+  await f.manager.showForConversation(owner('a'));
+  const contents=f.host.webContents;
+  assert.equal(contents.listenerCount('did-start-navigation'),1);
+  assert.equal(contents.listenerCount('render-process-gone'),1);
+  Object.defineProperty(f.host,'webContents',{get(){throw Error('The OS window has already destroyed its WebContents.')}});
+  assert.doesNotThrow(()=>f.manager.closeAll());
+  assert.equal(contents.listenerCount('did-start-navigation'),0);
+  assert.equal(contents.listenerCount('render-process-gone'),0);
+  assert.equal(f.driver.listenerCount('changed'),0);
+  assert.equal(f.manager.byTask.size,0);
+});

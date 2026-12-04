@@ -2,6 +2,13 @@
 
 This file describes the current Windows release. Earlier changes and installer evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
 
+## BLACKICE 2.40.106 — Restore installed startup for embedded conversation browsers
+
+- The 2.40.105 draft failed clean Windows installed-runtime validation with `STARTUP_EXITED` and was not published. Its browser-pane controller was constructed before the application's main native window existed. Headless operation has no window by design; the controller must never be created in that path.
+- Construct the pane controller **only when the actual BLACKICE application window is created**, and retire its listeners and conversation surfaces when that host window closes. A captured native `webContents` reference permits safe cleanup even after Electron destroys the window property. A later window recreation obtains a fresh pane controller bound to that actual host.
+- Preserve the 2.40.105 architectural correction: conversation browsers are interactive panes **inside the existing BLACKICE window**. No detached Electron browser shells are created, and conversation Chromium views are permanently parented to their owning main host when materialized for the visible application.
+- Qualification requires a fresh isolated headless runtime startup, a real Electron Chat-to-two-panes interaction test including native input and tab switching, canonical Windows source tests, clean installed-runtime validation, and live installed-app click-through. Source or window-allocation tests alone do not satisfy this release gate.
+
 ## BLACKICE 2.40.105 — Embedded conversation browsers, no detached desktop windows
 
 - Conversation browsers are now **panes inside the existing BLACKICE application window**, not separate Electron desktop windows or Windows taskbar entries. The standalone conversation BrowserWindow implementation, preload, renderer, styling, and obsolete native fixtures are retired.

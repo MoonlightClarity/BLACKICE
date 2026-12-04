@@ -36,10 +36,10 @@ function publicTab(tab){
  * selection and surface visibility. No page crosses between OS windows. */
 export class InAppConversationBrowser {
   constructor({driver,host,onError=()=>{}}){
-    this.driver=driver;this.host=host;this.onError=onError;
+    this.driver=driver;this.host=host;this.contents=host.webContents;this.onError=onError;
     this.byTask=new Map();this.closed=false;
-    this.changed=()=>{if(this.closed||this.host.isDestroyed()||this.host.webContents.isDestroyed())return;
-      this.host.webContents.send('relay:conversation-pane-updated');
+    this.changed=()=>{if(this.closed||this.host.isDestroyed()||this.contents.isDestroyed())return;
+      this.contents.send('relay:conversation-pane-updated');
     };
     this.onHostNavigation=(event,_url,isInPlace,isMainFrame)=>{
       if((event?.isMainFrame===true||isMainFrame===true)
@@ -47,8 +47,8 @@ export class InAppConversationBrowser {
     };
     this.onRendererGone=()=>this.hideSurfaces();
     driver.on('changed',this.changed);
-    host.webContents.on('did-start-navigation',this.onHostNavigation);
-    host.webContents.on('render-process-gone',this.onRendererGone);
+    this.contents.on('did-start-navigation',this.onHostNavigation);
+    this.contents.on('render-process-gone',this.onRendererGone);
   }
   create(taskId,owner=null){
     if(this.closed||!validId(taskId))throw invalid('The conversation browser is unavailable.');
@@ -114,7 +114,7 @@ export class InAppConversationBrowser {
         conversationId:record.taskId,title:record.title,tabId:tab.id})});
   }
   async perform(sender,request){
-    if(sender!==this.host.webContents||sender.isDestroyed?.())
+    if(sender!==this.contents||sender.isDestroyed?.())
       throw invalid('Only the BLACKICE application may control its embedded browser.','BROWSER_PANE_UNTRUSTED');
     if(!isRequest(request))throw invalid('Choose a supported conversation browser action.');
     const record=this.byTask.get(request.conversationId);
@@ -162,8 +162,8 @@ export class InAppConversationBrowser {
   }
   closeAll(){
     if(this.closed)return;this.closed=true;this.driver.off('changed',this.changed);
-    this.host.webContents.removeListener('did-start-navigation',this.onHostNavigation);
-    this.host.webContents.removeListener('render-process-gone',this.onRendererGone);
+    this.contents.removeListener('did-start-navigation',this.onHostNavigation);
+    this.contents.removeListener('render-process-gone',this.onRendererGone);
     for(const record of this.byTask.values()){
       record.surface.hide();this.driver.releaseConversationSurface(record.surface);
     }
