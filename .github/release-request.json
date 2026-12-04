@@ -1,16 +1,16 @@
 {
     "format":  1,
-    "version":  "2.40.103",
+    "version":  "2.40.104",
     "publish":  true,
-    "appFingerprint":  "68d2dfed2063b045a6a93630e2743924b52ea4f3995645f9d226bcac18d5ddbd",
-    "sourceTestReceipt":  "verification/windows-source-publication-2.40.103.json",
+    "appFingerprint":  "265033bbb9d2e14e8a010079fd07244ab786622a61f92c4f9dec3f5d6f88eabf",
+    "sourceTestReceipt":  "verification/windows-source-publication-2.40.104.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
-                          "reviewedVersion":  "2.40.103",
-                          "reviewedAppFingerprint":  "68d2dfed2063b045a6a93630e2743924b52ea4f3995645f9d226bcac18d5ddbd",
+                          "reviewedVersion":  "2.40.104",
+                          "reviewedAppFingerprint":  "265033bbb9d2e14e8a010079fd07244ab786622a61f92c4f9dec3f5d6f88eabf",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "The candidate includes accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a. A general Git checkout-byte guard rejects noncanonical line endings, untracked release inputs and uncommitted source changes before the full source suite. Exactly 12254 assertions passed across 1202 files with 0 failures and 14 declared optional skips. Installed product verification remains a separate publication gate."
+                          "note":  "The candidate includes accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a. Browser UX is integrated directly into Chat for existing and zero-tab conversations, verified with focused UI, owner and three-window native Electron tests. The full canonical Windows suite recorded 12255 passed assertions in 1202 files, 0 failures, and 14 declared optional skips. An installed user-facing click-through is a separate final gate."
                       }
 }
