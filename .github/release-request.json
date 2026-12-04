@@ -1,16 +1,16 @@
 {
     "format":  1,
-    "version":  "2.40.105",
+    "version":  "2.40.107",
     "publish":  true,
-    "appFingerprint":  "d7aac0b938a3e006f6b03c4c1c683ef06423d68eaec32c9e6486a54922b1aae0",
-    "sourceTestReceipt":  "verification/windows-source-publication-2.40.105.json",
+    "appFingerprint":  "efab474a0836bd5d6b170c1e453590274bd2905efa69f97ddbe6dad4d7d59e7e",
+    "sourceTestReceipt":  "verification/windows-source-publication-2.40.107.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
-                          "reviewedVersion":  "2.40.105",
-                          "reviewedAppFingerprint":  "d7aac0b938a3e006f6b03c4c1c683ef06423d68eaec32c9e6486a54922b1aae0",
+                          "reviewedVersion":  "2.40.107",
+                          "reviewedAppFingerprint":  "efab474a0836bd5d6b170c1e453590274bd2905efa69f97ddbe6dad4d7d59e7e",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "The candidate includes accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a. Separate OS browser windows are retired. Real Electron acceptance clicked Chat, selected a second saved Chat and opened two independent Chromium panes inside one BLACKICE desktop window, testing native mouse, keyboard, navigation, tab switching and background agent reads. The full canonical Windows suite recorded 12250 passing assertions across 1201 files, 0 failures and 13 declared optional skips. Published-installer and installed GUI verification remain separate release gates."
+                          "note":  "The candidate contains accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a. The unauthorized separate-window and Chat-dock browser UX were removed. The original BLACKICE Browser workspace displays conversation-owned pages and preserves their existing Chromium sessions without new windows or docks. Real packaged GUI acceptance verified Chat-to-Browser navigation, trusted text input, new-tab ownership, switching conversations, original page preservation and no duplicate browser windows. Full Windows suite verified 12253 passing assertions across 1202 test files, 0 failures, and 14 reported optional skips. Isolated installed runtime and published installer are separately verified."
                       }
 }
