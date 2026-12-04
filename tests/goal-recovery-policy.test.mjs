@@ -476,9 +476,16 @@ test('the reviewed milestone schema preserves the .75 Goal catalog outside its e
   });
   assert.equal(GOAL_TOOL.inputSchema.required.includes('milestone'), false);
 
-  // M5 exposes the existing runtime milestone predicate to the provider. Undo
-  // only that reviewed schema and guidance delta; keep the .75 hash frozen.
+  // Project out the explicit milestone and completion-policy additions; the
+  // frozen .75 hash still detects unrelated catalog changes. The current
+  // completion fields are exercised by the policy and runtime suites.
+  assert.equal(GOAL_TOOL.inputSchema.properties.scopeRationale.maxLength, 4000);
+  assert.equal(GOAL_TOOL.inputSchema.properties.criteriaEvidence.maxItems, 32);
+  assert.match(GOAL_TOOL.description, /whole completed result/);
   const historical = structuredClone(GOAL_TOOL);
+  delete historical.inputSchema.properties.scopeRationale;
+  delete historical.inputSchema.properties.criteriaEvidence;
+  historical.description = "Track this conversation's ongoing goal. read returns its current goalId, objective and status.\nprogress needs summary; include evidence and nextAction to record a concrete result and the next operation. complete needs goalId, summary and evidence of the completed result; it takes effect only after this turn settles successfully.\nwait needs goalId, summary, evidence and either a future waitUntil or an observed running waitForRunId. effects lists action receipts; reconcile records whether a selected effect occurred, did not occur or remains unknown.\nThis tool saves goal state and does not start another worker.";
   delete historical.inputSchema.properties.milestone.minLength;
   delete historical.inputSchema.properties.milestone.pattern;
   historical.inputSchema.properties.milestone.description =

@@ -4,7 +4,7 @@ import {planningDOM} from './fixture-planning-dom.mjs';
 import {projectConversationGoal,conversationGoalStatus,chatHeaderStatus} from '../public/next/chat/model.mjs';
 import {projectFamily} from '../public/next/chat/reader-model.mjs';
 import {createChatFrame,paintIndex} from '../public/next/chat/render.mjs';
-import {createGoalControls,parseGoalCommand,goalPresentation,updateConversationGoal,SELF_DRIVING_GOAL_OBJECTIVE} from '../public/next/chat/goals.mjs';
+import {createGoalControls,parseGoalCommand,goalPresentation,updateConversationGoal} from '../public/next/chat/goals.mjs';
 import {submitChat} from '../public/next/chat/send.mjs';
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return{promise,resolve};};
@@ -88,7 +88,7 @@ test('new chats keep autonomy off until an explicit configuration is submitted',
   await view.goalToggle.dispatch('click');
   assert.equal(view.goalDialog.open,true);
   assert.equal(starts.length,0);
-  assert.equal(globalThis.document.activeElement,view.goalType,'Creating a Goal focuses the starting-point choice');
+  assert.equal(globalThis.document.activeElement,view.goalInput,'Creating a Goal focuses the objective');
   assert.equal(view.goalInput.value,'Review the architecture');
   await view.goalCancel.dispatch('click');
   assert.equal(starts.length,0);
@@ -108,7 +108,7 @@ test('/goal commands are explicit and literal objectives preserve their full tex
   assert.deepEqual(parseGoalCommand('/goal continue'),{action:'resume'});
   assert.deepEqual(parseGoalCommand('/goal clear'),{action:'clear'});
   assert.deepEqual(parseGoalCommand('/goal -- pause'),{action:'set',objective:'pause'});
-  assert.deepEqual(parseGoalCommand('/goal self-driving'),{action:'set',objective:SELF_DRIVING_GOAL_OBJECTIVE});
+  assert.throws(()=>parseGoalCommand('/goal self-driving'),/retired/i);
   assert.deepEqual(parseGoalCommand('/goal -- self-driving'),{action:'set',objective:'self-driving'});
   assert.deepEqual(parseGoalCommand('/goal Build the UI\nand verify keyboard controls.'),{action:'set',objective:'Build the UI\nand verify keyboard controls.'});
   assert.equal(parseGoalCommand('/goals'),null);
@@ -116,61 +116,43 @@ test('/goal commands are explicit and literal objectives preserve their full tex
   assert.throws(()=>parseGoalCommand('/goal --'),/objective/);
 });
 
-test('Self-driving is an editable subfunction of Goal creation and uses the original Goal admission',async t=>{
+test('Goal creation uses one editable objective and explicit completion settings',async t=>{
   const {view}=fixture(t),starts=[];
-  const controls=createGoalControls({view,api:()=>assert.fail('No separate API is called for Self-driving'),
+  const controls=createGoalControls({view,api:()=>assert.fail('No separate API is called for Goal creation'),
     getContext:()=>({draft:'Keep this specific objective available.'}),
     onStart:async(goal,options)=>{starts.push({goal,options});return {run:{id:'first'}};}});
   t.after(()=>controls.destroy());
   await view.goalToggle.dispatch('click');
-  assert.equal(view.goalType.value,'specific');
   assert.equal(view.goalInput.value,'Keep this specific objective available.');
-  assert.equal(view.goalModeHelp.hidden,true);
-  view.goalType.value='self-driving';
-  await view.goalType.dispatch('change');
-  assert.equal(view.goalInput.value,SELF_DRIVING_GOAL_OBJECTIVE);
-  assert.equal(view.goalModeHelp.hidden,false);
-  assert.equal(view.goalType.getAttribute('aria-describedby'),'next-chat-goal-mode-help','The selected starting point exposes its explanation to assistive technology');
-  assert.equal(view.goalSave.textContent,'Start Self-driving Goal');
-  assert.match(view.goalModeHelp.textContent,/ordinary Goal Mode/);
-  assert.match(view.goalModeHelp.textContent,/no turn limit/i);
-  assert.equal(starts.length,0,'Selecting a Goal type never starts work');
-  view.goalInput.value+=' Limit changes to reversible actions.';
-  const customized=view.goalInput.value;
-  await view.goalType.dispatch('change');
-  assert.equal(view.goalInput.value,customized,'Repeated change event cannot clobber the current draft');
-  view.goalType.value='specific';await view.goalType.dispatch('change');
   assert.equal(view.goalSave.textContent,'Start Goal');
-  assert.equal(view.goalType.getAttribute('aria-describedby'),null,'Specific Goals do not announce irrelevant Self-driving instructions');
-  assert.equal(view.goalInput.value,'Keep this specific objective available.');
-  view.goalType.value='self-driving';await view.goalType.dispatch('change');
-  assert.equal(view.goalInput.value,customized,'Preserve edits when switching between Goal types');
+  assert.equal(starts.length,0);
+  view.goalInput.value='Finish a specific documented outcome.';
   view.goalLimit.value='8';
+  view.goalCompletionMode.value='manual';
+  view.goalCriteriaInput.value='First observed result.\nSecond observed result.';
   await view.goalForm.dispatch('submit');
   assert.equal(starts.length,1);
-  assert.deepEqual(starts[0],{goal:{objective:customized,maxTurns:8},options:{consumeDraft:false}});
-  assert.equal(Object.hasOwn(starts[0].goal,'selfDriving'),false,'Ordinary Goal Mode is the sole executor');
+  assert.deepEqual(starts[0],{goal:{objective:'Finish a specific documented outcome.',maxTurns:8,
+    completionMode:'manual',completionCriteria:['First observed result.','Second observed result.']},
+    options:{consumeDraft:false}});
   assert.equal(view.goalDialog.open,false);
 });
 
-test('a saved Self-driving objective edits and pauses through the existing Goal endpoint',async t=>{
+test('saved exploratory objectives stay editable as ordinary Goals',async t=>{
   const {view}=fixture(t),posts=[];
-  let goal=savedGoal({objective:SELF_DRIVING_GOAL_OBJECTIVE,status:'paused',maxTurns:7});
+  const original='Use the accessible workspace to identify and perform worthwhile, permitted work independently.';
+  let goal=savedGoal({objective:original,status:'paused',maxTurns:7});
   const controls=createGoalControls({view,
     api:async(_route,method,body)=>{
       if(method==='GET')return {goal};
-      posts.push(body);
-      goal={...goal,...body,revision:goal.revision+1};return {goal};
-    },
-    getContext:()=>({runId:'run-one'}),
-    onStart:()=>assert.fail('Editing an existing Self-driving Goal must not create a conversation')});
+      posts.push(body);goal={...goal,...body,revision:goal.revision+1};return {goal};
+    },getContext:()=>({runId:'run-one'}),
+    onStart:()=>assert.fail('Editing an existing Goal must not create a conversation')});
   t.after(()=>controls.destroy());
   controls.update({conversationId:'one'});await tick();
   await view.goalEdit.dispatch('click');
-  assert.equal(view.goalType.value,'self-driving');
-  assert.equal(view.goalInput.value,SELF_DRIVING_GOAL_OBJECTIVE);
-  assert.equal(view.goalModeHelp.hidden,false);
-  assert.equal(view.goalSave.textContent,'Save Goal','Saving a paused Goal does not activate it');
+  assert.equal(view.goalInput.value,original);
+  assert.equal(view.goalSave.textContent,'Save Goal');
   assert.equal(view.goalLimit.value,'7');
   view.goalInput.value+=' Respect newer owner instructions.';
   await view.goalForm.dispatch('submit');
@@ -178,11 +160,9 @@ test('a saved Self-driving objective edits and pauses through the existing Goal 
   assert.equal(posts[0].action,'update');
   assert.equal(posts[0].maxTurns,7);
   assert.match(posts[0].objective,/Respect newer owner instructions/);
-  assert.equal('selfDriving' in posts[0],false,'No extra backend mode or permissions');
   assert.equal(view.goalDialog.open,false);
   assert.equal(view.goalStatus.textContent,'Paused');
   await view.goalEdit.dispatch('click');
-  assert.equal(view.goalType.value,'self-driving','A customized Self-driving Goal stays recognizable in the editor');
   assert.match(view.goalInput.value,/Respect newer owner instructions/);
 });
 
@@ -204,7 +184,7 @@ test('stale editor cannot overwrite a concurrently changed Goal but retains its 
   goal={...goal,objective:'Newer goal from another window.',generation:3,revision:4};
   controls.handleEvent({type:'goal.updated',data:{conversationId:'one',goal}});
   assert.equal(view.goalSave.disabled,true);
-  assert.equal(view.goalType.disabled,true);
+  assert.equal(view.goalCompletionMode.disabled,true);
   assert.equal(view.goalError.hidden,false);
   assert.match(view.goalError.textContent,/changed while you were editing/i);
   assert.equal(view.goalInput.value,'My unsaved changes.','Unsaved text stays available for copying');
@@ -216,18 +196,16 @@ test('stale editor cannot overwrite a concurrently changed Goal but retains its 
   assert.equal(view.goalSave.disabled,false);
 });
 
-test('read-only transition blocks a previously open Self-driving editor and forced submit',async t=>{
+test('read-only transition blocks an open Goal editor and forced submit',async t=>{
   const {view}=fixture(t),starts=[];
   const controls=createGoalControls({view,api:()=>assert.fail('New chat should not call Goal API'),
     getContext:()=>({draft:'Existing unsent note'}),
     onStart:async(...args)=>{starts.push(args);return {run:{id:'new'}};}});
   t.after(()=>controls.destroy());
   await view.goalToggle.dispatch('click');
-  view.goalType.value='self-driving';await view.goalType.dispatch('change');
-  assert.equal(view.goalModeHelp.hidden,false);
   controls.update({conversationId:'new',readonly:true});
   assert.equal(view.goalSave.disabled,true);
-  assert.equal(view.goalType.disabled,true);
+  assert.equal(view.goalCompletionMode.disabled,true);
   assert.equal(view.goalInput.readOnly,true);
   assert.match(view.goalError.textContent,/read-only/i);
   await view.goalForm.dispatch('submit');
@@ -360,7 +338,7 @@ test('goal edits and controls use one revision-checked conversation endpoint',as
 });
 
 test('a new Goal is admitted with the initial run, with no attach-after-start race',async()=>{
-  const calls=[],goal={objective:'Make every test pass',maxTurns:null};
+  const calls=[],goal={objective:'Make every test pass',maxTurns:null,completionMode:'manual',completionCriteria:['All requested checks have an observed result.']};
   const result=await submitChat({api:async(route,method,body)=>{calls.push({route,body});return route==='/api/workflows'?body:{run:{id:'first',taskId:'first',status:'running'}};},
     runs:[],task:goal.objective,goal,model:'fixture',cwd:'C:\\fixture',planningMode:'off'});
   assert.deepEqual(calls.map(c=>c.route),['/api/workflows','/api/runs']);
@@ -422,7 +400,7 @@ test('the Goal editor starts one new goal and keeps unrelated composer text',asy
   assert.equal(view.goalDialog.open,true);assert.equal(view.goalInput.value,'Unsent draft');
   view.goalInput.value='Deliver the full feature';view.goalLimit.value='';
   await view.goalForm.dispatch('submit');
-  assert.equal(starts.length,1);assert.deepEqual(starts[0],{goal:{objective:'Deliver the full feature',maxTurns:null},options:{consumeDraft:false}});
+  assert.equal(starts.length,1);assert.deepEqual(starts[0],{goal:{objective:'Deliver the full feature',maxTurns:null,completionMode:'objective',completionCriteria:[]},options:{consumeDraft:false}});
   assert.equal(view.goalDialog.open,false);
   await controls.command({action:'set',objective:'Finish the task'});
   assert.equal(starts.length,2);assert.equal(starts[1].options.consumeDraft,true);
@@ -493,4 +471,141 @@ test('real control conflicts refresh visible state but never replay the mutation
  t.after(()=>controls.destroy());controls.update({conversationId:'one'});await tick();
  await assert.rejects(controls.command({action:'pause'}),/Goal changed/);
  assert.equal(posts,1);assert.equal(reads,2);assert.equal(errors,1);assert.equal(view.goalObjective.textContent,'New user intent');
+});
+
+test('Goal form separates optional criteria from the objective and sends the selected stopping mode',async t=>{
+  const {view}=fixture(t),starts=[];
+  const controls=createGoalControls({view,api:()=>assert.fail('No saved Goal API for a new chat'),
+    getContext:()=>({draft:'Research useful capabilities.'}),
+    onStart:async(goal,options)=>{starts.push({goal,options});return {run:{id:'new-goal'}};}});
+  t.after(()=>controls.destroy());
+  await view.goalToggle.dispatch('click');
+  assert.equal(view.goalCompletionMode.value,'objective');
+  assert.equal(view.goalCriteriaInput.value,'');
+  assert.equal(view.goalCriteriaInput.getAttribute('required'),null,'Criteria remain optional');
+  assert.equal(view.goalCriteriaInput.getAttribute('aria-describedby'),'next-chat-goal-criteria-help');
+  view.goalCriteriaInput.value='  Investigate promising additions.\r\n\r\nReport every saved change.  ';
+  view.goalCompletionMode.value='manual';await view.goalCompletionMode.dispatch('change');
+  assert.match(view.goalCriteriaInput.value,/Investigate promising additions/,'Changing stopping mode preserves the criteria draft');
+  assert.equal(starts.length,0,'Changing criteria or mode does not start a Goal');
+  await view.goalForm.dispatch('submit');
+  assert.deepEqual(starts,[{goal:{objective:'Research useful capabilities.',maxTurns:null,completionMode:'manual',
+    completionCriteria:['Investigate promising additions.','Report every saved change.']},options:{consumeDraft:false}}]);
+  assert.equal(view.goalDialog.open,false);
+});
+
+test('saved criteria and stopping mode reopen, update and explicitly clear in the same Goal',async t=>{
+  const {view}=fixture(t),posts=[];
+  let goal=savedGoal({status:'paused',completionMode:'manual',completionCriteria:['Compare the alternatives.','Save the findings.']});
+  const controls=createGoalControls({view,api:async(_route,method,body)=>{
+    if(method==='GET')return {goal};
+    posts.push(body);goal={...goal,...body,revision:goal.revision+1};return {goal};
+  },getContext:()=>({runId:'run-one'}),onStart:()=>assert.fail('Editing stays in this chat')});
+  t.after(()=>controls.destroy());controls.update({conversationId:'one'});await tick();
+  assert.match(view.goalFinishMode.textContent,/until you stop it or a limit/);
+  assert.deepEqual(view.goalCriteriaList.children.map(item=>item.textContent),goal.completionCriteria);
+  await view.goalEdit.dispatch('click');
+  assert.equal(view.goalCompletionMode.value,'manual');
+  assert.equal(view.goalCriteriaInput.value,'Compare the alternatives.\nSave the findings.');
+  view.goalCompletionMode.value='objective';await view.goalCompletionMode.dispatch('change');
+  assert.equal(view.goalCriteriaInput.value,'Compare the alternatives.\nSave the findings.');
+  await view.goalForm.dispatch('submit');
+  assert.equal(posts[0].action,'update');assert.equal(posts[0].completionMode,'objective');
+  assert.deepEqual(posts[0].completionCriteria,['Compare the alternatives.','Save the findings.']);
+  assert.equal(view.goalStatus.textContent,'Paused');
+  await view.goalEdit.dispatch('click');
+  assert.equal(view.goalCompletionMode.value,'objective');
+  view.goalCriteriaInput.value=' \n ';
+  await view.goalForm.dispatch('submit');
+  assert.deepEqual(posts[1].completionCriteria,[],'An explicit empty field clears saved criteria');
+  assert.equal(view.goalCriteriaSummary.hidden,true);
+  await view.goalEdit.dispatch('click');
+  assert.equal(view.goalCriteriaInput.value,'');
+});
+
+for(const changed of [{completionMode:'manual'},{completionCriteria:['A newer completion requirement.']}]){
+  test('a concurrent completion-policy edit invalidates the open Goal editor: '+Object.keys(changed)[0],async t=>{
+    const {view}=fixture(t),posts=[];
+    let goal=savedGoal({status:'paused',completionMode:'objective',completionCriteria:['Original requirement.']});
+    const controls=createGoalControls({view,api:async(_route,method,body)=>{
+      if(method==='GET')return {goal};posts.push(body);return {goal};
+    },getContext:()=>({runId:'run-one'})});
+    t.after(()=>controls.destroy());controls.update({conversationId:'one'});await tick();
+    await view.goalEdit.dispatch('click');view.goalCriteriaInput.value='Unsaved criterion.';
+    goal={...goal,revision:3,lastReason:'Ordinary progress only.'};
+    controls.handleEvent({type:'goal.updated',data:{conversationId:'one',goal}});
+    assert.equal(view.goalSave.disabled,false,'Progress does not discard the criteria draft');
+    goal={...goal,...changed,revision:4};
+    controls.handleEvent({type:'goal.updated',data:{conversationId:'one',goal}});
+    assert.equal(view.goalSave.disabled,true);
+    assert.equal(view.goalCompletionMode.disabled,true);
+    assert.equal(view.goalCriteriaInput.value,'Unsaved criterion.');
+    assert.match(view.goalError.textContent,/changed while you were editing/);
+    await view.goalForm.dispatch('submit');assert.equal(posts.length,0);
+  });
+}
+
+test('criteria fields respect read-only and in-flight-save states without losing the draft',async t=>{
+  const {view}=fixture(t),pending=deferred(),posts=[];
+  let goal=savedGoal({status:'paused',completionMode:'objective',completionCriteria:[]});
+  const controls=createGoalControls({view,api:async(_route,method,body)=>{
+    if(method==='GET')return {goal};posts.push(body);return pending.promise;
+  },getContext:()=>({runId:'run-one'})});
+  t.after(()=>controls.destroy());controls.update({conversationId:'one'});await tick();
+  await view.goalEdit.dispatch('click');view.goalCriteriaInput.value='Save the final artifact.';
+  controls.update({conversationId:'one',readonly:true});
+  assert.equal(view.goalCriteriaInput.readOnly,true);assert.equal(view.goalCompletionMode.disabled,true);
+  await view.goalForm.dispatch('submit');assert.equal(posts.length,0);
+  controls.update({conversationId:'one',readonly:false});
+  assert.equal(view.goalCriteriaInput.readOnly,false);assert.equal(view.goalCompletionMode.disabled,false);
+  const saving=view.goalForm.dispatch('submit');await tick();
+  assert.equal(posts.length,1);assert.equal(view.goalCriteriaInput.readOnly,true);
+  assert.equal(view.goalCompletionMode.disabled,true);assert.equal(view.goalSave.disabled,true);
+  assert.equal(view.goalCriteriaInput.value,'Save the final artifact.');
+  goal={...goal,...posts[0],revision:3};pending.resolve({goal});await saving;
+  assert.equal(view.goalDialog.open,false);assert.equal(view.goalCriteriaInput.readOnly,false);
+});
+
+test('Goal completion details expose rationale and criterion evidence as plain text',async t=>{
+  const {view}=fixture(t);
+  const goal=savedGoal({status:'completed',completionMode:'objective',completionCriteria:['Compare <script>options</script>.'],
+    completionChecklist:[{id:'criterion-a',text:'Compare <script>options</script>.'}],
+    completionEvidence:{scopeRationale:'The requested comparison covers all supplied options.',
+      criteriaEvidence:[{criterionId:'criterion-a',evidence:'Saved the comparison in <img src=x onerror=alert(1)>report.txt.'}]}});
+  const controls=createGoalControls({view,api:async()=>({goal}),getContext:()=>({runId:'run-one'})});
+  t.after(()=>controls.destroy());controls.update({conversationId:'one'});await tick();
+  assert.equal(view.goalCompletionReport.hidden,false);
+  assert.equal(view.goalCompletionRationale.textContent,goal.completionEvidence.scopeRationale);
+  assert.match(view.goalCompletionProof.textContent,/Compare <script>options<\/script>/);
+  assert.match(view.goalCompletionProof.textContent,/<img src=x/);
+  assert.equal(view.goalCompletionProof.querySelector('img'),null);
+  assert.equal(view.goalCriteriaList.querySelector('script'),null);
+  controls.handleEvent({type:'goal.updated',data:{conversationId:'one',goal:{...goal,status:'active',revision:3,completionEvidence:null}}});
+  assert.equal(view.goalCompletionReport.hidden,true,'An old report is not shown as current evidence for reopened work');
+});
+
+test('Goal requests distinguish omitted settings from explicit clearing and reject invalid values',async()=>{
+  const calls=[],api=async(_route,_method,body)=>{calls.push(body);return {goal:savedGoal()};};
+  const args={api,conversationId:'one',goal:savedGoal(),action:'update',objective:'Continue the same work.'};
+  await updateConversationGoal(args);
+  assert.equal(Object.hasOwn(calls[0],'completionMode'),false);
+  assert.equal(Object.hasOwn(calls[0],'completionCriteria'),false);
+  await updateConversationGoal({...args,completionMode:'manual',completionCriteria:[]});
+  assert.equal(calls[1].completionMode,'manual');assert.deepEqual(calls[1].completionCriteria,[]);
+  await assert.rejects(updateConversationGoal({...args,completionMode:'guess'}),/Choose when/);
+  await assert.rejects(updateConversationGoal({...args,completionCriteria:'A paragraph'}),/each completion criterion/);
+  await assert.rejects(updateConversationGoal({...args,completionCriteria:[' ']}),/each completion criterion/);
+  assert.equal(calls.length,2,'Invalid settings never reach the server');
+});
+
+test('an unknown saved stopping mode is visible as a form error instead of silently allowing completion',async t=>{
+  const {view}=fixture(t),posts=[];
+  const goal=savedGoal({status:'paused',completionMode:'unrecognized',completionCriteria:[]});
+  const controls=createGoalControls({view,api:async(_route,method,body)=>{
+    if(method==='GET')return {goal};posts.push(body);return {goal};
+  },getContext:()=>({runId:'run-one'})});
+  t.after(()=>controls.destroy());controls.update({conversationId:'one'});await tick();
+  await view.goalEdit.dispatch('click');await view.goalForm.dispatch('submit');
+  assert.equal(posts.length,0);assert.match(view.goalError.textContent,/Choose when/);
+  assert.equal(view.goalDialog.open,true);
 });

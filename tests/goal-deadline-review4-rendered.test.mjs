@@ -50,6 +50,7 @@ test('rendered Goal editor shows DST gap/fold errors in goalError, preserves dra
   assert.deepEqual(starts[0],{
     goal:{
       objective:'Complete a synthetic goal before a deadline.',
+      completionMode:'objective',completionCriteria:[],
       maxTurns:null,
       deadlineAt:'2026-11-15T11:00:00.000Z',
       deadlineTimeZone:'America/New_York'

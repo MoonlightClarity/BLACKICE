@@ -8,14 +8,17 @@ BLACKICE must stay running, and the computer must stay awake, for work and timed
 
 1. Open a chat and describe the outcome you want, any limits, and how to tell when the work is done. You can discuss or refine the task before enabling Goal Mode.
 2. Select **Goal: Off** beside the message box.
-3. In **Start from**, choose **Specific objective** or **Self-driving: explore useful work**. The first uses your task; the second fills in an editable objective for useful work in the current workspace.
-4. Review **Objective and completion criteria**. The suggested text comes from the conversation's original task; later corrections remain available in its saved history.
-5. Optionally set a **Turn limit** and **Stop at computer-local time**.
-6. Select **Start Goal**.
+3. Review **Objective**. The suggested text comes from the conversation's original task; later corrections remain available in its saved history.
+4. Optionally add **Done when** criteria, one requirement per line. These add to the objective. Leave them empty when you want the agent to judge the scope and explain its stopping decision.
+5. Choose when the agent may finish: when the objective and criteria are met, or only when you stop it or a configured limit is reached.
+6. Optionally set a **Turn limit** and **Stop at computer-local time**.
+7. Select **Start Goal**.
 
-The goal continues in this chat. Self-driving uses the same Goal Mode controls, restrictions, limits, and stop time. Your later messages can change the direction of the work.
+The goal continues in this chat. Your later messages can change its direction, and existing saved goals and deadlines remain intact.
 
-The goal card shows its objective, status, turn count, stop time when set, and latest progress. Use **Edit goal** to change the objective or limits. Editing a paused goal does not turn it on.
+The goal card shows its objective, completion settings, status, turn count, stop time when set, and latest progress. Use **Edit goal** to change the objective, completion criteria, or limits. Editing a paused goal does not turn it on.
+
+For an exploratory task, useful criteria might be “Compare promising capabilities with what is already installed” and “Report each addition with its identifier and purpose.” You can also define what would justify ending the search. You do not need to invent a numerical target. Choose ongoing work when a finished batch should lead to another batch until you stop it or a limit is reached.
 
 ## Pause, resume, or clear a goal
 
@@ -63,9 +66,11 @@ Long conversations can be compressed to make room for more work. The original tr
 
 ## Completion and recovery
 
-A normal assistant reply does not complete the goal. The agent uses `relay_goal` to report completion with a summary and supporting evidence. BLACKICE marks it **Completed** after that run finishes successfully.
+A normal assistant reply does not complete the goal. In the default finish mode, the agent uses `relay_goal` to report completion with a summary and supporting evidence. If you saved criteria, it must address every criterion with evidence. If you left criteria empty, it must explain why its chosen scope sufficiently covers the whole objective. BLACKICE marks the goal **Completed** only after the accepted report's run finishes successfully.
 
-This is the agent's completion report, with saved tool results available for review. BLACKICE does not run a separate judge to prove that every requirement was met. Check the resulting files, tests, or destination when assessing the outcome. Before the run finishes, new directions, goal edits, or further ordinary tool actions invalidate its pending completion report.
+In ongoing mode, the agent cannot mark the goal complete. A finished batch remains progress toward the goal. You can still pause or stop it, and deadlines, turn limits, and actual execution failures retain their normal behavior. Reaching a limit does not claim the whole objective was achieved.
+
+Completion evidence and the scope explanation are saved in the goal details. They are the agent's claims, with tool results available for review; checking that every criterion was addressed does not prove each claim is true. BLACKICE does not run a separate judge. Before the run finishes, new directions, edits to the objective or completion settings, and further ordinary tool actions invalidate its pending completion report. Existing completed goals stay completed after an upgrade.
 
 Other states explain why work is not currently advancing:
 
@@ -85,7 +90,6 @@ Goals handle ongoing work. The old Cronjobs executor is retired; saved schedules
 | Command | Action |
 | --- | --- |
 | `/goal <objective>` | Replace any previous goal and start a new turn allowance. |
-| `/goal self-driving` | Start a goal with the editable workspace-focused objective. |
 | `/goal`, `/goal status`, `/goal show` | Show the saved goal and its status. |
 | `/goal pause` | Pause the current run and automatic continuation. |
 | `/goal resume` | Resume with a fresh allowance. `/goal continue` and `/goal unpause` are aliases. |
@@ -148,6 +152,8 @@ The internal `relay_agents` start action also defaults to manual execution; `aut
 
 | Field | Meaning |
 | --- | --- |
+| `completionMode` | `objective` allows completion when the whole objective and criteria are met. `manual` keeps working until stopped or an existing limit is reached; it adds no action approvals. Omission on update preserves the saved mode. |
+| `completionCriteria` | Optional array of plain-language requirements. Omission on update preserves them; `[]` clears them. The agent reads stable IDs in `completionChecklist` and supplies `criteriaEvidence` for every current criterion. With no criteria, completion requires `scopeRationale`. |
 | `maxTurns` | Positive integer, or `null` for unlimited. On update, omission keeps the current limit; `null` removes it. |
 | `deadlineAt` | Absolute ISO 8601 time with `Z` or a UTC offset. An explicit value takes priority over a time phrase in the objective. |
 | `deadlineTimeZone` | Original zone, supplied with an explicit `deadlineAt`. The editor displays the stop time in the computer's local zone. |

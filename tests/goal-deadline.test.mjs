@@ -75,7 +75,7 @@ test('explicit absolute edit is the only override for a saved deadline, includin
   assert.equal(parseDeadlineInstant('2026-11-17T06:00:00-05:00'),'2026-11-17T11:00:00.000Z');
   assert.throws(()=>parseDeadlineInstant('2026-11-17T06:00:00'),/absolute ISO 8601/);
   assert.equal(goalDeadlineDue({...old,deadlineExpiredAt:'2026-11-15T11:00:00.000Z'},ms('2026-11-15T10:00:00Z')),true);
-  assert.deepEqual(validateGoalInput({objective:'Work without cutoff'}),{objective:'Work without cutoff',maxTurns:null,maxMinutes:null});
+  assert.deepEqual(validateGoalInput({objective:'Work without cutoff'}),{objective:'Work without cutoff',maxTurns:null,maxMinutes:null,completionMode:'objective',completionCriteria:[]});
 });
 test('active provider is cancelled at the deadline without admitting a successor',async t=>{
   const clock={now:ms('2026-11-15T10:59:59Z'),monotonic:0};

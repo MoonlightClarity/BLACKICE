@@ -96,7 +96,7 @@ for(const location of ['same-turn','successor-before-new-report'])test('later to
       assert.equal(fresh.goal.lastEvidence.laterToolActivity,undefined,'A fresh report starts a new checkpoint.');
       assert.equal(env.engine.runs.get(goal.currentRunId).goalCheckpointActivity,undefined);
       assert.equal(await readFile(path.join(env.cwd,'output.txt'),'utf8'),'Artifact created exactly once.');
-      const complete=await tool(options,'relay_goal',{action:'complete',goalId:goal.id,summary:'The requested artifact is complete.',evidence:'output.txt contains Artifact created exactly once.; the original receipt.txt is unchanged.'});
+      const complete=await tool(options,'relay_goal',{action:'complete',goalId:goal.id,summary:'The requested artifact is complete.',evidence:'output.txt contains Artifact created exactly once.; the original receipt.txt is unchanged.',scopeRationale:'The requested artifact exists exactly once, and the original receipt is unchanged; these are the full requested fixture outcomes.'});
       assert.equal(complete.success,true);
     }
     return{output:'Fixture turn '+index,threadId:'freshness-thread'};
@@ -150,7 +150,7 @@ test('a maximum legal Goal objective reaches its successor intact with separatel
       assert.equal(goal.lastEvidence.evidence,'The independent receipt remains available.');
       assert.equal(env.goals.recoveryContext(run).checkpoints.at(-1).status,'model-reported-unverified');
       const complete=await tool(options,'relay_goal',{action:'complete',goalId:goal.id,summary:'The requested result was checked.',
-        evidence:'The fixture observed the exact original objective and preserved independent report.'});
+        evidence:'The fixture observed the exact original objective and preserved independent report.',scopeRationale:'The bounded fixture result was checked against the exact original objective; no part of that requested result remains undone.'});
       assert.equal(complete.success,true);
     }
     return{output:'Fixture turn '+index,threadId:'maximum-objective-thread'};

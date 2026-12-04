@@ -3,6 +3,24 @@ import {stableId} from '../core/dom.mjs';
 const ACTIONS=new Set(['set','update','pause','resume','clear']);
 const RESUMABLE=new Set(['paused','blocked','interrupted','budget_exhausted']);
 const ACTIVE_GOAL=new Set(['active','waiting']);
+const completionOptions=({completionMode,completionCriteria}={})=>{
+  const options={};
+  if(completionMode!==undefined){
+    if(!['objective','manual'].includes(completionMode))throw Error('Choose when this goal may finish.');
+    options.completionMode=completionMode;
+  }
+  if(completionCriteria!==undefined){
+    if(!Array.isArray(completionCriteria)||completionCriteria.some(value=>typeof value!=='string'||!value.trim()))
+      throw Error('Enter each completion criterion as a nonempty line.');
+    options.completionCriteria=completionCriteria.map(value=>value.trim());
+  }
+  return options;
+};
+const paintGoalList=(list,values)=>{
+  list.replaceChildren(...values.map(value=>{
+    const item=list.ownerDocument.createElement('li');item.textContent=value;return item;
+  }));
+};
 const EDITOR_STALE_MESSAGE='This Goal changed while you were editing. Your draft has not been submitted. Close and reopen the editor to review the newer Goal.';
 const EDITOR_READONLY_MESSAGE='This conversation is read-only. Your draft has not been submitted.';
 const toComputerDateTime=iso=>{if(!iso)return '';const d=new Date(iso);if(!Number.isFinite(d.getTime()))return '';const two=v=>String(v).padStart(2,'0');return [d.getFullYear(),two(d.getMonth()+1),two(d.getDate())].join('-')+'T'+two(d.getHours())+':'+two(d.getMinutes())+':'+two(d.getSeconds());};
@@ -33,17 +51,6 @@ export function goalDraftObjective({draft='',firstTask='',turns=0}={}) {
   const refinement=task&&Number(turns)>1?'\n\nHonor all corrections, constraints and decisions established later in this same conversation. Verify the agreed outcome before declaring completion.':'';
   return initial.slice(0,12000-refinement.length)+refinement;
 }
-/**
- * Self-driving is a reusable ordinary Goal objective, not a separate engine,
- * permission mode, scheduler, or source of verification authority.
- * Its starting wording was used in the verified plain-Goal feasibility runs.
- */
-export const SELF_DRIVING_GOAL_OBJECTIVE = [
-  'Use the accessible workspace to identify and perform worthwhile, permitted work independently.',
-  'Inspect actual source records and operational artifacts, correct any demonstrable discrepancies in editable operational artifacts, verify the saved results and any linked requirements, then continue exploring other useful opportunities.',
-  'Preserve original source evidence and any standing owner restrictions. Do not invent work or substitute a report for a feasible repair.'
-].join(' ');
-
 export function parseGoalCommand(value) {
   const match=String(value??'').trim().match(/^\/goal(?:\s+([\s\S]*))?$/i);
   if(!match)return null;
@@ -57,7 +64,7 @@ export function parseGoalCommand(value) {
   const control=body.toLowerCase();
   if(['pause','resume','clear'].includes(control))return {action:control};
   if(['continue','unpause'].includes(control))return {action:'resume'};
-  if(control==='self-driving')return {action:'set',objective:SELF_DRIVING_GOAL_OBJECTIVE};
+  if(control==='self-driving')throw Error('The Self-driving preset was retired. Specify an explicit Goal objective.');
   return {action:'set',objective:body};
 }
 export function goalPresentation(goal,{running=false}={}) {
@@ -72,7 +79,7 @@ export function goalPresentation(goal,{running=false}={}) {
     progress:turns+' '+(turns===1?'turn':'turns')+(limit>0?' / '+limit:' · No turn limit'),
     reason:String(goal.lastReason||''),canPause:['active','waiting'].includes(status)||(working&&!goal.pauseRequest),canResume:RESUMABLE.has(status)&&!working&&!goal.deadlineExpiredAt&&(!goal.pauseRequest||goal.pauseRequest.settled===true),working};
 }
-export async function updateConversationGoal({api,conversationId,goal,action,objective,maxTurns,deadlineAt,deadlineTimeZone,executionOptions={}}) {
+export async function updateConversationGoal({api,conversationId,goal,action,objective,maxTurns,deadlineAt,deadlineTimeZone,completionMode,completionCriteria,executionOptions={}}) {
   if(!conversationId||conversationId==='new')throw Error('Start a conversation before changing its saved goal.');
   if(!ACTIONS.has(action))throw Error('Unknown goal action.');
   if(['set','update'].includes(action)&&(!String(objective??'').trim()))throw Error('Enter an objective for this goal.');
@@ -85,6 +92,7 @@ export async function updateConversationGoal({api,conversationId,goal,action,obj
       expectedControl:{goalId:goal.id,generation:goal.generation,status:goal.status,runId:goal.currentRunId||null}
     }:{}),
     ...(objective!==undefined?{objective:String(objective).trim()}:{}),...(maxTurns!==undefined?{maxTurns}:{}),
+    ...completionOptions({completionMode,completionCriteria}),
     ...(deadlineAt!==undefined?{deadlineAt}:{}),...(deadlineTimeZone!==undefined?{deadlineTimeZone}:{})
   });
 }
@@ -93,7 +101,7 @@ export async function updateConversationGoal({api,conversationId,goal,action,obj
 export function createGoalControls({view,api,getContext,onStart,onResult=()=>{},onChange=()=>{},onGoalChange=()=>{},notify=()=>{},onError=()=>{}}) {
   let owner='new',goal=null,loading=false,busy=false,locked=false,readonly=false,working=false,destroyed=false,readToken=0,editorOwner=null;
   let readError='',queuedRead=null;
-  let specificGoalDraft='',selfDrivingGoalDraft=SELF_DRIVING_GOAL_OBJECTIVE,editorType='specific',editorBinding=null;
+  let editorBinding=null;
   // Goal revisions advance during ordinary progress; only a change of the
   // owner-controlled configuration invalidates an open editor.
   const goalEditBinding=current=>current?JSON.stringify({
@@ -102,6 +110,7 @@ export function createGoalControls({view,api,getContext,onStart,onResult=()=>{},
     // can move between active and waiting without invalidating its editor.
     lifecycle:ACTIVE_GOAL.has(current.status)?'enabled':(current.status??null),
     objective:current.objective??'',maxTurns:current.maxTurns??null,
+    completionMode:current.completionMode??'objective',completionCriteria:current.completionCriteria??[],
     deadlineAt:current.deadlineAt??null,deadlineTimeZone:current.deadlineTimeZone??null,
     deadlineExpiredAt:current.deadlineExpiredAt??null
   }):null;
@@ -129,6 +138,24 @@ export function createGoalControls({view,api,getContext,onStart,onResult=()=>{},
     if(current){
       view.goalStatus.textContent=current.label;view.goalCard.dataset.status=current.status;
       view.goalObjective.textContent=current.objective;view.goalProgress.textContent=current.progress;
+      const criteria=goal.completionCriteria||[];
+      view.goalFinishMode.textContent=goal.completionMode==='manual'
+        ?'Keeps working until you stop it or a limit is reached.'
+        :criteria.length?'Finishes when the objective and completion criteria are met.'
+          :'The agent may finish when it considers the objective met and explains why the work is sufficient.';
+      view.goalCriteriaSummary.hidden=!criteria.length;
+      paintGoalList(view.goalCriteriaList,criteria);
+      const report=current.status==='completed'?goal.completionEvidence:null;
+      const rationale=typeof report?.scopeRationale==='string'?report.scopeRationale:'';
+      const reports=Array.isArray(report?.criteriaEvidence)?report.criteriaEvidence:[];
+      view.goalCompletionReport.hidden=!rationale&&!reports.length;
+      view.goalCompletionRationale.textContent=rationale;
+      view.goalCompletionRationale.hidden=!rationale;
+      paintGoalList(view.goalCompletionProof,reports.map(row=>{
+        const criterion=goal.completionChecklist?.find(item=>item.id===row.criterionId)?.text;
+        return (criterion?criterion+': ':'')+String(row.evidence||'');
+      }));
+      view.goalCompletionProof.hidden=!reports.length;
       view.goalDeadline.textContent=goal?.deadlineAt?'Stop time: '+new Date(goal.deadlineAt).toLocaleString()+' (computer local); originally '+(goal.deadlineTimeZone||'UTC')+' · '+goal.deadlineAt:'';
       view.goalDeadline.hidden=!goal?.deadlineAt;
        if(view.goalDeadlineBrief){view.goalDeadlineBrief.textContent=goal?.deadlineAt?'Stops '+new Date(goal.deadlineAt).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';view.goalDeadlineBrief.hidden=!goal?.deadlineAt;}
@@ -138,17 +165,14 @@ export function createGoalControls({view,api,getContext,onStart,onResult=()=>{},
     }
     const blocked=Boolean(editorBlockReason());
     if(view.goalDialog.open){
-      if(editorType==='self-driving')view.goalType.setAttribute('aria-describedby','next-chat-goal-mode-help');
-      else view.goalType.removeAttribute('aria-describedby');
       const creating=!goal||goal.status==='completed';
-      view.goalSave.textContent=creating
-        ? editorType==='self-driving'?'Start Self-driving Goal':'Start Goal'
-        : ACTIVE_GOAL.has(goal.status)?'Save & continue':'Save Goal';
+      view.goalSave.textContent=creating?'Start Goal':ACTIVE_GOAL.has(goal.status)?'Save & continue':'Save Goal';
     }
     view.goalSave.disabled=busy||locked||blocked;
     view.goalCancel.disabled=busy||locked;
     view.goalInput.readOnly=busy||locked||readonly;
-    view.goalType.disabled=busy||locked||readonly||editorStale();
+    view.goalCriteriaInput.readOnly=busy||locked||readonly;
+    view.goalCompletionMode.disabled=busy||locked||blocked;
     view.goalLimit.disabled=busy||locked||blocked;
     view.goalDeadlineInput.disabled=busy||locked||blocked;
     showEditorBlock();
@@ -206,26 +230,20 @@ export function createGoalControls({view,api,getContext,onStart,onResult=()=>{},
     editorOwner=owner;editorBinding=goalEditBinding(goal);
     const context=getContext()||{},turns=Math.max(0,Number(context.calibration?.turns)||0);
     const existing=goal?.objective||goalDraftObjective({draft:context.draft,firstTask:context.calibration?.firstTask,turns});
-    const selfDriving=existing.startsWith(SELF_DRIVING_GOAL_OBJECTIVE);
-    specificGoalDraft=selfDriving?'':existing;
-    selfDrivingGoalDraft=selfDriving?existing:SELF_DRIVING_GOAL_OBJECTIVE;
-    editorType=selfDriving?'self-driving':'specific';
-    view.goalType.value=editorType;
-    view.goalModeHelp.hidden=!selfDriving;
     view.goalInput.value=existing;
+    view.goalCompletionMode.value=goal?.completionMode??'objective';
+    view.goalCriteriaInput.value=(goal?.completionCriteria||[]).join('\n');
     view.goalLimit.value=goal?.maxTurns==null?'':String(goal.maxTurns);
     view.goalDeadlineInput.value=toComputerDateTime(goal?.deadlineAt);
     view.goalDeadlineInput.dataset.original=view.goalDeadlineInput.value;
     view.goalTitle.textContent=goal&&goal.status!=='completed'?'Edit Goal':'Create Goal';
-    // Save action text is controlled by paint(), which also reflects the
-    // selected starting point and whether the existing Goal is running.
+    // Save action text reflects whether the existing Goal is running.
     if(view.goalContext){view.goalContext.hidden=owner==='new';view.goalContext.textContent=owner==='new'?'':`Using this chat’s ${turns} saved ${turns===1?'turn':'turns'} as context. Your corrections and selected settings stay with this conversation.`;}
     view.goalError.hidden=true;
     view.goalDialog.showModal();
     paint(); // Restore editable controls after a previous stale or read-only editor.
-    // Expose the starting-point choice on creation; preserve direct text
-    // editing focus when reopening an existing Goal.
-    (goal?view.goalInput:view.goalType).focus({preventScroll:true});
+    // Focus the editable objective for both new and existing Goals.
+    view.goalInput.focus({preventScroll:true});
   }
   async function command(command,{consumeDraft=true}={}) {
     if(!command)return false;
@@ -238,12 +256,12 @@ export function createGoalControls({view,api,getContext,onStart,onResult=()=>{},
     }
     if(owner==='new'){
       if(command.action!=='set')throw Error('This conversation does not have a goal yet.');
-      const result=await onStart({objective:command.objective,maxTurns:command.maxTurns??null,
+      const result=await onStart({objective:command.objective,maxTurns:command.maxTurns??null,...completionOptions(command),
         ...(command.deadlineAt!==undefined?{deadlineAt:command.deadlineAt}:{}),
         ...(command.deadlineTimeZone!==undefined?{deadlineTimeZone:command.deadlineTimeZone}:{})},{consumeDraft});
       return result||false;
     }
-    return act(command.action,{...(command.objective!==undefined?{objective:command.objective}:{}),...(command.maxTurns!==undefined?{maxTurns:command.maxTurns}:{}),
+    return act(command.action,{...(command.objective!==undefined?{objective:command.objective}:{}),...(command.maxTurns!==undefined?{maxTurns:command.maxTurns}:{}),...completionOptions(command),
       ...(command.deadlineAt!==undefined?{deadlineAt:command.deadlineAt}:{}),
       ...(command.deadlineTimeZone!==undefined?{deadlineTimeZone:command.deadlineTimeZone}:{})});
   }
@@ -255,22 +273,6 @@ export function createGoalControls({view,api,getContext,onStart,onResult=()=>{},
     else showEditor();
   });
   view.goalEdit.addEventListener('click',showEditor);
-  view.goalType.addEventListener('change',()=>{
-    if(destroyed||busy||locked||readonly||editorStale()||!view.goalDialog.open)return;
-    if(!['specific','self-driving'].includes(view.goalType.value)||editorType===view.goalType.value)return;
-    if(view.goalType.value==='self-driving'){
-      specificGoalDraft=view.goalInput.value;
-      view.goalInput.value=selfDrivingGoalDraft;
-      view.goalModeHelp.hidden=false;
-    }else{
-      selfDrivingGoalDraft=view.goalInput.value;
-      view.goalInput.value=specificGoalDraft;
-      view.goalModeHelp.hidden=true;
-    }
-    editorType=view.goalType.value;
-    paint();
-    view.goalInput.focus({preventScroll:true});
-  });
   view.goalCancel.addEventListener('click',closeEditor);
   view.goalDialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();else{editorOwner=null;editorBinding=null;}});
   for(const [button,action]of [[view.goalPause,'pause'],[view.goalResume,'resume'],[view.goalClear,'clear']])
@@ -288,9 +290,11 @@ export function createGoalControls({view,api,getContext,onStart,onResult=()=>{},
       if(!objective)throw Error('Enter the outcome you want BLACKICE to achieve.');
       if(maxTurns!==null&&(!Number.isSafeInteger(maxTurns)||maxTurns<1))throw Error('Use a positive whole number for the turn limit, or leave it empty.');
       const deadlineOptions=deadlineValue===original?{}:deadlineValue?computerDeadlineInput(deadlineValue):{deadlineAt:null};
+      const completion=completionOptions({completionMode:view.goalCompletionMode.value,
+        completionCriteria:view.goalCriteriaInput.value.split(/\r?\n/).map(value=>value.trim()).filter(Boolean)});
       let result;
-      if(owner==='new')result=await command({action:'set',objective,maxTurns,...deadlineOptions},{consumeDraft:false});
-      else result=await act(goal&&goal.status!=='completed'?'update':'set',{objective,maxTurns,...deadlineOptions},{fromEditor:true});
+      if(owner==='new')result=await command({action:'set',objective,maxTurns,...deadlineOptions,...completion},{consumeDraft:false});
+      else result=await act(goal&&goal.status!=='completed'?'update':'set',{objective,maxTurns,...deadlineOptions,...completion},{fromEditor:true});
       if(result)closeEditor();
     }catch(error){view.goalError.textContent=String(error?.message||error);view.goalError.hidden=false;}
   });

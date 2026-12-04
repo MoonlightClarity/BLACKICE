@@ -53,7 +53,7 @@ async function fixture(t,{worker,goalOptions={}}={}){
  const complete=async(options)=>{
   const r=await call(options,'relay_goal',{action:'read'});assert.equal(r.success,true);
   const id=JSON.parse(r.contentItems[0].text).goal.id;
-  return call(options,'relay_goal',{action:'complete',goalId:id,summary:'The requested exact read was completed.',evidence:'The admitted workspace receipt contains the requested source text.'});
+  return call(options,'relay_goal',{action:'complete',goalId:id,summary:'The requested exact read was completed.',evidence:'The admitted workspace receipt contains the requested source text.',scopeRationale:'The task requests an exact read of this one fixture file; the source text has been returned and no requested action remains.'});
  };
  const start=(task,goal=true,extra={})=>engine.startRun({workflow,input:{task,cwd,planningMode:'off',directoryMode:'off',directoryActions:'off',chatPlanning:'off',pastChats:'off',...(goal?{goal:{objective:task,...extra}}:{})}});
  return {root,cwd,dataDir,engine,goals,conversations,state,call,complete,start};

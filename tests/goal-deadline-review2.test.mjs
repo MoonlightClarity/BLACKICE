@@ -98,7 +98,7 @@ test('explicit null cutoff remains cleared through unrelated objective edits',as
 });
 test('postdeadline relay_goal complete is refused even without outer tool wrapper',async()=>{
  const h=harness({now:ms(cutoff)});
- const call={name:'relay_goal',arguments:{action:'complete',goalId:'deadline-goal',summary:'Done',evidence:'This synthetic fixture completed a fully inspected deliverable.'}};
+ const call={name:'relay_goal',arguments:{action:'complete',goalId:'deadline-goal',summary:'Done',evidence:'This synthetic fixture completed a fully inspected deliverable.',scopeRationale:'The complete synthetic deliverable has been inspected; this fixture tests only whether its claim and settlement meet the deadline.'}};
  let calls=0;const wrapped=h.goals.wrapTools(h.run,'agent',async()=>{calls++;return {success:true}});
  const denied=await wrapped(call,{});
  assert.equal(denied.code,'GOAL_DEADLINE_EXPIRED');
@@ -115,7 +115,7 @@ test('completion persistence crossing deadline retains candidate but cannot mark
  const h=harness();
  h.engine.persist=async()=>{h.clock.now=ms('2026-11-15T11:00:00Z');};
  const reply=await h.goals.handle(h.run,'agent',{name:'relay_goal',arguments:{
-   action:'complete',goalId:'deadline-goal',summary:'Synthetic completion result',evidence:'Saved a plausible result before the clock crossed into cutoff.'}});
+   action:'complete',goalId:'deadline-goal',summary:'Synthetic completion result',evidence:'Saved a plausible result before the clock crossed into cutoff.',scopeRationale:'The complete synthetic deliverable was saved; the remaining host check is whether the completion crossed the deadline.'}});
  assert.equal(reply.code,'GOAL_DEADLINE_EXPIRED');
  assert.equal(h.states.root.goal.status,'paused');
  assert.equal(h.states.root.goal.completionEvidence,undefined);
@@ -136,9 +136,16 @@ test('late successful run settlement preserves evidence but not a false timely c
  await h.goals.close();
 });
 test('timely finished run may complete even when its saved settlement callback is delayed',async()=>{
- const h=harness({now:ms('2026-11-15T11:00:10Z')});
+ const h=harness();
+ const reply=await h.goals.handle(h.run,'agent',{name:'relay_goal',arguments:{
+   action:'complete',goalId:'deadline-goal',summary:'Verified fixture output',evidence:'Fixture result was verified',
+   scopeRationale:'The requested fixture output has been fully inspected; this test isolates delayed delivery of its settlement callback.'}});
+ assert.equal(reply.success,true);
+ assert.equal(h.run.goalCompletion.completionPolicyVersion,1);
+ // Align the persisted claim timestamp with the harness's fixed clock.
+ h.run.goalCompletion.at='2026-11-15T10:59:50Z';
  h.run.status='completed';h.run.settled=true;h.run.finishedAt='2026-11-15T10:59:55Z';
- h.run.goalCompletion={goalId:'deadline-goal',generation:1,at:'2026-11-15T10:59:50Z',summary:'Verified fixture output',evidence:'Fixture result was verified'};
+ h.clock.now=ms('2026-11-15T11:00:10Z');
  await h.goals.settled('root',h.run);
  assert.equal(h.states.root.goal.status,'completed');
  assert.equal(h.states.root.goal.completionEvidence.summary,'Verified fixture output');

@@ -175,21 +175,27 @@
 #next-chat-goal-progress{margin-left:auto;font-size:11px;color:var(--text-muted)}
 #next-chat-goal-objective{font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;max-height:132px;overflow:auto;margin:0}
 #next-chat-goal-objective:focus-visible{outline:1px solid var(--accent);outline-offset:3px}
-#next-chat-goal-reason{font-size:11px;line-height:1.5;color:var(--text-muted);margin:0;overflow-wrap:anywhere}
-.next-chat-goal-actions{display:flex;gap:6px;flex-wrap:wrap}
+#next-chat-goal-reason,#next-chat-goal-finish-mode{font-size:11px;line-height:1.5;color:var(--text-muted);margin:0;overflow-wrap:anywhere}
+.next-chat-goal-criteria-summary,.next-chat-goal-completion-report{font-size:12px;line-height:1.5;overflow-wrap:anywhere;min-width:0}
+.next-chat-goal-criteria-summary>strong,.next-chat-goal-completion-report>strong{font-size:11px}
+.next-chat-goal-criteria-summary ul,.next-chat-goal-completion-report ul{margin:5px 0 0;padding-left:20px}
+.next-chat-goal-criteria-summary li,.next-chat-goal-completion-report li{margin:3px 0;white-space:pre-wrap}
+#next-chat-goal-completion-rationale{margin:5px 0 0;white-space:pre-wrap}
+.next-chat-goal-actions{display:flex;gap:6px;flex-wrap:wrap;position:sticky;bottom:0;z-index:1;padding-top:6px;background:var(--next-card-background)}
 .next-chat-goal-actions button{padding:4px 9px;font-size:11px}
 .next-chat-goal-actions #next-chat-goal-clear{margin-left:auto}
 .next-chat-goal-dialog{width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto;background:var(--next-card-background);color:var(--text-primary);border-color:var(--line)}
 .next-chat-goal-dialog form{display:grid;gap:15px}
-/* Keep the action buttons reachable when the editable self-driving guidance
-   expands this modal beyond the available window height. */
+/* Keep Save and Cancel reachable when long objectives or criteria expand the dialog. */
 .next-chat-goal-dialog .next-chat-dialog-actions{position:sticky;bottom:0;z-index:1;margin-top:0;padding:12px 0 4px;background:var(--next-card-background);border-top:1px solid var(--line)}
 
 .next-chat-goal-dialog h2,.next-chat-goal-dialog p{margin:0}
 .next-chat-goal-dialog p{font-size:12px;line-height:1.6;color:var(--text-muted)}
 .next-chat-goal-context{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--next-selection-background)}
 .next-chat-goal-dialog label{display:grid;gap:7px}
-#next-chat-goal-input{width:100%;resize:vertical;min-height:118px;max-height:40vh;font:inherit;line-height:1.5}
+#next-chat-goal-input,#next-chat-goal-criteria-input{width:100%;resize:vertical;min-height:118px;max-height:40vh;font:inherit;line-height:1.5}
+#next-chat-goal-criteria-input{min-height:82px;max-height:28vh}
+#next-chat-goal-completion-mode{width:100%;min-width:0}
 #next-chat-goal-limit{width:160px}
 #next-chat-goal-error{color:var(--text-primary);border-left:2px solid var(--accent);padding-left:10px}
 @media(max-width:600px){.next-chat-goal-card{padding:6px 9px}.next-chat-goal-heading{gap:6px}#next-chat-goal-progress{margin-left:auto}.next-chat-goal-disclosure{margin-left:0}.next-chat-goal-dialog form{gap:12px}}

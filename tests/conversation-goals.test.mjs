@@ -47,7 +47,7 @@ async function report(options, action, fields = {}) {
   const read = await options.onToolCall({name:'relay_goal',arguments:{action:'read'}});
   assert.equal(read.success,true);
   const goal = JSON.parse(read.contentItems[0].text).goal;
-  const result = await options.onToolCall({name:'relay_goal',arguments:{action,goalId:goal.id,summary:action === 'complete' ? 'The requested result is complete.' : 'A concrete stage is complete.',evidence:'The fixture verified the requested result using its actual recorded test output.',...fields}});
+  const result = await options.onToolCall({name:'relay_goal',arguments:{action,goalId:goal.id,summary:action === 'complete' ? 'The requested result is complete.' : 'A concrete stage is complete.',evidence:'The fixture verified the requested result using its actual recorded test output.',...(action==='complete'?{scopeRationale:'This fixture asks for the bounded test result recorded above; its requested checks are complete.'}:{}),...fields}});
   return {goal,result};
 }
 const output = n => ({output:'Fixture progress '+n,threadId:'goal-test-thread'});
@@ -327,7 +327,7 @@ test('unrelated factual Goals retain core scope without automatically loading ge
 });
 
 test('goals have no implicit budget and reject invalid authored limits', () => {
-  assert.deepEqual(validateGoalInput({objective:'Finish the work'}),{objective:'Finish the work',maxTurns:null,maxMinutes:null});
+  assert.deepEqual(validateGoalInput({objective:'Finish the work'}),{objective:'Finish the work',maxTurns:null,maxMinutes:null,completionMode:'objective',completionCriteria:[]});
   assert.throws(() => validateGoalInput({objective:'x',maxTurns:0}),/positive/);
   assert.throws(() => validateGoalInput({objective:'x',maxMinutes:-1}),/positive/);
 });
