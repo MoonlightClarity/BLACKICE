@@ -2,6 +2,13 @@
 
 This file describes the current Windows release. Earlier changes and installer evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
 
+## BLACKICE 2.40.108 - User skill removal release checkpoint
+
+- The maintainer removed the user-created **Agentic Abstention and Safe Stopping** skill from the active BLACKICE profile. The effective catalog was verified to exclude it before release preparation. No replacement skill or new abstention gate is introduced.
+- This release preserves the verified 2.40.107 application and original Browser workspace implementation. It does not attribute prior job-search or LinkedIn failures to any skill without evidence.
+- Custom skills are stored in each user's profile rather than bundled in the installer. Upgrading preserves each user's saved catalog; it does not silently delete someone else's custom skill.
+
+
 ## BLACKICE 2.40.107 — Restore the existing Browser workspace (candidate)
 
 - The previous separate-window experiment and the subsequent in-Chat browser dock were both inappropriate user-interface changes. Both are retired. The Chat **Browser** control now navigates to the existing Browser workspace with the selected conversation's tabs; it does not spawn a separate window or obscure Chat with another browser layout.
