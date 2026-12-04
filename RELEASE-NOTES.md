@@ -2,6 +2,13 @@
 
 This file describes the current Windows release. Earlier changes and installer evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
 
+## BLACKICE 2.40.109 — Restore owner-defined Goal completion and retire Self-driving Goal preset
+
+- Restore the missing owner-controlled **Done when** completion criteria and **When to finish** setting in Goal Mode. The agent must supply a report for each current saved criterion, or an explicit scope rationale if none is configured. A goal set to **Keep working until I stop it or a limit is reached** cannot be marked completed by the agent.
+- Bind completion reports to the saved policy and current goal generation; reject stale or unversioned pending completion claims while preserving historical completed goals and user deadlines.
+- Retire the Self-driving Goal starter, generated objective, and `/goal self-driving` shortcut. Existing exploratory goals stay editable as ordinary Goal Mode objectives; ordinary Goal Mode, stop times and limits remain.
+- Restore the December 2, 2026 owner completion-settings change (`ced07d50`) to the current published release lineage. The direct Goal receipt work is already incorporated; the unrelated website-model experiment and the older uncommitted development work are intentionally not merged into this release. This avoids replacing newer browser or goal behavior with stale branch snapshots.
+
 ## BLACKICE 2.40.108 - User skill removal release checkpoint
 
 - The maintainer removed the user-created **Agentic Abstention and Safe Stopping** skill from the active BLACKICE profile. The effective catalog was verified to exclude it before release preparation. No replacement skill or new abstention gate is introduced.
