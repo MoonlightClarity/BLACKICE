@@ -96,13 +96,25 @@ const queries=[
 ];
 const padding=(length,start=0)=>Array.from({length},(_,i)=>({id:'scale-padding-'+(start+i),
  title:'Marine coral cultivation '+(start+i),description:'Ocean habitat salinity routine',source:'bundled',revision:1}));
+// Smaller scale fixtures keep every queried method as the packaged catalog grows.
+const queriedIds = new Set(queries.map(([slug]) => 'library-fp-' + slug));
+function omittedFixtureSkills(base, size) {
+ const excess = Math.max(0, base.length - size);
+ const optional = base.filter(row => row.id.startsWith('library-') && !queriedIds.has(row.id));
+ const omitted = optional.slice(0, excess);
+ assert.equal(omitted.length, excess, 'Scale fixture must fit all required methods');
+ return omitted;
+}
 const active=entry=>({...entry,activationDeclared:Array.isArray(entry.activation)});
 const decode=result=>JSON.parse(result.contentItems.find(x=>x.type==='inputText').text);
 
 test('all representative reasoning tasks reach provider metadata at125,128,1000 and10000 skills',async t=>{
  const base=[...legacySkillMetadata(),...await defaultSkillLibrary.list()].map(active);
  for(const size of [125,128,1000,10000]){
-  const records=[...base.map(row=>({...row})),...padding(size-base.length)];
+  const omitted = new Set(omittedFixtureSkills(base, size).map(row => row.id));
+  const kept = base.filter(row => !omitted.has(row.id)).map(row => ({...row}));
+  const records = [...kept, ...padding(size - kept.length)];
+  assert.equal(records.length, size);
   for(const row of records)Object.defineProperty(row,'content',{get(){assert.fail('Discovery must not read instruction bodies.');}});
   const index=new SkillFieldIndex();
   try{
@@ -176,13 +188,15 @@ test('model retrieval can page beyond11000 and read the exact returned ID',async
 });
 
 test('actual provider admission carries the full shortlist in Chat Mode with planning off', {timeout:120000},async t=>{
- const baseCount=(await defaultSkillLibrary.list()).length+legacySkillMetadata().length;
+ const base = [...legacySkillMetadata(), ...await defaultSkillLibrary.list()];
  for(const size of [125,128,1000,10000])await t.test(String(size)+' skills',async t=>{
   const dir=await mkdtemp(path.join(tmpdir(),'blackice-scale-provider-'));
   const dataDir=path.join(dir,'engine'),ownerDir=path.join(dataDir,'skill-edits');
   await mkdir(ownerDir,{recursive:true});
-  const entries={};
-  for(let i=0;i<size-baseCount;i++)entries['user-scale-'+i]={revision:2,content:'# Marine coral cultivation '+i+'\n\nOcean habitat salinity routine.\n\nBODY_SCALE_SENTINEL_'+i};
+  const omitted = omittedFixtureSkills(base, size);
+  const entries = Object.fromEntries(omitted.map(row => [row.id, {revision: row.revision + 1, deleted: true}]));
+  const paddingCount = size - (base.length - omitted.length);
+  for(let i=0;i<paddingCount;i++)entries['user-scale-'+i]={revision:2,content:'# Marine coral cultivation '+i+'\n\nOcean habitat salinity routine.\n\nBODY_SCALE_SENTINEL_'+i};
   await writeFile(path.join(ownerDir,'skills.json'),JSON.stringify({version:1,entries}));
   let engine,catalog,wantedId,query,body,readRequested=false,captures=0;
   class Runtime extends EventEmitter{
