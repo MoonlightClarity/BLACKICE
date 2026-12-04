@@ -1,16 +1,16 @@
 {
     "format":  1,
-    "version":  "2.40.109",
+    "version":  "2.40.110",
     "publish":  true,
-    "appFingerprint":  "361d798651e53b4d41368e25ce3df1b74e9efaaf662ae7696b8af449dea6a1ef",
-    "sourceTestReceipt":  "verification/windows-source-publication-2.40.109.json",
+    "appFingerprint":  "4d0af0d1b877cdbb8615b274bfbcaf3f854445f78951b4ecf3e5dd4045d280c2",
+    "sourceTestReceipt":  "verification/windows-source-publication-2.40.110.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
-                          "reviewedVersion":  "2.40.109",
-                          "reviewedAppFingerprint":  "361d798651e53b4d41368e25ce3df1b74e9efaaf662ae7696b8af449dea6a1ef",
+                          "reviewedVersion":  "2.40.110",
+                          "reviewedAppFingerprint":  "4d0af0d1b877cdbb8615b274bfbcaf3f854445f78951b4ecf3e5dd4045d280c2",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "The candidate contains accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and recovers the missing December 2 owner-defined Goal completion changes (original commit ced07d50, reapplied as 15e29e4c), verified against the current release baseline. The Self-driving Goal preset and shortcut are retired without removing ordinary Goal Mode or altering saved exploratory goals. Previous goal completion, reasoning and docs branches are already integrated. The separate direct Goal receipt fix is present on main as 6c2ab767. Unrelated website adapter commits and 89 uncommitted older workspace files were inventoried and not silently merged. External branch reconciliation is recorded for 2.40.109. The full source suite passed 12304 checks across 1205 files with 0 failures and 14 optional skips; packaged and installed runtime validation remain mandatory."
+                          "note":  "The Windows-qualified source 64ce7a68cd7a7df68386fa52f6374e30c1eb7034 contains the independently accepted development tip 15d9927ae98d03f992bb0bf6dd68179a12c9629a, canonical checkout HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c, and main\u0027s on-demand skills commit 2e0cf26b. The canonical worktree has 89 previously inventoried older work-in-progress entries outside the Antigravity connector change. This release adds the Google Antigravity public OAuth client, the local consent and browser-code directions, and their regression tests. The exact catalog-size fixture also counts the current bundled skills before constructing its test datasets. The Windows suite passed 12309 checks across 1205 test files with 0 failures and 14 optional skips."
                       }
 }
