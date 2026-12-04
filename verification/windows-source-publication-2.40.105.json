@@ -1,0 +1,127 @@
+{
+  "format": 1,
+  "product": "BLACKICE",
+  "scope": "source-publication",
+  "sourceCommit": "298110b744cfe5e252a9c643c09c851f27176835",
+  "workflowControllerCommit": null,
+  "sourceCommitOrigin": "git-rev-parse-HEAD",
+  "checkoutUnchanged": true,
+  "version": "2.40.105",
+  "startedAt": "2026-12-04T01:36:23.366Z",
+  "checkedAt": "2026-12-04T02:03:50.935Z",
+  "node": "v24.22.2",
+  "platform": "win32",
+  "appFingerprint": "d7aac0b938a3e006f6b03c4c1c683ef06423d68eaec32c9e6486a54922b1aae0",
+  "sourceIndexSha256": "cc3ef79ff335bbe68d606f12cc102165c55559f90613a463109ce3362a9722b8",
+  "sourceFilesVerified": 2507,
+  "testFiles": 1201,
+  "testInventorySha256": "b60669862ee18f4d4460b5866309c5c7e712d83624e387f0cf16f2ccde062acd",
+  "state": "passed",
+  "passed": true,
+  "fullSuite": true,
+  "countsComplete": true,
+  "sourceUnchanged": true,
+  "fingerprintUnchanged": true,
+  "tests": {
+    "total": 12263,
+    "passed": 12250,
+    "failed": 0,
+    "requiredSkipped": 0,
+    "optionalSkipped": 13,
+    "cancelled": 0,
+    "todo": 0,
+    "exitCode": 0,
+    "signal": null
+  },
+  "testLogSha256": "20d62a0b59ed9ed36089cd604639fae92987c7bd9e14b0e27f94b6d00095cd1d",
+  "execution": {
+    "kind": "node-test-explicit-inventory",
+    "concurrency": 1,
+    "uniqueCoverageVerified": true
+  },
+  "optionalSkips": [
+    "native live informational alert releases without focus or effect replay",
+    "native offscreen informational alert releases without focus or effect replay",
+    "Relay-owned sign-in and local storage survive a full process restart without foregrounding",
+    "real Electron keeps two interactive conversation browser panes inside one BLACKICE desktop window",
+    "native Chromium capture observes fresh compositor state across parked, resized and offscreen views",
+    "live contained input updates application state and delivers editing keys without OS focus",
+    "offscreen contained input updates application state and delivers editing keys without OS focus",
+    "restored hidden browser tabs defer requests until used and never load closed or replaced pages",
+    "native renderer lifetimes and exact control input survive unrelated frame churn",
+    "native popups preserve OAuth routing and remain independent when their opener closes",
+    "isolated native browser recovers same-control drift and preserves input/observation boundaries across action types",
+    "actual hidden Chromium fill commits trusted form state across replacement empty Unicode and iframe cases",
+    "real packaged desktop main reaches ready with UIA retired and no launcher window"
+  ],
+  "fileSymlinkCapabilitySkips": [],
+  "skipDetails": [
+    {
+      "name": "native live informational alert releases without focus or effect replay",
+      "reason": null,
+      "assertionsRan": false
+    },
+    {
+      "name": "native offscreen informational alert releases without focus or effect replay",
+      "reason": null,
+      "assertionsRan": false
+    },
+    {
+      "name": "Relay-owned sign-in and local storage survive a full process restart without foregrounding",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 to run disposable hidden Electron browsers.",
+      "assertionsRan": false
+    },
+    {
+      "name": "real Electron keeps two interactive conversation browser panes inside one BLACKICE desktop window",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for isolated Electron validation.",
+      "assertionsRan": false
+    },
+    {
+      "name": "native Chromium capture observes fresh compositor state across parked, resized and offscreen views",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for isolated native browser stress testing.",
+      "assertionsRan": false
+    },
+    {
+      "name": "live contained input updates application state and delivers editing keys without OS focus",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for the isolated native fixture.",
+      "assertionsRan": false
+    },
+    {
+      "name": "offscreen contained input updates application state and delivers editing keys without OS focus",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for the isolated native fixture.",
+      "assertionsRan": false
+    },
+    {
+      "name": "restored hidden browser tabs defer requests until used and never load closed or replaced pages",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for disposable Electron restoration.",
+      "assertionsRan": false
+    },
+    {
+      "name": "native renderer lifetimes and exact control input survive unrelated frame churn",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for isolated native browser stress testing.",
+      "assertionsRan": false
+    },
+    {
+      "name": "native popups preserve OAuth routing and remain independent when their opener closes",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 to run disposable hidden Electron browsers.",
+      "assertionsRan": false
+    },
+    {
+      "name": "isolated native browser recovers same-control drift and preserves input/observation boundaries across action types",
+      "reason": "Set RELAY_LIVE_BROWSER_QA=1 for the isolated native fixture.",
+      "assertionsRan": false
+    },
+    {
+      "name": "actual hidden Chromium fill commits trusted form state across replacement empty Unicode and iframe cases",
+      "reason": "Set RELAY_TRUSTED_FILL_QA=1 for the isolated native fixture.",
+      "assertionsRan": false
+    },
+    {
+      "name": "real packaged desktop main reaches ready with UIA retired and no launcher window",
+      "reason": null,
+      "assertionsRan": false
+    }
+  ],
+  "unexpectedSkips": [],
+  "validationScope": "Windows source suite only. Named skipped assertions were not exercised. Live model and installed runtime require separate verification."
+}

@@ -1,16 +1,16 @@
 {
     "format":  1,
-    "version":  "2.40.104",
+    "version":  "2.40.105",
     "publish":  true,
-    "appFingerprint":  "265033bbb9d2e14e8a010079fd07244ab786622a61f92c4f9dec3f5d6f88eabf",
-    "sourceTestReceipt":  "verification/windows-source-publication-2.40.104.json",
+    "appFingerprint":  "d7aac0b938a3e006f6b03c4c1c683ef06423d68eaec32c9e6486a54922b1aae0",
+    "sourceTestReceipt":  "verification/windows-source-publication-2.40.105.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
-                          "reviewedVersion":  "2.40.104",
-                          "reviewedAppFingerprint":  "265033bbb9d2e14e8a010079fd07244ab786622a61f92c4f9dec3f5d6f88eabf",
+                          "reviewedVersion":  "2.40.105",
+                          "reviewedAppFingerprint":  "d7aac0b938a3e006f6b03c4c1c683ef06423d68eaec32c9e6486a54922b1aae0",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "The candidate includes accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a. Browser UX is integrated directly into Chat for existing and zero-tab conversations, verified with focused UI, owner and three-window native Electron tests. The full canonical Windows suite recorded 12255 passed assertions in 1202 files, 0 failures, and 14 declared optional skips. An installed user-facing click-through is a separate final gate."
+                          "note":  "The candidate includes accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a. Separate OS browser windows are retired. Real Electron acceptance clicked Chat, selected a second saved Chat and opened two independent Chromium panes inside one BLACKICE desktop window, testing native mouse, keyboard, navigation, tab switching and background agent reads. The full canonical Windows suite recorded 12250 passing assertions across 1201 files, 0 failures and 13 declared optional skips. Published-installer and installed GUI verification remain separate release gates."
                       }
 }
