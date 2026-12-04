@@ -175,7 +175,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   ui.separateWindow.addEventListener('click',async()=>{
     const tab=current();if(!tab?.owner?.taskId||busy)return;
     try{await bridge.browserWindow({action:'show',tabId:tab.tabId});}
-    catch(error){notice(error.message||'Conversation window could not be opened.',true);}
+    catch(error){notice(error.message||'Conversation browser pane could not be shown.',true);}
   });
   $('next-browser-passwords').hidden=typeof onNavigate!=='function';
   $('next-browser-passwords').addEventListener('click',()=>onNavigate?.('settings',{settingsSection:'passwords'}));
