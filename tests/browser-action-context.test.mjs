@@ -243,6 +243,15 @@ test('coordinate and key corrections never supply missing or mismatched caller p
  }
 });
 
+test('coordinate wheel schema applies the zero-delta exclusion to the property values', () => {
+  const request = {action:'scroll', browser:'relay', tabId:'one', x:25, y:40,
+    expectedUrl:url, expectedDocumentId:documentId, observationReceipt:'obs-current'};
+  for (const [deltaX, deltaY, accepted] of [[0,0,false], [0,80,true], [-50,0,true], [12,-5,true]]) {
+    assert.equal(validDirectArguments({...request, deltaX, deltaY}, BROWSER_TOOL.inputSchema), accepted,
+      'coordinate wheel ' + deltaX + ', ' + deltaY);
+  }
+});
+
 test('receipt correction does not legitimize incomplete or contradictory wheel input',async t=>{
  for(const invalid of [{x:undefined},{y:undefined},{deltaX:undefined},{deltaY:undefined},{x:-1},
   {deltaX:0,deltaY:0},{ref:'field'},{direction:'down'},{amount:120}]){
