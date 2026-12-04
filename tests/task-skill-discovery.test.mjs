@@ -149,3 +149,17 @@ test('generic completion similarity and a specialist subject mismatch do not act
  assert.ok(recover.automatic.some(x=>x.id==='library-browser-navigation'));
  assert.ok(!recover.automatic.some(x=>x.id==='library-accessibility-spot-check'));
 });
+
+test('specialist recovery methods stay out of ordinary correspondence and shopping prompts',async()=>{
+ const catalog=createSkillsCatalog();
+ try {
+  const metadata=await catalog.taskMetadata();
+  const recoveryIds=new Set(['library-package-recovery','library-file-format-recovery','library-message-format-recovery']);
+  for(const request of ['Draft a thank-you note to my neighbor.','Find the cheapest train ticket to Boston.']){
+   const {shortlist}=discoverTaskSkills(request,metadata);
+   assert.ok(shortlist.every(entry=>!recoveryIds.has(entry.id)),request);
+  }
+ } finally {
+  await catalog.close();
+ }
+});

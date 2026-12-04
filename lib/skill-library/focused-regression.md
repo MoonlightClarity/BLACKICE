@@ -10,6 +10,12 @@ Use to check that a patch produces the requested behavior and preserves nearby b
 
 A zero exit code with no intended cases is not verification. A missing dependency or timeout is a check failure to investigate, not a passing result. Keep the expected behavior fixed while repairing the code.
 
+## Test-first changes
+
+When the user requests test-driven development, or when an uncovered defect needs a regression case, exercise the behavior through a real caller. Run the new assertion on the original behavior and inspect the failure. A missing dependency or setup error leaves the assertion untested. If the test already passes, check whether it reaches the reported case before changing production code.
+
+Make the smallest change that satisfies the requirement, run the same test again, and check the nearby behavior the change could affect. After refactoring, rerun those checks. An existing test that already exposes the failure can serve as the starting point.
+
 ## Browser defects
 
 Use the project's local fixture or development server and a disposable record when the test writes data. Open it in a task tab, wait for the expected view, and use a fresh snapshot for controls. Check the resulting UI or saved record. After a stale ref rejected before dispatch, refresh the snapshot; after uncertain dispatch, inspect the effect before another click.

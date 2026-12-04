@@ -36,6 +36,45 @@ Preserved material:
 
 Keep the upstream source and attribution files with the catalog. BLACKICE checks the pinned catalog and retrieval-manifest hashes when loading this material.
 
+## Adapted skill workflows
+
+BLACKICE's on-demand catalog includes original instructions informed by the [REA Skill directory at the reviewed revision](https://github.com/smartworldarafath/REA_Skill/tree/5ec6a00f8a1b40c7f33b0064c9e1b252e83cb299/skills). The following sources informed these adaptations.
+
+| BLACKICE methods | Reviewed source |
+| --- | --- |
+| Packaged application recovery, file format recovery, and message format interoperability | REA Skill's [binary analysis](https://github.com/smartworldarafath/REA_Skill/tree/5ec6a00f8a1b40c7f33b0064c9e1b252e83cb299/skills/rea-binary-disassembly), [web bundle recovery](https://github.com/smartworldarafath/REA_Skill/tree/5ec6a00f8a1b40c7f33b0064c9e1b252e83cb299/skills/rea-web-bundle-recovery), [storage recovery](https://github.com/smartworldarafath/REA_Skill/tree/5ec6a00f8a1b40c7f33b0064c9e1b252e83cb299/skills/rea-database-storage-recovery), and [protocol recovery](https://github.com/smartworldarafath/REA_Skill/tree/5ec6a00f8a1b40c7f33b0064c9e1b252e83cb299/skills/rea-protocol-api-recovery) |
+| Evaluate code review feedback and the test-first section of Verify a code change | Superpowers' [receiving-code-review](https://github.com/obra/superpowers/tree/22f0b463e7a5e579904dd6211a520321035526f7/skills/receiving-code-review) and [test-driven-development](https://github.com/smartworldarafath/REA_Skill/tree/5ec6a00f8a1b40c7f33b0064c9e1b252e83cb299/skills/superpowers/test-driven-development) |
+| Compare findings across research studies, triage an inbox, and translate a scanned document | ECC's [scientific-thinking-literature-review](https://github.com/affaan-m/ECC/tree/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/skills/scientific-thinking-literature-review), [email-ops](https://github.com/affaan-m/ECC/tree/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/skills/email-ops), and [visa-doc-translate](https://github.com/affaan-m/ECC/tree/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/skills/visa-doc-translate) |
+| Review visual hierarchy and layout | [UI Craft](https://github.com/educlopez/ui-craft/blob/70b19c6e3683834084fdbfa712a31638f9f5b7a0/.agents/skills/ui-craft/SKILL.md) |
+
+MIT License
+
+Copyright (c) 2026 Arafath Rahman
+
+Copyright (c) 2025 Jesse Vincent
+
+Copyright (c) 2026 Affaan Mustafa
+
+Copyright (c) 2026 Eduardo Calvo
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ## PDF processing
 
 The bundled PDF integration uses `@hyzyla/pdfium` 3.0.0 and its PDFium WebAssembly binary.

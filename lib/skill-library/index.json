@@ -395,18 +395,22 @@
       "aliases": [
         "test a ui change",
         "browser regression",
-        "test a local web app"
+        "test a local web app",
+        "test driven development",
+        "test first development",
+        "red green refactor"
       ],
       "title": "Verify a code change",
-      "description": "Run checks that expose the changed behavior and nearby regressions; report actual outcomes and missing checks.",
+      "description": "Run focused checks for a code change. Use a failing test for test-driven development or an uncovered regression. Verify the changed behavior and nearby cases.",
       "tags": [
         "coding",
         "testing",
-        "verification"
+        "verification",
+        "tdd"
       ],
       "source": {
         "kind": "first-party",
-        "revision": "clarity-20261121"
+        "revision": "rea-curation-20261204"
       },
       "bodyFile": "focused-regression.md"
     },
@@ -2690,6 +2694,219 @@
         "revision": "github-contribution-20261130"
       },
       "bodyFile": "github-contribution.md"
+    },
+    {
+      "id": "library-package-recovery",
+      "title": "Recover a packaged application",
+      "description": "Recover source files, assets and behavior from a packaged app, executable or compiled bundle when the original project is missing. Trace a feature, inventory what survived, and verify reconstructed behavior.",
+      "tags": [
+        "coding",
+        "reverse-engineering",
+        "source-recovery",
+        "binaries",
+        "assets",
+        "bundles"
+      ],
+      "aliases": [
+        "packaged application",
+        "packaged electron app",
+        "recover source files",
+        "compiled executable",
+        "recover assets",
+        "reverse engineer a binary",
+        "lost source code",
+        "compiled bundle"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "rea-curation-20261204"
+      },
+      "bodyFile": "package-recovery.md"
+    },
+    {
+      "id": "library-file-format-recovery",
+      "title": "Decode an unfamiliar file format",
+      "description": "Infer the layout of a binary file format or local database from sample files, document fields and unknown regions, and verify a reader or migration against independent records.",
+      "tags": [
+        "data",
+        "reverse-engineering",
+        "file-formats",
+        "binary",
+        "schema",
+        "migration"
+      ],
+      "aliases": [
+        "binary file format",
+        "decode a binary file",
+        "unknown file format",
+        "legacy data format",
+        "migrate old exports",
+        "recover database schema",
+        "document a file format",
+        "reverse engineer a file format"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "rea-curation-20261204"
+      },
+      "bodyFile": "file-format-recovery.md"
+    },
+    {
+      "id": "library-message-format-recovery",
+      "title": "Infer a message format for interoperability",
+      "description": "Reconstruct a message schema and exchange sequence from saved protocol transcripts or local fixtures. Validate an interoperable reader against independent exchanges.",
+      "tags": [
+        "coding",
+        "interoperability",
+        "message-format",
+        "protocol",
+        "transcripts",
+        "schema"
+      ],
+      "aliases": [
+        "message format",
+        "protocol transcripts",
+        "infer a message schema",
+        "saved protocol exchange",
+        "decode protocol messages",
+        "document a message sequence",
+        "undocumented protocol"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "rea-curation-20261204"
+      },
+      "bodyFile": "message-format-recovery.md"
+    },
+    {
+      "id": "library-review-feedback",
+      "title": "Evaluate code review feedback",
+      "description": "Work through a reviewer's comments on a pull request or patch, verify each proposed change against callers and requirements, implement supported fixes when requested, and explain disputed suggestions.",
+      "tags": [
+        "coding",
+        "review-feedback",
+        "pull-requests",
+        "reviewer"
+      ],
+      "aliases": [
+        "reviewer suggestions",
+        "review feedback",
+        "address review comments",
+        "respond to code review",
+        "reviewer requested changes",
+        "resolve pr feedback",
+        "reviewer's suggestions"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "rea-curation-20261204"
+      },
+      "bodyFile": "review-feedback.md"
+    },
+    {
+      "id": "library-literature-review",
+      "title": "Compare findings across research studies",
+      "description": "Prepare a narrative literature review of research studies. Compare methods and outcomes, spot shared datasets, and explain why findings agree or differ across papers.",
+      "tags": [
+        "research",
+        "literature-review",
+        "studies",
+        "evidence",
+        "synthesis"
+      ],
+      "aliases": [
+        "literature review",
+        "review the literature",
+        "synthesize research studies",
+        "screen research papers",
+        "compare published studies",
+        "review the studies",
+        "compare findings across papers"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "rea-curation-20261204"
+      },
+      "bodyFile": "literature-review.md"
+    },
+    {
+      "id": "library-visual-layout-review",
+      "title": "Review visual hierarchy and layout",
+      "description": "Assess the visual hierarchy of a screen or mockup for a concrete user task. Inspect emphasis, grouping, alignment, realistic content and narrow-screen layout, then prioritize visible fixes.",
+      "tags": [
+        "web",
+        "visual-design",
+        "layout",
+        "hierarchy",
+        "responsive"
+      ],
+      "aliases": [
+        "visual hierarchy",
+        "layout review",
+        "review this layout",
+        "visual layout",
+        "critique this screen",
+        "review a mockup",
+        "responsive layout review"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "rea-curation-20261204"
+      },
+      "bodyFile": "visual-layout-review.md"
+    },
+    {
+      "id": "library-inbox-triage",
+      "title": "Triage an inbox and track follow-ups",
+      "description": "Review email threads, find unanswered requests and deadlines, identify who owes the next reply, and carry out requested follow-ups with sent-message verification.",
+      "tags": [
+        "writing",
+        "email",
+        "inbox",
+        "follow-up",
+        "threads"
+      ],
+      "aliases": [
+        "triage my inbox",
+        "inbox triage",
+        "unanswered email",
+        "threads needing a reply",
+        "email follow ups",
+        "who owes a reply",
+        "triage email threads"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "rea-curation-20261204"
+      },
+      "bodyFile": "inbox-triage.md"
+    },
+    {
+      "id": "library-scanned-document-translation",
+      "title": "Translate a scanned document",
+      "description": "Translate forms, certificates, letters or tables from a scan into the requested language. Preserve field alignment, verify identifiers and amounts against the image, and mark unreadable passages.",
+      "tags": [
+        "documents",
+        "translation",
+        "scans",
+        "forms",
+        "ocr",
+        "bilingual"
+      ],
+      "aliases": [
+        "translate a scanned document",
+        "translate this scanned certificate",
+        "translate a form",
+        "bilingual translation",
+        "translate this scan",
+        "translate a scanned table",
+        "translate document images"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "rea-curation-20261204"
+      },
+      "bodyFile": "scanned-document-translation.md"
     }
   ]
 }
