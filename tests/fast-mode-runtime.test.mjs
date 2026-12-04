@@ -95,6 +95,49 @@ test('direct provider callers cannot leak native Fast into an API request', asyn
   assert.equal(providerConfigReads, 0);
 });
 
+
+test('Fast admission respects saved thread ownership before looking up provider settings or native catalogs', async t => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'blackice-fast-routes-'));
+  const model = 'fixture';
+  const accountModel = 'minimax-account::' + model;
+  const session = 'test-session';
+  const codexCalls = [];
+  const codex = {
+    status: () => ({connected:true, authenticated:true, defaultModel:'native-fast', models:[{id:'native-fast'}]}),
+    runAgent: async options => { codexCalls.push(options); return {output:'native result'}; },
+    close: async () => {}
+  };
+  const runtime = new ProviderRuntime({dataDir:directory, codex, fetchImpl:assert.fail});
+  t.after(async () => { await runtime.close(); await rm(directory, {recursive:true, force:true}); });
+  await runtime.init();
+  runtime.store.registerExplicitRoutes([accountModel]);
+  await runtime.store.setDefaultModel(accountModel);
+  const lookups = [];
+  const get = runtime.store.get.bind(runtime.store);
+  runtime.store.get = id => { lookups.push(id); return get(id); };
+  runtime.nativeAccounts.refresh = assert.fail;
+
+  const googleThread = 'google_account_fixture_00000000-0000-0000-0000-000000000001';
+  const miniMaxThread = 'minimax_account_' + Buffer.from(model).toString('base64url') + '.' + Buffer.from(session).toString('base64url');
+  for (const selection of [
+    {}, {model:'free::model'}, {model:'google-account::fixture'}, {model:accountModel},
+    {threadId:'provider_saved'}, {threadId:googleThread}, {threadId:miniMaxThread}
+  ]) {
+    await assert.rejects(runtime.runAgent({...selection, serviceTier:'fast'}), {code:'FAST_MODE_UNAVAILABLE'});
+  }
+  assert.deepEqual(codexCalls, []);
+  assert.equal(runtime.nativeAccounts.route('free'), undefined);
+  assert.deepEqual(lookups, []);
+
+  const threadId = 'saved-codex-thread';
+  await runtime.runAgent({threadId, serviceTier:'fast'});
+  assert.equal(codexCalls.length, 1);
+  assert.equal(codexCalls[0].threadId, threadId);
+  assert.equal(codexCalls[0].serviceTier, 'fast');
+  await assert.rejects(runtime.runAgent({threadId, model:accountModel, serviceTier:'fast'}), {code:'THREAD_MISMATCH'});
+  assert.deepEqual(lookups, []);
+});
+
 test('the browser can load the Fast capability helper from the actual server', async t => {
   const directory = await mkdtemp(path.join(tmpdir(), 'blackice-speed-http-'));
   const app = await createHarnessServer({ runtime: new Runtime(), dataDir: path.join(directory, 'data'), defaultCwd: directory, port: 0 });

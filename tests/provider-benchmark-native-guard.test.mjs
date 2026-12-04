@@ -25,13 +25,13 @@ class NativeVibe extends EventEmitter {
   async runAgent(options) { this.runs.push(options); return { output: 'stub Vibe result', threadId: options.threadId || 'vibe_fixture' }; }
   async close() {}
 }
-async function fixture(t, { verified = true } = {}) {
+async function fixture(t, { verified = true, nativeAccountRoutes } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'blackice-benchmark-native-guard-'));
   const workspace = path.join(root, 'workspace'), directory = path.join(root, 'traces');
   fs.mkdirSync(workspace);
   const codex = new NativeCodex({ verified }), vibe = new NativeVibe(), fetches = [];
   const runtime = await new ProviderRuntime({
-    codex, mistralVibe: vibe, dataDir: path.join(root, 'provider'),
+    codex, mistralVibe: vibe, nativeAccountRoutes, dataDir: path.join(root, 'provider'),
     fetchImpl: async (...args) => { fetches.push(args); throw new Error('No HTTP request is permitted in this native guard fixture.'); },
     modelLimitResolver: { enrich: async (_config, models) => models },
   }).init();
@@ -62,6 +62,30 @@ async function rejectsBeforeNative(h, options) {
   assert.equal(result, undefined);
   assert.equal(fs.existsSync(h.directory), false, 'A rejected native benchmark must not create trace artifacts.');
 }
+
+
+test('MiniMax and Antigravity reject unsupported protected modes before account discovery or dispatch', async t => {
+  const calls = [];
+  const routes = new Map(['minimax-account', 'google-account'].map(id => [id, {
+    name:id,
+    discover:async () => { calls.push([id, 'discover']); return {source:id, models:[{id:'fixture'}]}; },
+    picker:() => [], run:async () => { calls.push([id, 'run']); return {output:'ordinary account result'}; }
+  }]));
+  const h = await fixture(t, {nativeAccountRoutes:routes});
+  for (const id of routes.keys()) {
+    const model = id + '::fixture';
+    const options = {...h.options, model, sandbox:'read-only'};
+    await rejectsBeforeNative(h, options);
+    const {benchmarkTrace, ...protectedOptions} = options;
+    await assert.rejects(h.runtime.runAgent(protectedOptions), {code:'HOST_ONLY_TRANSPORT_UNSUPPORTED'});
+  }
+  assert.deepEqual(calls, []);
+  for (const id of routes.keys()) {
+    const ordinary = await h.runtime.runAgent({model:id + '::fixture', cwd:h.workspace, prompt:'Standard account turn.', serviceTier:'default'});
+    assert.equal(ordinary.output, 'ordinary account result');
+  }
+  assert.deepEqual(calls, [...routes.keys()].flatMap(id => [[id,'discover'], [id,'run']]));
+});
 
 test('fresh verified Codex benchmark context rejects before native dispatch', async t => {
   const h = await fixture(t);
