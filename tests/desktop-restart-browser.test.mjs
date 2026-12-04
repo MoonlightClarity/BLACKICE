@@ -132,12 +132,13 @@ test('ordinary desktop quit closes the harness without persisting an emergency p
   assert.equal(await readFile(operationsFile, 'utf8'), operationsArchive, 'Opening retired schedule history must preserve its saved bytes.');
   const main = await readFile(new URL('../desktop/main.mjs', import.meta.url),'utf8');
   const source = main.slice(main.indexOf('async function detachDesktop('), main.indexOf('function profileMaintenance('));
+  assert.match(source,/conversationBrowserPanels\?\.closeAll\(\)/,'Desktop quit must close the in-app pane manager.');
   const diag={record:async()=>{},recordError:async()=>{},close:async()=>{}};
   const recordingCalls = [], recoveryStarted = held(), recoveryClosed = held(), developerStarted = held(), developerClosed = held();
   const browserRecoveryRecordings = { close: async () => { recordingCalls.push('recovery-start'); recoveryStarted.resolve(); await recoveryClosed.promise; recordingCalls.push('recovery-closed'); } };
   const browserRecordings = { close: async () => { recordingCalls.push('developer-start'); developerStarted.resolve(); await developerClosed.promise; recordingCalls.push('developer-closed'); } };
-  const conversationWindowRegistry = { closeAll: () => recordingCalls.push('browser-windows-closed') };
-  const {shutdown} = new Function('harness','diagnostics','profile','browserRecoveryRecordings','browserRecordings','conversationBrowserWindows',`
+  const conversationPaneRegistry = { closeAll: () => recordingCalls.push('browser-panes-closed') };
+  const {shutdown} = new Function('harness','diagnostics','profile','browserRecoveryRecordings','browserRecordings','conversationBrowserPanels',`
     let shutdownPromise, runtimeRecord, windowSaveTimer, restartReady, desktopRestart, rendererRecovery;
     const runtimeWriteChain=Promise.resolve(), restartClosing=false;
     const noop=()=>{};
@@ -148,7 +149,7 @@ test('ordinary desktop quit closes the harness without persisting an emergency p
     const app={getPath:()=>profile}, session={};
     ${source}
     return {shutdown};
-  `)(f.app,diag,f.directory,browserRecoveryRecordings,browserRecordings,conversationWindowRegistry);
+  `)(f.app,diag,f.directory,browserRecoveryRecordings,browserRecordings,conversationPaneRegistry);
   const beforeOperations=f.app.operations.status(),beforeInbox=f.app.inbox.status();
   assert.equal(beforeOperations.retired,true);
   assert.equal(beforeOperations.readOnly,true);
@@ -160,18 +161,18 @@ test('ordinary desktop quit closes the harness without persisting an emergency p
   try {
     await recoveryStarted.promise;
     assert.equal(settled, false);
-    assert.deepEqual(recordingCalls, ['browser-windows-closed', 'recovery-start']);
+    assert.deepEqual(recordingCalls, ['browser-panes-closed', 'recovery-start']);
     assert.equal(f.effects.includes('close'), false, 'Harness close must wait for the ordinary recording service.');
     recoveryClosed.resolve();
     await developerStarted.promise;
     assert.equal(settled, false);
-    assert.deepEqual(recordingCalls, ['browser-windows-closed', 'recovery-start', 'recovery-closed', 'developer-start']);
+    assert.deepEqual(recordingCalls, ['browser-panes-closed', 'recovery-start', 'recovery-closed', 'developer-start']);
     assert.equal(f.effects.includes('close'), false, 'Harness close must also wait for developer recordings.');
   } finally {
     recoveryClosed.resolve(); developerClosed.resolve();
     await pending;
   }
-  assert.deepEqual(recordingCalls, ['browser-windows-closed', 'recovery-start', 'recovery-closed', 'developer-start', 'developer-closed']);
+  assert.deepEqual(recordingCalls, ['browser-panes-closed', 'recovery-start', 'recovery-closed', 'developer-start', 'developer-closed']);
   assert.equal(await readFile(operationsFile,'utf8'),operationsArchive,'Ordinary quit must not rewrite retired schedule history or persist an emergency pause.');
   const dir=path.join(f.directory,'data');
   for(const file of ['operations.json','inbox.json']){
