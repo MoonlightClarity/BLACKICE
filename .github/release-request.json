@@ -1,16 +1,16 @@
 {
     "format":  1,
-    "version":  "2.40.108",
+    "version":  "2.40.109",
     "publish":  true,
-    "appFingerprint":  "17ef386855b914c095192f93ba1b5ab871d2ac0f1261e65c6c54aee6a94a9cca",
-    "sourceTestReceipt":  "verification/windows-source-publication-2.40.108.json",
+    "appFingerprint":  "361d798651e53b4d41368e25ce3df1b74e9efaaf662ae7696b8af449dea6a1ef",
+    "sourceTestReceipt":  "verification/windows-source-publication-2.40.109.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
-                          "reviewedVersion":  "2.40.108",
-                          "reviewedAppFingerprint":  "17ef386855b914c095192f93ba1b5ab871d2ac0f1261e65c6c54aee6a94a9cca",
+                          "reviewedVersion":  "2.40.109",
+                          "reviewedAppFingerprint":  "361d798651e53b4d41368e25ce3df1b74e9efaaf662ae7696b8af449dea6a1ef",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "The candidate contains accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a. Its changes from the published 2.40.107 tag are limited to version metadata and release notes. The user deleted their custom Agentic Abstention and Safe Stopping skill from the live profile; catalog search and direct ID read confirmed its absence. This is a user profile change, not a bundled code patch, and no causal claim about prior failures is made. The full source suite passed 12253 checks across 1202 files with 0 failures and 14 optional skips; packaged and installed runtime validation remain mandatory."
+                          "note":  "The candidate contains accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and recovers the missing December 2 owner-defined Goal completion changes (original commit ced07d50, reapplied as 15e29e4c), verified against the current release baseline. The Self-driving Goal preset and shortcut are retired without removing ordinary Goal Mode or altering saved exploratory goals. Previous goal completion, reasoning and docs branches are already integrated. The separate direct Goal receipt fix is present on main as 6c2ab767. Unrelated website adapter commits and 89 uncommitted older workspace files were inventoried and not silently merged. External branch reconciliation is recorded for 2.40.109. The full source suite passed 12304 checks across 1205 files with 0 failures and 14 optional skips; packaged and installed runtime validation remain mandatory."
                       }
 }
