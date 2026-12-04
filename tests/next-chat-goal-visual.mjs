@@ -153,10 +153,10 @@ async function verify(){try{
   checks.objectiveSmallMobile=await capture('goal-objective-320px.png');
   const previousPosts=posts.length;
   await click('#next-chat-goal-save');
-  await until(()=>evaluate('!document.querySelector("#next-chat-goal-dialog").open'),'Save Self-driving goal via existing endpoint');
+  await until(()=>evaluate('!document.querySelector("#next-chat-goal-dialog").open'),'Save ordinary Goal via existing endpoint');
   assert.equal(posts.length,previousPosts+1,'One and only one Goal update');
   assert.equal(posts.at(-1).body.action,'update');
-  assert.ok(posts.at(-1).body.objective.startsWith('Use the accessible workspace'));
+  assert.ok(posts.at(-1).body.objective.startsWith('Build a complete feature'));
   assert.equal(Object.hasOwn(posts.at(-1).body,'selfDriving'),false,'No separate runtime flag or scheduler');
   assert.equal(posts.at(-1).body.completionMode,'manual');
   assert.deepEqual(posts.at(-1).body.completionCriteria,['Compare promising alternatives.','Save a report with sources.']);
@@ -165,7 +165,7 @@ async function verify(){try{
   assert.equal(await evaluate('document.querySelector("#next-chat-goal-criteria-input").value'),'Compare promising alternatives.\nSave a report with sources.');
   await click('#next-chat-goal-cancel');
   checks.completionPolicyNativeSave=true;
-  checks.selfDrivingNativeSave=true;
+  checks.ordinaryGoalNativeSave=true;
   next.status='completed';next.settled=true;next.nodes.agent.status='completed';
   goal={...goal,revision:goal.revision+1,status:'interrupted',running:false,lastReason:'Recovered after an interruption.'};
   fixture.send({type:'goal.updated',data:{conversationId:first.taskId,goal}});
