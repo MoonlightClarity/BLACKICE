@@ -1,4 +1,6 @@
 const escape = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const isAntigravityRequest = request => request.clientOrigin === 'https://antigravity.google';
+
 export function renderMcpApps(current=null,busy=false,message='',refreshError='') {
  const known=current?.oauth?.healthy!==false&&Array.isArray(current?.oauth?.grants)&&Array.isArray(current?.oauth?.requests);
  const waiting=current===null&&(busy||!refreshError),requests=known?current.oauth.requests:[],grants=known?current.oauth.grants:[];
@@ -6,9 +8,11 @@ export function renderMcpApps(current=null,busy=false,message='',refreshError=''
  const endpoint=current?.endpoint||current?.setup?.serverUrl||(known?'Not prepared yet. Use the ChatGPT setup guide to prepare the shared endpoint.':waiting?'Checking shared endpoint…':'Shared endpoint status unavailable.');
  const feedback=refreshError?'<p class="next-help" role="alert">'+escape((known?'Could not refresh. Showing last checked connections. ':'')+refreshError)+'</p>':'';
  const button=(action,label,id='')=>'<button type="button" data-mcp-action="'+action+'" data-mcp-id="'+escape(id)+'"'+(busy?' disabled':'')+'>'+label+'</button>';
- return '<section class="next-card"><h2>Connect another MCP app</h2><p class="next-help">Add the shared endpoint in your app, then approve its matching request here.</p><details><summary>Client compatibility and requirements</summary><p class="next-help">Use this shared endpoint in an app that supports Streamable HTTP, OAuth authorization code with PKCE S256, resource indicators, and dynamic client registration (RFC 7591). Registered callbacks currently require HTTPS. A listed brand is not required; compatibility still depends on the client.</p><p class="next-help">Clients using only local stdio, HTTP loopback callbacks, or arbitrary CIMD client URLs are not supported by this incoming connection. ChatGPT and Claude have specific CIMD support.</p></details><p>Shared MCP endpoint: <code>'+escape(endpoint)+'</code></p>'+button('refresh','Check status')+'<p role="status">'+escape(message)+'</p>'+feedback+'</section>'
+ return '<section class="next-card"><h2>Connect another MCP app</h2><p class="next-help">Add the shared endpoint in your app, then approve its matching request here.</p><details><summary>Client compatibility and requirements</summary><p class="next-help">Clients need Streamable HTTP, OAuth authorization code with PKCE S256, and resource indicators. They can register dynamically (RFC 7591) or use a client ID metadata document (CIMD) recognized by BLACKICE. Registered callbacks currently require HTTPS.</p><p class="next-help">Clients using only local stdio, HTTP loopback callbacks, or arbitrary CIMD client URLs are not supported by this incoming connection.</p></details><p>Shared MCP endpoint: <code>'+escape(endpoint)+'</code></p>'+button('refresh','Check status')+'<p role="status">'+escape(message)+'</p>'+feedback+'</section>'
  +'<section class="next-card"><h3>Requests from all apps</h3><p class="next-help">Client names are supplied by apps, not verified identities. Check the callback and matching request code. Connecting grants full BLACKICE MCP access: files, browser, commands, and plans.</p>'
- +requests.map(r=>'<article><strong>'+escape(r.clientLabel||'MCP client')+'</strong><p>Callback origin: '+escape(r.clientOrigin)+'<br>Code: <code>'+escape(r.displayCode)+'</code></p>'+button('approve','Connect with full BLACKICE access',r.id)+button('decline','Decline',r.id)+'</article>').join('')
+ +requests.map(r=>'<article><strong>'+escape(r.clientLabel||'MCP client')+'</strong><p>Callback origin: '+escape(r.clientOrigin)+'<br>Matching request code: <code>'+escape(r.displayCode)+'</code></p>'
+    +(isAntigravityRequest(r)?'<p class="next-help">After approval, your browser will show the authorization code to paste into Antigravity.</p>':'')
+    +button('approve','Connect with full BLACKICE access',r.id)+button('decline','Decline',r.id)+'</article>').join('')
  +(known?(!requests.length?'<p class="next-help">No pending requests. Start the connection in your app.</p>':''):unknown)+'</section>'
  +'<section class="next-card"><h3>Connected apps</h3>'+grants.map(g=>'<article><strong>'+escape(g.label||'MCP client')+'</strong><p class="next-help">Connection: '+escape(g.id)+'</p>'+button('disconnect','Disconnect this app',g.id)+'</article>').join('')+(known?(!grants.length?'<p class="next-help">No active connections.</p>':''):unknown)+'</section>';
 }
@@ -35,7 +39,11 @@ export function createMcpAppsSettings({mount,api,notify=()=>{}}) {
    if(!record)throw Error('This connection or request changed. Refresh and review it again.');
    const suffix=action==='approve'?'approve-access':action==='decline'?'reject-access':'revoke';
    await api('/api/chatgpt-connector/'+suffix,'POST',{id,...(action==='approve'?{scopes:record.scopes||['read']}:{})});
-   message=action==='approve'?'Access connected. Finish returning to the requesting app.':action==='decline'?'Request declined.':'This app disconnected. Other connections are unchanged.';
+   if(action==='approve'){
+    message='Request approved. '+(isAntigravityRequest(record)?'Return to your browser, copy the authorization code, and paste it into Antigravity.':'Return to your browser to finish connecting the app.');
+   }else{
+    message=action==='decline'?'Request declined.':'This app disconnected. Other connections are unchanged.';
+   }
    current=await api('/api/chatgpt-connector');refreshError='';
   }catch(e){message=e.message;notify(message,true);}
   finally{busy=false;render();}

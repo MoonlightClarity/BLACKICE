@@ -146,6 +146,93 @@ test('Codex public loopback OAuth client stays bound to localhost, PKCE and sing
   assert.equal((await exchange()).status, 400, 'The OAuth code cannot be replayed');
   assert.equal(await oauth.authenticateRequest(bearer(issued.json.access_token)), null, 'A replay revokes the affected grant');
 });
+const antigravityClient = {
+  client_id: 'https://antigravity.google/oauth/client-metadata.json',
+  redirect_uri: 'https://antigravity.google/oauth-callback',
+};
+
+function antigravityMetadata() {
+  return response({
+    client_id: antigravityClient.client_id,
+    client_name: 'Google Antigravity',
+    client_uri: 'https://antigravity.google',
+    logo_uri: 'https://antigravity.google/assets/image/brand/antigravity-icon__full-color.png',
+    redirect_uris: [antigravityClient.redirect_uri],
+    response_types: ['code'],
+    grant_types: ['authorization_code', 'refresh_token'],
+    token_endpoint_auth_method: 'none',
+  });
+}
+
+test('Antigravity owner approval returns a browser code and a renewable grant survives restart', async t => {
+  const { oauth, dataDir, now } = await setup(t, { fetcher: antigravityMetadata });
+  const request = await begin(oauth, antigravityClient);
+  const [pending] = oauth.pending();
+  assert.equal(pending.id, request.id);
+  assert.equal(pending.clientLabel, 'Google Antigravity');
+  assert.equal(pending.clientOrigin, 'https://antigravity.google');
+  assert.match(pending.displayCode, /^[0-9A-F]{8}$/);
+  assert.ok(request.result.body.includes(pending.displayCode));
+  assert.match(request.result.body, /Other MCP apps/);
+
+  const poll = () => route(oauth, 'GET', '/chatgpt/oauth/pending/' + request.id, { headers: { cookie: request.cookie } });
+  const waiting = await poll();
+  assert.equal(waiting.json.status, 'pending');
+  assert.equal(waiting.json.redirect, undefined);
+  await oauth.approve(request.id);
+  const approved = await poll();
+  assert.equal(approved.status, 200, approved.body);
+  const callback = new URL(approved.json.redirect);
+  assert.equal(callback.origin + callback.pathname, antigravityClient.redirect_uri);
+  assert.equal(callback.searchParams.get('iss'), ORIGIN);
+  assert.equal(callback.searchParams.get('state'), 'owned-state-123');
+  const code = callback.searchParams.get('code');
+  assert.ok(code);
+  assert.notEqual(code, pending.displayCode);
+
+  const denied = await exchange(oauth, code, { ...antigravityClient, client_secret: 'unexpected' });
+  assert.equal(denied.json.error, 'invalid_client');
+  const mismatched = await exchange(oauth, code, { ...antigravityClient, code_verifier: 'b'.repeat(64) });
+  assert.equal(mismatched.json.error, 'invalid_grant');
+  const issued = await exchange(oauth, code, antigravityClient);
+  assert.equal(issued.status, 200, issued.body);
+  const grant = await oauth.authenticateRequest(bearer(issued.json.access_token));
+  assert.equal(grant?.clientId, antigravityClient.client_id);
+
+  await oauth.close();
+  const reopened = await new ChatGPTOAuth({ dataDir, origin: ORIGIN, now }).init();
+  t.after(() => reopened.close());
+  const restored = await reopened.authenticateRequest(bearer(issued.json.access_token));
+  assert.equal(restored?.id, grant.id);
+  const client = { client_id: antigravityClient.client_id };
+  const renewed = await refresh(reopened, issued.json.refresh_token, client);
+  assert.equal(renewed.status, 200, renewed.body);
+  assert.notEqual(renewed.json.refresh_token, issued.json.refresh_token);
+  assert.equal((await reopened.authenticateRequest(bearer(renewed.json.access_token)))?.id, grant.id);
+  const revoked = await route(reopened, 'POST', '/chatgpt/oauth/revoke', {
+    form: { ...client, token: renewed.json.refresh_token, token_type_hint: 'refresh_token' },
+  });
+  assert.equal(revoked.status, 200);
+  assert.equal(await reopened.authenticateRequest(bearer(renewed.json.access_token)), null);
+});
+
+test('Antigravity requires the exact client ID and callback before creating an owner request', async t => {
+  const { oauth, calls } = await setup(t, { fetcher: antigravityMetadata });
+  for (const fields of [
+    { redirect_uri: antigravityClient.redirect_uri + '/' },
+    { redirect_uri: 'https://other.example/oauth-callback' },
+    { client_id: antigravityClient.client_id + '?client=other' },
+  ]) {
+    const params = authorization({ ...antigravityClient, ...fields });
+    const result = await route(oauth, 'GET', '/chatgpt/oauth/authorize?' + new URLSearchParams(params));
+    assert.equal(result.status, 400, result.body);
+    assert.equal(result.json.error, 'invalid_client');
+    assert.equal(result.headers.location, undefined);
+  }
+  assert.deepEqual(oauth.pending(), []);
+  assert.equal(calls.length, 0);
+});
+
 test('CIMD fetch is pinned, credential-free, redirect-free and strictly verified', async t => {
   const { oauth, calls } = await setup(t);
   await begin(oauth);

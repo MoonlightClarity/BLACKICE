@@ -2,6 +2,12 @@
 
 This file describes the current Windows release. Earlier changes and installer evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
 
+## BLACKICE 2.40.110 - Connect Google Antigravity to BLACKICE
+
+- Fixed a bug that prevented Google Antigravity from appearing in **Settings > App connections > Other MCP apps** when it requested access to BLACKICE. Antigravity can now use the shared MCP endpoint with its published client ID.
+- Match the request code in BLACKICE and approve access. The browser then opens Google's callback page with the authorization code to paste into Antigravity.
+- Includes the on-demand recovery, research and everyday workflow skills added since 2.40.109.
+
 ## BLACKICE 2.40.109 — Restore owner-defined Goal completion and retire Self-driving Goal preset
 
 - Restore the missing owner-controlled **Done when** completion criteria and **When to finish** setting in Goal Mode. The agent must supply a report for each current saved criterion, or an explicit scope rationale if none is configured. A goal set to **Keep working until I stop it or a limit is reached** cannot be marked completed by the agent.
