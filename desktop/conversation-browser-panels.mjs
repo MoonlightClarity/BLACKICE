@@ -128,8 +128,13 @@ export class InAppConversationBrowser {
         const tab=this.recordForPage(request.tabId);
         if(tab.owner.taskId!==record.taskId||this.status(record).activeTab!==tab.id)
           throw invalid('That tab is not selected in this conversation.','BROWSER_PANE_OWNERSHIP');
-        if(tab.window?.homeHost!==this.host)
-          throw invalid('This tab does not belong to the embedded browser host.','BROWSER_PANE_HOME_MISMATCH');
+        // A saved tab may be suspended with no WebContents yet. It will be
+        // materialized into the current host by surface.perform(). If it was
+        // created before this desktop window (headless mode), adopt that same
+        // live Chromium view once rather than destroying its page and session.
+        if(tab.window && tab.window.homeHost!==this.host
+          && tab.window.adoptHomeHost?.(this.host)!==true)
+          throw invalid('This tab belongs to a different native browser host.','BROWSER_PANE_HOME_MISMATCH');
       }
       return record.surface.perform(this.host,{action:request.operation,
         ...(request.tabId!==undefined?{tabId:request.tabId}:{}),

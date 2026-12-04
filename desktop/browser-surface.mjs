@@ -43,6 +43,23 @@ export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, 
   handle.isVisible = () => attached && !parent.isDestroyed() && parent.isVisible();
   handle.isFocusable = () => attached;
   handle.getContentSize = () => { const bounds = view.getBounds(); return [bounds.width, bounds.height]; };
+  // A task may have opened its page during genuine headless operation, before
+  // any desktop window existed. Its original WebContents must survive the
+  // first explicit human opening: adopt that parked view exactly once, then
+  // keep it in the permanent host even on tab switches and pane hide.
+  handle.adoptHomeHost = host => {
+    if (handle.isDestroyed() || !host || host.isDestroyed()) throw Error('The browser page or its destination host closed.');
+    if (homeHost) return homeHost === host;
+    if (!parking || parking.isDestroyed() || parent !== parking || attached) return false;
+    parking.contentView.removeChildView(view);
+    try { host.contentView.addChildView(view); }
+    catch (cause) { parking.contentView.addChildView(view); throw cause; }
+    parent = homeHost = host; handle.homeHost = host;
+    view.setVisible(false);
+    parking.destroy();
+    keepRendering();
+    return true;
+  };
   handle.attach = (host, bounds) => {
     if (handle.isDestroyed() || host.isDestroyed()) throw Error('The browser page or its host closed.');
     if (homeHost && host !== homeHost) throw Object.assign(Error('This page belongs to its conversation browser window. Open that window instead.'), { code: 'BROWSER_HOME_MISMATCH', actionDispatched: false });

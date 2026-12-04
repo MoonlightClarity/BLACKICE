@@ -103,3 +103,47 @@ test('window replacement retires the pane without dereferencing a destroyed host
   assert.equal(f.driver.listenerCount('changed'),0);
   assert.equal(f.manager.byTask.size,0);
 });
+
+test('a headless conversation tab binds its existing Chromium page once on first visible opening',async()=>{
+  const f=fixture(),a=await f.manager.showForConversation(owner('headless'));
+  const tab=f.driver.tabs.get(a.tabId),webContents={identity:'unchanged live page'};
+  let adopted=0;
+  tab.window={homeHost:null,webContents,adoptHomeHost(host){
+    assert.equal(host,f.host);adopted++;this.homeHost=host;return true;
+  }};
+  const request={action:'surface',operation:'attach',conversationId:'headless',
+    tabId:a.tabId,bounds:{x:30,y:40,width:500,height:380}};
+  await f.manager.perform(f.host.webContents,request);
+  assert.equal(tab.window.webContents,webContents);
+  assert.equal(tab.window.homeHost,f.host);
+  assert.equal(adopted,1);
+  await f.manager.perform(f.host.webContents,{action:'surface',operation:'hide',conversationId:'headless'});
+  await f.manager.perform(f.host.webContents,request);
+  assert.equal(adopted,1,'Subsequent pane activations cannot reparent Chromium again');
+  f.manager.closeAll();
+});
+
+test('a suspended saved browser tab may materialize in the GUI host on first attach',async()=>{
+  const f=fixture(),a=await f.manager.showForConversation(owner('restored'));
+  const tab=f.driver.tabs.get(a.tabId);
+  tab.window=null;
+  const result=await f.manager.perform(f.host.webContents,{
+    action:'surface',operation:'attach',conversationId:'restored',tabId:a.tabId,
+    bounds:{x:24,y:38,width:400,height:350}});
+  assert.equal(result.attached,true);
+  assert.equal(result.tabId,a.tabId);
+  f.manager.closeAll();
+});
+
+test('a page already hosted in a different desktop rejects unauthorized reparenting',async()=>{
+  const f=fixture(),a=await f.manager.showForConversation(owner('foreign-home'));
+  const tab=f.driver.tabs.get(a.tabId),foreignHost={};
+  let called=0;
+  tab.window={homeHost:foreignHost,adoptHomeHost(){called++;return false}};
+  await assert.rejects(f.manager.perform(f.host.webContents,{
+    action:'surface',operation:'attach',conversationId:'foreign-home',tabId:a.tabId,
+    bounds:{x:24,y:38,width:400,height:350}}),{code:'BROWSER_PANE_HOME_MISMATCH'});
+  assert.equal(called,1);
+  assert.equal(tab.window.homeHost,foreignHost);
+  f.manager.closeAll();
+});
