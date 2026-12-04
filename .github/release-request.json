@@ -1,16 +1,16 @@
 {
     "format":  1,
-    "version":  "2.40.107",
+    "version":  "2.40.108",
     "publish":  true,
-    "appFingerprint":  "efab474a0836bd5d6b170c1e453590274bd2905efa69f97ddbe6dad4d7d59e7e",
-    "sourceTestReceipt":  "verification/windows-source-publication-2.40.107.json",
+    "appFingerprint":  "17ef386855b914c095192f93ba1b5ab871d2ac0f1261e65c6c54aee6a94a9cca",
+    "sourceTestReceipt":  "verification/windows-source-publication-2.40.108.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
-                          "reviewedVersion":  "2.40.107",
-                          "reviewedAppFingerprint":  "efab474a0836bd5d6b170c1e453590274bd2905efa69f97ddbe6dad4d7d59e7e",
+                          "reviewedVersion":  "2.40.108",
+                          "reviewedAppFingerprint":  "17ef386855b914c095192f93ba1b5ab871d2ac0f1261e65c6c54aee6a94a9cca",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "The candidate contains accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a. The unauthorized separate-window and Chat-dock browser UX were removed. The original BLACKICE Browser workspace displays conversation-owned pages and preserves their existing Chromium sessions without new windows or docks. Real packaged GUI acceptance verified Chat-to-Browser navigation, trusted text input, new-tab ownership, switching conversations, original page preservation and no duplicate browser windows. Full Windows suite verified 12253 passing assertions across 1202 test files, 0 failures, and 14 reported optional skips. Isolated installed runtime and published installer are separately verified."
+                          "note":  "The candidate contains accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a. Its changes from the published 2.40.107 tag are limited to version metadata and release notes. The user deleted their custom Agentic Abstention and Safe Stopping skill from the live profile; catalog search and direct ID read confirmed its absence. This is a user profile change, not a bundled code patch, and no causal claim about prior failures is made. The full source suite passed 12253 checks across 1202 files with 0 failures and 14 optional skips; packaged and installed runtime validation remain mandatory."
                       }
 }
