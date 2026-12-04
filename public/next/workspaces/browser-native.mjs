@@ -122,7 +122,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     '<button type="button" id="next-browser-reload" aria-label="Reload page" title="Reload page (Ctrl+R)">↻</button>',
     '<input class="next-field" type="text" id="next-browser-url" autocomplete="url" spellcheck="false" inputmode="url" aria-label="Website address" placeholder="Search or enter a website address">',
     '<button type="submit" id="next-browser-go" class="next-primary">Go</button>',
-    '<button type="button" id="next-browser-window" title="Open this conversation in its own browser window">Window</button>',
+    '<button type="button" id="next-browser-window" title="Open this conversation in an embedded browser pane">Pane</button>',
     '<button type="button" id="next-browser-new" aria-label="New tab" title="New tab (Ctrl+T)">+ Tab</button>',
     '<button type="button" id="next-browser-passwords">Passwords</button>',
     '<button type="button" id="next-browser-tools-toggle" aria-expanded="false" aria-controls="next-browser-tools">Tools</button>',
@@ -301,7 +301,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   function geometry(){
     geometryFrame=null;
     if(geometryTimer!==null){window.clearTimeout(geometryTimer);geometryTimer=null;}
-    if(!active||folderModal||personalPanel||!surfaceReady||mount.hidden||!current()||closingTabs.has(selected)){surface.hide();return;}
+    if(!active||folderModal||personalPanel||!surfaceReady||mount.hidden||!current()||current()?.owner?.taskId||closingTabs.has(selected)){surface.hide();return;}
     const bounds=nativePageBounds(ui.page.getBoundingClientRect(),{width:window.innerWidth,height:window.innerHeight});
     surface.show(selected,bounds);
   }
@@ -374,7 +374,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     const siteNotice=nativeBrowserNotice(current());
     ui.siteNotice.textContent=siteNotice;ui.siteNotice.hidden=!siteNotice;
 
-    const tab=current(),key=surfaceError&&tab?'error':tab?'page':openingBlank?'new':'empty';
+    const tab=current(),key=tab?.owner?.taskId?'conversation':surfaceError&&tab?'error':tab?'page':openingBlank?'new':'empty';
     const paintKey=key==='empty'?key+JSON.stringify(usage.view):key;
     ui.back.disabled=busy||!tab||tab.canGoBack===false;
     ui.forward.disabled=busy||!tab||tab.canGoForward===false;
@@ -385,13 +385,17 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     if(paintKey!==emptyKey){
       emptyKey=paintKey;ui.page.replaceChildren();ui.page.dataset.attached='false';
       const panel=text(ui.page,'','div','next-native-browser-empty');
-      text(panel,key==='error'?'This page could not be displayed.':key==='page'?'Opening page…':key==='new'?'New tab':usage.emptyLabel(),'h1');
+      text(panel,key==='conversation'?'Conversation browser':key==='error'?'This page could not be displayed.':key==='page'?'Opening page…':key==='new'?'New tab':usage.emptyLabel(),'h1');
       if(key==='error'){
         text(panel,surfaceError,'p');const retry=text(panel,'Retry page','button');retry.type='button';retry.id='next-browser-retry';
         retry.addEventListener('click',async()=>{const previous=selected;retireSurfaceError();emptyKey='';ui.status.dataset.error='false';ui.status.textContent='';render();await refresh();if(active&&current()&&selected===previous)surface.retry();});
+      }else if(key==='conversation'){
+        text(panel,'This tab stays in its conversation pane inside BLACKICE. It shares the existing Chromium session without detaching the page or opening a taskbar window.','p');
+        const open=text(panel,'Show conversation pane','button');open.type='button';
+        open.addEventListener('click',()=>void bridge.browserWindow?.({action:'show',tabId:tab.tabId}).catch(error=>notice(error.message,true)));
       }else if(key!=='page')text(panel,'Enter an address above to open a tab.','p');
     }
-    if(!tab)surface.hide();
+    if(!tab||tab.owner?.taskId)surface.hide();
     if(ui.status.dataset.error!=='true')ui.status.textContent=busy?'Working…':tab?.loading?'Loading…':'';
     scheduleGeometry();
   }
@@ -407,6 +411,8 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     usage.rememberSelection(selected);
     paintAddress(true);ui.status.dataset.error='false';
     ui.page.dataset.attached='false';render();
+    const chosen=tabs.find(tab=>tab.tabId===tabId);
+    if(chosen?.owner?.taskId)void bridge.browserWindow?.({action:'show',tabId}).catch(error=>notice(error.message,true));
   }
   async function drainNewTabs(){
     if(newTabDrain||destroyed)return;newTabDrain=true;
@@ -416,6 +422,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   }
   function newTab(){
     if(!active||destroyed)return;
+    if(current()?.owner?.taskId){void bridge.browserWindow?.({action:'show',tabId:selected}).catch(error=>notice(error.message,true));return;}
     personal.close?.(false);retireSurfaceError();
     const request={revision:++selectionRevision};newTabRequests.push(request);openingBlank=request;
     preferBackendSelection=false;

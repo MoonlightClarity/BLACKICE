@@ -1,6 +1,7 @@
 import { createApi } from './core/api.mjs';
 import { createEventBus } from './core/events.mjs';
 import { updateWorkspaceTabs } from './core/workspace-navigation.mjs';
+import { createConversationBrowserDock } from './conversation-browser-panes.mjs';
 
 const stage=document.getElementById('next-stage');
 const tabs=[...document.querySelectorAll('.next-tab[data-space]')];
@@ -131,11 +132,13 @@ window.addEventListener('pagehide',()=>{
   stopBrowserHandoff?.();
   for(const {instance} of spaces.values())instance?.leave?.();
   for(const timer of notifications)clearTimeout(timer);
+  browserDock.destroy();
   events.close();
 });
 // Painting the shell never waits for a full history parse or an external provider.
 globalThis.blackiceNextGuard?.ready();
 events.start();
+const browserDock=createConversationBrowserDock({mount:stage,bridge:window.relayDesktop,onOpen:()=>void show('chat')});
 const requested=location.hash.slice(1);
 const first=requested==='activity'||requested==='tasks'||requested==='cronjobs'?'schedule-history':requested==='skills'?'runtime':modules[requested]?requested:'chat';
 void show(first);

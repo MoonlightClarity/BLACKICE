@@ -2,10 +2,14 @@ import { EventEmitter } from 'node:events';
 import { browserOwnerKey } from '../lib/browser-tab-selection.mjs';
 import { conversationBrowserNode } from '../lib/browser-conversations.mjs';
 
-/** Keep each page's real Chromium view alive while moving it between the shell
- * and a hidden parking window. The driver always observes the same WebContents. */
-export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, onShortcut, onContextMenu }) {
-  const parking = new BaseWindow({ width: options.width || 1280, height: options.height || 900,
+/** A shared Chromium tab owns one WebContents throughout its life. Conversation
+ * tabs are created in a permanent owning browser window and never reparented
+ * on tab switches. Legacy/personal views can still use their parking surface. */
+export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, onShortcut, onContextMenu, homeHost = null }) {
+  // Conversation-owned pages are born in their permanent native window. Only
+  // personal/legacy pages use a private parking host. A tab switch must never
+  // transplant a live Chromium WebContents between conversation windows.
+  const parking = homeHost ? null : new BaseWindow({ width: options.width || 1280, height: options.height || 900,
     show: false, focusable: false, skipTaskbar: true, frame: false, backgroundColor: '#000000' });
   // Electron supplies the exact popup WebContents in createWindow's options.
   // Adopting it preserves the opener and satisfies Electron's guest identity.
@@ -20,7 +24,7 @@ export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, 
     // The native view stays hidden and cannot activate the host desktop.
     webPreferences: { ...options.webPreferences, sandbox: false, offscreen: false } });
   const handle = new EventEmitter();
-  let parent = parking, destroyed = false, attached = false;
+  let parent = homeHost || parking, destroyed = false, attached = false;
   // Electron 44 may report visible with backgroundThrottling:false in the
   // construction preferences yet never issue BeginFrames for a parked view.
   // Apply the supported runtime setting after attaching to its native parent.
@@ -33,6 +37,7 @@ export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, 
   handle.webContents = view.webContents;
   handle.view = view;
   handle.liveSurface = true;
+  handle.homeHost = homeHost;
   handle.removeMenu = () => {};
   handle.isDestroyed = () => destroyed || view.webContents.isDestroyed();
   handle.isVisible = () => attached && !parent.isDestroyed() && parent.isVisible();
@@ -40,13 +45,16 @@ export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, 
   handle.getContentSize = () => { const bounds = view.getBounds(); return [bounds.width, bounds.height]; };
   handle.attach = (host, bounds) => {
     if (handle.isDestroyed() || host.isDestroyed()) throw Error('The browser page or its host closed.');
+    if (homeHost && host !== homeHost) throw Object.assign(Error('This page belongs to its conversation browser window. Open that window instead.'), { code: 'BROWSER_HOME_MISMATCH', actionDispatched: false });
     if (parent !== host) { if (!parent.isDestroyed()) parent.contentView.removeChildView(view); host.contentView.addChildView(view); parent = host; }
     attached = true; view.setBounds(bounds); view.setVisible(true); keepRendering();
   };
   handle.position = bounds => { if (!handle.isDestroyed()) view.setBounds(bounds); };
   handle.focus = () => { if (attached && !handle.isDestroyed()) view.webContents.focus(); };
   handle.hide = () => {
-    if (handle.isDestroyed() || parking.isDestroyed()) return;
+    if (handle.isDestroyed()) return;
+    if (homeHost) { attached = false; view.setVisible(false); keepRendering(); return; }
+    if (parking.isDestroyed()) return;
     if (parent !== parking) { if (!parent.isDestroyed()) parent.contentView.removeChildView(view); parking.contentView.addChildView(view); parent = parking; }
     attached = false; view.setBounds({ x: 0, y: 0, width: 1280, height: 900 }); view.setVisible(true); keepRendering();
   };
@@ -55,12 +63,12 @@ export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, 
     destroyed = true;
     if (!parent.isDestroyed()) parent.contentView.removeChildView(view);
     if (!view.webContents.isDestroyed()) view.webContents.close({ waitForBeforeUnload: false });
-    if (!parking.isDestroyed()) parking.destroy();
+    if (parking && !parking.isDestroyed()) parking.destroy();
   };
   view.webContents.once('destroyed', () => {
     destroyed = true; attached = false;
     if (!parent.isDestroyed()) parent.contentView.removeChildView(view);
-    if (!parking.isDestroyed()) parking.destroy();
+    if (parking && !parking.isDestroyed()) parking.destroy();
     handle.emit('closed');
   });
   view.webContents.on('before-input-event', (event, input) => {
@@ -73,8 +81,9 @@ export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, 
     if (action && onShortcut) { event.preventDefault(); onShortcut(action, parent); }
   });
   view.webContents.on('context-menu', (_event, params) => { if (attached) onContextMenu?.(view.webContents, params, parent); });
-  parking.contentView.addChildView(view);
+  parent.contentView.addChildView(view);
   view.setBounds({ x: 0, y: 0, width: options.width || 1280, height: options.height || 900 });
+  if (homeHost) view.setVisible(false);
   keepRendering();
   return handle;
 }
@@ -126,6 +135,9 @@ export class BrowserSurfaceHost {
     }
     if (typeof request.tabId !== 'string' || !request.tabId || request.tabId.length > 200) throw Error('Choose a current BLACKICE browser tab.');
     const tab = this.driver.tab(request.tabId);
+    // Reject a foreign host *before* hiding the currently selected page.
+    if (tab.window?.homeHost && tab.window.homeHost !== host)
+      throw Object.assign(Error('This page is resident in its conversation browser window.'), { code:'BROWSER_HOME_MISMATCH', actionDispatched:false });
     // A conversation window must never attach a page owned by another conversation.
     // The trusted main process sets ownerTaskId; the renderer cannot supply it.
     if (this.ownerTaskId !== null && (tab.owner?.taskId !== this.ownerTaskId || tab.purpose === 'chat-mode'))

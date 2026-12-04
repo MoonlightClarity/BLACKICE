@@ -1333,7 +1333,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     }
     const windowOptions = containedWindowOptions(this.session);
     if (tab.passwordManagerContext) windowOptions.webPreferences.preload = passwordManagerPreload;
-    const window = suppliedWindow || (this.liveSurface ? this.createSurfaceWindow(windowOptions) : new BrowserWindow(windowOptions));
+    const window = suppliedWindow || (this.liveSurface ? this.createSurfaceWindow(windowOptions, tab) : new BrowserWindow(windowOptions));
     window.removeMenu();
     tab.window = window; tab.suspending = false; tab.closing = false;
     tab.popupViewport = suppliedWindow ? { ready: false, resetRequired: false, pending: null } : null;
@@ -1412,7 +1412,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       // lifetime. Closing the source page must not destroy its opened pages.
       if (this.liveSurface) return { action: 'allow', outlivesOpener: true, createWindow: options => {
         const child = this.createSurfaceWindow({ ...containedWindowOptions(this.session), ...options,
-          webPreferences: { ...containedWindowOptions(this.session).webPreferences, ...options.webPreferences, session: this.session, offscreen: false } });
+          webPreferences: { ...containedWindowOptions(this.session).webPreferences, ...options.webPreferences, session: this.session, offscreen: false } }, tab);
         try { this.recordClickPopup(tab, this.newTab(url || 'about:blank', { window: child, owner: tab.owner, humanCreated, providerKeyProtected: tab.providerKeyProtected === true, folderId: tab.folderId, parentTabId: tab.id })); }
         catch (cause) { child.destroy(); throw cause; }
         return child.webContents;

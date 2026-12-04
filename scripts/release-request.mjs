@@ -44,8 +44,7 @@ const optionalWindowsSourceTests = new Set([
   'native Chromium capture observes fresh compositor state across parked, resized and offscreen views',
   'native renderer lifetimes and exact control input survive unrelated frame churn',
   'isolated native browser recovers same-control drift and preserves input/observation boundaries across action types',
-  'real Electron conversation chrome binds separate authenticated native views through scoped IPC',
-  'real native Chromium pages remain independently attached to two conversation windows',
+  'real Electron keeps two interactive conversation browser panes inside one BLACKICE desktop window',
   // These disposable Electron input fixtures explicitly opt in through RELAY_LIVE_BROWSER_QA.
   'live contained input updates application state and delivers editing keys without OS focus',
   'offscreen contained input updates application state and delivers editing keys without OS focus',

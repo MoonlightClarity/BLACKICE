@@ -19,6 +19,24 @@ contextBridge.exposeInMainWorld('relayDesktop', Object.freeze({
   detachDesktop: () => ipcRenderer.invoke('relay:detach-desktop'),
   browserSurface: request => ipcRenderer.invoke('relay:browser-surface', request),
   browserWindow: request => ipcRenderer.invoke('relay:browser-window', request),
+  browserPane: request => ipcRenderer.invoke('relay:conversation-pane', request),
+  onBrowserPaneOpen: callback => {
+    if(typeof callback!=='function')return()=>{};
+    const listener=(_event,details)=>{if(typeof details?.conversationId==='string'&&details.conversationId.length<=200)callback(details);};
+    ipcRenderer.on('relay:conversation-pane-open',listener);
+    return()=>ipcRenderer.removeListener('relay:conversation-pane-open',listener);
+  },
+  onBrowserPaneUpdated: callback => {
+    if(typeof callback!=='function')return()=>{};
+    const listener=()=>callback();ipcRenderer.on('relay:conversation-pane-updated',listener);
+    return()=>ipcRenderer.removeListener('relay:conversation-pane-updated',listener);
+  },
+  onBrowserPaneShortcut: callback => {
+    if(typeof callback!=='function')return()=>{};
+    const listener=(_event,payload)=>{if(typeof payload?.conversationId==='string'&&typeof payload?.action==='string')callback(payload);};
+    ipcRenderer.on('relay:conversation-pane-shortcut',listener);
+    return()=>ipcRenderer.removeListener('relay:conversation-pane-shortcut',listener);
+  },
   browserPersonal: request => ipcRenderer.invoke('relay:browser-personal', request),
   onBrowserHandoff: callback => {
     if (typeof callback !== 'function') return () => {};

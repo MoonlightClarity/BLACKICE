@@ -2,6 +2,13 @@
 
 This file describes the current Windows release. Earlier changes and installer evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
 
+## BLACKICE 2.40.105 — Embedded conversation browsers, no detached desktop windows
+
+- Conversation browsers are now **panes inside the existing BLACKICE application window**, not separate Electron desktop windows or Windows taskbar entries. The standalone conversation BrowserWindow implementation, preload, renderer, styling, and obsolete native fixtures are retired.
+- Each conversation has its own tabs, selection, and native surface. All contained Chromium pages share the established session and desktop host; an owner-scoped page never reassigns its native WebContents to a competing conversation window. Two conversations can navigate, type, and use their pages simultaneously in a split in-app browser dock.
+- The Chat **Browser** button opens or restores the relevant pane, with no existing-tab requirement. Hiding a pane preserves its tabs and agent access. The ordinary Browser workspace provides a route into a conversation pane instead of stealing the page. Popup tabs remain in the opener conversation and are automatically selected when they open.
+- Real isolated Electron acceptance starts at the actual Chat button and validates one OS window, two interactive native Chromium views, separate URLs, trusted page clicks and text, new-tab and tab switching, and background access after hiding a pane. The Windows source suite, published installer, and installed-app click-through remain independent release gates. This does not claim website-specific LinkedIn Ad Options behavior is verified.
+
 ## BLACKICE 2.40.104 — Conversation browser available directly in Chat
 
 - Saved active conversations now have a **Browser** button directly in their Chat header. One click opens that conversation’s own native browser window; the Browser workspace is no longer a required detour.
