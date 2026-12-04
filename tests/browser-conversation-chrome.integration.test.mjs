@@ -25,7 +25,9 @@ test('real Electron conversation chrome binds separate authenticated native view
   catch{assert.fail('Electron chrome fixture did not save a result (exit '+code+'): '+output);}
   assert.equal(code,0,report.error||output);
   assert.equal(report.ok,true,report.error);
-  assert.equal(report.attachedCount,2);
-  assert.deepEqual(report.tabs,['job','linkedin']);
-  assert.deepEqual(report.titles,['Job search','LinkedIn']);
+  assert.equal(report.attachedCount,3);
+  assert.deepEqual(report.tabs.slice(0,2),['job','linkedin']);
+  assert.match(report.tabs[2],/^fresh-/);
+  assert.deepEqual(report.titles,['Job search','LinkedIn','Fresh test']);
+  assert.equal(report.initialAddressFocused,true);
 });

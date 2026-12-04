@@ -40,6 +40,7 @@ import { initializeLocalCrashReporting } from './local-crash-reporting.mjs';
 import { nativeOwnershipPossible, assertNativeParentUnowned, createNativeParentRetainer, createNativeParentCloseHandler, createNativeSafeQuitHandler } from './native-parent-lifetime.mjs';
 import { createLiveBrowserWindow, performBrowserSurface } from './browser-surface.mjs';
 import { ConversationBrowserWindows } from './conversation-browser-windows.mjs';
+import { resolveBrowserConversationOwner } from '../lib/browser-conversations.mjs';
 import { requestBrowserHandoff } from './browser-handoff.mjs';
 import { createFrontendDevtools } from './frontend-devtools.mjs';
 import { BrowserTabRecorder } from './browser-recording.mjs';
@@ -664,11 +665,18 @@ if (!app.requestSingleInstanceLock({ headless: launch.headless, background: laun
       return result;
     });
     ipcMain.handle('relay:browser-window', (event, request) => {
-      if (!trustedSender(event) || !request || typeof request !== 'object'
-        || Array.isArray(request) || Object.keys(request).some(key => !['action', 'tabId'].includes(key))
-        || request.action !== 'show' || typeof request.tabId !== 'string')
-        throw new Error('Choose a current conversation browser tab.');
-      return conversationBrowserWindows.showForTab(request.tabId);
+      if (!trustedSender(event) || !request || typeof request !== 'object' || Array.isArray(request)
+        || request.action !== 'show') throw new Error('Choose a saved conversation or an owned browser tab.');
+      const keys = Object.keys(request).sort().join(',');
+      if (keys === 'action,tabId' && typeof request.tabId === 'string')
+        return conversationBrowserWindows.showForTab(request.tabId);
+      if (keys === 'action,conversationId' && typeof request.conversationId === 'string') {
+        // Resolve the owner against the saved archive, never renderer-supplied owner data.
+        const owner = resolveBrowserConversationOwner(request.conversationId, harness?.browser?.conversations);
+        harness.browser.assertConversationOpen(owner);
+        return conversationBrowserWindows.showForConversation(owner);
+      }
+      throw new Error('Choose a saved conversation or an owned browser tab.');
     });
     ipcMain.handle('relay:conversation-browser', (event, request) => {
       if (!conversationBrowserWindows) throw new Error('The conversation browser is unavailable.');

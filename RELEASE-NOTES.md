@@ -2,6 +2,14 @@
 
 This file describes the current Windows release. Earlier changes and installer evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
 
+## BLACKICE 2.40.104 — Conversation browser available directly in Chat
+
+- Saved active conversations now have a **Browser** button directly in their Chat header. One click opens that conversation’s own native browser window; the Browser workspace is no longer a required detour.
+- A conversation with no existing pages opens an address-ready blank tab. Opening the same conversation again reuses its window and tab instead of spawning duplicates. Browser tabs remain conversation-owned; separate chats can browse simultaneously without redirecting or foregrounding agent background work.
+- The native entry point resolves the destination from the saved conversation archive in the main process rather than trusting browser ownership supplied by a renderer. Archived and deleted chats cannot start new pages until restored.
+- Focused Chat UI and ownership tests verify the actual button dispatch, zero-tab startup, window reuse and isolation. An isolated real Electron fixture verifies three native windows, attached Chromium views and address-bar focus. Full Windows source and published-installer checks and installed-app click-through remain separate release gates.
+- Website-specific LinkedIn Ad Options dialog behavior is not claimed verified by these generic browser tests.
+
 ## BLACKICE 2.40.103 — Conversation-owned browser windows and parallel work
 
 - Conversations can open their own contained native browser window, with multiple tabs and a separate active-tab selection. The existing signed-in native browser session and page WebContents remain shared across the browser runtime, but window display and tab navigation are conversation-scoped.

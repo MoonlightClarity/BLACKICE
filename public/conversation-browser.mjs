@@ -141,4 +141,6 @@ bridge.onShortcut?.(action=>{
   }
 });
 addEventListener('beforeunload',()=>{alive=false;if(geometryTimer!==null)clearTimeout(geometryTimer);});
-void refresh(true);
+void refresh(true).then(()=>{
+  if (alive && current()?.url === 'about:blank' && !ui.address.value) ui.address.focus();
+});

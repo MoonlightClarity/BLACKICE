@@ -70,6 +70,32 @@ function createFixture(){
   });
   return {driver,manager};
 }
+test('a saved chat with zero browser pages opens in one click and reuses its window and tab',async()=>{
+  const {driver,manager}=createFixture();
+  driver.tabs.delete('job-1');
+  const owner={taskId:'job',conversationId:'job',runId:'job-run',nodeId:'conversation',label:'Job Search'};
+  assert.equal(manager.byTask.size,0);
+  const first=await manager.showForConversation(owner);
+  const record=manager.byTask.get('job');
+  assert.equal(first.opened,true);
+  assert.equal(first.windowCount,1);
+  assert.equal(record.title,'Job Search');
+  assert.equal(record.window.visible,true);
+  assert.equal(record.window.focused,true);
+  assert.equal(driver.tabs.get(first.tabId).url,'about:blank');
+  assert.equal(driver.tabs.get(first.tabId).owner.taskId,'job');
+  assert.equal(manager.status(record).activeTab,first.tabId);
+  assert.equal(driver.activeTab,'personal');
+  const second=await manager.showForConversation(owner);
+  assert.equal(second.tabId,first.tabId);
+  assert.equal(driver.tabs.size,2,'reopening a chat does not create a second blank tab');
+  const other=await manager.showForConversation({taskId:'linked',conversationId:'linked',runId:'linked-run',nodeId:'conversation',label:'LinkedIn'});
+  assert.equal(other.windowCount,2);
+  assert.notEqual(manager.byTask.get('job').window,manager.byTask.get('linked').window);
+  assert.equal(manager.status(record).activeTab,first.tabId);
+  manager.closeAll();
+});
+
 test('independent conversation windows retain separate tabs and native page attachments',async()=>{
   const {driver,manager}=createFixture();
   const job=await manager.showForTab('job-1'),linked=await manager.showForTab('linked-1');

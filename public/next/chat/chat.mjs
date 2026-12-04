@@ -162,6 +162,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     if(state.inputOwner!==owner||state.inputRevision!==revision)return;
     view.input.value='';state.inputRevision++;resize();saveDraft();
   }
+  let browserLaunching = false;
   const updateHead = () => {
     if(view.model.disabled!==state.pending){view.model.disabled=state.pending;refreshChoices(runtimeStatus);}
     syncContext();
@@ -178,6 +179,8 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     executionNotice.hidden=Boolean(item)||root()!=='new'||bucket!=='active'||state.options.planningExecutionMode!=='plan_only';
     enableAutomatic.disabled=busy||state.loading||state.attachmentsPending;
     view.title.textContent=item?.rootTitle||item?.title||(newFolderId?'New chat in '+(folderUI.folderNames().get(newFolderId)||'removed folder'):'New conversation · Unfiled');
+    view.browser.hidden = !item || bucket !== 'active' || typeof globalThis.window?.relayDesktop?.browserWindow !== 'function';
+    view.browser.disabled = browserLaunching;
     view.goalCard.setAttribute('aria-label','Persistent Goal Mode');
     view.closeChat.hidden=!item;view.closeChat.disabled=busy;view.closeChat.title='Close this view without deleting history or stopping work';
     const planningProgress=planningProgressForRun(latest);
@@ -750,6 +753,16 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   view.openPlan.addEventListener('click',()=>{const cycle=state.runs.at(-1)?.responseCycle;if(cycle?.requestId)onNavigate?.('planning',{requestId:cycle.requestId,nodeId:cycle.planRef?.nodeId});});
   function startNew(folderId=null){if(state.pending||state.managing||contextControls.isCompacting())return;newFolderId=folderId;try{if(folderId)localStorage.setItem('blackice.next.newChatFolder',folderId);else localStorage.removeItem('blackice.next.newChatFolder');}catch{}const changed=state.bucket!=='active';state.bucket='active';view.bucket.value='active';state.selection.clear();state.selecting=false;if(changed){state.list=[];state.indexLimit=CHAT_INDEX_BATCH;}showNew();if(changed)void loadList();}
   view.newButton.addEventListener('click',()=>startNew(null));
+  view.browser.addEventListener('click',async()=>{
+    if (browserLaunching || !state.selected || selectedBucket() !== 'active') return;
+    const open = globalThis.window?.relayDesktop?.browserWindow;
+    if (typeof open !== 'function') return showError('The native conversation browser is unavailable in this window.');
+    const conversationId = root();
+    browserLaunching = true; updateHead();
+    try { await open({ action: 'show', conversationId }); }
+    catch (error) { showError(error); }
+    finally { browserLaunching = false; updateHead(); }
+  });
   view.closeChat.addEventListener('click',()=>startNew(null));
   // Search the full lightweight catalog after typing settles, but paint only
   // a bounded batch. A keystroke never synchronously rebuilds the sidebar.

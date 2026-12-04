@@ -24,6 +24,8 @@ test('retired Tasks UI leaves saved grouped chats, drafts, Goals, Archive and Tr
   dom.document.createDocumentFragment=()=>dom.element('#fragment');
   const tasks=new Map([['old',record('old','Original saved chat')],['fresh',record('fresh','Independent saved chat')],
     ['archived',record('archived','Archived sibling','archived')],['trash',record('trash','Trashed sibling','deleted')]]);
+  const browserLaunches=[];
+  globalThis.window.relayDesktop={browserWindow:async request=>{browserLaunches.push(request);return{opened:true};}};
   const calls=[],storage=new Map([['blackice.next.selected','old'],['blackice.next.drafts',JSON.stringify({old:'Unsent old reply'})],
     ['blackice.next.attachments',JSON.stringify({old:['file_old']})]]);
   const oldWorker=globalThis.Worker,oldStorage=globalThis.localStorage;
@@ -57,11 +59,16 @@ test('retired Tasks UI leaves saved grouped chats, drafts, Goals, Archive and Tr
   assert.match(dom.$('#next-chat-list').textContent,/Independent saved chat/);
   assert.equal(dom.$('#next-chat-title').textContent,'Original saved chat');
   assert.equal(dom.$('#next-chat-input').value,'Unsent old reply');
+  assert.equal(dom.$('#next-chat-browser').hidden,false);
+  await dom.click('#next-chat-browser');
+  assert.deepEqual(browserLaunches,[{action:'show',conversationId:'old'}]);
   assert.equal(dom.$('#next-chat-archive').textContent,'Archive');
   assert.equal(dom.$('#next-chat-delete').textContent,'Move to Trash');
   workspace.openConversationId('fresh');
   await until(()=>workspace.getState().selected==='fresh'&&workspace.getState().runCount===1);
   assert.equal(dom.$('#next-chat-title').textContent,'Independent saved chat');
+  await dom.click('#next-chat-browser');
+  assert.deepEqual(browserLaunches.at(-1),{action:'show',conversationId:'fresh'});
   assert.equal(dom.$('#next-chat-goal-card').hidden,true);
   assert.equal(dom.$('#next-chat-input').value,'');
   assert.doesNotMatch(dom.$('#next-chat-timeline').textContent,/Original saved chat/);
@@ -69,6 +76,7 @@ test('retired Tasks UI leaves saved grouped chats, drafts, Goals, Archive and Tr
   await until(()=>workspace.getState().selected==='fresh'&&workspace.getState().runCount===1);
   await dom.click('#next-chat-new');
   assert.equal(workspace.getState().selected,'new');
+  assert.equal(dom.$('#next-chat-browser').hidden,true,'a draft without a saved conversation has no owner yet');
   assert.equal(dom.$('#next-chat-input').value,'');
   assert.equal(dom.$('#next-chat-goal-card').hidden,true);
   workspace.openConversationId('old');
@@ -84,6 +92,7 @@ test('retired Tasks UI leaves saved grouped chats, drafts, Goals, Archive and Tr
     assert.match(dom.$('#next-chat-list').textContent,new RegExp(title));
     workspace.openConversationId(id);await until(()=>workspace.getState().selected===id&&workspace.getState().runCount===1);
     assert.equal(dom.$('#next-chat-title').textContent,title);
+    assert.equal(dom.$('#next-chat-browser').hidden,true,'retired conversations must be restored before launching tabs');
     assert.equal(dom.$('#next-chat-archive').textContent,'Restore');
   }
   assert.equal(calls.some(row=>/\/(display-group|fresh-task)$/.test(row.route)),false,'normal Chat never invokes retired task grouping UI routes');

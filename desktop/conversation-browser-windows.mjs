@@ -120,6 +120,25 @@ export class ConversationBrowserWindows {
     record.window.webContents.send('relay:conversation-browser-updated');
     return { opened: true, conversationId: record.taskId, tabId, windowCount: this.byTask.size };
   }
+  /** A deliberate click in Chat opens that conversation's existing pages, or
+   * creates its first address-ready page. Background work never invokes this
+   * method and never foregrounds a native window. */
+  async showForConversation(owner) {
+    if (!owner || !validId(owner.taskId) || owner.conversationId !== owner.taskId)
+      throw invalid('Choose a saved conversation.', 'BROWSER_WINDOW_OWNERSHIP');
+    const tabs = this.driver.status().tabs.filter(tab => tab.owner?.taskId === owner.taskId && tab.purpose !== 'chat-mode');
+    const key = browserOwnerKey({ taskId: owner.taskId, nodeId: conversationBrowserNode });
+    const preferred = tabs.find(tab => tab.tabId === this.driver.ownerActiveTabs.get(key)) || tabs.at(-1);
+    const tabId = preferred?.tabId || this.driver.newTab('about:blank', { owner, humanCreated: true }).id;
+    const result = await this.showForTab(tabId);
+    const record = this.byTask.get(owner.taskId);
+    if (record) {
+      record.title = String(owner.label || record.title).slice(0, 160);
+      record.window.setTitle?.('BLACKICE Browser — ' + record.title);
+      record.window.webContents.send('relay:conversation-browser-updated');
+    }
+    return result;
+  }
   /** @param {any} tab @param {any} args @param {{signal?: AbortSignal}} [options] */
   async handoff(tab, args, { signal } = {}) {
     const record = this.create(tab.owner.taskId, tab.id);

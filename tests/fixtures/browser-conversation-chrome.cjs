@@ -58,6 +58,19 @@ app.on('window-all-closed',()=>{});
    driver.tabs.set(id,{id,owner:{taskId:id,runId:id+'-run',nodeId:'conversation'},folderId:id,title:id,url:'about:blank',window:wc});
    count++;
   }
+  // A new saved chat has no existing task-owned browser pages. Its header
+  // entry point must still produce a real native page and an address-ready UI.
+  driver.folders.set('fresh',{kind:'task',taskId:'fresh',name:'Fresh test'});
+  driver.newTab=(url,{owner})=>{
+    const id='fresh-'+(++count);
+    const window=createLiveBrowserWindow({WebContentsView,BaseWindow,options:{
+      width:800,height:600,webPreferences:{session:profile,webSecurity:true,
+        contextIsolation:true,nodeIntegration:false,sandbox:false,backgroundThrottling:false},
+    }});
+    void window.webContents.loadURL(url);
+    const tab={id,owner,folderId:'fresh',title:'New tab',url,window};
+    driver.tabs.set(id,tab);driver.emit('changed');return tab;
+  };
   // No desktop focus or visible windows: the chrome renderer and native pages
   // are still real Electron objects in a disposable fixture.
   function HiddenWindow(options){
@@ -71,7 +84,10 @@ app.on('window-all-closed',()=>{});
     origin,preload:path.join(root,'desktop','conversation-browser-preload.cjs')});
   ipcMain.handle('relay:conversation-browser',(event,request)=>manager.perform(event.sender,request));
   await manager.showForTab('job');await manager.showForTab('linkedin');
-  const records=['job','linkedin'].map(task=>manager.byTask.get(task));
+  const first=await manager.showForConversation({taskId:'fresh',conversationId:'fresh',runId:'fresh-run',nodeId:'conversation',label:'Fresh test'});
+  const second=await manager.showForConversation({taskId:'fresh',conversationId:'fresh',runId:'fresh-run',nodeId:'conversation',label:'Fresh test'});
+  if(first.tabId!==second.tabId||driver.tabs.size!==3)throw Error('Zero-tab chat was not reused');
+  const records=['job','linkedin','fresh'].map(task=>manager.byTask.get(task));
   let observed;
   for(let i=0;i<60;i++){
    await new Promise(ok=>setTimeout(ok,100));
@@ -84,12 +100,15 @@ app.on('window-all-closed',()=>{});
   const titles=await Promise.all(records.map(record=>record.window.webContents.executeJavaScript('document.querySelector("#conversation-title").textContent')));
   const prestates=await Promise.all(records.map(record=>record.window.webContents.executeJavaScript('window.conversationBrowser.request({action:"status"})')));
   if(!observed.every(v=>v.attached))throw Error('New window renderer failed to attach: '+JSON.stringify({observed,titles,prestates}));
-  if(prestates[0].activeTab!=='job'||prestates[1].activeTab!=='linkedin')
+  if(prestates[0].activeTab!=='job'||prestates[1].activeTab!=='linkedin'||prestates[2].activeTab!==first.tabId)
    throw Error('Wrong window selection: '+JSON.stringify(prestates));
-  if(titles[0]!=='Job search'||titles[1]!=='LinkedIn')throw Error('Window chrome not loaded: '+titles);
+  if(titles[0]!=='Job search'||titles[1]!=='LinkedIn'||titles[2]!=='Fresh test')throw Error('Window chrome not loaded: '+titles);
+  const focused=await records[2].window.webContents.executeJavaScript('document.activeElement?.id');
+  if(focused!=='address')throw Error('New chat browser did not focus the address bar: '+focused);
   if(driver.activeTab!=='personal')throw Error('Conversation window displaced global selection');
   await fs.writeFile(path.join(data,'result-chrome.json'),JSON.stringify({ok:true,titles,
-    tabs:prestates.map(v=>v.activeTab),observed,attachedCount:records.filter(r=>r.surface.status().attached).length}));
+    tabs:prestates.map(v=>v.activeTab),observed,initialAddressFocused:true,
+    attachedCount:records.filter(r=>r.surface.status().attached).length}));
   for(const tab of driver.tabs.values())tab.window.destroy();
   manager.closeAll();
   protocol.unhandle('blackice-qa');
