@@ -43,6 +43,21 @@ test('advertised query requirement is enforced for missing, empty, whitespace, n
   }
 });
 
+test('wire patterns preserve Unicode whitespace and single-line filename queries', () => {
+  const props = FIND_FILES_TOOL.inputSchema.properties;
+  for (const field of [props.query, props.path, props.cwd, props.roots.items]) {
+    assert.doesNotMatch(field.pattern, /\\u[\da-fA-F]{4}|\(\?[=!]/);
+    const pattern = new RegExp(field.pattern, 'u');
+    for (const text of ['\t\r\n', '\v\u00a0', '\u1680\u2009\u2028\u2029\u202f\u205f\u3000\ufeff', 'a\0b']) {
+      assert.equal(pattern.test(text), false);
+    }
+    assert.equal(pattern.test('資料\\résumé.txt'), true);
+    assert.equal(pattern.test('\u200b'), true, 'Zero-width space is not ECMAScript whitespace');
+    assert.equal(pattern.test('a\nb'), field !== props.query);
+    assert.equal(pattern.test('a\rb'), field !== props.query);
+  }
+});
+
 test('unknown fields and invalid bounds produce field-specific errors before filesystem actions', async t => {
   const { cwd, handler } = await fixture(t);
   const cases = [

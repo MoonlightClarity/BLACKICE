@@ -3,6 +3,10 @@ import { readyDisabledProvider } from '../../provider-availability.mjs';
 import { PROVIDER_PRESETS, getProviderPreset } from '../../provider-catalog.mjs';
 
 const PAGE=80;
+const accountModelRoutes=new Map([
+  ['google-account','/api/providers/gemini-account/models'],
+  ['minimax-account','/api/providers/minimax-account/models'],
+]);
 const idOf=model=>model?.value??model?.id??model?.model;
 const nameOf=model=>{const name=model?.displayName||model?.name||model?.label||model?.id;return model?.shortcut==='local'&&!String(name).startsWith('Local · ')?'Local · '+name:name;};
 const unavailableReason=model=>[model?.availabilityReason,model?.error].find(value=>typeof value==='string'&&value.trim())||'This model is unavailable.';
@@ -32,12 +36,19 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
   let pendingAction=false,actionMessage='',visibilityRevision=0;
   const visibilityKey=()=>JSON.stringify([...hiddenProviders()].sort());
   const providerLabel=id=>id==='codex'?'Codex':providerOptions().providers.find(p=>p.id===id)?.name||id;
+  const accountModelRoute=id=>(status.providers||[]).some(provider=>provider.id===id)?undefined:accountModelRoutes.get(id);
+  function refreshProvider(id){
+    if(id==='codex')return api('/api/codex/models?refresh=true','GET',undefined,{deadlineMs:120000});
+    const accountRoute=accountModelRoute(id);
+    if(accountRoute)return api(accountRoute,'POST',{});
+    return api('/api/providers/'+encodeURIComponent(id)+'/models','POST',{refresh:true,pruneUnlisted:true,limit:1},{deadlineMs:120000});
+  }
   async function providerAction(id,action){
     if(!api||pendingAction||destroyed||activating||!opened||select.disabled)return;const visibilityAtStart=visibilityRevision;pendingAction=true;actionMessage=action==='refresh'?'Refreshing '+providerLabel(id)+' catalog…':'Updating provider visibility…';render();
     try{
       if(action==='refresh'){
-        const result=id==='codex'?await api('/api/codex/models?refresh=true','GET',undefined,{deadlineMs:120000}):await api('/api/providers/'+encodeURIComponent(id)+'/models','POST',{refresh:true,pruneUnlisted:true,limit:1},{deadlineMs:120000});
-        if(result?.catalogAvailable===false||result?.modelCatalog?.stale){actionMessage=providerLabel(id)+' refresh incomplete. Previous catalog retained if available.';notify(actionMessage,true);}
+        const result=await refreshProvider(id);
+        if(result?.available===false||result?.catalogAvailable===false||result?.modelCatalog?.stale){actionMessage=providerLabel(id)+' refresh incomplete. Previous catalog retained if available.';notify(actionMessage,true);}
         else{const removed=result?.prunedModels?.length||0;actionMessage=providerLabel(id)+(removed?' catalog refreshed; '+removed+' obsolete model ID'+(removed===1?'':'s')+' removed.':' catalog refreshed. Saved selections are current.');notify(actionMessage);}
       }else{
         const saved=await api('/api/runtime/settings/model-provider-visibility','POST',{providerId:id,hidden:action==='hide'});
@@ -52,7 +63,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     finally{pendingAction=false;if(!destroyed)render();}
   }
   function actionButton(id,action,label){const control=button('next-model-picker-provider-action',label);control.dataset.providerAction=action;control.dataset.providerId=id;control.disabled=pendingAction||Boolean(activating);control.setAttribute('aria-label',label+' '+providerLabel(id));control.addEventListener('click',event=>{event.preventDefault();event.stopPropagation?.();return providerAction(id,action);});return control;}
-  const canRefresh=id=>id==='codex'||(status.providers||[]).some(p=>p.id===id&&!['llamacpp','ollama','lmstudio'].includes(p.preset));
+  const canRefresh=id=>id==='codex'||accountModelRoute(id)||(status.providers||[]).some(p=>p.id===id&&!['llamacpp','ollama','lmstudio'].includes(p.preset));
   function providerActions(id){const actions=create('span','next-model-picker-provider-actions');if(canRefresh(id))actions.append(actionButton(id,'refresh','Refresh'));actions.append(actionButton(id,'hide','Hide'));return actions;}
   const options=()=>({...providerOptions(),query:search.value,hiddenModelProviders:hiddenProviders()});
   const localReason=model=>unavailable[model?.id==='default'?status.defaultModel:model?.id];
@@ -207,7 +218,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     }
     if(api){
       const shown=new Set(groups.map(group=>group.id)),withModels=new Set(allGroups.map(group=>group.id));
-      for(const provider of [{id:'codex',name:'Codex'},...(status.providers||[])]){
+      for(const provider of [{id:'codex',name:'Codex'},...(status.subscriptionProviders||[]),...(status.providers||[])]){
         if(shown.has(provider.id)||hiddenProviders().includes(provider.id)||!query.every(word=>(providerLabel(provider.id)+' '+provider.id).toLowerCase().includes(word)))continue;
         if(provider.id!=='codex'&&!canRefresh(provider.id)&&!withModels.has(provider.id))continue;
         shown.add(provider.id);const empty=create('div','next-model-picker-empty-provider');empty.append(create('span','',providerLabel(provider.id)),providerActions(provider.id));results.append(empty);

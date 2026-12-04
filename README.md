@@ -102,11 +102,20 @@ Start a new chat after an update to obtain the new tool catalog. Existing native
 
 ## Use BLACKICE from another app
 
-Open **Config → App connections** for the **ChatGPT**, **Gemini**, **Claude**, and **Other MCP apps** setup guides. These connections let another assistant use BLACKICE's tools. Models used inside BLACKICE are set up separately under **Config → Models**.
+Open **Config → App connections** for the **ChatGPT**, **Gemini**, **Claude**, **Antigravity**, **MiniMax Code**, and **Other MCP apps** setup guides. These connections let another assistant use BLACKICE's tools. Models used inside BLACKICE are set up separately under **Config → Models**.
 
 Connected assistants can read files, run commands, control the browser, and check saved action results. Ordinary tool calls do not start a BLACKICE model; explicit chat and Goal tools can. Each external app has its own saved access permission.
 
 Follow the setup guide, copy the exact address BLACKICE displays, and verify a real status call from the external app. Availability depends on that app and account. See [ChatGPT connection](CHATGPT-CONNECTOR.md), [Gemini connection](docs/GEMINI-CONNECTOR.md), and [remote access and MCP compatibility](REMOTE-ACCESS.md).
+
+### Antigravity and MiniMax Code
+
+| Direction | Antigravity | MiniMax Code |
+| --- | --- | --- |
+| Use BLACKICE tools in the external app | Open **Config → App connections → Antigravity**. Add its displayed `serverUrl` to your Antigravity MCP configuration and choose **Authenticate**. Match and approve the request in BLACKICE. Paste the separate code from the Google callback page into Antigravity. | Open **Config → App connections → MiniMax Code**. In MiniMax desktop, add a Streamable HTTP server using the displayed URL and scopes. Match and approve the request in BLACKICE, then let the browser return to MiniMax through its local callback. |
+| Use the account’s models inside BLACKICE | Sign in with the local `agy` CLI, then use **Config → Models → Accounts → Refresh Antigravity models**. | Sign in with the standalone `mcode` CLI, then use **Config → Models → Accounts → Refresh MiniMax Code models**. The desktop app’s bundled `mcode-tools` serves a separate purpose. |
+
+To check the incoming connection, ask the external app to call `blackice_direct_status` with a fresh nonce and confirm it returns the same value. To check the model account, select its model in a new BLACKICE chat and ask it to find `README.md` in your working folder. A model catalog can load even if the account has exhausted its usage quota.
 
 ## Connect GitHub CLI
 

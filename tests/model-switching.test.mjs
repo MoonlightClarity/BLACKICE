@@ -26,11 +26,11 @@ function respond(response, type, text) {
   const events = type === 'openai' ? [{ type: 'response.output_text.delta', delta: text }, { type: 'response.completed', response: { status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] }], usage: { input_tokens: 30, output_tokens: 8, total_tokens: 38 } } }] : type === 'anthropic' ? [{ type: 'message_start', message: { usage: { input_tokens: 30, output_tokens: 0 } } }, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }, { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 8 } }, { type: 'message_stop' }] : [{ choices: [{ index: 0, delta: { content: text } }] }, { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 30, completion_tokens: 8, total_tokens: 38 } }];
   for (const event of events) response.write(`data: ${JSON.stringify(event)}\n\n`); response.end();
 }
-async function fixture(t, type = 'compatible', beforeResponse, { modelAContext = 64000, modelBContext = 32000 } = {}) {
+async function fixture(t, type = 'compatible', beforeResponse, { modelAContext = 64000, modelBContext = 32000, nativeAccountRoutes } = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), 'relay-model-switch-')), requests = [], codex = new Codex(), engines = [], archives = [];
   const server = createServer(async (request, response) => { try { let raw = ''; for await (const chunk of request) raw += chunk; const body = JSON.parse(raw); const receipt = { url: request.url, body }; requests.push(receipt); if (await beforeResponse?.({ request: receipt, response, index: requests.length }) === false) return; respond(response, type, `Actual fixture reply ${requests.length} from ${body.model}.`); } catch (error) { response.writeHead(500, { 'Content-Type': 'application/json' }); response.end(JSON.stringify({ error: { message: error.message } })); } });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const runtime = await new ProviderRuntime({ codex, dataDir: directory }).init(), baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
+  const runtime = await new ProviderRuntime({ codex, dataDir: directory, nativeAccountRoutes }).init(), baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
   for (const id of ['primary', 'secondary']) await runtime.saveProvider({ id, type, baseUrl, apiKey: type === 'compatible' ? undefined : 'fixture-key', models: [{ id: 'model-a', contextWindowTokens: modelAContext, contextWindowSource: 'user-configured' }, { id: 'model-b', contextWindowTokens: modelBContext, contextWindowSource: 'user-configured' }] });
   t.after(async () => { for (const engine of engines) await engine.close(); for (const archive of archives) await archive.close(); await runtime.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); assert.match(path.basename(directory), /^relay-model-switch-/); await rm(directory, { recursive: true, force: true }); });
   return { directory, requests, runtime, codex, engines, archives, async engine() { const engine = await new HarnessEngine({ runtime, dataDir: path.join(directory, 'engine'), defaultCwd: directory }).init(); engines.push(engine); return engine; } };
@@ -76,6 +76,53 @@ test('engine model changes resume only within a provider and hand actual saved t
     history.push(run);
   }
   assert.equal(codex.calls[1].model, 'codex-b'); assert.equal(requests[1].body.model, 'model-b');
+});
+
+test('MiniMax Chat resumes an unchanged model and hands saved history to a different native model', async t => {
+  const models = ['m:minimax:MiniMax-M3:v:', 'm:minimax:MiniMax-M3.1-Flash:v:thinking'];
+  const provider = 'minimax-account';
+  const ids = models.map(model => provider + '::' + model);
+  const calls = [];
+  const account = {
+    name: 'MiniMax Code',
+    discover: async () => ({source: 'MiniMax Code', models: models.map(id => ({id, name: id}))}),
+    picker: catalog => catalog.models.map(({id}) => ({id: provider + '::' + id, model: provider + '::' + id, providerId: provider, available: true})),
+    async run(options) {
+      calls.push(options);
+      const model = provider + '::' + options.model;
+      const threadId = options.threadId || 'minimax_account_' + Buffer.from(options.model).toString('base64url') + '.' + Buffer.from('test-session-' + calls.length).toString('base64url');
+      options.onEvent({type: 'thread', model, threadId, turnId: 'test-turn-' + calls.length});
+      const output = 'Native fixture reply ' + calls.length;
+      options.onEvent({type: 'message', phase: 'final_answer', text: output, itemId: 'test-message-' + calls.length});
+      return {model, threadId, output};
+    },
+  };
+  const {engine: makeEngine, runtime} = await fixture(t, 'compatible', undefined, {nativeAccountRoutes: new Map([[provider, account]])});
+  await runtime.nativeAccounts.refresh(provider);
+  const engine = await makeEngine();
+  const task = 'Remember the neutral fixture marker.';
+  const first = engine.startRun({workflow: createMissionWorkflow({id: 'minimax-switch-chat', task, model: ids[0], planningMode: 'off'}), input: task});
+  await engine.executions.get(first.id);
+  const original = engine.getRun(first.id);
+  assert.equal(original.status, 'completed', original.error);
+  const same = engine.continueRun(original.id, {nodeId: 'agent', message: 'Same model follow-up.', model: ids[0]}, {historyRuns: [original]});
+  await engine.executions.get(same.id);
+  const resumed = engine.getRun(same.id);
+  assert.equal(resumed.status, 'completed', resumed.error);
+  assert.equal(resumed.modelHandoff, undefined);
+  assert.equal(calls[1].threadId, original.nodes.agent.threadId);
+  const next = engine.continueRun(resumed.id, {nodeId: 'agent', message: 'Switch to the new model.', model: ids[1]}, {historyRuns: [original, resumed]});
+  await engine.executions.get(next.id);
+  const changed = engine.getRun(next.id);
+  assert.equal(changed.status, 'completed', changed.error);
+  assert.equal(changed.taskId, original.taskId);
+  assert.equal(changed.modelHandoff.reason, 'model-change');
+  assert.equal(changed.modelHandoff.sourceThreadId, original.nodes.agent.threadId);
+  assert.equal(calls[2].threadId, undefined);
+  assert.notEqual(changed.nodes.agent.threadId, original.nodes.agent.threadId);
+  assert.ok(calls[2].prompt.includes(task));
+  assert.equal(resumed.nodes.agent.output, 'Native fixture reply 2');
+  assert.ok(calls[2].prompt.includes(resumed.nodes.agent.output));
 });
 
 test('engine rejects a smaller model window before dispatch without losing the saved conversation', async t => {

@@ -16,7 +16,7 @@ Copy the exact address BLACKICE displays, including any port number. BLACKICE su
 ## Connect another assistant
 
 1. Open **Config → App connections**.
-2. Choose the **ChatGPT**, **Gemini**, **Claude**, or **Other MCP apps** guide.
+2. Choose the **ChatGPT**, **Gemini**, **Claude**, **Antigravity**, **MiniMax Code**, or **Other MCP apps** guide.
 3. Add the displayed MCP address in the external app. The address ends in `/mcp/chatgpt` even when the connecting app has a different name.
 4. Compare the callback address and request code shown by that app with the pending request in BLACKICE, then approve the matching request.
 5. Ask the external assistant to call `blackice_direct_status` with a unique test string, or **nonce**. Check that the response returns the same string.
@@ -25,7 +25,7 @@ A working response also reports `app: "BLACKICE"`, `mode: "direct-execution"`, `
 
 Each app has its own saved permission, called an **OAuth grant**. Disconnecting one app leaves the others connected. Incoming MCP access covers the available BLACKICE tools, including files, browser, commands, and plans.
 
-See the [ChatGPT guide](CHATGPT-CONNECTOR.md) and [Gemini guide](docs/GEMINI-CONNECTOR.md). Setup support depends on the external app and account. These are connections *to BLACKICE's tools*; they do not add those assistants as internal model providers.
+The **Antigravity** and **MiniMax Code** tabs include both directions. To run an account’s models inside BLACKICE, open **Config → Models → Accounts**. The [ChatGPT guide](CHATGPT-CONNECTOR.md) and [Gemini guide](docs/GEMINI-CONNECTOR.md) cover those clients’ setup flows.
 
 ## Pair a remote browser
 
@@ -61,7 +61,7 @@ The generic incoming route supports:
 - OAuth resource indicators.
 - Dynamic client registration, **RFC 7591**.
 
-Registered callback URLs must use HTTPS. This route does not support clients that only use local stdio, HTTP loopback callbacks, or arbitrary client metadata document URLs. ChatGPT and Claude have specific client metadata discovery support.
+Dynamically registered callback URLs must use HTTPS. BLACKICE also recognizes specific client metadata IDs. Antigravity uses `https://antigravity.google/oauth-callback` to display a code that you paste into Antigravity. MiniMax Code uses its recognized client ID with an HTTP loopback callback on an ephemeral port, for example `http://127.0.0.1:<port>/oauth/mcp/callback`. Use **Config → App connections → Antigravity** or **MiniMax Code** for the client-specific steps. The generic route requires a remote Streamable HTTP client with a supported identity and callback.
 
 The **Other MCP apps** panel lists pending requests and connected apps. Names are supplied by clients; identify the request by its callback address and matching code.
 

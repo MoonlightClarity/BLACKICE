@@ -1161,8 +1161,24 @@ export async function createHarnessServer(options = {}) {
         });
         return json(res, result.status, result.body);
       }
+      if (pathname === '/api/providers/minimax-account/permissions' ||
+          pathname === '/api/providers/minimax-account/models' && !runtime.store?.get('minimax-account')) {
+        if (req.headers['x-blackice-remote'] === '1') return json(res, 403, {error:'Local account access required.'});
+        if (req.method !== 'POST') return json(res, 405, {error:'Use POST for MiniMax account settings.'});
+        if (!runtime.nativeAccounts) return json(res, 503, {error:'MiniMax Code is unavailable.'});
+        try {
+          if (pathname.endsWith('/permissions')) {
+            const value = await body(req, 4096);
+            return json(res, 200, await runtime.nativeAccounts.setMiniMaxPermissions(value?.fullPermissions));
+          }
+          return json(res, 200, await runtime.nativeAccounts.refresh('minimax-account'));
+        } catch (cause) { return json(res, cause.status || 503, {error:cause.message}); }
+      }
       if (pathname === '/api/providers/gemini-account/models') {
-        return json(res, 410, {error: 'Google account model support has been retired.'});
+        if (req.headers['x-blackice-remote'] === '1') return json(res, 403, { error: 'Local account access required.' });
+        if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to refresh account models.' });
+        try { return json(res, 200, await runtime.refreshGoogleAccount()); }
+        catch (error) { return json(res, 503, { error: error.message }); }
       }
       if (pathname === '/api/providers/preview') {
         const controller = new AbortController();

@@ -371,3 +371,94 @@ test('provider fallback identity changes update grouping and an active provider-
   assert.equal(f.groups().length,0);
   assert.equal(f.select.value,'default');assert.deepEqual(f.changes,[]);
 });
+
+test('native MiniMax Code, Antigravity, Codex and stored APIs refresh through their own catalog paths',async t=>{
+  const calls=[];
+  const subscriptionProviders=[{id:'minimax-account',name:'MiniMax Code'},{id:'google-account',name:'Antigravity'}];
+  const f=fixture(t,{models:[model('google-account::gemini')],modelProviders:providers,subscriptionProviders,
+    api:async(...args)=>{calls.push(args);return {models:[]};}});
+  await f.open();
+  const refresh=id=>f.panel().querySelectorAll('[data-provider-action="refresh"]').find(node=>node.dataset.providerId===id);
+  assert.equal(refresh('minimax-account').getAttribute('aria-label'),'Refresh MiniMax Code');
+  await refresh('minimax-account').dispatch('click',{},true);
+  await refresh('google-account').dispatch('click',{},true);
+  await refresh('codex').dispatch('click',{},true);
+  await refresh('alpha').dispatch('click',{},true);
+  assert.deepEqual(calls,[
+    ['/api/providers/minimax-account/models','POST',{}],
+    ['/api/providers/gemini-account/models','POST',{}],
+    ['/api/codex/models?refresh=true','GET',undefined,{deadlineMs:120000}],
+    ['/api/providers/alpha/models','POST',{refresh:true,pruneUnlisted:true,limit:1},{deadlineMs:120000}],
+  ]);
+  f.update({providers:[...providers,{id:'minimax-account',name:'Existing MiniMax API',preset:'compatible'}]});
+  assert.equal(refresh('minimax-account').getAttribute('aria-label'),'Refresh Existing MiniMax API');
+  await refresh('minimax-account').dispatch('click',{},true);
+  assert.deepEqual(calls.at(-1),['/api/providers/minimax-account/models','POST',{refresh:true,pruneUnlisted:true,limit:1},{deadlineMs:120000}]);
+  assert.deepEqual(f.changes,[]);
+});
+
+test('Chat and Config offer every discovered MiniMax variant under its native account', async t => {
+  const ids = ['M4','M3.1-Flash','M3'].flatMap(name => ['', 'thinking'].map(variant => 'minimax-account::m:minimax:MiniMax-' + name + ':v:' + variant));
+  const rows = ids.map(id => model(id, {providerType:'subscription-cli', supportsReasoningSelection:false}));
+  const account = {id:'minimax-account', name:'MiniMax Code', type:'subscription-cli', available:true};
+  const status = {providers:[], subscriptionProviders:[account], models:rows, defaultModel:ids[0], defaultModelSelection:ids[0]};
+  const chat = paintModels({}, status, {model:'default'});
+  const f = fixture(t, {models:chat.models.filter(row => row.id !== 'default'), modelProviders:[]});
+  f.picker.update({models:chat.models, status, selected:chat.selected.model});
+  assert.deepEqual(chat.models.slice(1).map(row => row.id), ids);
+  assert.equal(chat.defaultInfo.id, ids[0]);
+  assert.deepEqual(connectionDefaultModels(status).filter(row => row.value.startsWith('minimax-account::') && !row.disabled).map(row => row.value), ids);
+  for (const id of ids) {
+    await f.open(); await f.expand(account.id);
+    const row = f.rows().find(button => button.dataset.modelValue === id);
+    assert.ok(row && !row.disabled, id);
+    await row.dispatch('click', {}, true);
+    assert.equal(f.select.value, id);
+    assert.equal(validateChatOptions(status, {model:f.select.value}).model, id);
+  }
+});
+
+test('a registered account without a catalog is unavailable while a deleted API is identified as removed', () => {
+  const id = 'future-account::opaque:model';
+  const status = {providers:[], subscriptionProviders:[], nativeAccountIds:['future-account'], models:[], defaultModel:id, defaultModelSelection:id, defaultModelAvailable:false};
+  const choices = chatOptionChoices(status, {model:id});
+  assert.equal(choices.defaultInfo.id, id);
+  assert.equal(choices.defaultInfo.available, false);
+  assert.equal(choices.models.find(row => row.id === id).disabled, true);
+  assert.match(connectionDefaultModels(status).find(row => row.value === id).label, /unavailable/i);
+  assert.throws(() => validateChatOptions(status, {model:id}), /Choose an available model/);
+  assert.throws(() => validateChatOptions(status, {model:'deleted-api::opaque:model'}), /connection was removed/);
+});
+
+test('Chat explains a rejected native variant on the saved selection and default while offering only selectable models', async t => {
+  const account='minimax-account', raw='m:minimax:MiniMax-M3:v:', id=account+'::'+raw;
+  const reason='MiniMax Code rejected this model’s non-thinking mode. Choose its thinking variant.';
+  const rejected={id:raw,name:'MiniMax M3 non-thinking',reason};
+  const allowed=['M4:v:','M4:v:thinking','M3:v:thinking','M3.1-Flash:v:thinking']
+    .map(value=>model(account+'::m:minimax:MiniMax-'+value,{providerType:'subscription-cli',supportsReasoningSelection:false}));
+  const status={providers:[],subscriptionProviders:[{id:account,name:'MiniMax Code',unavailableModels:[rejected]}],
+    models:allowed,defaultModel:id,defaultModelAvailable:false};
+  const current=paintModels({},status,{model:id},{preset:'model'});
+  const saved=current.models.find(row=>row.id===id),automatic=current.models.find(row=>row.id==='default');
+  assert.equal(saved.historical,true);assert.equal(saved.disabled,true);assert.equal(saved.availabilityReason,reason);
+  assert.equal(automatic.disabled,true);assert.equal(automatic.availabilityReason,reason);
+  const f=fixture(t,{models:allowed,modelProviders:[],selected:id});
+  f.picker.update({models:current.models,status,selected:id});
+  assert.ok(f.trigger().textContent.includes(rejected.name));
+  assert.ok(f.trigger().textContent.includes(reason));
+  await f.open();await f.expand(account);
+  assert.equal(f.rows().some(row=>row.dataset.modelValue===id),false);
+  const defaultRow=f.rows().find(row=>row.dataset.modelValue==='default');
+  assert.equal(defaultRow.disabled,true);assert.equal(defaultRow.getAttribute('aria-description'),reason);
+  assert.deepEqual(f.rows().filter(row=>!row.disabled).map(row=>row.dataset.modelValue).sort(),allowed.map(row=>row.id).sort());
+  for(const selected of [id,'default'])assert.throws(()=>validateChatOptions(status,{model:selected}),{message:reason});
+  for(const row of allowed)assert.equal(validateChatOptions(status,{model:row.id}).model,row.id);
+  const differentProvider={...status,subscriptionProviders:[{id:'other-account',unavailableModels:[rejected]}],nativeAccountIds:[account]};
+  assert.throws(()=>validateChatOptions(differentProvider,{model:id}),/Choose an available model/);
+  assert.throws(()=>validateChatOptions(status,{model:id+'x'}),/Choose an available model/);
+  const api={...status,providers:[{id:account,name:'My API',type:'compatible'}],defaultModelAvailable:true,
+    models:[model(id,{providerType:'compatible'})]};
+  assert.equal(validateChatOptions(api,{model:id}).model,id);assert.equal(validateChatOptions(api,{model:'default'}).model,'default');
+  const apiRows=chatOptionChoices(api,{model:id}).models;
+  assert.ok(apiRows.every(row=>!row.disabled&&!row.availabilityReason));
+});

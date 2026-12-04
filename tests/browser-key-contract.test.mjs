@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validDirectArguments } from '../lib/direct-execution-api.mjs';
+import { tmpdir } from 'node:os';
+import { BROWSER_TOOL } from '../lib/browser.mjs';
+import { DirectExecutionAPI, validDirectArguments } from '../lib/direct-execution-api.mjs';
 import { preparePressRequest, browserPressKeySchema, browserKeyboardModifiersSchema, browserPressArgumentsSchema } from '../lib/browser-key-contract.mjs';
 
 // Check the advertised contract through the project's actual schema validator.
@@ -74,4 +76,49 @@ test('advertised press arguments match all legally typed legacy modifier combina
   for (const modifiers of [null, 'Control', {}, ['Control', 'Control'], ['Unsupported']])
     assert.equal(accepted({ key: 'Enter', modifiers }), false);
   for (const key of [null, 1, {}, []]) assert.equal(accepted({ key }), false);
+});
+
+test('named chords enforce distinct modifier groups in every order across both tool catalogs', () => {
+  const direct = new DirectExecutionAPI({ dataDir: tmpdir(), allowedRoot: tmpdir() }).tools()
+    .find(tool => tool.name === 'blackice_browser_action').inputSchema;
+  const identity = { action: 'press', browser: 'relay', tabId: 'one',
+    expectedUrl: 'https://example.test/', expectedDocumentId: 'one:1' };
+  const groups = [['Alt', 'Option'], ['Control', 'Ctrl'], ['Meta', 'Cmd', 'Command'], ['Shift']];
+  let orders = [[]];
+  for (let length = 1; length <= groups.length; length++) {
+    orders = orders.flatMap(order => groups.map((_, index) => [...order, index]));
+    for (const order of orders) {
+      const names = order.map((group, i) => groups[group][i % groups[group].length]);
+      const key = [...names, 'ArrowDown'].join('+');
+      const distinct = new Set(order).size === order.length;
+      const args = { ...identity, key };
+      assert.equal(accepts({ ...args, observationMode: 'initial' }, BROWSER_TOOL.inputSchema), distinct, key);
+      assert.equal(accepts({ ...args, requestId: 'chord-test' }, direct), distinct, key);
+      if (distinct) {
+        assert.equal(preparePressRequest({ key }).modifiers, order.reduce((mask, group) => mask | (1 << group), 0), key);
+      } else {
+        assert.throws(() => preparePressRequest({ key }), { code: 'BROWSER_VALIDATION' }, key);
+      }
+    }
+  }
+});
+
+test('advertised key schemas exclude repeated alias groups even when other modifiers intervene', () => {
+  for (const key of ['Control + Shift + Option + cTrL + Tab', 'Option\u2003+ Ctrl + aLt + ArrowDown', 'Meta + Cmd + Home']) {
+    assert.equal(accepts(key, browserPressKeySchema), false, key);
+    assert.equal(accepts({key}, browserPressArgumentsSchema), false, key);
+    assert.throws(() => preparePressRequest({key}), {code:'BROWSER_VALIDATION'});
+  }
+});
+
+test('named and select-all chords retain ECMAScript whitespace at separators', () => {
+  for (const space of ['\t', '\v', '\f', '\r\n', '\u00a0', '\u1680', '\u2003', '\u2028', '\u2029', '\u202f', '\u205f', '\u3000', '\ufeff']) {
+    for (const [key, mask] of [
+      ['Ctrl' + space + '+' + space + 'A', 2],
+      [['Command', 'Option', 'Shift', 'Tab'].join(space + '+' + space), 13],
+    ]) {
+      assert.equal(accepted({ key }), true, JSON.stringify(key));
+      assert.equal(preparePressRequest({ key }).modifiers, mask);
+    }
+  }
 });

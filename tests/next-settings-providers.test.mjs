@@ -833,3 +833,64 @@ test('duplicate settings delivery does not prevent a provider visibility respons
   assert.deepEqual(f.state.runtimeSettings,{...initial,hiddenModelProviders:['gateway']});
   assert.equal(f.$('[data-provider-restore="gateway"]').textContent,'Restore');
 });
+
+test('MiniMax Code loads its native catalog independently of Antigravity and saved API connections',async t=>{
+  const catalog=[],refresh=deferred();
+  const f=await fixture(t,{wrapped:true,hook:async(call,state)=>{
+    if(call.route==='/api/status')return {codex:state.codex,providers:state.providers,subscriptionProviders:catalog};
+    if(call.route==='/api/providers/minimax-account/models'){
+      await refresh.promise;
+      const models=[{id:'m2',displayName:'MiniMax model'}];
+      catalog.push({id:'minimax-account',name:'MiniMax Code',available:true,models});
+      return {models,source:'MiniMax Code'};
+    }
+  }});
+  await f.click('#next-models-tab-accounts');
+  const button=f.$('#next-provider-minimax-refresh'),agy=f.$('#next-provider-antigravity-refresh');
+  assert.equal(button.textContent,'Refresh MiniMax Code models');
+  assert.match(agy.parentElement.parentElement.textContent,/This provider is experimental/);
+  assert.equal(f.calls.some(call=>call.route==='/api/providers/minimax-account/models'),false);
+  const action=f.click(button);
+  assert.equal(button.disabled,true);assert.equal(agy.disabled,false);
+  await f.click(button);refresh.resolve();await action;
+  assert.equal(button.disabled,false);
+  assert.match(button.parentElement.parentElement.textContent,/Models: MiniMax model/);
+  assert.equal(f.changed,1);
+  assert.deepEqual(f.calls.filter(call=>call.route==='/api/providers/minimax-account/models').map(({method,body})=>[method,body]),[['POST',{}]]);
+  f.panel.updateStatus({providers:[{id:'minimax-account',name:'Saved API'}],subscriptionProviders:catalog});
+  assert.equal(button.disabled,true);assert.match(button.parentElement.parentElement.textContent,/saved API connection uses the ID minimax-account/);
+  await f.click(button);assert.equal(f.changed,1);
+  assert.equal(agy.disabled,false);
+});
+
+test('MiniMax full permissions reflect the machine setting and persist only an explicit change',async t=>{
+  let fullPermissions=true,fail=false,failStatus=false;
+  const f=await fixture(t,{wrapped:true,hook:(call,state)=>{
+    if(call.route==='/api/status'){
+      if(failStatus)throw Error('Status temporarily unavailable.');
+      return {codex:state.codex,minimaxAccount:{fullPermissions}};
+    }
+    if(call.route==='/api/providers/minimax-account/permissions'){
+      if(fail)throw Error('Permission setting could not be saved.');
+      fullPermissions=call.body.fullPermissions;return {fullPermissions};
+    }
+  }});
+  await f.click('#next-models-tab-accounts');
+  const checkbox=f.$('#next-provider-minimax-full-permissions'),card=checkbox.parentElement.parentElement;
+  assert.equal(checkbox.checked,true);assert.equal(checkbox.disabled,false);
+  assert.match(checkbox.parentElement.textContent,/full permissions for ordinary BLACKICE chats on this computer/);
+  const writes=()=>f.calls.filter(call=>call.route==='/api/providers/minimax-account/permissions').map(({method,body})=>[method,body]);
+  assert.deepEqual(writes(),[]);
+  checkbox.checked=false;await checkbox.dispatch('change');
+  assert.equal(checkbox.checked,false);assert.equal(fullPermissions,false);
+  f.panel.leave();f.panel.enter();await settle();
+  assert.equal(checkbox.checked,false);
+  fail=true;checkbox.checked=true;await checkbox.dispatch('change');
+  assert.equal(checkbox.checked,false);assert.match(card.textContent,/Permission setting could not be saved/);
+  fail=false;failStatus=true;checkbox.checked=true;await checkbox.dispatch('change');
+  assert.equal(checkbox.checked,true);assert.equal(fullPermissions,true);
+  assert.deepEqual(writes(),[['POST',{fullPermissions:false}],['POST',{fullPermissions:true}],['POST',{fullPermissions:true}]]);
+  f.panel.updateStatus({codex:{}});
+  assert.equal(checkbox.disabled,true);assert.equal(checkbox.parentElement.hidden,true);
+  await checkbox.dispatch('change');assert.equal(writes().length,3);
+});

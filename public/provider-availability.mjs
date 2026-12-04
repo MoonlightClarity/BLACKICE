@@ -34,6 +34,9 @@ export function missingApiModelConnection(status, modelId) {
   const delimiter = modelId.indexOf('::');
   if (delimiter < 1) return false;
   const id = modelId.slice(0, delimiter);
-  if (['codex', 'google-account', 'mistral-vibe', 'antigravity', 'qwen_code'].includes(id)) return false;
+  // Ownership survives a cold or failed catalog refresh. Older hosts only list discovered accounts.
+  const nativeAccounts = Array.isArray(status.nativeAccountIds) ? status.nativeAccountIds : ['google-account'];
+  if (nativeAccounts.includes(id) || status.subscriptionProviders?.some(provider => provider.id === id)) return false;
+  if (['codex', 'mistral-vibe', 'antigravity', 'qwen_code'].includes(id)) return false;
   return !status.providers.some(provider => provider.id === id);
 }

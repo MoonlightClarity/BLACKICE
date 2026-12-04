@@ -146,6 +146,58 @@ test('Codex public loopback OAuth client stays bound to localhost, PKCE and sing
   assert.equal((await exchange()).status, 400, 'The OAuth code cannot be replayed');
   assert.equal(await oauth.authenticateRequest(bearer(issued.json.access_token)), null, 'A replay revokes the affected grant');
 });
+const miniMaxClientId = 'https://agent.minimax.io/minimax-code/oauth/mcp-client.json';
+
+test('MiniMax Code uses its published public client and only its IPv4 callback with a per-launch port', async t => {
+  const { oauth, calls, dataDir, now } = await setup(t);
+  const redirect = 'http://127.0.0.1:51605/oauth/mcp/callback';
+  const client = { client_id: miniMaxClientId, redirect_uri: redirect };
+  const attempt = fields => route(oauth, 'GET', '/chatgpt/oauth/authorize?' + new URLSearchParams(authorization({ ...client, ...fields })));
+  for (const redirect_uri of [
+    'http://localhost:51605/oauth/mcp/callback', 'http://[::1]:51605/oauth/mcp/callback',
+    'http://127.0.0.2:51605/oauth/mcp/callback', 'http://127.0.0.1.example:51605/oauth/mcp/callback',
+    'http://user@127.0.0.1:51605/oauth/mcp/callback', 'https://127.0.0.1:51605/oauth/mcp/callback',
+    'http://127.0.0.1:0/oauth/mcp/callback', 'http://127.0.0.1:65536/oauth/mcp/callback',
+    'http://127.0.0.1:51605/callback', redirect + '?x=1', redirect + '#fragment', redirect + '\n',
+  ]) {
+    const result = await attempt({ redirect_uri });
+    assert.equal(result.json.error, 'invalid_client', redirect_uri);
+    assert.equal(result.headers.location, undefined);
+  }
+  assert.equal((await attempt({ client_id: miniMaxClientId + '?changed' })).json.error, 'invalid_client');
+  assert.equal(oauth.pending().length, 0);
+  const weak = await attempt({ code_challenge_method: 'plain' });
+  assert.equal(new URL(weak.headers.location).searchParams.get('error'), 'invalid_request');
+  const request = await begin(oauth, { ...client, scope: SCOPES.join(' ') });
+  const [pending] = oauth.pending();
+  assert.equal(pending.clientLabel, 'MiniMax Code');
+  assert.equal(pending.clientId, miniMaxClientId);
+  assert.deepEqual(pending.scopes, SCOPES);
+  assert.ok(request.result.body.includes(pending.displayCode));
+  assert.match(request.result.body, /App connections → MiniMax Code/);
+  const poll = () => route(oauth, 'GET', '/chatgpt/oauth/pending/' + request.id, { headers: { cookie: request.cookie } });
+  assert.equal((await poll()).json.status, 'pending');
+  await oauth.approve(request.id, {scopes: SCOPES});
+  const callback = new URL((await poll()).json.redirect);
+  assert.equal(callback.origin + callback.pathname, redirect);
+  const code = callback.searchParams.get('code');
+  const wrongPort = await exchange(oauth, code, { ...client, redirect_uri: redirect.replace('51605','51606') });
+  assert.equal(wrongPort.json.error, 'invalid_grant');
+  const wrongVerifier = await exchange(oauth, code, { ...client, code_verifier: 'b'.repeat(64) });
+  assert.equal(wrongVerifier.json.error, 'invalid_grant');
+  const issued = await exchange(oauth, code, client);
+  assert.equal(issued.status, 200, issued.body);
+  await oauth.close();
+  const reopened = await new ChatGPTOAuth({ dataDir, origin: ORIGIN, now }).init();
+  t.after(() => reopened.close());
+  const granted = await reopened.authenticateRequest(bearer(issued.json.access_token));
+  assert.equal(granted.label, 'MiniMax Code');
+  assert.deepEqual(granted.scopes, SCOPES);
+  const renewed = await refresh(reopened, issued.json.refresh_token, { client_id: miniMaxClientId });
+  assert.equal(renewed.status, 200, renewed.body);
+  assert.equal(calls.length, 0);
+});
+
 const antigravityClient = {
   client_id: 'https://antigravity.google/oauth/client-metadata.json',
   redirect_uri: 'https://antigravity.google/oauth-callback',
@@ -173,7 +225,7 @@ test('Antigravity owner approval returns a browser code and a renewable grant su
   assert.equal(pending.clientOrigin, 'https://antigravity.google');
   assert.match(pending.displayCode, /^[0-9A-F]{8}$/);
   assert.ok(request.result.body.includes(pending.displayCode));
-  assert.match(request.result.body, /Other MCP apps/);
+  assert.match(request.result.body, /App connections → Antigravity/);
 
   const poll = () => route(oauth, 'GET', '/chatgpt/oauth/pending/' + request.id, { headers: { cookie: request.cookie } });
   const waiting = await poll();

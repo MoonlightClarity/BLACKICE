@@ -1,6 +1,18 @@
 # BLACKICE release notes
 
-This file describes the current Windows release. Earlier changes and installer evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases) and Git history.
+This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
+
+## BLACKICE 2.40.111 - Antigravity and MiniMax Code connections
+
+- Fixed tool definitions that stopped Antigravity from building its toolbox after authentication. File-search and goal fields now use portable text patterns. The compact browser keyboard schema accepts modifier aliases, rejects repeated modifiers and avoids an unnecessary summarization request in ordinary Chat.
+- Added dedicated **Config → App connections** tabs for Antigravity and MiniMax Code. Each tab shows the host’s shared MCP endpoint, identifies requests by the client’s recognized identity, and explains how to use the account’s models in BLACKICE.
+- Verified the incoming connection from MiniMax desktop 3.1.23. It authorized the saved BLACKICE server with its published client ID and local callback, then called `blackice_direct_status`. The result echoed the fresh random nonce and identified MiniMax’s own grant with all seven MCP scopes. This test exercised a read-only status call.
+- Restored the experimental Antigravity model provider in BLACKICE. Local testing confirmed Antigravity desktop authorization and startup of the native `agy` session with all 18 BLACKICE tool definitions. The Google account’s quota prevented a live model reply or model-driven tool call. If the provider fails that test when quota returns, we expect to fix or remove it in a follow-up release.
+- Fixed native account model discovery in Chat and Config. BLACKICE now checks the MiniMax account’s required thinking mode before offering a model. On the tested account, MiniMax Code CLI 0.8.2 advertised six choices and accepted four when creating a session, namely M4 thinking, M3.1-Flash thinking, M3 standard and M3 thinking. MiniMax rejected standard mode for M4 and M3.1-Flash. Previously saved choices now explain that restriction. ACP errors include the failed request and recognized provider reason.
+- Added the standalone MiniMax Code account under **Config → Models → Accounts**, including an optional full-permissions setting for ordinary BLACKICE chats on the current computer. The locally updated 2.40.110 installation ran MiniMax Code CLI 0.8.2 with M3.1-Flash in thinking mode and full permissions. The model received all 18 BLACKICE tool definitions, used a read-only search to find a randomly named file, and returned its exact name. The turn finished normally and its thread recorded the selected MiniMax model.
+- The MiniMax Code setup guide explains how to enable native file deletion manually in the MiniMax profile. BLACKICE Full permissions controls approval prompts. With both settings enabled, an installed BLACKICE chat using M3 standard deleted a disposable file with PowerShell and verified its absence.
+- Fixed model switching within a MiniMax chat. On the locally updated 2.40.110 installation, a new Chat using M3 standard returned a random marker. After switching that completed chat to M3.1-Flash thinking, the new model returned the identical marker from the saved conversation. Each turn received 18 BLACKICE tools. Full permissions remained enabled.
+- M4 thinking and M3 thinking passed native session creation. Live replies for those two variants and a retry of the original failed chats were not tested.
 
 ## BLACKICE 2.40.110 - Connect Google Antigravity to BLACKICE
 

@@ -7,6 +7,8 @@ import { createContextControls } from '../core/context-controls.mjs';
 import {chatTurnMode} from '../../chat-turn-defaults.mjs';
 import {getProviderPreset} from '../../provider-catalog.mjs';
 
+const appGuides=[['connector','ChatGPT'],['gemini','Gemini'],['claude','Claude'],['antigravity','Antigravity'],['minimax','MiniMax Code'],['mcpapps','Other MCP apps']];
+const appSections=appGuides.map(([id])=>id);
 const chatDefaultFields=[['pastChats','Search Previous Chats',[['off','Off'],['on','On demand']]]];
 
 export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{}}) {
@@ -57,12 +59,11 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     '<section class="next-card"><h2>Connection status</h2><p class="next-help" id="next-settings-status" role="status">Checking BLACKICE…</p></section>',
     '</div>',
     '<div id="next-settings-apps" role="tabpanel" aria-labelledby="next-settings-section-apps" hidden><h2>Use BLACKICE from another app</h2><p class="next-help">Connect another app to BLACKICE. Keep BLACKICE online.</p><details class="next-card"><summary>How connections work</summary><ol><li>Prepare the shared HTTPS endpoint in the ChatGPT guide. Keep BLACKICE and its connection online.</li><li>Add the MCP URL in your app’s remote MCP setup.</li><li>Match the request code and callback here before approving access to files, browser, commands and plans.</li><li>Ask the app to call blackice_direct_status with a fresh nonce and check the returned nonce.</li></ol><p class="next-help">Setup support depends on the app and account. Each app has a separate grant.</p></details><nav class="next-settings-sections" role="tablist" aria-label="App setup guides">',
-    ...[['connector','ChatGPT'],['gemini','Gemini'],['claude','Claude'],['mcpapps','Other MCP apps']].map(([id,label])=>'<button type="button" id="next-settings-section-'+id+'" data-settings-section="'+id+'" role="tab" aria-controls="next-settings-'+id+'" aria-selected="false" tabindex="-1">'+label+'</button>'),
+    ...appGuides.map(([id,label])=>'<button type="button" id="next-settings-section-'+id+'" data-settings-section="'+id+'" role="tab" aria-controls="next-settings-'+id+'" aria-selected="false" tabindex="-1">'+label+'</button>'),
     '</nav></div>',
-    ...['identity','models','github','passwords','storage','recovery','connector','gemini','claude','mcpapps'].map(id=>'<div id="next-settings-'+id+'" role="tabpanel" aria-labelledby="next-settings-section-'+id+'" hidden></div>'),
+    ...['identity','models','github','passwords','storage','recovery',...appSections].map(id=>'<div id="next-settings-'+id+'" role="tabpanel" aria-labelledby="next-settings-section-'+id+'" hidden></div>'),
     '</div></div>',
   ].join('');
-  const appSections=['connector','gemini','claude','mcpapps'];
   const $=id=>mount.querySelector('#'+id);
   for(const id of appSections)$('next-settings-apps').append($('next-settings-'+id));
   $('next-settings-recovery').setAttribute('aria-label','Actions needing review');
@@ -115,6 +116,8 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
   const loaders={
     github:()=>import('./settings-github.mjs').then(module=>module.createGitHubSettings),
     mcpapps:()=>import('./settings-mcp-apps.mjs').then(module=>module.createMcpAppsSettings),
+    antigravity:()=>import('./settings-mcp-apps.mjs').then(module=>props=>module.createMcpAppsSettings(props,'antigravity')),
+    minimax:()=>import('./settings-mcp-apps.mjs').then(module=>props=>module.createMcpAppsSettings(props,'minimax')),
     identity:()=>import('./settings-identity.mjs').then(module=>module.createIdentitySettings),
     models:()=>Promise.all([import('./settings-providers.mjs'),import('./settings-subscriptions.mjs')]).then(([providers,focus])=>
       props=>focus.createSubscriptionModelSettings(props,providers.createProviderSettings)),

@@ -1,3 +1,4 @@
+import { nonblankTextPattern } from '../lib/tool-text-patterns.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, readFile, writeFile, rm} from 'node:fs/promises';
@@ -471,7 +472,7 @@ test('the reviewed milestone schema preserves the .75 Goal catalog outside its e
   const original = structuredClone(GOAL_TOOL);
   assert.deepEqual(GOAL_TOOL.inputSchema.properties.milestone, {
     type: 'string', minLength: 1, maxLength: 1000,
-    pattern: "^(?=[\\s\\S]*\\S)[^\\u0000]+$",
+    pattern: nonblankTextPattern,
     description: "Optional nonblank identifier for a reported goal-advancing change, accompanied by evidence. Omit when there is no milestone; a supplied value must contain 1 to 1,000 characters and no NUL. The result states whether the host independently observed it.",
   });
   assert.equal(GOAL_TOOL.inputSchema.required.includes('milestone'), false);
