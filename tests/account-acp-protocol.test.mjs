@@ -10,7 +10,7 @@ async function peer(t) {
   child.stdout = new PassThrough();
   child.stderr = new PassThrough();
   child.stdin = new Writable({
-    write(chunk, _encoding, done) { requests.push(JSON.parse(chunk)); done(); },
+    write(chunk, _encoding, done) { assert.doesNotMatch(chunk.toString(), /[\u2028\u2029]/); requests.push(JSON.parse(chunk)); done(); },
   });
   child.stdin.on('finish', () => child.emit('exit', 0, null));
   const connection = new AccountAcpConnection({
@@ -30,9 +30,11 @@ async function peer(t) {
 test('the real MiniMax error keeps its safe reason and correlates out-of-order replies to their ACP methods', async t => {
   const wire = await peer(t);
   const session = wire.send('session/new', {cwd:'PRIVATE_WORKSPACE'});
-  const prompt = wire.send('session/prompt', {prompt:[{type:'text', text:'PRIVATE_PROMPT'}]});
+  const promptText = 'PRIVATE\u2028PROMPT\u2029';
+  const prompt = wire.send('session/prompt', {prompt:[{type:'text', text:promptText}]});
   await Promise.resolve();
   const [a,b] = wire.requests;
+  assert.equal(b.params.prompt[0].text, promptText);
   assert.deepEqual([a.method,b.method], ['session/new','session/prompt']);
   wire.reject(b.id, {code:-32603, message:'Internal error', data:{details:'Invalid model reasoning'}});
   wire.reject(a.id, {code:-32602, message:'Invalid params: Runtime rejected the model selection.'});

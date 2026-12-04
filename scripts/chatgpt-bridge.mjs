@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {readFile} from 'node:fs/promises';
+import {encodeJsonRpcLine} from '../lib/json-rpc-lines.mjs';
 import {pathToFileURL} from 'node:url';
 import path from 'node:path';
 import {BlackiceBridgeClient,resolveBlackiceURL,createBridgeMCPHTTPServer,readBridgeInput,validateBridgeToken} from '../lib/chatgpt-bridge-client.mjs';
@@ -71,9 +72,9 @@ export async function runBridgeCLI(argv=process.argv.slice(2)){
     // Sequential admission prevents a completion overtaking its request retrieval.
     for await(const chunk of process.stdin){buffer+=chunk.toString('utf8');if(Buffer.byteLength(buffer)>3*1024*1024)problem('MCP input exceeds 3 MiB.');let boundary;
       while((boundary=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,boundary).trim();buffer=buffer.slice(boundary+1);if(!line)continue;let message,result;
-        try{message=JSON.parse(line);}catch{process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Invalid JSON.'}})+'\n');continue;}
+        try{message=JSON.parse(line);}catch{process.stdout.write(encodeJsonRpcLine({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Invalid JSON.'}}));continue;}
         try{result=await client.rpc(message);}catch(error){result={jsonrpc:'2.0',id:typeof message?.id==='string'||typeof message?.id==='number'?message.id:null,error:{code:-32000,message:error.message}};}
-        if(result!==null)process.stdout.write(JSON.stringify(result)+'\n');
+        if(result!==null)process.stdout.write(encodeJsonRpcLine(result));
       }
     }
     if(buffer.trim())problem('MCP messages must end with a newline.');return;

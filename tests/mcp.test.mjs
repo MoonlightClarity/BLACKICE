@@ -62,7 +62,8 @@ test('connection configuration rejects malformed destinations, credential URLs a
 test('real direct stdio handshake pagination ping file write and reconnect',async t=>{
  const {client,dataDir,create}=await stdioHarness(t);await client.start();assert.equal(client.tools.length,6);
  assert.equal((await client.call('add',{a:19,b:23})).content[0].text,'42');
- assert.equal((await client.call('ping_then_echo',{text:'ping acknowledged'})).content[0].text,'ping acknowledged');
+ const echoText = 'ping\u2028then\u2029echo';
+ assert.equal((await client.call('ping_then_echo',{text:echoText})).content[0].text,echoText);
  const target=path.join(dataDir,'actual-write.txt');await client.call('write_file',{path:target,content:'verified write'});assert.equal(await readFile(target,'utf8'),'verified write');
  await assert.rejects(client.call('unlisted',{}),/current catalog/);const pid=client.child.pid;await client.close();await until(()=>!alive(pid));
  const next=create();await next.start();assert.equal((await next.call('echo',{text:'Reconnected.'})).content[0].text,'Reconnected.');

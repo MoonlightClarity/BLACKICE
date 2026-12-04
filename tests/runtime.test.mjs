@@ -328,6 +328,13 @@ test('native catalog aliases resolve to the canonical model on actual thread and
   assert.equal(client.status().models[0].hidden, true, 'hidden labels do not prohibit an explicit model choice');
 });
 
+test('native Codex round-trips Unicode line and paragraph separators through a readline peer', async t => {
+  const client = runtime(t);
+  const prompt = 'before\u2028between\u2029after\\u2028';
+  const result = await client.runAgent({ cwd, prompt });
+  assert.equal(result.output, 'Fixture result for ' + prompt);
+});
+
 test('streams agent output and usage into the completed result', async t => {
   const client = runtime(t);
   const events = [];
