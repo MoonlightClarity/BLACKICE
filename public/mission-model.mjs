@@ -109,7 +109,19 @@ export function createMissionWorkflow({ task, model = 'default', effort, service
   return { id, name: title, description: 'A focused task started from Mission.', version: 1,
     nodes: [{ id: 'input', type: 'input', name: 'Your task', x: 40, y: 100 },
       { id: 'agent', type: 'agent', name: 'BLACKICE agent', role: 'Task owner', model, ...(effort===undefined?{}:{effort}), ...(serviceTier===undefined?{}:{serviceTier}), sandbox: 'danger-full-access', desktop: Boolean(desktop), x: 340, y: 100,
-        prompt: 'Complete the authorized task end to end using the available context, workspace and connected tools. Follow the independently selected modular reasoning methods without a mandatory planning contract or saved plan. Never invent hard gates, disqualifiers, or approval checkpoints. If an operation has a real blocker, defer only that leaf and continue independent work. Verify consequential effects using available evidence. Lead with the outcome, report partial work accurately, and never claim an action or verification you did not perform.' },
+        prompt: [
+          'Complete the authorized task end to end using the available context, workspace and connected tools.',
+          'Follow the independently selected modular reasoning methods without a mandatory planning contract or saved plan.',
+          'Never invent hard gates, disqualifiers, or approval checkpoints.',
+          'If an operation has a real blocker, defer only that leaf and continue independent work.',
+          'Verify consequential effects using available evidence.',
+          'When the task needs source discovery, start from the facts the answer needs and choose sources that can establish them.',
+          'For independent observed links, open each in its own tab in the same tool-call batch when supported (in JavaScript code mode, await Promise.allSettled on the browser calls).',
+          'Read their returned evidence and follow promising links to the underlying records.',
+          'If the draft would say that an available source has not yet been inspected, inspect it now.',
+          'Finish when the requested result is supported, the user’s stopping condition is met, or a specific obstacle prevents further authorized work.',
+          'Never claim an action or verification you did not perform.',
+        ].join(' ') },
       { id: 'output', type: 'output', name: 'Your result', x: 640, y: 100 }],
     edges: [{ id: 'task-agent', source: 'input', target: 'agent' }, { id: 'agent-result', source: 'agent', target: 'output' }], settings: { cwd, maxParallel: 1, planningMode: ['off','ontology'].includes(planningMode) ? 'off' : 'on', ...(planningEnforcementOf(planningMode) ? { planningEnforcement: planningMode } : {}), ...(context?{context}: {}), ...(planDetail===undefined?{}:{planDetail}) } };
 }

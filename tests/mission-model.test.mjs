@@ -50,6 +50,15 @@ test('Mission creates a real valid graph while preserving selected model and des
   const checked = validateWorkflow(workflow); assert.equal(checked.nodes[1].model, 'local::actual'); assert.equal(checked.nodes[1].desktop, true); assert.equal(checked.settings.maxParallel, 1); assert.equal(checked.nodes.length, 3);
 });
 
+test('Mission gives source discovery a completion condition and preserves user-defined stops', () => {
+  const workflow = createMissionWorkflow({ id: 'discovery', task: 'Research the source records.' });
+  const { prompt } = validateWorkflow(workflow).nodes.find(node => node.type === 'agent');
+  assert.match(prompt, /When the task needs source discovery/);
+  assert.match(prompt, /independent observed links.*own tab.*same tool-call batch/);
+  assert.match(prompt, /follow promising links to the underlying records/);
+  assert.match(prompt, /requested result is supported, the user’s stopping condition is met, or a specific obstacle/);
+});
+
 test('Mission preserves explicit Fast and Standard independently of max reasoning', () => {
   for (const serviceTier of ['fast', 'default']) {
     const checked = validateWorkflow(createMissionWorkflow({ id: `speed_${serviceTier}`, task: 'Use the chosen processing speed.', model: 'native', effort: 'max', serviceTier, planningMode: 'on' }));
