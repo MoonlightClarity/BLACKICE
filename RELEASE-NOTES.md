@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.114 - Recover an opened tab after a workspace timeout
+
+- When the browser workspace times out after creating a tab, the failure receipt identifies that tab while the task still owns it. The task can inspect what loaded without opening the same page again.
+
 ## BLACKICE 2.40.113 - Browser forms, editing and action recovery
 
 - Browser snapshots show nearby visible captions for unnamed form fields, including printed asterisks. Searches can find the control by that caption or its DOM identifier. Native required-field and accessibility information remains available separately.
