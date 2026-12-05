@@ -64,6 +64,12 @@ const DEFAULT_FOLDER = 'folder_user';
 const MAX_OBSERVED_REFS = 800;
 const TOP_NAVIGATION_QUIET_MS = 300;
 const TOP_NAVIGATION_MAX_MS = 1500;
+const EMPTY_NAVIGATION_RENDER_MS = 2000;
+function emptyNavigationSnapshot(page) {
+  return !page.frameErrors?.length && !page.frameCoverage && !page.pendingInteraction
+    && page.frames?.[0]?.observation === 'no-content-observed'
+    && page.frames.every(frame => frame.observation === 'no-content-observed' || frame.observation === 'not-rendered');
+}
 const blankPageURL = value => /^about:blank(?:[?#]|$)/.test(value || '');
 // A data document is eligible for automatic renderer reclamation only with
 // host open/read provenance, exact live document identity and native MIME
@@ -2182,13 +2188,13 @@ export class ElectronBrowserDriver extends EventEmitter {
       return unknown('inspection-unavailable');
     }
   }
-  async snapshot(tab, query, signal, { readContext = false, fieldEdit, view, after } = {}) {
+  async snapshot(tab, query, signal, { readContext = false, fieldEdit, view, after, deadline: captureUntil } = {}) {
     if (tab.pendingInteraction?.automatic && tab.alertAcknowledgement) await bounded(tab.alertAcknowledgement, signal, 8500);
     if (tab.providerKeyProtected) return { tabId: tab.id, url: this.tabURL(tab), documentId: inputDocumentId(tab), frames: [], protectedContent: true, hint: 'This API-key page is masked for tools. Use protected provider key inspection or the local human browser view.' };
     if (tab.pendingInteraction?.status === 'pending') return this.interactionReceipt(tab, { frames: [] });
     if (tab.popupViewport) await this.ensurePopupViewport(tab, signal);
     cancel(signal);
-    const deadline = Date.now() + 7000;
+    const deadline = captureUntil ?? Date.now() + 7000;
     let matchedMainDeadline;
     for (let attempt = 0; attempt < 2; attempt++) {
       cancel(signal);
@@ -4003,6 +4009,33 @@ export class ElectronBrowserDriver extends EventEmitter {
       observedMainRevision = tab.mainRevision;
       try {
         result = await this.snapshot(tab, args.query, signal, { readContext: args.action === 'read', after: args.action === 'read' ? args.after : undefined, fieldEdit, ...(args.action === 'snapshot' && args.view === 'structure' ? { view: args.view } : {}) });
+        // A committed, quiet HTTP route can still be waiting for its first rendered data.
+        // Only re-observe the same empty document, sharing one deadline across all captures.
+        if (quietRequired && ['open', 'navigate'].includes(args.action) && !args.query
+          && /^https?:\/\//i.test(result.url) && emptyNavigationSnapshot(result)) {
+          const deadline = Date.now() + EMPTY_NAVIGATION_RENDER_MS;
+          const { documentId, url } = result;
+          for (const delayMs of [150, 350, 600, 650]) {
+            if (Date.now() + delayMs >= deadline) break;
+            await bounded(new Promise(resolve => setTimeout(resolve, delayMs)), signal, deadline - Date.now());
+            if (tab.rendererFailure) throw rendererFailure(tab, true);
+            if (tab.loadError) throw currentNavigationFailure();
+            if (tab.mainRevision !== observedMainRevision || wc.isDestroyed() || wc.isLoadingMainFrame()
+              || this.tabURL(tab) !== url || inputDocumentId(tab) !== documentId) {
+              result = navigationUnsettled();
+              break;
+            }
+            result = await this.snapshot(tab, undefined, signal, { deadline });
+            if (result.documentId !== documentId || result.url !== url) {
+              result = navigationUnsettled();
+              break;
+            }
+            if (!emptyNavigationSnapshot(result)) break;
+          }
+          if (emptyNavigationSnapshot(result)) {
+            result.hint = 'No rendered text or controls appeared during the bounded observation. If this source is needed, read the same tab again or inspect another available source.';
+          }
+        }
         if (args.action === 'read' && (args.pdfCursor || result.frames?.some(frame => frame.url === CHROMIUM_PDF_VIEWER_URL))) {
           const main = tab.window.webContents.mainFrame, viewer = topLevelPdfViewer(main);
           const assertCurrent = () => {
