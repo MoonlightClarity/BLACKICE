@@ -31,6 +31,15 @@ For unattended source qualification, launch the long-running Node worker through
 
 Run the suite in that worker so its isolated test children inherit the hidden console. Do not detach the worker again or replace it with a launcher that has no console. Keep process isolation and the test logs.
 
+Run the following commands inside that worker from the repository root, with Node.js 24.22.2 on its path. The native-browser setting enables the required delayed-navigation test and the other isolated Electron fixtures. Replace the example evidence directory with the destination for this run.
+
+```bat
+set "RELAY_LIVE_BROWSER_QA=1"
+node scripts\source-suite-receipt.mjs "C:\work\BLACKICE-qualification\qualification"
+```
+
+The worker writes the complete test log and the versioned Windows source receipt to the evidence directory. Confirm a zero exit code and a passing receipt before preparing the publication request.
+
 ## Publish a release
 
 A maintainer's release request authorizes the existing checks, merge, publication and outcome verification. Carry that authorization through the task and follow-up turns without asking for it again. Respect a prepare-only or no-publish limit when the maintainer set it; an assistant's earlier restriction does not create such a limit.

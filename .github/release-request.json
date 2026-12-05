@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.115",
+  "version": "2.40.117",
   "publish": true,
-  "appFingerprint": "b77cd4c571e35571f76397d4332061cc298742546724e4c0f96a7e4c6b6944c7",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.115.json",
+  "appFingerprint": "85b4db6e94d24633d1e9bd7f7c2aa0b777d6711137ae068f8f6c68d0167e57d5",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.117.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.115",
-    "reviewedAppFingerprint": "b77cd4c571e35571f76397d4332061cc298742546724e4c0f96a7e4c6b6944c7",
+    "reviewedVersion": "2.40.117",
+    "reviewedAppFingerprint": "85b4db6e94d24633d1e9bd7f7c2aa0b777d6711137ae068f8f6c68d0167e57d5",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Source 2778fe133dc06a390742cd5b00c3a46599ba7074 includes the independently accepted tip 15d9927ae98d03f992bb0bf6dd68179a12c9629a, canonical development commit 74372062000ac3cff1e9139991a3611cd4e21c2c and published 2.40.114. The canonical checkout has 89 pre-existing uncommitted entries (65 tracked and 24 untracked) outside this release. Their paths, statuses and available file modification times match the prior 2.40.114 inventory. Windows qualification ran 1214 files with 12429 passing tests, 0 failures and 14 optional skips."
+    "note": "Qualified Windows source 05d96ca54e5c63e60bb35c6e3d00dfa0a3e75600 includes the discovery and Goal completion fixes through f36303bc0ef3f94d31f4133e36a2c44aa2a1e3d5, the independent accepted-development tip 15d9927ae98d03f992bb0bf6dd68179a12c9629a, canonical development HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c and published 2.40.115. The canonical checkout still has 65 modified paths and 24 untracked entries outside this release. All 89 paths, statuses and modification times match the previously reviewed .114/.115 inventory. The Windows source suite ran 1219 files with 12484 passes, 0 failures and 2 optional skips. The installed .117 source 744087dddf8c93509b8afd1f2a97197fa70f20d6 differed only in the PowerShell diagnostic test matcher; installed fingerprint and local installer SHA-256 644787dd2350e8ee0619d8b0cc120885107466994739d6aaab542ff8f7489423 were reverified."
   }
 }
