@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import vm from 'node:vm';
+import { browserFieldContext } from '../desktop/browser-field-context.mjs';
 import { browserControlRole, browserControlDescriptor, browserAssociatedFileInput, browserPointerHitMatches } from '../desktop/browser-control-identity.mjs';
 
 // Exercise the production renderer function and public driver read path. Only
@@ -37,7 +38,7 @@ function domFixture(children, protectedFields = []) {
   };
   linkParents(document.documentElement);
   const context = vm.createContext({ document, location: { href: 'https://jobs.example.test/role' }, getComputedStyle: el => ({ display: el.hidden ? 'none' : 'block', visibility: el.invisible ? 'hidden' : 'visible' }), [key]: { document, prefix: 'old', credentialFields: new WeakSet(protectedFields) } });
-  const run = (query = '', readContext = false) => JSON.parse(JSON.stringify(vm.runInContext(`(${snapshotSource})(${JSON.stringify(key)},"current",${JSON.stringify(query)},${readContext},((el,role=(${browserControlRole})(el))=>(${browserControlDescriptor})(el,role)),${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()})`, context)));
+  const run = (query = '', readContext = false) => JSON.parse(JSON.stringify(vm.runInContext(`(${snapshotSource})(${JSON.stringify(key)},"current",${JSON.stringify(query)},${readContext},((el,role=(${browserControlRole})(el))=>(${browserControlDescriptor})(el,role)),${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()},null,null,null,null,null,${browserFieldContext.toString()})`, context)));
   return { key, context, run };
 }
 test('closed native details omit body controls, text and semantic records while preserving the first summary', () => {
@@ -393,6 +394,107 @@ test('renderer observations report native and explicit ARIA requirements, not la
   for (const mode of [false, true]) assert.equal(f.run('Describe your experience', mode).elements[0].required, true);
 });
 
+
+function fieldRow(caption, control, siblings = []) {
+  return element('div', '', { children: [caption, element('div', '', { children: [control, ...siblings] })] });
+}
+
+test('unnamed fields expose literal nearby captions and DOM identifiers without changing native semantics', () => {
+  const definitions = [
+    ['First name*', 'first', 'input'], ['Last name*', 'last', 'input'],
+    ['Email address*', 'email', 'input'], ['Phone*', 'phone', 'input'],
+    ['What is your work authorization status?*', 'auth', 'select']
+  ];
+  const fields = definitions.map(([caption, key, tag]) => {
+    const control = element(tag, '', { type: tag === 'select' ? 'select-one' : 'text',
+      options: [], matches: value => value === ':optional', attributes: { id: 'field-' + key, name: key } });
+    const label = element('div', '', { children: [element('span', caption.slice(0,-1)), element('sup','*')] });
+    return fieldRow(label, control);
+  });
+  const f = domFixture([element('form', '', { children: fields })]);
+  const observations = f.run().elements;
+  assert.equal(observations.length, definitions.length);
+  for (const [index, [caption, key]] of definitions.entries()) {
+    const item = observations[index];
+    assert.equal(item.name, '');
+    assert.equal(item.required, false);
+    assert.deepEqual(item.fieldContext, { domId: 'field-' + key, domName: key, precedingText: caption });
+    for (const query of [caption.toUpperCase(), 'field-' + key]) {
+      for (const read of [false, true]) assert.deepEqual(f.run(query, read).elements.map(row => row.ref), [item.ref]);
+    }
+  }
+});
+
+test('field context omits ambiguous, hidden and interactive captions and preserves native and ARIA labels', () => {
+  const unnamed = id => element('input', '', { type:'text', attributes:{id} });
+  const native = unnamed('native');
+  native.labels = [element('label','Native label')];
+  const declared = element('input','',{ type:'text', matches: value => value === ':required', attributes:{'aria-label':'Explicit label'} });
+  const controls = domFixture([
+    fieldRow(element('div','Shared caption*'), unnamed('a'), [unnamed('b')]),
+    fieldRow(element('div','Hidden caption*', {hidden:true}), unnamed('hidden')),
+    fieldRow(element('div','', {children:[element('button','Other action')]}), unnamed('interactive')),
+    fieldRow(element('label','Wrong target*', {htmlFor:'other'}), unnamed('wrong-for')),
+    fieldRow(element('div','x'.repeat(301)), unnamed('overlong')),
+    fieldRow(element('div','Different caption*'), native),
+    fieldRow(element('div','Different caption*'), declared),
+    element('div','', {children:[element('div','Neighboring field*'), element('div','', {
+      shadowRoot:{ children:[unnamed('shadow-child')] } })]})
+  ]).run().elements;
+  for (const id of ['a','b','hidden','interactive','wrong-for','overlong','shadow-child']) {
+    assert.deepEqual(controls.find(item=>item.fieldContext?.domId===id).fieldContext,{domId:id});
+  }
+  assert.equal(controls.find(item=>item.name==='Native label').fieldContext,undefined);
+  assert.deepEqual(controls.filter(item=>item.name==='Explicit label').map(item=>[item.required,item.fieldContext]), [[true,undefined]]);
+  assert.ok(!controls.some(item=>item.fieldContext?.precedingText));
+});
+
+test('native tool and durable direct reads carry frame-local field context and scoped refs', async t => {
+  const { BrowserWorkspace, createBrowserToolHandler } = await import('../lib/browser.mjs');
+  const { DirectExecutionAPI } = await import('../lib/direct-execution-api.mjs');
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const frameFor = (label, id) => readableFrame(domFixture([
+    fieldRow(element('div', label), element('input','',{type:'text',attributes:{id}}))
+  ]));
+  const main = frameFor('Main contact*','field-contact');
+  const child = { ...frameFor('Child contact*','field-contact'), routingId:13, parent:main };
+  main.framesInSubtree = [main, child];
+  const {driver,tab} = frameFixture(()=>main);
+  driver.ownerActiveTabs = new Map();
+  driver.frameEmbeddingVisibility = async () => ({state:'visible'});
+  const browser = new BrowserWorkspace({ driver: {
+    status: () => ({available:true,contained:true,tabs:[{tabId:tab.id, url:main.url, documentId:tab.id+':7'}],activeTab:tab.id}),
+    perform: (...args) => driver.perform(...args), close: async () => {}
+  } });
+  const directory = await mkdtemp(join(tmpdir(), 'field-context-direct-'));
+  const api = new DirectExecutionAPI({dataDir:directory,allowedRoot:directory,browser});
+  t.after(async () => { await api.close(); await browser.close(); await rm(directory,{recursive:true,force:true}); });
+  await api.init();
+  const request = {action:'snapshot',tabId:tab.id,query:'contact*'};
+  const native = await createBrowserToolHandler({browser})({name:'relay_browser',arguments:{...request,browser:'relay'}});
+  assert.equal(native.success,true);
+  const nativePage = JSON.parse(native.contentItems[0].text);
+  const client = {id:'field-context-grant',kind:'chatgpt',label:'Field context',scopes:['read','browser:read']};
+  const started = await api.call('blackice_browser_read',{...request,requestId:'field-context-read'},client);
+  let job;
+  const until = Date.now()+7000;
+  do {
+    job = await api.getJob(started.jobId,client);
+    if (!job.settled) await new Promise(resolve=>setTimeout(resolve,10));
+  } while (!job.settled && Date.now()<until);
+  assert.equal(job.status,'succeeded', job.result?.text?.text || JSON.stringify(job.error));
+  const directPage = JSON.parse(job.result.text.text);
+  for(const page of [nativePage,directPage]) {
+    assert.deepEqual(page.frames.map(frame=>frame.elements.map(item=>item.fieldContext)),
+      [[{domId:'field-contact',precedingText:'Main contact*'}],[{domId:'field-contact',precedingText:'Child contact*'}]]);
+    const [a,b] = page.frames.map(frame=>frame.elements[0].ref);
+    assert.notEqual(a,b);
+    assert.equal(tab.refs.get(a),main);
+    assert.equal(tab.refs.get(b),child);
+  }
+});
 
 test('frame observation distinguishes captured content, empty complete content and incomplete evidence', async () => {
   const main = readableFrame(roleFixture());
