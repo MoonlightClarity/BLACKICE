@@ -68,6 +68,45 @@ async function main() {
   const fill = async (name, text) => { await fresh(); return driver.perform({ action: 'fill', tabId: tab.id, ref: ref(name), text, expectedUrl: snapshot.url, expectedDocumentId: snapshot.documentId }); };
   const commit = async () => { await fresh(); return driver.perform({ action: 'click', tabId: tab.id, ref: ref('Commit fixture'), expectedUrl: snapshot.url, expectedDocumentId: snapshot.documentId }); };
   const state = () => wc.executeJavaScript('structuredClone(window.fixture)');
+  await wc.executeJavaScript(`(() => {
+    const block = document.createElement('section');
+    block.id = 'editing-host-fixture';
+    block.innerHTML = '<div id="composer" contenteditable="true" aria-label="Post editor"><p data-placeholder="Post editor"><br aria-label="Formatting break"></p><span tabindex="0">Focusable formatting</span><span onclick="this.dataset.clicked=event.isTrusted">Format action</span><a href="#kept">Keep link</a><button>Keep button</button><div contenteditable="false"><span role="textbox" aria-label="Read-only widget">Read only</span><div contenteditable="plaintext-only" aria-label="Island editor">Old</div></div><span id="nested-editor" contenteditable="true" tabindex="0" aria-label="Nested editor">Nested</span></div><div contenteditable aria-label="Separate editor">Separate</div>';
+    document.body.prepend(block);
+  })()`);
+  await fresh();
+  const mainControls = snapshot.frames.find(frame => frame.url === wc.getURL()).elements;
+  check('Chromium preserves each editing host and separate controls without inherited formatting textboxes', () => {
+    assert.deepEqual(mainControls.filter(item => item.name === 'Post editor').map(item => item.tag), ['div']);
+    assert.ok(!mainControls.some(item => item.tag === 'br' || item.name === 'Formatting break'));
+    for (const name of ['Island editor','Nested editor','Separate editor','Read-only widget'])
+      assert.equal(mainControls.find(item => item.name === name)?.role,'textbox',name+'; '+JSON.stringify(mainControls.slice(0,12).map(({name,role,tag})=>({name,role,tag}))));
+    assert.equal(mainControls.find(item => item.name === 'Format action')?.role,'clickable');
+    assert.equal(mainControls.find(item => item.name === 'Keep link')?.role,'link');
+    assert.equal(mainControls.find(item => item.name === 'Keep button')?.role,'button');
+    assert.equal(mainControls.find(item => item.name === 'Focusable formatting')?.role,'element');
+  });
+  await driver.perform({action:'click',tabId:tab.id,ref:ref('Format action'),expectedUrl:snapshot.url,expectedDocumentId:snapshot.documentId});
+  assert.equal(await wc.executeJavaScript('document.querySelector("#composer [onclick]").dataset.clicked'), 'true');
+  await fresh();
+  const staleNested = ref('Nested editor');
+  await wc.executeJavaScript("document.getElementById('nested-editor').removeAttribute('contenteditable')");
+  await assert.rejects(driver.perform({action:'fill',tabId:tab.id,ref:staleNested,text:'must not write'}),
+    reason => reason.code === 'BROWSER_REF_STALE');
+  await fresh();
+  for (const name of ['Focusable formatting','Read-only widget']) {
+    await assert.rejects(driver.perform({action:'fill',tabId:tab.id,ref:ref(name),text:'must not write'}),
+      reason => reason.code === 'BROWSER_FIELD_NOT_EDITABLE' && reason.inputDispatched === false);
+    await fresh();
+  }
+  const edited = await fill('Island editor','Independent replacement');
+  check('a trusted edit reaches only the requested nested island', () => {
+    const items = edited.frames.find(frame => frame.url === wc.getURL()).elements;
+    assert.equal(items.find(item => item.name === 'Island editor').value,'Independent replacement');
+    assert.equal(items.find(item => item.name === 'Separate editor').value,'Separate');
+    assert.equal(items.find(item => item.name === 'Post editor').value.includes('Nested'),true);
+  });
+  await wc.executeJavaScript("document.getElementById('editing-host-fixture').remove()");
   const baseline = await wc.executeJavaScript(`(()=>{const el=document.getElementById('name');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'DOM only false-positive');el.dispatchEvent(new InputEvent('input',{bubbles:true,composed:true,inputType:'insertText',data:'DOM only false-positive'}));el.dispatchEvent(new Event('change',{bubbles:true}));return{rawMatches:el.value==='DOM only false-positive',applicationMissing:fixture.fields.name.committed==='',trustedInputs:fixture.fields.name.trustedInputs};})()`);
   check('DOM-only native setter plus synthetic events reproduces unchanged application state', () => { assert.equal(baseline.rawMatches, true); assert.equal(baseline.applicationMissing, true); assert.equal(baseline.trustedInputs, 0); });
   await fill('Preferred Name', 'Lumen α東京🚀'); await fill('Address', '123 Synthetic Street'); await commit();

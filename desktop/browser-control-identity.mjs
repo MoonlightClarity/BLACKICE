@@ -1,6 +1,15 @@
 // Shared renderer-only identity and hit-test functions. Their source is injected
 // into the exact observed frame; do not close over host state.
-export function browserControlRole(el) {
+export function browserEditingHost(el) {
+  if (!el?.isContentEditable) return false;
+  if (!el.parentElement?.isContentEditable) return true;
+  // Editable descendants inherit isContentEditable. Only an explicit editing
+  // region inside an editable parent can represent another editor.
+  const declared = el.getAttribute('contenteditable')?.toLowerCase();
+  return declared === '' || declared === 'true' || declared === 'plaintext-only';
+}
+
+export function browserControlRole(el, isEditingHost) {
   const explicit = el.getAttribute('role');
   if (explicit) return explicit;
   if (el.tagName === 'INPUT') {
@@ -19,7 +28,11 @@ export function browserControlRole(el) {
 
   // Some text controls delegate their clicks. A local pointing cursor is an observed pointer
   // affordance; inherited page styling and an ordinary label alone do not establish a target.
-  if (!['P','SPAN','DIV','LI'].includes(el.tagName) || el.isContentEditable || el.childElementCount !== 0) return '';
+  if (!['P','SPAN','DIV','LI'].includes(el.tagName) || el.childElementCount !== 0) return '';
+  if (el.isContentEditable) {
+    if (typeof el.onclick !== 'function' || (isEditingHost || browserEditingHost)(el)) return '';
+    return (el.textContent || el.getAttribute('aria-label') || '').trim() ? 'clickable' : '';
+  }
   if (typeof el.onclick !== 'function') {
     const view = el.ownerDocument?.defaultView;
     if (!view?.getComputedStyle) return '';
@@ -31,7 +44,7 @@ export function browserControlRole(el) {
   return (el.textContent || el.getAttribute('aria-label') || '').trim() ? 'clickable' : '';
 }
 
-export function browserControlDescriptor(el, role = browserControlRole(el)) {
+export function browserControlDescriptor(el, role = browserControlRole(el), isEditingHost) {
   const normalized = value => String(value || '').replace(/\s+/g, ' ').trim();
   const root = el.getRootNode?.(), doc = el.ownerDocument || document;
   const textOf = node => {
@@ -43,7 +56,7 @@ export function browserControlDescriptor(el, role = browserControlRole(el)) {
       if (!current || ++count > 512 || chars >= 1200) return;
       if (current.nodeType === 3) { const text = String(current.textContent || '').slice(0, 1200 - chars); parts.push(text); chars += text.length; return; }
       if (['SCRIPT', 'STYLE', 'TEMPLATE'].includes(current.tagName)) return;
-      if (current !== node && (['INPUT','SELECT','TEXTAREA','BUTTON'].includes(current.tagName) || current.isContentEditable)) return;
+      if (current !== node && (['INPUT','SELECT','TEXTAREA','BUTTON'].includes(current.tagName) || current.isContentEditable && (isEditingHost || browserEditingHost)(current))) return;
       const assigned = current.tagName === 'SLOT' ? current.assignedNodes?.({ flatten: true }) : null;
       for (const child of assigned?.length ? assigned : current.childNodes || []) visit(child);
     };
@@ -53,12 +66,13 @@ export function browserControlDescriptor(el, role = browserControlRole(el)) {
   const buttonInput = el.tagName === 'INPUT' && ['button','submit','reset','image'].includes(el.type);
   const caption = buttonInput ? (el.type === 'image' ? el.alt : el.value)
     || ({submit:'Submit',reset:'Reset',image:'Submit'})[el.type] : '';
-  const field = el.isContentEditable || ['INPUT','TEXTAREA','SELECT'].includes(el.tagName);
+  const editor = el.isContentEditable && (isEditingHost || browserEditingHost)(el);
+  const field = editor || ['INPUT','TEXTAREA','SELECT'].includes(el.tagName);
   const label = [labelled, el.getAttribute('aria-label'), el.labels ? [...el.labels].map(textOf).join(' ') : '',
     caption, el.getAttribute('placeholder'), el.getAttribute('aria-placeholder'), el.getAttribute('data-placeholder'),
     field ? '' : textOf(el), el.getAttribute('title'), el.getAttribute('alt'),
     el.tagName === 'INPUT' && el.type === 'file' ? (el.name || el.id) : ''].map(normalized).find(Boolean) || '';
-  return [el.tagName, el.type || '', role || (el.isContentEditable ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : 'element'), label.slice(0, 300)];
+  return [el.tagName, el.type || '', role || (editor ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : 'element'), label.slice(0, 300)];
 }
 
 export function browserPointerHitMatches(el, hit, point, diagnostic) {
