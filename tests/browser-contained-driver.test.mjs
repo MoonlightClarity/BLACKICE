@@ -5287,7 +5287,7 @@ test('suspend and wake preserve the selected history entry, forward history and 
 
 
 test('explicit navigation timeouts retain native dispatch and recover by observing the same tab', async t => {
-  for (const mode of ['pending', 'redirect-commit', 'intervening', 'settled-before-timeout', 'predispatch']) await t.test(mode, async t => {
+  for (const mode of ['pending', 'redirect-commit', 'intervening', 'settled-before-timeout', 'predispatch', 'transfer', 'protected', 'late-transfer']) await t.test(mode, async t => {
     const priorUrl = 'https://fixture.test/profile';
     const requestedUrl = 'https://fixture.test/feed';
     const nextUrl = mode === 'intervening' ? 'https://fixture.test/unrelated' : 'https://fixture.test/feed/home';
@@ -5303,6 +5303,12 @@ test('explicit navigation timeouts retain native dispatch and recover by observi
         window.url = nextUrl;
         wc.emit('did-frame-navigate', {}, nextUrl, 200, 'OK', true, 1, 1);
       }
+      if (mode === 'transfer' || mode === 'protected') {
+        const entry = [...driver.tabs.values()].find(item => item.window === window);
+        if (mode === 'transfer') entry.owner = taskOwner('other-owner');
+        else entry.providerKeyProtected = true;
+        window.url = 'https://private-other-owner.test/secret';
+      }
       if (mode !== 'settled-before-timeout') await new Promise(resolve => { release = resolve; });
     }});
     const browser = new BrowserWorkspace({driver}), owner = taskOwner('explicit-timeout');
@@ -5315,6 +5321,13 @@ test('explicit navigation timeouts retain native dispatch and recover by observi
     const {tabId,documentId} = original;
     const pageWork = driver.pageWork.bind(driver);
     driver.pageWork = (tab, work, signal, ms) => pageWork(tab, work, signal, ms === 20000 ? 5 : ms);
+    if (mode === 'late-transfer') {
+      const perform = driver.perform.bind(driver);
+      driver.perform = async (...args) => {
+        try { return await perform(...args); }
+        catch (reason) { driver.tab(tabId).owner = taskOwner('other-owner'); throw reason; }
+      };
+    }
     const settle = driver.settle.bind(driver);
     if (mode === 'predispatch') driver.ensureContained = (tab, signal) => pageWork(tab, new Promise(() => {}), signal, 5);
     if (mode === 'settled-before-timeout') driver.settle = (tab, signal) => pageWork(tab, new Promise(() => {}), signal, 5);
@@ -5332,6 +5345,15 @@ test('explicit navigation timeouts retain native dispatch and recover by observi
       }
       assert.equal(receipt.code, 'BROWSER_NAVIGATION_OBSERVATION_TIMEOUT');
       assert.equal(receipt.actionDispatched, true);
+      if (['transfer','protected','late-transfer'].includes(mode)) {
+        assert.equal(loads, 1);
+        assert.equal(receipt.tabId, undefined);
+        assert.equal(receipt.navigation, undefined);
+        assert.equal(receipt.recovery.replayOriginal, false);
+        assert.deepEqual(receipt.recovery.nextCall, {action:'tabs', browser:'relay'});
+        assert.doesNotMatch(JSON.stringify(receipt), /private-other-owner|fixture\.test/);
+        return;
+      }
       assert.equal(receipt.navigation.previousUrl, priorUrl);
       assert.equal(receipt.navigation.previousDocumentId, documentId);
       assert.equal(receipt.navigation.requestedUrl, requestedUrl);

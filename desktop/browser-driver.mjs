@@ -3613,7 +3613,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         const loading = this.loadPage(tab, window, requestedUrl);
         const attempt = tab.navigationAttempt;
         if (attempt !== priorAttempt && attempt?.nativeLoadDispatched)
-          explicitNavigation = {window, attempt, previousUrl, previousDocumentId, protectedAtDispatch:tab.providerKeyProtected || tab.purpose === 'chat-mode'};
+          explicitNavigation = {window, attempt, previousUrl, previousDocumentId, owner:ownerRecord(tab.owner), protectedAtDispatch:tab.providerKeyProtected || tab.purpose === 'chat-mode'};
         await this.pageWork(tab, loading, signal, 20000);
       }
       else if (args.action === 'reload' && !resumed) wc.reload();
@@ -4055,10 +4055,11 @@ export class ElectronBrowserDriver extends EventEmitter {
       if (recoveringRenderer && !tab.window && !tab.rendererFailure) { tab.rendererFailure = recoveringRenderer; throw reason; }
       if (reason?.[nativeWaitTimeout] && explicitNavigation) {
         const {window, attempt, previousUrl, previousDocumentId, protectedAtDispatch} = explicitNavigation;
-        const timeout = Object.assign(error('The native navigation request was dispatched, but the browser wait timed out. Inspect the same tab before deciding the outcome.'), {
+        const timeout = Object.assign(error('The native navigation request was dispatched, but the browser wait timed out. Inspect the current browser state before deciding the outcome.'), {
           code:'BROWSER_NAVIGATION_OBSERVATION_TIMEOUT', actionDispatched:true,
         });
-        if (!protectedAtDispatch && !tab.providerKeyProtected && tab.purpose !== 'chat-mode') {
+        if (this.tabs.get(tab.id) === tab && sameOwner(tab.owner, explicitNavigation.owner)
+          && !protectedAtDispatch && !tab.providerKeyProtected && tab.purpose !== 'chat-mode') {
           timeout.navigation = {tabId:tab.id, requestedUrl:attempt.requestedUrl, previousUrl, previousDocumentId, nativeLoadSettled:attempt.settled};
           if (tab.window === window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
             // These are observations of this tab, not claims about which
