@@ -8,6 +8,8 @@ import {HarnessEngine} from '../lib/engine.mjs';
 import {ConversationArchive} from '../lib/conversations.mjs';
 import {ConversationGoals, validateGoalInput, GOAL_TOOL} from '../lib/conversation-goals.mjs';
 import {createSkillsCatalog} from '../lib/skills-catalog.mjs';
+import {recordConversationToolResult} from '../lib/conversation-tool-continuity.mjs';
+import {goalSourceObservations} from '../lib/goal-source-observations.mjs';
 import {boundGoalMethodObjective} from '../lib/chat-intent-inference.mjs';
 
 const deferred = () => { let resolve; const promise = new Promise(done => {resolve = done;}); return {promise, resolve}; };
@@ -1919,4 +1921,82 @@ test('Goal consumes native failed-open facts through the browser facade without 
     goal:{objective:'Inspect native navigation and submission receipts.',maxTurns:1}}});
   await waitFor(()=>{if(callbackError)throw callbackError;return goals.view(first.id)?.status==='budget_exhausted';});
   assert.equal(runtime.calls.length,1);
+});
+
+test('a Goal successor receives page observations before choosing a source and against its owned current tabs', async t => {
+  const title = 'Snowpack tables for the northern watershed';
+  const url = 'https://archive.example.test/watershed';
+  const tabId = 'e513e731-1766-4f66-bf99-ea029fbd99f2', documentId = tabId + ':4';
+  let currentRun;
+  const tab = () => ({tabId, documentId, url, contained:true, owner:{taskId:currentRun.taskId, runId:currentRun.id, nodeId:'agent'}});
+  const browser = {
+    status:() => ({available:true, contained:true, tabs:currentRun ? [tab()] : [], activeTab:tabId}),
+    perform:async args => args.action === 'tabs' ? {tabs:[tab()]} : {
+      tabId, documentId, url, title, browser:'relay', frames:[{frame:'main', url, title, elements:[], text:'Regional readings by year.'}]
+    },
+  };
+  const {engine,goals} = await fixture(t, async (options,n) => {
+    currentRun = [...engine.runs.values()].at(-1);
+    if (n === 1) {
+      const call = {name:'relay_browser', callId:'watershed-read', arguments:{browser:'relay', action:'read', tabId}};
+      const result = await options.onToolCall(call);
+      assert.equal(result.success,true);
+      options.onToolResultDelivered({call,result});
+      await report(options,'progress',{nextAction:'Compare the remaining sources.'});
+    } else {
+      assert.equal(n,2);
+      const recovery = goals.recoveryContext(currentRun,'agent');
+      assert.equal(recovery.priorSourceObservations[0].title,title);
+      assert.ok(options.prompt.includes(JSON.stringify(recovery.priorSourceObservations)), 'source evidence reaches the successor provider');
+      assert.ok(!Object.hasOwn(goals.recoveryContext(currentRun,'other-node'),'priorSourceObservations'));
+      const binding = currentRun.goalDispatch;
+      try {
+        for (const changes of [{conversationId:'foreign-root'},{goalId:'different-goal'},{generation:binding.generation+1}]) {
+          currentRun.goalDispatch = {...binding,...changes};
+          assert.deepEqual(goals.sourceHistory(currentRun,'agent'),[]);
+        }
+      } finally { currentRun.goalDispatch = binding; }
+      assert.ok(!currentRun.input.includes(title), 'historical evidence stays outside the Goal dispatch request');
+      const list = await options.onToolCall({name:'relay_browser', callId:'choose-source', arguments:{browser:'relay', action:'tabs'}});
+      assert.equal(list.success,true);
+      const blocks = list.contentItems.map(item=>{try{return JSON.parse(item.text);}catch{return null;}});
+      assert.equal(blocks[0].tabs[0].tabId,tabId);
+      const prior = blocks.find(row=>row?.source==='prior-goal-browser-observations');
+      assert.equal(prior.matches[0].tabId,tabId);
+      assert.equal(prior.matches[0].observation.title,title);
+      assert.equal(prior.authority,'none');
+      await report(options,'complete');
+    }
+    return output(n);
+  },{engine:{browser}});
+  const task='Compare the watershed records from the two available sources.';
+  const first=engine.startRun({workflow:graph(),input:{task,goal:{objective:task,maxTurns:2}}});
+  await waitFor(()=>{
+    const failed = [...engine.runs.values()].find(run => run.nodes.agent.status==='failed');
+    if (failed) assert.fail(failed.nodes.agent.error || failed.error || 'Goal run failed');
+    return goals.view(first.id)?.status==='completed';
+  },'successor received the archived source and completed');
+});
+
+test('native Goal delivery retains a late observed passage before the historical text prefix is clipped',()=>{
+  const run={id:'source-run',taskId:'source-family',goal:{id:'g',generation:1},settled:true};
+  const tabId='83bed94f-b914-4fbb-b189-f4584c2bb7e4', url='https://records.example.test/annual';
+  const title='Annual totals by watershed';
+  const page={tabId,documentId:tabId+':4',browser:'relay',url,title,frames:[{frame:'main',url,title,
+    elements:[],text:'Unrelated history. '.repeat(820),
+    matchedPassage:{match:'Snowpack',followingText:' levels were measured through March.',truncated:false}}]};
+  const call={name:'relay_browser',callId:'archive-read',arguments:{action:'snapshot',query:'Snowpack',tabId}};
+  const result={success:true,contentItems:[{type:'inputText',text:JSON.stringify(page)}]};
+  recordConversationToolResult(run,'agent',{call,result});
+  const receipt=run.toolContinuity.records[0];
+  assert.ok(receipt.omittedChars>0);
+  assert.doesNotMatch(receipt.text,/measured through March/);
+  assert.equal(receipt.sourcePage.resultTextSha256,receipt.resultTextSha256);
+  const [source]=goalSourceObservations([run],'agent');
+  assert.equal(source.title,title);
+  assert.match(source.passage,/measured through March/);
+  const unrelated={id:'other',settled:true,goal:run.goal};
+  recordConversationToolResult(unrelated,'agent',{call:{...call,namespace:'foreign'},result});
+  assert.equal(unrelated.toolContinuity.records[0].sourcePage,undefined);
+  assert.deepEqual(goalSourceObservations([unrelated],'agent'),[]);
 });
