@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import vm from 'node:vm';
 import { browserFieldContext } from '../desktop/browser-field-context.mjs';
-import { browserControlRole, browserControlDescriptor, browserAssociatedFileInput, browserPointerHitMatches } from '../desktop/browser-control-identity.mjs';
+import { browserEditingHost, browserControlRole, browserControlDescriptor, browserAssociatedFileInput, browserPointerHitMatches } from '../desktop/browser-control-identity.mjs';
 
 // Exercise the production renderer function and public driver read path. Only
 // Electron and DOM boundaries are fixtures; no website or native app is opened.
@@ -38,9 +38,31 @@ function domFixture(children, protectedFields = []) {
   };
   linkParents(document.documentElement);
   const context = vm.createContext({ document, location: { href: 'https://jobs.example.test/role' }, getComputedStyle: el => ({ display: el.hidden ? 'none' : 'block', visibility: el.invisible ? 'hidden' : 'visible' }), [key]: { document, prefix: 'old', credentialFields: new WeakSet(protectedFields) } });
-  const run = (query = '', readContext = false) => JSON.parse(JSON.stringify(vm.runInContext(`(${snapshotSource})(${JSON.stringify(key)},"current",${JSON.stringify(query)},${readContext},((el,role=(${browserControlRole})(el))=>(${browserControlDescriptor})(el,role)),${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()},null,null,null,null,null,${browserFieldContext.toString()})`, context)));
+  const run = (query = '', readContext = false) => JSON.parse(JSON.stringify(vm.runInContext(`(${snapshotSource})(${JSON.stringify(key)},"current",${JSON.stringify(query)},${readContext},((el,role=(${browserControlRole})(el,${browserEditingHost}))=>(${browserControlDescriptor})(el,role,${browserEditingHost})),${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},(el=>(${browserControlRole})(el,${browserEditingHost})),null,null,null,null,null,${browserFieldContext.toString()},null,${browserEditingHost.toString()})`, context)));
   return { key, context, run };
 }
+test('rich editor formatting descendants supply content without becoming independent textbox references', () => {
+  const editable = (tag, label, children = [], extra = {}) => element(tag, '', {
+    isContentEditable: true, attributes: { 'aria-label': label, ...extra }, children
+  });
+  const host = editable('div','Composer',[
+    editable('p','Composer',[editable('br','Formatting break')]),
+    editable('span','Explicit editor',[],{contenteditable:'plaintext-only'}),
+    element('span','',{attributes:{contenteditable:'false'},children:[editable('div','Island editor')]}),
+    element('span','Format action',{isContentEditable:true,childElementCount:0,onclick() {}}),
+    element('button','Keep button',{isContentEditable:true}),
+    element('a','Keep link',{isContentEditable:true}),
+  ],{contenteditable:'true'});
+  const fixture = domFixture([host,editable('div','Separate editor')]);
+  const result = fixture.run().elements;
+  assert.deepEqual(result.filter(item => item.role === 'textbox').map(item => item.name),
+    ['Composer','Explicit editor','Island editor','Separate editor']);
+  assert.ok(result.some(item => item.role === 'clickable' && item.name === 'Format action'));
+  assert.ok(result.some(item => item.role === 'button' && item.name === 'Keep button'));
+  assert.ok(result.some(item => item.role === 'link' && item.name === 'Keep link'));
+  assert.equal(fixture.run('Composer').elements.filter(item => item.role === 'textbox').length,1);
+});
+
 test('closed native details omit body controls, text and semantic records while preserving the first summary', () => {
   const summaryChild = element('button', 'Summary action');
   const summary = element('summary', 'Disclosure', {children:[summaryChild]});
