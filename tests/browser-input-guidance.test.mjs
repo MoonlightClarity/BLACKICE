@@ -19,7 +19,9 @@ test('native browser guidance names executable scroll, upload and recording fiel
   assert.ok(!BROWSER_TOOL.inputSchema.properties.action.enum.includes('ref-scroll'));
   assert.match(BROWSER_TOOL.inputSchema.properties.key.description,/one printable ASCII character/);
   assert.match(BROWSER_TOOL.description,/action:"scroll"[^.]*deltaX[^.]*deltaY/);
-  assert.match(BROWSER_TOOL.description,/coordinate[^.]*observationReceipt/i);
+  assert.doesNotMatch(BROWSER_TOOL.description, /^coordinate:/m);
+  assert.match(BROWSER_TOOL.description, /coordinates with action:"click", "hover" or "scroll"/);
+  assert.match(BROWSER_TOOL.description, /expectedDocumentId and current observationReceipt/);
   assert.match(BROWSER_TOOL.description,/paths:\[absolutePath\]/);
   assert.match(BROWSER_TOOL.description,/action:"recording",operation:"start"/);
   assert.match(BROWSER_TOOL.description,/operation:"status"[^.]*recordingId/i);
@@ -84,6 +86,9 @@ test('wrong browser action and incomplete wheel fail with a concrete supported s
   const wrong=await handler({name:'relay_browser',arguments:{...wheel,action:'wheel'}});
   assert.equal(wrong.success,false);assert.equal(wrong.actionDispatched,false);
   assert.match(body(wrong).error,/action:"scroll".*deltaX.*deltaY/);
+  const coordinate=await handler({name:'relay_browser',arguments:{...identity,action:'coordinate',x:10,y:10}});
+  assert.equal(coordinate.actionDispatched,false);
+  assert.match(body(coordinate).error,/action:"click" or action:"hover" with x and y/);
   const incomplete=await handler({name:'relay_browser',arguments:{...wheel,x:undefined}});
   assert.equal(incomplete.success,false);assert.equal(incomplete.actionDispatched,false);
   assert.match(body(incomplete).error,/x, y, deltaX and deltaY/);

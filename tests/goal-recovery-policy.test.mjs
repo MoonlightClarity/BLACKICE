@@ -86,6 +86,30 @@ test('recorded occurred effects prevent replay without suggesting another reconc
   assert.equal(detectUnknownEffectReplay([row],target).code,'GOAL_EFFECT_UNRESOLVED');
 });
 
+test('wheel recovery requires matching native pre-input evidence and retains other unknown outcomes', () => {
+  const args = {action:'scroll', browser:'relay', tabId:'owned', expectedUrl:'https://scroll.test/', expectedDocumentId:'owned:2',
+    x:1280, y:80, deltaX:0, deltaY:150};
+  const operation = call('relay_browser', args);
+  for (const code of ['BROWSER_VALIDATION', 'BROWSER_INPUT_DOCUMENT_CHANGED']) {
+    const facts = {code, inputDispatched:false, wheelStage:'pre-wheel-input'};
+    const response = (top = {}, body = {}) => ({...result(false, code, {...facts, ...body}), ...facts, ...top});
+    const row = observeGoalToolOutcome(operation, response());
+    assert.equal(row.kind, 'recoverable_no_input');
+    assert.equal(row.actionDispatched, null);
+    assert.equal(row.inputDispatched, false);
+    assert.match(row.guidance, /fresh screenshot/);
+    assert.equal(detectUnknownEffectReplay([row], operation), null);
+    for (const changed of [{inputDispatched:undefined}, {inputDispatched:true}, {wheelStage:undefined},
+      {wheelStage:'post-wheel-input'}, {documentStage:'post-wheel-input'}, {actionDispatched:true}, {code:'BROWSER_ACTION_FAILED'}]) {
+      for (const untrusted of [response(changed), response({}, changed)]) {
+        assert.equal(observeGoalToolOutcome(operation, untrusted).kind, 'uncertain_external_effect');
+      }
+    }
+    assert.equal(observeGoalToolOutcome(call('relay_browser', {action:'scroll', tabId:'owned', direction:'down'}), response()).kind, 'uncertain_external_effect');
+    assert.equal(observeGoalToolOutcome({...operation, namespace:'plugin'}, response()).kind, 'uncertain_external_effect');
+  }
+});
+
 test('the fixed covered-target receipt distinguishes unissued pointer input from preparation effects', () => {
   for (const action of ['click', 'hover']) {
     const operation = call('relay_browser', {action, tabId:'form', ref:'continue'});

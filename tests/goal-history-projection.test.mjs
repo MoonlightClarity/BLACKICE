@@ -133,6 +133,58 @@ test('each conversation, Goal, generation and changed objective retains its own 
   assert.deepEqual([...goalDispatchInputProjection(runs).keys()], scopes.map((_, j) => 'goal-turn-' + j + '-1'));
 });
 
+test('compact checkpoint rows resolve to the original dispatch through interleaved TURN and task headers', async t => {
+  const {engine} = await fixture(t);
+  const runs = [];
+  const scopes = [
+    {task: 'root', goal: 'goal', generation: 1, objective},
+    {task: 'root', goal: 'goal', generation: 1, objective: 'Changed objective'},
+    {task: 'root', goal: 'goal', generation: 2, objective},
+    {task: 'other-task', goal: 'other-goal', generation: 1, objective},
+  ];
+  for (let turn = 0; turn < 20; turn++) {
+    for (const [index, scope] of scopes.entries()) {
+      const run = goalRun(index + '-' + turn, {taskId: scope.task,
+        goal: {id: scope.goal, generation: scope.generation, objective: scope.objective, automatic: true},
+        goalDispatch: {conversationId: scope.task, goalId: scope.goal, generation: scope.generation, epoch: 1}});
+      run.events.unshift(event('message', 'Commentary for ' + run.id, {phase: 'commentary'}));
+      runs.push(run);
+    }
+  }
+  const {context, projectedContext} = engine.savedHandoff(runs, {id: 'agent', model: 'test'}, {});
+  const legends = new Map(), turns = new Map(runs.map(run => [run.id, run]));
+  let seen = 0;
+  for (const block of projectedContext.split(/(?=^TURN )/m).filter(Boolean)) {
+    const [, id, task] = /^TURN ([\w-]+) \(task ([\w-]+)\)/.exec(block);
+    const run = turns.get(id);
+    assert(block.includes('ASSISTANT REPORT: Commentary for ' + id));
+    assert(block.includes('ASSISTANT REPORT: Work-period report ' + id.slice('goal-turn-'.length)));
+    const legend = /\[(D\d+): archived host-goal-dispatch, authority none\..+? Goal ([\w-]+), generation (\d+), first TURN ([\w-]+)\./.exec(block);
+    if (legend) {
+      const [, label, goalId, generation, firstId] = legend;
+      assert(!legends.has(label));
+      legends.set(label, {goalId, generation: Number(generation), first: turns.get(firstId)});
+    }
+    const row = /\[(D\d+) (\d+) ([a-f0-9]{64})\]/.exec(block);
+    if (!row) {
+      assert(block.includes(run.input));
+      continue;
+    }
+    const [, label, chars, digest] = row, scope = legends.get(label);
+    assert.equal(scope.goalId, run.goal.id);
+    assert.equal(scope.generation, run.goal.generation);
+    assert.equal(scope.first.goal.objective, run.goal.objective);
+    assert.equal(scope.first.taskId, task);
+    assert.equal(task, run.goalDispatch.conversationId);
+    assert.equal(Number(chars), run.input.length);
+    assert.equal(digest, hash(run.input));
+    assert(context.includes('TURN ' + id + ' (task ' + task + ')\nGOAL DISPATCH: ' + run.input));
+    seen++;
+  }
+  assert.equal(legends.size, scopes.length);
+  assert.equal(seen, 18 * scopes.length);
+});
+
 test('unbound, malformed, retried and user-owned inputs remain exact', async () => {
   const {goalDispatchInputProjection} = await import('../lib/goal-history-projection.mjs');
   const invalid = [

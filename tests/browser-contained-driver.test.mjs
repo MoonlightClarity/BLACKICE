@@ -1637,12 +1637,59 @@ test('guarded wheel input crosses the real workspace and router with both axes a
 test('wheel input rejects an outdated document or a pointer outside its viewport before dispatch', async t => {
   const { driver, windows } = await fixture(t), tab = driver.newTab('https://example.test/'); await tab.loading;
   const wheel = { action: 'scroll', browser: 'relay', tabId: tab.id, x: 120, y: 90, deltaX: 0, deltaY: 120, expectedUrl: 'https://example.test/', expectedDocumentId: `${tab.id}:${tab.revision}` };
-  await assert.rejects(driver.perform({ ...wheel, x: 1280 }), { code: 'BROWSER_VALIDATION', actionDispatched: false });
-  await assert.rejects(driver.perform({ ...wheel, y: 900 }), { code: 'BROWSER_VALIDATION', actionDispatched: false });
-  await assert.rejects(driver.perform({ ...wheel, expectedDocumentId: tab.id + ':old' }), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED', actionDispatched: false });
+  const noInput = { actionDispatched: false, inputDispatched: false, wheelStage: 'pre-wheel-input' };
+  await assert.rejects(driver.perform({ ...wheel, x: 1280 }), { code: 'BROWSER_VALIDATION', ...noInput });
+  await assert.rejects(driver.perform({ ...wheel, y: 900 }), { code: 'BROWSER_VALIDATION', ...noInput });
+  await assert.rejects(driver.perform({ ...wheel, expectedDocumentId: tab.id + ':old' }), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED', ...noInput });
   windows[0].webContents.executeJavaScript = async () => { tab.revision++; return { width: 1280, height: 900 }; };
-  await assert.rejects(driver.perform(wheel), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED' });
+  await assert.rejects(driver.perform(wheel), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED', ...noInput });
   assert.equal(windows[0].protocol.some(call => call.method.startsWith('Input.')), false);
+});
+
+test('wheel viewport refusal after surface preparation reaches Goal recovery without creating an unknown input', async t => {
+  const { driver, windows } = await fixture(t);
+  const tab = driver.newTab('https://wheel.example.test/');
+  await tab.loading;
+  tab.surfaceNeedsSync = true;
+  const before = windows[0].protocol.length;
+  const browser = new BrowserWorkspace({ driver: new BrowserRouter({ independent: driver }) });
+  t.after(() => browser.close());
+  const handler = createBrowserToolHandler({ browser });
+  const call = { name: 'relay_browser', arguments: { action: 'scroll', browser: 'relay', tabId: tab.id,
+    expectedUrl: tab.url, expectedDocumentId: tab.id + ':' + tab.revision, x: 1280, y: 90, deltaX: 0, deltaY: 100 } };
+  const response = await handler(call);
+  const native = windows[0].protocol.slice(before);
+  assert.ok(native.some(row => row.method === 'Page.setInterceptFileChooserDialog'));
+  assert.equal(native.some(row => row.method.startsWith('Input.')), false);
+  const details = JSON.parse(response.contentItems[0].text);
+  for (const facts of [response, details]) {
+    assert.equal(facts.code, 'BROWSER_VALIDATION');
+    assert.equal(facts.wheelStage, 'pre-wheel-input');
+    assert.equal(facts.inputDispatched, false);
+    assert.equal(facts.actionDispatched, undefined);
+  }
+  const outcome = observeGoalToolOutcome(call, response);
+  assert.equal(outcome.kind, 'recoverable_no_input');
+  assert.equal(detectUnknownEffectReplay([outcome], call), null);
+});
+
+test('a document change after native mouse movement retains uncertainty and never sends wheel input', async t => {
+  let tab;
+  const { driver, windows } = await fixture(t, { command: async (method, params) => {
+    if (method === 'Input.dispatchMouseEvent' && params.type === 'mouseMoved') tab.revision++;
+    return {};
+  } });
+  tab = driver.newTab('https://wheel.example.test/');
+  await tab.loading;
+  const args = { action: 'scroll', browser: 'relay', tabId: tab.id, x: 20, y: 90, deltaX: 0, deltaY: 100,
+    expectedUrl: tab.url, expectedDocumentId: tab.id + ':' + tab.revision };
+  await assert.rejects(driver.perform(args), cause => {
+    assert.equal(cause.code, 'BROWSER_INPUT_DOCUMENT_CHANGED');
+    assert.equal(cause.wheelStage, undefined);
+    assert.notEqual(cause.inputDispatched, false);
+    return true;
+  });
+  assert.deepEqual(windows[0].protocol.filter(row => row.method.startsWith('Input.')).map(row => row.params.type), ['mouseMoved']);
 });
 
 test('cancelled wheel viewport work never dispatches native input later', async t => {
@@ -4757,6 +4804,7 @@ test('diagnostic producer labels document replacement observed after completed w
   await assert.rejects(driver.perform({action:'scroll',tabId:tab.id,x:40,y:40,deltaX:0,deltaY:80,
     expectedUrl:tab.url,expectedDocumentId:tab.id+':'+tab.revision}),cause=>{
     assert.equal(cause.code,'BROWSER_INPUT_DOCUMENT_CHANGED');assert.equal(cause.documentStage,'post-wheel-input');
+    assert.equal(cause.wheelStage, undefined);
     assert.equal(cause.inputDispatched,true);assert.notEqual(cause.actionDispatched,false);
     assert.match(cause.message,/after .*scroll|after .*wheel/);return true;
   });

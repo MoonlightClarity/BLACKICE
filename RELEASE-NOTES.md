@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.112 - Browser input and Goal history
+
+- Browser key presses accept named keys such as `ENTER` and `ARROWDOWN` with the same behavior as `Enter` and `ArrowDown`. Printable text keeps its original case.
+- Browser instructions name the actions that accept screenshot coordinates. The browser’s `describe` tool now gives working scroll examples for controls and wheel input.
+- Goal recovery distinguishes a wheel request rejected before input from a wheel event that may have reached the page. The failure receipt preserves any earlier tab activation.
+- Long-running Goals spend less context on repeated dispatch metadata. Each original request, user direction, assistant report and saved tool result remains available in the conversation archive.
+
 ## BLACKICE 2.40.111 - Antigravity and MiniMax Code connections
 
 - Fixed tool definitions that stopped Antigravity from building its toolbox after authentication. File-search and goal fields now use portable text patterns. The compact browser keyboard schema accepts modifier aliases, rejects repeated modifiers and avoids an unnecessary summarization request in ordinary Chat.

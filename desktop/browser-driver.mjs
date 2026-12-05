@@ -46,9 +46,11 @@ const pointerIdentityGuard = Symbol('pointerIdentityGuard');
 const pointerGeometryRecovery=Symbol('pointerGeometryRecovery');
 // Only this private host marker can establish that the requested pointer
 // input was not sent. It never claims that scrolling/hovering had no effects.
-function preservePrePointerRefusal(reason) {
+const preWheelInput = Object.freeze({ inputDispatched: false, wheelStage: 'pre-wheel-input' });
+function preservePrePointerRefusal(reason, action) {
   if(reason?.[pointerIdentityGuard]===true && reason?.[commandDispatched]!==true){
-    reason.inputDispatched=false;reason.pointerStage='pre-pointer-identity';
+    if (action === 'scroll') Object.assign(reason, preWheelInput);
+    else { reason.inputDispatched=false;reason.pointerStage='pre-pointer-identity'; }
   }
   return reason;
 }
@@ -3226,12 +3228,12 @@ export class ElectronBrowserDriver extends EventEmitter {
   async pointerInput(tab, point, action, signal, expected, reportClickPopup) {
     let target;
     try { target=await this.pointerTarget(tab,point,signal,expected); }
-    catch(reason){throw preservePrePointerRefusal(reason);}
+    catch(reason){throw preservePrePointerRefusal(reason, action);}
     // Frame-local hit coordinates are host-derived, not supplied by the model.
     const guard = { ...target.guard, pointerLocalPoint: target.localPoint || target.point };
     try {
       try { await this.cdp(tab, 'Input.dispatchMouseEvent', { type: 'mouseMoved', ...target.point, button: 'none' }, signal, guard, target.sessionId); }
-      catch(reason){throw reason?.[commandDispatched]===false?preservePrePointerRefusal(reason):reason;}
+      catch(reason){throw reason?.[commandDispatched]===false?preservePrePointerRefusal(reason, action):reason;}
       if (action === 'click') {
         const active = tab.clickPopupObservers ||= new Set();
         const click = { report: reportClickPopup };
@@ -3474,9 +3476,9 @@ export class ElectronBrowserDriver extends EventEmitter {
     }
     if (wheel || preview) {
       if (tab.rendererFailure) throw rendererFailure(tab);
-      if (!tab.window || tab.window.isDestroyed()) throw Object.assign(error('The observed browser page is no longer active. Refresh its preview before scrolling.'), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED', actionDispatched: false });
+      if (!tab.window || tab.window.isDestroyed()) throw Object.assign(error('The observed browser page is no longer active. Refresh its preview before scrolling.'), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED', actionDispatched: false, ...(wheel ? preWheelInput : {}) });
       try { this.assertInputDocument(tab, args); }
-      catch (cause) { throw Object.assign(cause, { actionDispatched: false, stage: 'document' }); }
+      catch (cause) { throw Object.assign(cause, { actionDispatched: false, stage: 'document', ...(wheel && cause[pointerIdentityGuard] ? preWheelInput : {}) }); }
     }
     if (owner) { this.ownerActiveTabs.set(browserOwnerKey(owner), tab.id); if (tab.owner) tab.owner.runId = owner.runId; }
     else this.activeTab = tab.id;
@@ -3778,10 +3780,10 @@ export class ElectronBrowserDriver extends EventEmitter {
         const contents = tab.window.webContents;
         const viewport = await this.pageWork(tab, contents.executeJavaScript('({width:innerWidth,height:innerHeight})'), signal);
         cancel(signal);
-        if (tab.window?.webContents !== contents) throw Object.assign(error('The observed browser page changed before scrolling.'), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED', actionDispatched: false });
+        if (tab.window?.webContents !== contents) throw Object.assign(error('The observed browser page changed before scrolling.'), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED', actionDispatched: false, ...preWheelInput });
         try { this.assertInputDocument(tab, args); }
-        catch (cause) { throw Object.assign(cause, { actionDispatched: false, stage: 'document' }); }
-        if (!Number.isFinite(viewport?.width) || !Number.isFinite(viewport?.height) || viewport.width <= 0 || viewport.height <= 0 || args.x >= viewport.width || args.y >= viewport.height) throw Object.assign(error('Scroll coordinates must be within the current browser viewport.'), { code: 'BROWSER_VALIDATION', actionDispatched: false });
+        catch (cause) { throw Object.assign(cause, { actionDispatched: false, stage: 'document', ...(cause[pointerIdentityGuard] ? preWheelInput : {}) }); }
+        if (!Number.isFinite(viewport?.width) || !Number.isFinite(viewport?.height) || viewport.width <= 0 || viewport.height <= 0 || args.x >= viewport.width || args.y >= viewport.height) throw Object.assign(error('Scroll coordinates must be within the current browser viewport.'), { code: 'BROWSER_VALIDATION', actionDispatched: false, ...preWheelInput });
         // Native hit testing preserves nested panes, both axes and page handlers.
         // Keep the input queue available without a DOM scan or settling wait.
         await this.pointerInput(tab, { x: args.x, y: args.y }, 'scroll', signal, args);

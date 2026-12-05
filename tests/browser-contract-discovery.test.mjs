@@ -25,7 +25,7 @@ test('describe exposes discriminated attached schemas and generated valid exampl
   const listed=await handler(invoke({action:'describe'}));
   assert.equal(listed.success,true);
   assert.deepEqual(parse(listed).actions,BROWSER_TOOL.inputSchema.properties.action.enum);
-  for(const action of ['open','navigate','snapshot','read','click','hover','fill','select','upload','type','press','back','forward','reload','suspend','handoff']){
+  for(const action of ['open','navigate','snapshot','read','click','hover','scroll','fill','select','upload','type','press','back','forward','reload','suspend','handoff']){
     const args={action:'describe',query:action};
     assert.equal(attached(args),true,JSON.stringify(attached.errors));
     const described=await handler(invoke(args));
@@ -34,6 +34,10 @@ test('describe exposes discriminated attached schemas and generated valid exampl
     const contract=parse(described),validate=ajv.compile(contract.inputSchema);
     assert.equal(contract.action,action);
     assert(contract.examples.length>0,action+' must have generated examples');
+    if (action === 'scroll') {
+      assert(contract.examples.some(example => example.ref && example.direction));
+      assert(contract.examples.some(example => example.x >= 0 && example.deltaY > 0 && example.observationReceipt));
+    }
     for(const example of contract.examples){
       assert.equal(validate(example),true,action+': '+JSON.stringify({example,errors:validate.errors}));
       assert.equal(attached(example),true,action+': '+JSON.stringify(attached.errors));

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
-import { BROWSER_TOOL } from '../lib/browser.mjs';
+import { BROWSER_TOOL, normalizeBrowserFillRequest } from '../lib/browser.mjs';
 import { DirectExecutionAPI, validDirectArguments } from '../lib/direct-execution-api.mjs';
 import { preparePressRequest, browserPressKeySchema, browserKeyboardModifiersSchema, browserPressArgumentsSchema } from '../lib/browser-key-contract.mjs';
 
@@ -25,6 +25,37 @@ test('shared press preparation preserves trusted printable events and named edit
   const edit = preparePressRequest({ key: 'PageDown', modifiers: ['Alt', 'Control', 'Meta', 'Shift'] });
   assert.equal(edit.key, 'PageDown'); assert.equal(edit.modifiers, 15); assert.equal(edit.printable, null);
   assert.equal(edit.keys.PageDown.windowsVirtualKeyCode, 34);
+});
+
+test('named key case aliases share schema admission, native events and operation identity', () => {
+  const direct = new DirectExecutionAPI({ dataDir: tmpdir(), allowedRoot: tmpdir() }).tools()
+    .find(tool => tool.name === 'blackice_browser_action').inputSchema;
+  const target = { action: 'press', browser: 'relay', tabId: 'one',
+    expectedUrl: 'https://example.test/', expectedDocumentId: 'one:1' };
+  for (const [alias, canonical, modifiers] of [
+    ['ENTER', 'Enter'], ['ARROWDOWN', 'ArrowDown'], ['sPaCe', 'Space'],
+    ['pAgEuP', 'PageUp', []], ['aRrOwLeFt', 'ArrowLeft', ['Shift', 'Ctrl']],
+  ]) {
+    const args = { ...target, key: alias, ...(modifiers ? { modifiers } : {}) };
+    const expected = { ...args, key: canonical };
+    assert.equal(accepts({ ...args, observationMode: 'initial' }, BROWSER_TOOL.inputSchema), true, alias);
+    assert.equal(accepts({ ...args, requestId: 'key-case' }, direct), true, alias);
+    assert.deepEqual(preparePressRequest(args), preparePressRequest(expected), alias);
+    assert.deepEqual(normalizeBrowserFillRequest(args), normalizeBrowserFillRequest(expected), alias);
+    assert.equal(args.key, alias);
+  }
+  for (const key of ['X', 'A']) {
+    const args = { ...target, key };
+    assert.equal(preparePressRequest(args).printable.text, key);
+    assert.deepEqual(normalizeBrowserFillRequest(args), args);
+  }
+  for (const key of ['ENTERX', 'Bac\u212Aspace']) {
+    const args = { ...target, key };
+    assert.equal(accepts({ ...args, observationMode: 'initial' }, BROWSER_TOOL.inputSchema), false);
+    assert.equal(accepts({ ...args, requestId: 'key-case' }, direct), false);
+    assert.throws(() => preparePressRequest(args), { code: 'BROWSER_VALIDATION', inputDispatched: false });
+    assert.deepEqual(normalizeBrowserFillRequest(args), args);
+  }
 });
 
 test('select-all and shift-tab aliases retain their exact normalized event plan', () => {
