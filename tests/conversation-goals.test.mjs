@@ -2000,3 +2000,90 @@ test('native Goal delivery retains a late observed passage before the historical
   assert.equal(unrelated.toolContinuity.records[0].sourcePage,undefined);
   assert.deepEqual(goalSourceObservations([unrelated],'agent'),[]);
 });
+
+for (const outcome of ['still satisfied', 'changed evidence']) {
+  test('Goal completion reports its invalidation after a later browser result: ' + outcome, async t => {
+    const task = 'Verify whether the task tab inventory is empty.';
+    const inspect = options => options.onToolCall({name:'relay_browser', arguments:{browser:'relay',action:'tabs'}});
+    const current = options => options.onToolCall({name:'relay_goal', arguments:{action:'read'}});
+    const firstItem = result => JSON.parse(result.contentItems[0].text);
+    const invalidation = result => result.contentItems.map(row => JSON.parse(row.text))
+      .find(row => row.source === 'relay_goal' && row.reason === 'later_tool_result');
+    let tabs = [];
+    const browser = {status:() => ({available:true,contained:true,tabs}),
+      perform:async () => ({tabs})};
+    const {engine,goals,runtime} = await fixture(t, async (options,n) => {
+      assert.equal(n,1);
+      assert.equal(invalidation(await inspect(options)),undefined);
+      const first = firstItem((await report(options,'complete')).result);
+      assert.equal(first.completionPending,true);
+      assert.match(first.guidance,/result from another tool/);
+      assert.equal(firstItem(await current(options)).completionPending,true);
+      if (outcome === 'changed evidence') {
+        const live = [...engine.runs.values()].find(run => !run.settled);
+        tabs = [{tabId:'77284112-dd54-45e6-ac0a-a17cc27782a8',url:'https://example.test/new',contained:true,
+          owner:{taskId:live.taskId,runId:live.id,nodeId:'agent'}}];
+      }
+      const later = await inspect(options);
+      assert.equal(later.success,true);
+      assert.deepEqual(firstItem(later).tabs.map(tab => tab.tabId),tabs.map(tab => tab.tabId));
+      const note = invalidation(later);
+      assert.equal(note?.completionPending,false);
+      assert.equal(note?.goalId,first.goal.id);
+      assert.match(note.guidance,/If the whole objective is still satisfied/);
+      assert.equal(firstItem(await current(options)).completionPending,false);
+      assert.equal(invalidation(await inspect(options)),undefined,'Only the transition invalidates a candidate');
+      if (outcome === 'still satisfied') {
+        const renewed = firstItem((await report(options,'complete')).result);
+        assert.equal(renewed.completionPending,true);
+      }
+      return output(n);
+    },{engine:{browser}});
+    const run=engine.startRun({workflow:graph(),input:{task,goal:{objective:task,maxTurns:1}}});
+    await waitFor(() => engine.getRun(run.id).settled, 'completion ordering');
+    const result=engine.getRun(run.id);
+    assert.equal(result.nodes.agent.status,'completed',result.nodes.agent.error);
+    const expected=outcome==='still satisfied'?'completed':'budget_exhausted';
+    await waitFor(() => goals.view(run.id)?.status===expected,expected);
+    assert.equal(Boolean(goals.view(run.id).completionEvidence),outcome==='still satisfied');
+    assert.equal(runtime.calls.length,1);
+  });
+}
+
+test('completion receipt reports the actual pending state if a later result arrives during persistence', async t => {
+  const entered = deferred(), release = deferred();
+  const browser = {status:() => ({available:true,contained:true,tabs:[]}),perform:async () => ({tabs:[]})};
+  const {engine,goals}=await fixture(t, async options => {
+    const live = [...engine.runs.values()].find(run => !run.settled);
+    const persist = engine.persist.bind(engine);
+    let hold = true;
+    engine.persist = async (...args) => {
+      await persist(...args);
+      if (hold && live.goalCompletion) {
+        hold = false;
+        entered.resolve();
+        await release.promise;
+      }
+    };
+    try {
+      const pending = report(options,'complete');
+      await entered.promise;
+      const result = await options.onToolCall({name:'relay_browser',arguments:{browser:'relay',action:'tabs'}});
+      assert.equal(JSON.parse(result.contentItems.at(-1).text).completionPending,false);
+      release.resolve();
+      const receipt = JSON.parse((await pending).result.contentItems[0].text);
+      assert.equal(receipt.accepted,true);
+      assert.equal(receipt.completionPending,false);
+    } finally {
+      release.resolve();
+      engine.persist=persist;
+    }
+    return output(1);
+  },{engine:{browser}});
+  const task = 'Report the task tab inventory.';
+  const run = engine.startRun({workflow:graph(),input:{task,goal:{objective:task,maxTurns:1}}});
+  await waitFor(() => engine.getRun(run.id).settled);
+  assert.equal(engine.getRun(run.id).nodes.agent.status,'completed',engine.getRun(run.id).nodes.agent.error);
+  await waitFor(() => goals.view(run.id)?.status==='budget_exhausted');
+  assert.equal(goals.view(run.id).completionEvidence,null);
+});

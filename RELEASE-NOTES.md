@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.117 - Goal completion after a later tool result
+
+- A Goal now tells the current Chat turn when a later tool result invalidates its pending completion report. The agent can recheck the objective and confirm completion in that turn after its remaining work, including browser tab housekeeping.
+- The completion response and Goal status now show whether a report is still pending.
+
 ## BLACKICE 2.40.116 - Discovery and source verification
 
 - New Chat tasks can follow independent source links in a batch, then inspect the underlying records before reporting a result.
