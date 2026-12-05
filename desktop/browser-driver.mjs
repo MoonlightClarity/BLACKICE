@@ -3392,7 +3392,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       }
     });
   }
-  async performTraced(args, { signal, source = 'agent', owner: context, destinationOwner, validateUploadPath, suppressResultSnapshot = false, operationDescriptor, operationId, recoveryInput, cleanupGuard, cleanupReviewed = false, protectInUse = false, settleRecoveryRead = false, onClickPopup, opening } = {}) {
+  async performTraced(args, { signal, source = 'agent', owner: context, destinationOwner, validateUploadPath, suppressResultSnapshot = false, operationDescriptor, operationId, recoveryInput, cleanupGuard, cleanupReviewed = false, protectInUse = false, settleRecoveryRead = false, onClickPopup, opening, onNavigationDispatch } = {}) {
     cancel(signal);
     args = normalizeBrowserFillRequest(args);
     const fillText = args.action === 'fill' ? validateBrowserFillRequest(args) : undefined;
@@ -3440,6 +3440,8 @@ export class ElectronBrowserDriver extends EventEmitter {
         tab = create();
       }
       if (opening) opening.created = true;
+      onNavigationDispatch?.(() => this.tabs.get(tab.id) === tab && sameOwner(tab.owner, owner)
+        && !tab.providerKeyProtected && tab.purpose !== 'chat-mode' ? { openedTabId: tab.id } : {});
     } else tab = this.tab(selected);
     const externalBefore = tab.externalHandoff;
     if (owner && !sameOwner(tab.owner, owner) && !(owner.allowUserTabs && !tab.owner)) throw capacityError('This browser tab belongs to another task.', 'BROWSER_TAB_OWNERSHIP');
@@ -3540,7 +3542,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (args.chooserId !== undefined) this.currentInteraction(tab, args);
     let activationMayAffectPage = false, fillPreparationCompleted = false;
     let inputCompleted = false, postInputObservation = false, observationFailure = null;
-    let explicitNavigation;
+    let readNavigationTarget;
     try {
     if (!tab.window && source === 'agent' && owner && sameWorkerOwner(tab.owner,owner)) {
       try { this.assertLiveCapacity(tab); }
@@ -3607,13 +3609,27 @@ export class ElectronBrowserDriver extends EventEmitter {
         const window = tab.window;
         const previousUrl = wc.getURL(), previousDocumentId = inputDocumentId(tab);
         const priorAttempt = tab.navigationAttempt;
+        const dispatchOwner = ownerRecord(tab.owner);
+        const protectedAtDispatch = tab.providerKeyProtected || tab.purpose === 'chat-mode';
         tab.pendingURL = null;
         tab.suspendedNavigation = null;
         tab.url = requestedUrl;
         const loading = this.loadPage(tab, window, requestedUrl);
         const attempt = tab.navigationAttempt;
-        if (attempt !== priorAttempt && attempt?.nativeLoadDispatched)
-          explicitNavigation = {window, attempt, previousUrl, previousDocumentId, owner:ownerRecord(tab.owner), protectedAtDispatch:tab.providerKeyProtected || tab.purpose === 'chat-mode'};
+        if (attempt !== priorAttempt && attempt?.nativeLoadDispatched) {
+          readNavigationTarget = () => {
+            if (this.tabs.get(tab.id) !== tab || !sameOwner(tab.owner, dispatchOwner)
+              || protectedAtDispatch || tab.providerKeyProtected || tab.purpose === 'chat-mode') return {};
+            const navigation = {tabId:tab.id, requestedUrl:attempt.requestedUrl, previousUrl, previousDocumentId, nativeLoadSettled:attempt.settled};
+            if (tab.window === window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
+              // Current identity can reflect a redirect or a separate navigation.
+              navigation.documentId = inputDocumentId(tab);
+              navigation.currentUrl = window.webContents.getURL();
+            }
+            return { navigation };
+          };
+          onNavigationDispatch?.(readNavigationTarget);
+        }
         await this.pageWork(tab, loading, signal, 20000);
       }
       else if (args.action === 'reload' && !resumed) wc.reload();
@@ -4053,21 +4069,11 @@ export class ElectronBrowserDriver extends EventEmitter {
       if (inputFacts) Object.assign(reason, inputFacts);
       const completedObservationFailed = inputFacts && reason === observationFailure;
       if (recoveringRenderer && !tab.window && !tab.rendererFailure) { tab.rendererFailure = recoveringRenderer; throw reason; }
-      if (reason?.[nativeWaitTimeout] && explicitNavigation) {
-        const {window, attempt, previousUrl, previousDocumentId, protectedAtDispatch} = explicitNavigation;
+      if (reason?.[nativeWaitTimeout] && readNavigationTarget) {
         const timeout = Object.assign(error('The native navigation request was dispatched, but the browser wait timed out. Inspect the current browser state before deciding the outcome.'), {
           code:'BROWSER_NAVIGATION_OBSERVATION_TIMEOUT', actionDispatched:true,
         });
-        if (this.tabs.get(tab.id) === tab && sameOwner(tab.owner, explicitNavigation.owner)
-          && !protectedAtDispatch && !tab.providerKeyProtected && tab.purpose !== 'chat-mode') {
-          timeout.navigation = {tabId:tab.id, requestedUrl:attempt.requestedUrl, previousUrl, previousDocumentId, nativeLoadSettled:attempt.settled};
-          if (tab.window === window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-            // These are observations of this tab, not claims about which
-            // navigation caused its current document or whether a site accepted it.
-            timeout.navigation.documentId = inputDocumentId(tab);
-            timeout.navigation.currentUrl = window.webContents.getURL();
-          }
-        }
+        Object.assign(timeout, readNavigationTarget());
         throw timeout;
       }
       if (reason.code === 'BROWSER_INPUT_RELEASE_UNCONFIRMED') throw reason;
