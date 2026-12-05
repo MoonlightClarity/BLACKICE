@@ -5286,6 +5286,70 @@ test('suspend and wake preserve the selected history entry, forward history and 
 });
 
 
+test('explicit navigation timeouts retain native dispatch and recover by observing the same tab', async t => {
+  for (const mode of ['pending', 'redirect-commit', 'intervening', 'settled-before-timeout', 'predispatch']) await t.test(mode, async t => {
+    const priorUrl = 'https://fixture.test/profile';
+    const requestedUrl = 'https://fixture.test/feed';
+    const nextUrl = mode === 'intervening' ? 'https://fixture.test/unrelated' : 'https://fixture.test/feed/home';
+    let loads = 0, release;
+    const {driver} = await fixture(t, {loadURL: async (url, window) => {
+      if (url !== requestedUrl) return;
+      loads++;
+      const wc = window.webContents;
+      wc.emit('did-start-navigation', {}, url, false, true);
+      if (mode === 'redirect-commit' || mode === 'intervening') {
+        if (mode === 'redirect-commit') wc.emit('did-redirect-navigation', {}, nextUrl, false, true);
+        else wc.emit('did-start-navigation', {}, nextUrl, false, true);
+        window.url = nextUrl;
+        wc.emit('did-frame-navigate', {}, nextUrl, 200, 'OK', true, 1, 1);
+      }
+      if (mode !== 'settled-before-timeout') await new Promise(resolve => { release = resolve; });
+    }});
+    const browser = new BrowserWorkspace({driver}), owner = taskOwner('explicit-timeout');
+    const handler = createBrowserToolHandler({browser, owner});
+    t.after(() => browser.close());
+    const call = args => handler({name:'relay_browser', arguments:args});
+    const open = await call({action:'open', url:priorUrl});
+    assert.equal(open.success, true);
+    const original = JSON.parse(open.contentItems[0].text);
+    const {tabId,documentId} = original;
+    const pageWork = driver.pageWork.bind(driver);
+    driver.pageWork = (tab, work, signal, ms) => pageWork(tab, work, signal, ms === 20000 ? 5 : ms);
+    const settle = driver.settle.bind(driver);
+    if (mode === 'predispatch') driver.ensureContained = (tab, signal) => pageWork(tab, new Promise(() => {}), signal, 5);
+    if (mode === 'settled-before-timeout') driver.settle = (tab, signal) => pageWork(tab, new Promise(() => {}), signal, 5);
+    try {
+      const attempt = await call({action:'navigate', tabId, url:requestedUrl,
+        expectedUrl:priorUrl, expectedDocumentId:mode === 'predispatch' ? tabId+':wrong' : documentId});
+      assert.equal(attempt.success, false);
+      const receipt = JSON.parse(attempt.contentItems[0].text);
+      if (mode === 'predispatch') {
+        assert.equal(loads, 0);
+        assert.notEqual(receipt.actionDispatched, true);
+        assert.notEqual(receipt.code, 'BROWSER_NAVIGATION_OBSERVATION_TIMEOUT');
+        assert.equal(receipt.navigation, undefined);
+        return;
+      }
+      assert.equal(receipt.code, 'BROWSER_NAVIGATION_OBSERVATION_TIMEOUT');
+      assert.equal(receipt.actionDispatched, true);
+      assert.equal(receipt.navigation.previousUrl, priorUrl);
+      assert.equal(receipt.navigation.previousDocumentId, documentId);
+      assert.equal(receipt.navigation.requestedUrl, requestedUrl);
+      assert.equal(receipt.navigation.nativeLoadSettled, mode === 'settled-before-timeout');
+      assert.equal(receipt.navigation.currentUrl, mode === 'pending' ? priorUrl : mode === 'settled-before-timeout' ? requestedUrl : nextUrl);
+      assert.equal(receipt.navigation.documentId, tabId+':'+driver.tab(tabId).revision);
+      assert.equal(receipt.navigationCommitted, undefined, 'a later document is not proof this navigation caused its commit');
+      assert.equal(receipt.recovery.replayOriginal, false);
+      assert.deepEqual(receipt.recovery.nextCall, {action:'snapshot', browser:'relay', tabId});
+      driver.settle = settle;
+      const observed = await call(receipt.recovery.nextCall);
+      assert.equal(observed.success, true);
+      assert.equal(JSON.parse(observed.contentItems[0].text).url, receipt.navigation.currentUrl);
+      assert.equal(loads, 1);
+    } finally { driver.settle = settle; release?.(); }
+  });
+});
+
 test('native fresh-open network failure keeps exact tab identity and settled facts through the tool wrapper', async t => {
   for (const [nativeCode, errno, stage] of [['ERR_NAME_NOT_RESOLVED', -105, 'resolve'], ['ERR_CONNECTION_REFUSED', -102, 'connect']]) await t.test(nativeCode, async t => {
     let rejected = true, attempts = 0;

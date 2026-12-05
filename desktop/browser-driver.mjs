@@ -186,11 +186,12 @@ const containedWindowOptions = browserSession => ({
   webPreferences: { session: browserSession, offscreen: true, nodeIntegration: false, contextIsolation: true, sandbox: false, webSecurity: true, webviewTag: false, backgroundThrottling: false, spellcheck: true, paintWhenInitiallyHidden: true, disableDialogs: false },
 });
 const cancel = signal => { if (signal?.aborted) throw Object.assign(error('Browser action cancelled.'), { name: 'AbortError' }); };
+const nativeWaitTimeout = Symbol('native browser wait timed out');
 const bounded = (promise, signal, ms = 12000) => new Promise((resolve, reject) => {
   let timer;
   const done = (fn, value) => { clearTimeout(timer); signal?.removeEventListener('abort', abort); fn(value); };
   const abort = () => done(reject, Object.assign(error('Browser action cancelled; inspect before repeating an action.'), { name: 'AbortError' }));
-  timer = setTimeout(() => done(reject, error('The page did not respond. Inspect or reload before repeating an action.')), ms);
+  timer = setTimeout(() => done(reject, Object.assign(error('The page did not respond. Inspect or reload before repeating an action.'), { [nativeWaitTimeout]: true })), ms);
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) abort();
   Promise.resolve(promise).then(value => done(resolve, value), reason => done(reject, reason));
@@ -1551,7 +1552,11 @@ export class ElectronBrowserDriver extends EventEmitter {
     const attempt = { explicit: true, requestedUrl: url, initialBlank: !initialUrl || initialUrl === 'about:blank',
       redirected: false, committed: false, changed: false, settled: false };
     tab.navigationAttempt = attempt; tab.navigationFailureRecord = null;
-    try { await window.webContents.loadURL(url); }
+    try {
+      const loading = window.webContents.loadURL(url);
+      attempt.nativeLoadDispatched = true;
+      await loading;
+    }
     catch (reason) {
       if (tab.window !== window || tab.navigationAttempt !== attempt) return;
       const aborted = reason?.code === 'ERR_ABORTED' || reason?.errno === -3;
@@ -3533,6 +3538,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (args.chooserId !== undefined) this.currentInteraction(tab, args);
     let activationMayAffectPage = false, fillPreparationCompleted = false;
     let inputCompleted = false, postInputObservation = false, observationFailure = null;
+    let explicitNavigation;
     try {
     if (!tab.window && source === 'agent' && owner && sameWorkerOwner(tab.owner,owner)) {
       try { this.assertLiveCapacity(tab); }
@@ -3594,7 +3600,20 @@ export class ElectronBrowserDriver extends EventEmitter {
       if (recoveryInput) await recoveryInput({ signal, prepared: true });
       tab.loadError = null;
       const wc = tab.window.webContents;
-      if (args.action === 'navigate') { tab.pendingURL = null; tab.suspendedNavigation = null; tab.url = browserURL(args.url); await this.pageWork(tab, this.loadPage(tab, tab.window, tab.url), signal, 20000); }
+      if (args.action === 'navigate') {
+        const requestedUrl = browserURL(args.url);
+        const window = tab.window;
+        const previousUrl = wc.getURL(), previousDocumentId = inputDocumentId(tab);
+        const priorAttempt = tab.navigationAttempt;
+        tab.pendingURL = null;
+        tab.suspendedNavigation = null;
+        tab.url = requestedUrl;
+        const loading = this.loadPage(tab, window, requestedUrl);
+        const attempt = tab.navigationAttempt;
+        if (attempt !== priorAttempt && attempt?.nativeLoadDispatched)
+          explicitNavigation = {window, attempt, previousUrl, previousDocumentId, protectedAtDispatch:tab.providerKeyProtected || tab.purpose === 'chat-mode'};
+        await this.pageWork(tab, loading, signal, 20000);
+      }
       else if (args.action === 'reload' && !resumed) wc.reload();
       else if (args.action === 'reload') { /* Resuming the suspended URL already performs this reload. */ }
       else if (args.action === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
@@ -4032,6 +4051,22 @@ export class ElectronBrowserDriver extends EventEmitter {
       if (inputFacts) Object.assign(reason, inputFacts);
       const completedObservationFailed = inputFacts && reason === observationFailure;
       if (recoveringRenderer && !tab.window && !tab.rendererFailure) { tab.rendererFailure = recoveringRenderer; throw reason; }
+      if (reason?.[nativeWaitTimeout] && explicitNavigation) {
+        const {window, attempt, previousUrl, previousDocumentId, protectedAtDispatch} = explicitNavigation;
+        const timeout = Object.assign(error('The native navigation request was dispatched, but the browser wait timed out. Inspect the same tab before deciding the outcome.'), {
+          code:'BROWSER_NAVIGATION_OBSERVATION_TIMEOUT', actionDispatched:true,
+        });
+        if (!protectedAtDispatch && !tab.providerKeyProtected && tab.purpose !== 'chat-mode') {
+          timeout.navigation = {tabId:tab.id, requestedUrl:attempt.requestedUrl, previousUrl, previousDocumentId, nativeLoadSettled:attempt.settled};
+          if (tab.window === window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
+            // These are observations of this tab, not claims about which
+            // navigation caused its current document or whether a site accepted it.
+            timeout.navigation.documentId = inputDocumentId(tab);
+            timeout.navigation.currentUrl = window.webContents.getURL();
+          }
+        }
+        throw timeout;
+      }
       if (reason.code === 'BROWSER_INPUT_RELEASE_UNCONFIRMED') throw reason;
       if (tab.rendererFailure) {
         const failure = Object.assign(rendererFailure(tab, true), inputFacts);
