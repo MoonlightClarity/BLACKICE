@@ -26,6 +26,7 @@ import { browserFieldEditOutcome } from '../lib/browser-field-edit-outcome.mjs';
 import { BrowserTabDiagnostics, diagnosticText } from '../lib/browser-tab-diagnostics.mjs';
 import { BrowserProtection, protectionOrigin } from '../lib/browser-protection.mjs';
 import { BrowserSurfaceHost } from './browser-surface.mjs';
+import { browserCheckableLabel } from './browser-checkable-label.mjs';
 import { browserControlRole, browserControlDescriptor, browserPointerHitMatches, browserAssociatedFileInput } from './browser-control-identity.mjs';
 import { browserFieldContext } from './browser-field-context.mjs';
 import { renderedTextObservation } from './browser-rendered-text.mjs';
@@ -197,7 +198,7 @@ const bounded = (promise, signal, ms = 12000) => new Promise((resolve, reject) =
 
 // The same function executes inside each frame, including cross-origin frames.
 // No Node APIs, keys or local application handles are exposed to the page.
-function pageSnapshot(key, prefix, query, readContext = false, describeControl, associatedFileInput, pointerHitMatches, controlRole, editRead, structureOptions, collectStructure, observeRenderedText, pageRequest, observeFieldContext) {
+function pageSnapshot(key, prefix, query, readContext = false, describeControl, associatedFileInput, pointerHitMatches, controlRole, editRead, structureOptions, collectStructure, observeRenderedText, pageRequest, observeFieldContext, checkableLabel) {
   let editedField;
   let state = globalThis[key];
   if (!state || state.document !== document || state.prefix !== prefix) state = globalThis[key] = { document, prefix, documentId: Math.random().toString(36).slice(2), elements: new Map(), identities: new Map(), descriptors: new WeakMap(), ids: new WeakMap(), next: 0 };
@@ -297,7 +298,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
       return { state: 'measurement-unavailable', diagnosticFailures: [{ stage: 'dialog-context', category: 'exception' }] };
     }
   };
-  const observePointer = (el, box) => {
+  const observePointer = (el, box, labelSurface) => {
     const observation = { scope: 'frame-local', state: 'measurement-unavailable' };
     const failure = (stage, category) => {
       observation.diagnosticFailures ||= [];
@@ -324,7 +325,8 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
           const hit = document.elementFromPoint(x, y);
           if (!hit) { point.hit = 'none'; incomplete = true; failure('hit-test', 'no-hit'); continue; }
           const diagnostic = {};
-          const matched = pointerHitMatches(el, hit, { x, y }, diagnostic);
+          const matched = pointerHitMatches(el, hit, { x, y }, diagnostic)
+            || (labelSurface && checkableLabel(el, hit) === labelSurface);
           for (const item of diagnostic.diagnosticFailures || []) failure(item.stage, item.category);
           if (matched) { point.hit = 'target'; observation.state = 'sampled-hit'; return observation; }
           if (!['unrelated', 'shadow-hit-unrelated'].includes(diagnostic.pointerHitRelationship)) {
@@ -489,14 +491,18 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
       const control = (!!role && (namedContainer || !/^(main|navigation|region|list|listitem|article|group|presentation|none|rowgroup|table|grid)$/.test(role))) || el.isContentEditable || el.tabIndex >= 0 || el.tagName === 'CANVAS' || scrollable;
       // Reading every ancestor's innerText/geometry can repeatedly lay out a
       // large feed. Only controls need boxes and accessible names.
-      const box = control ? el.getBoundingClientRect() : null;
+      const nativeBox = control ? el.getBoundingClientRect() : null;
+      const labelSurface = nativeBox && !(nativeBox.width > 0 || nativeBox.height > 0) ? checkableLabel?.(el) : null;
+      const box = labelSurface ? labelSurface.getBoundingClientRect() : nativeBox;
       const uploadOnly = associatedUpload && (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || !box || !(box.width > 0 || box.height > 0));
       if (uploadOnly || box && (box.width > 0 || box.height > 0)) {
         const identity = describeControl(el, role), label = identity[3];
         const descriptor = JSON.stringify(identity);
         let ref = state.ids.get(el);
-        if (!ref || state.descriptors.get(el) !== descriptor) {
+        if (!ref || state.descriptors.get(el) !== descriptor || (state.checkableLabels?.get(el) || null) !== (labelSurface || null)) {
           if (ref) { state.elements.delete(ref); state.identities.delete(ref); }
+          if (labelSurface) (state.checkableLabels ||= new WeakMap()).set(el, labelSurface);
+          else state.checkableLabels?.delete(el);
           ref = `${prefix}:${state.documentId}:${++state.next}`; state.ids.set(el, ref); state.descriptors.set(el, descriptor);
         }
         // An unlabeled control can still be found by its actual input type.
@@ -528,7 +534,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
           const ariaSelected = role === 'option' ? el.getAttribute('aria-selected') : null;
           const ariaReadOnly = el.getAttribute('aria-readonly');
           const interactionRegion = containingRegion(el);
-          items.push({ ref, ...(el === focusedElement ? { focused: true } : {}), ...(interactionRegion ? { interactionRegion } : {}), pointerObservation: observePointer(el, box), dialogContext: dialogContext(el), ...(uploadOnly ? { uploadOnly: true, hidden: true } : {}), role: role || (el.isContentEditable ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : scrollable ? 'scroll-region' : 'element'), name: label, ...(fieldContext ? { fieldContext } : {}), tag: el.tagName.toLowerCase(), ...(scrollable ? { scrollable: true, scroll: { x: el.scrollLeft, y: el.scrollTop, maxX: Math.max(0, el.scrollWidth - el.clientWidth), maxY: Math.max(0, el.scrollHeight - el.clientHeight) } } : {}), ...(el.type ? { type: el.type } : {}), ...(required === undefined ? {} : { required }), ...(value === undefined ? {} : { value: value.slice(0, 300) }), disabled: Boolean(el.disabled || el.matches?.(':disabled') || el.getAttribute('aria-disabled') === 'true'), ...(el.tagName === 'INPUT' && ['radio','checkbox'].includes(el.type) && typeof el.checked === 'boolean' ? { checked: el.checked } : {}),
+          items.push({ ref, ...(el === focusedElement ? { focused: true } : {}), ...(interactionRegion ? { interactionRegion } : {}), pointerObservation: observePointer(el, box, labelSurface), dialogContext: dialogContext(el), ...(uploadOnly ? { uploadOnly: true, hidden: true } : {}), role: role || (el.isContentEditable ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : scrollable ? 'scroll-region' : 'element'), name: label, ...(fieldContext ? { fieldContext } : {}), tag: el.tagName.toLowerCase(), ...(scrollable ? { scrollable: true, scroll: { x: el.scrollLeft, y: el.scrollTop, maxX: Math.max(0, el.scrollWidth - el.clientWidth), maxY: Math.max(0, el.scrollHeight - el.clientHeight) } } : {}), ...(el.type ? { type: el.type } : {}), ...(required === undefined ? {} : { required }), ...(value === undefined ? {} : { value: value.slice(0, 300) }), disabled: Boolean(el.disabled || el.matches?.(':disabled') || el.getAttribute('aria-disabled') === 'true'), ...(el.tagName === 'INPUT' && ['radio','checkbox'].includes(el.type) && typeof el.checked === 'boolean' ? { checked: el.checked } : {}),
             ...(!(el.tagName==='INPUT' && ['checkbox','radio'].includes(el.type)) && ['true','false'].includes(ariaChecked) ? {checked:ariaChecked==='true'} : {}),
             ...(role==='checkbox' && ariaChecked==='mixed' && el.tagName!=='INPUT' ? {checked:'mixed'} : {}),
             ...(['true','false'].includes(ariaSelected) ? {selected:ariaSelected==='true'} : {}),
@@ -678,7 +684,7 @@ async function smoothPageScroll(target, top, left, inspectDiagnostics) {
     ...(scrollTarget ? {scrollTarget} : {}),...inspect('scroll-after',{before,top,left})};
 }
 
-function elementAction(key, ref, action, args, scrollPage, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics) {
+function elementAction(key, ref, action, args, scrollPage, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics, checkableLabel) {
   // This function runs in the renderer, so reject malformed fill preparation
   // here as well as at the host boundary, before focus or selection can change.
   if (['fill', 'fill-ready'].includes(action) && (typeof args?.text !== 'string' || args.value !== undefined)) return { __blackiceElementError: { message: 'Fill requires an explicit text string and does not accept value. Use text:"" to intentionally clear a field; value is only for select.', code: 'BROWSER_VALIDATION', inputDispatched: false } };
@@ -694,13 +700,15 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
   };
   const failures = (...sources) => [...new Map(sources.flatMap(source => source?.diagnosticFailures || [])
     .map(value => [value.stage + ':' + value.category, value])).values()].slice(0, 4);
+  const labelSurface = state.checkableLabels?.get(el);
   const expected = state.identities?.get(ref);
   if (expected) {
     const style = getComputedStyle(el), box = el.getBoundingClientRect();
     const descriptor = describeControl(el);
     const uploadTarget = (action === 'upload' || action === 'host-inspect' && args.action === 'upload') && associatedFileInput?.(el) === true;
     const cause = !uploadTarget && (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') ? 'hidden'
-      : !uploadTarget && !(box.width > 0 || box.height > 0) ? 'no-box'
+      : labelSurface && ((box.width > 0 || box.height > 0) || checkableLabel?.(el) !== labelSurface) ? 'label-changed'
+      : !uploadTarget && !labelSurface && !(box.width > 0 || box.height > 0) ? 'no-box'
       : JSON.stringify(descriptor) !== expected ? 'identity-changed' : undefined;
     if (cause) {
       let mismatch = {};
@@ -736,7 +744,8 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
     try {
       if (state.document && el.ownerDocument) diagnostic.pointerStateDocumentMatches = state.document === el.ownerDocument;
     } catch { diagnostic.diagnosticFailures = [{ stage: 'pointer-evidence', category: 'exception' }]; }
-    if (pointerHitMatches(el, args.hit, args.point, diagnostic)) return { verified: true };
+    if (pointerHitMatches(el, args.hit, args.point, diagnostic)
+      || (labelSurface && checkableLabel(el, args.hit) === labelSurface)) return { verified: true };
     // Compare the renderer's current topmost hit with the CDP hit. Evidence
     // here describes the refusal only and never permits pointer dispatch.
     diagnostic.pointerRendererHit = 'unavailable';
@@ -767,19 +776,20 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
     // covered targets retain the original centering and final hit checks.
     let alignment = 'center', alignmentFailure;
     try {
-      const before = el.getBoundingClientRect();
+      const before = (labelSurface || el).getBoundingClientRect();
       const x = before.x + before.width / 2, y = before.y + before.height / 2;
       if (before.width > 0 && before.height > 0 && x >= 0 && y >= 0 && x < innerWidth && y < innerHeight) {
         const hit = document.elementFromPoint(x, y);
         let host = el, shadowMatch = false;
         while (host?.getRootNode()?.host) { host = host.getRootNode().host; if (host === hit) shadowMatch = true; }
-        if (hit && (hit === el || el.contains(hit) || shadowMatch)) alignment = 'nearest';
+        if (hit && (hit === el || el.contains(hit) || shadowMatch || (labelSurface && checkableLabel(el, hit) === labelSurface))) alignment = 'nearest';
       }
     } catch { alignmentFailure = { diagnosticFailures: [{ stage: 'reveal-before', category: 'exception' }] }; }
     const revealBefore = inspect('reveal-before');
     revealBefore.diagnosticFailures = failures(revealBefore, alignmentFailure);
-    el.scrollIntoView({ block: alignment, inline: alignment, behavior: 'instant' });
-    const r = el.getBoundingClientRect();
+    const surface = labelSurface || el;
+    surface.scrollIntoView({ block: alignment, inline: alignment, behavior: 'instant' });
+    const r = surface.getBoundingClientRect();
     // A centered point can be covered while an exposed part of the SAME
     // observed control is actionable (sticky headers, popovers, overlays).
     // Sample a bounded set of in-viewport interior points. The native CDP
@@ -799,7 +809,7 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
       const hit=document.elementFromPoint(x,y);
       let host=el,shadowMatch=false;
       while(host?.getRootNode()?.host){host=host.getRootNode().host;if(host===hit)shadowMatch=true;}
-      if(hit&&(hit===el||el.contains(hit)||shadowMatch)){targetPoint={x,y};break;}
+      if(hit&&(hit===el||el.contains(hit)||shadowMatch||(labelSurface && checkableLabel(el, hit) === labelSurface))){targetPoint={x,y};break;}
     }
     if(!targetPoint){
       // Scrolling may already have changed the page. No pointer input was
@@ -899,8 +909,8 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
   throw new Error('Unsupported element action.');
 }
 
-async function elementActionResult(run, scrollPage, key, ref, action, args, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics) {
-  try { return await run(key, ref, action, args, scrollPage, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics); }
+async function elementActionResult(run, scrollPage, key, ref, action, args, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics, checkableLabel) {
+  try { return await run(key, ref, action, args, scrollPage, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics, checkableLabel); }
   catch (reason) {
     // Preserve non-enumerable Error.message before the renderer result crosses
     // Electron's process boundary. Unknown failures cannot prove no side effect.
@@ -2239,7 +2249,7 @@ export class ElectronBrowserDriver extends EventEmitter {
           const editRead = fieldEdit && tab.refs.get(fieldEdit.ref) === frame
             ? { ref: fieldEdit.ref, limit: Math.min(16384, Math.max(300, fieldEdit.expected.length + 1)) } : null;
           const pageRequest = readContext && !query && frame === mainFrame ? { after: after ?? null } : null;
-          const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()},${JSON.stringify(editRead)},${JSON.stringify(structureBudget)},${structureBudget ? browserPageStructure.toString() : 'null'},${query || pageRequest ? renderedTextObservation.toString() : 'null'},${JSON.stringify(pageRequest)},${browserFieldContext.toString()})`), signal, Math.max(1, Math.min(captureDeadline - Date.now(), frame === mainFrame ? 5000 : 500)));
+          const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${browserControlRole.toString()},${JSON.stringify(editRead)},${JSON.stringify(structureBudget)},${structureBudget ? browserPageStructure.toString() : 'null'},${query || pageRequest ? renderedTextObservation.toString() : 'null'},${JSON.stringify(pageRequest)},${browserFieldContext.toString()},${browserCheckableLabel.toString()})`), signal, Math.max(1, Math.min(captureDeadline - Date.now(), frame === mainFrame ? 5000 : 500)));
           if (!this.frameStampCurrent(tab, stamp)) {
             if (frame === mainFrame) { changedRead = true; break; }
             frameDisposed = true; errors.push({ frame: frameLabel, ...(this.frameNavigationPending(tab, frame) ? { navigationUnsettled: true } : {}), error: 'Child frame changed during inspection.' }); continue;
@@ -2335,7 +2345,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     try {
       const main = tab.window.webContents.mainFrame;
       if (frame !== main && !main.framesInSubtree.includes(frame)) throw Object.assign(error('The observed frame was replaced. Take a fresh snapshot and choose an element ref.'), { code: 'BROWSER_REF_STALE', actionDispatched: false, browserReferenceDiagnostic: this.referenceDiagnostic(tab, args.ref, 'frame-changed') });
-      result = await this.pageWork(tab, frame.executeJavaScript(`(${elementActionResult.toString()})(${elementAction.toString()},${smoothPageScroll.toString()},${JSON.stringify(this.key)},${JSON.stringify(args.ref)},${JSON.stringify(action)},${JSON.stringify({ ...args, ...extra })},${inspectObservedFormControl.toString()},${rendererControlDescriptor},${browserPointerHitMatches.toString()},${browserAssociatedFileInput.toString()},${browserActionDiagnostics.toString()})`), signal);
+      result = await this.pageWork(tab, frame.executeJavaScript(`(${elementActionResult.toString()})(${elementAction.toString()},${smoothPageScroll.toString()},${JSON.stringify(this.key)},${JSON.stringify(args.ref)},${JSON.stringify(action)},${JSON.stringify({ ...args, ...extra })},${inspectObservedFormControl.toString()},${rendererControlDescriptor},${browserPointerHitMatches.toString()},${browserAssociatedFileInput.toString()},${browserActionDiagnostics.toString()},${browserCheckableLabel.toString()})`), signal);
     } catch (reason) {
       if (disposedFrame(reason)) {
         const diagnostic = this.referenceDiagnostic(tab, args.ref, 'frame-changed');
@@ -2857,7 +2867,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         // an EventTarget without Node.isConnected or Node.ownerDocument. Only
         // a native CDP-classified pseudo hit may use its branded origin getter;
         // that exact originating node still passes every normal identity check.
-        functionDeclaration: `function(key,ref,point,nativePseudo){let hit=this;if(nativePseudo){const getOrigin=typeof CSSPseudoElement==='function'&&Object.getOwnPropertyDescriptor(CSSPseudoElement.prototype,'element')?.get;if(typeof getOrigin!=='function')return {verified:false};hit=Reflect.apply(getOrigin,this,[]);}return (${elementAction.toString()})(key,ref,'pointer-verify',{hit,point},undefined,undefined,${rendererControlDescriptor},${browserPointerHitMatches.toString()},undefined,${browserActionDiagnostics.toString()});}`,
+        functionDeclaration: `function(key,ref,point,nativePseudo){let hit=this;if(nativePseudo){const getOrigin=typeof CSSPseudoElement==='function'&&Object.getOwnPropertyDescriptor(CSSPseudoElement.prototype,'element')?.get;if(typeof getOrigin!=='function')return {verified:false};hit=Reflect.apply(getOrigin,this,[]);}return (${elementAction.toString()})(key,ref,'pointer-verify',{hit,point},undefined,undefined,${rendererControlDescriptor},${browserPointerHitMatches.toString()},undefined,${browserActionDiagnostics.toString()},${browserCheckableLabel.toString()});}`,
         arguments: [{ value: this.key }, { value: expected.ref }, { value: expected.pointerLocalPoint || { x: point.x, y: point.y } },
           { value: nativePseudo }], returnByValue: true }, signal, undefined, sessionId);
       if (checked.exceptionDetails || checked.result?.value?.verified !== true) {
