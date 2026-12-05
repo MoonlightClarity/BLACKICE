@@ -1316,3 +1316,61 @@ test('direct tab_mark exposes explicit owned metadata control without inspecting
  await assert.rejects(api.call('blackice_browser_action',{...args,requestId:'missing-in-use',inUse:undefined},client));
  pages[0].inUseBy={kind:'user'};await assert.rejects(api.call('blackice_browser_action',{...args,requestId:'clear-human',inUse:false},client),{code:'BROWSER_TAB_IN_USE'});assert.equal(effects.length,1);
 });
+
+test('durable failed open preserves a confirmed tab creation and same-ID recovery never opens again', async t => {
+  const pages = [];
+  let opens = 0;
+  const driver = {
+    status: () => ({ available:true, contained:true, tabs:pages, folders:[] }),
+    async perform(args, context) {
+      if (args.action === 'open') {
+        const tabId = 'open-effect-' + ++opens;
+        pages.push({tabId, documentId:tabId+':2', url:args.url, owner:context.owner});
+        throw Object.assign(new Error('The page did not respond.'), {actionDispatched:true, openedTabId:tabId});
+      }
+      return { ...pages.find(row => row.tabId === args.tabId), frames:[{text:'Local fixture',elements:[]}] };
+    },
+  };
+  const browser = new BrowserWorkspace({driver});
+  t.after(() => browser.close());
+  const { api } = await harness(t, {browser});
+  const request = {requestId:'partial-open-identity', action:'open', url:'https://example.test/'};
+  const first = await api.call('blackice_browser_action', request, client);
+  const done = await waitJob(api, first.jobId);
+  assert.equal(done.status, 'failed');
+  assert.deepEqual(done.effects, {possible:true, confirmed:true});
+  const body = JSON.parse(done.result.text.text);
+  assert.deepEqual(body.receipt, {tabCreated:true});
+  assert.equal(body.documentId, 'open-effect-1:2');
+  assert.equal(body.recovery.replayOriginal, false);
+  assert.equal(body.success, undefined);
+  const replay = await api.call('blackice_browser_action', request, client);
+  assert.equal(replay.jobId, first.jobId);
+  assert.equal(replay.existing, true);
+  assert.equal((await api.getJob(first.jobId,client)).result.text.text,done.result.text.text);
+  const read = await api.call('blackice_browser_read', {requestId:'recover-opened-tab', ...body.recovery.nextCall}, client);
+  assert.equal((await waitJob(api,read.jobId)).status,'succeeded');
+  assert.equal(opens,1);
+});
+
+test('partial open retains the creation fact without revealing a tab no longer owned by the caller', async t => {
+  const pages = [];
+  const driver = {
+    status: () => ({available:true,contained:true,tabs:pages,folders:[]}),
+    async perform(args) {
+      pages.push({tabId:'transferred-tab',documentId:'transferred-tab:1',url:args.url,owner:null});
+      throw Object.assign(new Error('Observation failed'), {actionDispatched:true,openedTabId:'transferred-tab'});
+    },
+  };
+  const browser = new BrowserWorkspace({driver});
+  t.after(() => browser.close());
+  const {api} = await harness(t,{browser});
+  const job = await api.call('blackice_browser_action',{requestId:'open-transferred',action:'open',url:'https://example.test/'},client);
+  const done = await waitJob(api,job.jobId), body=JSON.parse(done.result.text.text);
+  assert.equal(done.status,'failed');
+  assert.equal(body.receipt.tabCreated,true);
+  assert.equal(body.tabId,undefined);
+  assert.equal(body.documentId,undefined);
+  assert.deepEqual(body.recovery.nextCall,{action:'tabs',browser:'relay'});
+  assert.doesNotMatch(done.result.text.text,/transferred-tab/);
+});

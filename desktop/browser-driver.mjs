@@ -3364,11 +3364,19 @@ export class ElectronBrowserDriver extends EventEmitter {
       parentNativeTraceScopeId:browserTraceScope.getStore()?.nativeTraceScopeId||null}:null;
     return browserTraceScope.run(traceContext,async()=>{
       nativeTrace(traceContext,'driver-action-received',{arguments:args,operationId:options.operationId||null});
+      // Allocate the identity before admission so even a failure immediately after
+      // registration can be tied to this call, independent of concurrent popups.
+      const opening = args?.action === 'open' ? { id: randomUUID(), created: false } : null;
       try {
-        const result=await this.performTraced(args,options);
+        const result=await this.performTraced(args, opening ? { ...options, opening } : options);
         nativeTrace(traceContext,'driver-action-result',{result});
         return result;
       } catch(reason) {
+        if (opening && (opening.created || this.tabs.has(opening.id))) {
+          if (!(reason instanceof Error)) reason = error(typeof reason === 'string' ? reason : 'The newly created browser tab could not be inspected.');
+          reason.openedTabId = opening.id;
+          reason.actionDispatched = true;
+        }
         nativeTrace(traceContext,'driver-action-error',{error:{name:reason?.name,message:reason?.message,
           code:reason?.code,stack:reason?.stack,...projectBrowserFailureDiagnostic(reason)},
           ...(typeof reason?.actionDispatched==='boolean'?{actionDispatched:reason.actionDispatched}:{}),
@@ -3377,7 +3385,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       }
     });
   }
-  async performTraced(args, { signal, source = 'agent', owner: context, destinationOwner, validateUploadPath, suppressResultSnapshot = false, operationDescriptor, operationId, recoveryInput, cleanupGuard, cleanupReviewed = false, protectInUse = false, settleRecoveryRead = false, onClickPopup } = {}) {
+  async performTraced(args, { signal, source = 'agent', owner: context, destinationOwner, validateUploadPath, suppressResultSnapshot = false, operationDescriptor, operationId, recoveryInput, cleanupGuard, cleanupReviewed = false, protectInUse = false, settleRecoveryRead = false, onClickPopup, opening } = {}) {
     cancel(signal);
     args = normalizeBrowserFillRequest(args);
     const fillText = args.action === 'fill' ? validateBrowserFillRequest(args) : undefined;
@@ -3414,7 +3422,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     }
     let tab, capacityReclamation = null;
     if (args.action === 'open') {
-      const create = () => this.newTab(browserURL(args.url), { owner, humanCreated: source === 'user', folderId: args.folderId, parentTabId: args.parentTabId });
+      const create = () => this.newTab(browserURL(args.url), { id: opening?.id, owner, humanCreated: source === 'user', folderId: args.folderId, parentTabId: args.parentTabId });
       try { tab = create(); }
       catch (cause) {
         if (source !== 'agent' || !owner || cause?.[capacityAdmissionRejected] !== true
@@ -3424,6 +3432,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         cancel(signal);
         tab = create();
       }
+      if (opening) opening.created = true;
     } else tab = this.tab(selected);
     const externalBefore = tab.externalHandoff;
     if (owner && !sameOwner(tab.owner, owner) && !(owner.allowUserTabs && !tab.owner)) throw capacityError('This browser tab belongs to another task.', 'BROWSER_TAB_OWNERSHIP');

@@ -138,8 +138,8 @@ export class BrowserRouter extends EventEmitter {
     if (!options.owner && !popupHandoff && tabId && this.owners.has(tabId) && this.activeTab !== tabId) { this.activeTab = tabId; this.emit('changed'); }
     return { ...result, browser: selected.browser, ...(tabId ? { tabId } : {}), ...(result?.tabs ? { tabs: merged.tabs } : {}), ...(result?.activeTab !== undefined ? { activeTab: this.activeTab } : {}) };
     } catch (reason) {
-      if (result?.actionDispatched === true && result?.inputDispatched === true)
-        throw preserveBrowserCompletion(reason, result);
+      if (args.action === 'open' && result?.tabId || result?.actionDispatched === true && result?.inputDispatched === true)
+        throw preserveBrowserCompletion(reason, result, args.action);
       throw reason;
     }
   }

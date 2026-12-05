@@ -5426,3 +5426,55 @@ test('manual folder creation reclaims only empty auto task folders and still ref
   await assert.rejects(full.perform({ action: 'folder_create', name: 'No available slot' }, { source: 'user' }), { code: 'BROWSER_FOLDER_LIMIT' });
   assert.deepEqual([...full.folders.keys()], before, 'no user folder is reclaimed');
 });
+test('a failed open recovers the exact newly created native tab even when another tab shares its URL', async t => {
+  const { driver } = await fixture(t);
+  const owner = { taskId: 'open-effect', nodeId: 'worker', runId: 'run' };
+  const browser = new BrowserWorkspace({ driver: new BrowserRouter({ independent: driver }) });
+  t.after(() => browser.close());
+  const handler = createBrowserToolHandler({ browser, owner });
+  const url = 'https://fixture.test/same-url';
+  const existing = driver.newTab(url, { owner });
+  const activate = driver.activate.bind(driver);
+  let ownId;
+  driver.activate = async tab => {
+    ownId = tab.id;
+    driver.newTab(url, {owner});
+    throw new Error('The page did not respond.');
+  };
+  const failed = await handler({ name: 'relay_browser', arguments: { action: 'open', url } });
+  assert.equal(failed.success, false);
+  assert.equal(failed.code, 'BROWSER_ACTION_FAILED');
+  const body = JSON.parse(failed.contentItems[0].text);
+  assert.equal(body.error, 'The page did not respond.');
+  assert.deepEqual(body.receipt, { tabCreated: true });
+  assert.equal(body.actionDispatched, true);
+  assert.equal(body.inputDispatched, undefined);
+  assert.equal(body.tabId, ownId);
+  assert.notEqual(ownId, existing.id);
+  assert.equal(body.documentId, driver.status().tabs.find(tab => tab.tabId === ownId).documentId);
+  assert.equal(body.observationReceipt, undefined);
+  assert.deepEqual(body.recovery.nextCall, { action: 'snapshot', browser: 'relay', tabId: ownId });
+  assert.equal(body.recovery.replayOriginal, false);
+  driver.activate = activate;
+  const recovered = await handler({ name: 'relay_browser', arguments: body.recovery.nextCall });
+  assert.equal(recovered.success, true);
+  assert.equal(JSON.parse(recovered.contentItems[0].text).tabId, ownId);
+  assert.equal(driver.tabs.size, 3);
+});
+
+test('a failure before native open allocation cannot report any opened tab', async t => {
+  const { driver } = await fixture(t);
+  const owner = { taskId:'before-open', nodeId:'worker', runId:'run' };
+  const browser = new BrowserWorkspace({ driver: new BrowserRouter({ independent: driver }) });
+  t.after(() => browser.close());
+  const handler = createBrowserToolHandler({ browser, owner });
+  const original = driver.newTab('https://fixture.test/', { owner });
+  driver.newTab = () => { throw Object.assign(new Error('Open refused before allocation'), { code:'BROWSER_VALIDATION', actionDispatched:false }); };
+  const failed = await handler({ name:'relay_browser', arguments:{action:'open',url:'https://fixture.test/'} });
+  const body = JSON.parse(failed.contentItems[0].text);
+  assert.equal(failed.success, false);
+  assert.equal(body.receipt, undefined);
+  assert.equal(body.tabId, undefined);
+  assert.equal(body.actionDispatched, false);
+  assert.deepEqual([...driver.tabs.keys()], [original.id]);
+});
