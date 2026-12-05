@@ -55,7 +55,12 @@ export async function createBrowserPersonalRuntime({ driver, router, dataDir, ge
     if (!host || host.isDestroyed()) return;
     try {
       for (const tab of driver.liveTabs()) {
-        if (tab.purpose !== 'chat-mode' && !tab.providerKeyProtected) addons.registerTab(tab.window.webContents, host);
+        if (tab.purpose === 'chat-mode' || tab.providerKeyProtected) continue;
+        const contents = tab.window.webContents;
+        // Registering a new native tab changes the shim's own active tab.
+        // Resend the host selection once after the whole batch is registered.
+        if (addons.registeredTabs.get(contents.id)?.host !== host) selectedContents = null;
+        addons.registerTab(contents, host);
       }
       const tab = driver.surface?.current || driver.tabs.get(driver.activeTab);
       const contents = tab?.window?.webContents;

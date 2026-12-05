@@ -98,7 +98,9 @@ export class BrowserAddons extends EventEmitter {
     this.shim = this.runtime.ElectronChromeExtensions.fromSession?.(this.session) || new this.runtime.ElectronChromeExtensions({
       session: this.session,
       createTab: details => this.createBrowserTab(details),
-      selectTab: (contents, host) => this.selectBrowserTab?.(contents, host),
+      selectTab: (contents, host) => {
+        if (this.syncingTab !== contents) this.selectBrowserTab?.(contents, host);
+      },
       removeTab: (contents, host) => {
         // Removing shim registration must not close a browser-owned page.
         if (this.disposed || this.unregisteringTabs.has(contents)) return;
@@ -283,6 +285,14 @@ export class BrowserAddons extends EventEmitter {
       return { id, url, tabId: contents.id };
     });
   }
+  // The shim synchronously calls selectTab both when the host registers a tab
+  // and when it mirrors native selection. Only a request from the extension
+  // should select a tab in BLACKICE and attach it to the person's workspace.
+  syncTab(contents, update) {
+    const previous = this.syncingTab;
+    this.syncingTab = contents;
+    try { update(); } finally { this.syncingTab = previous; }
+  }
   registerTab(contents, host = this.getHostWindow?.()) {
     if (this.disposed || !this.shim || !contents || contents.isDestroyed() || !host || host.isDestroyed()) return false;
     if (contents.session !== this.session) throw failure('The add-on tab belongs to another browsing profile.');
@@ -292,19 +302,20 @@ export class BrowserAddons extends EventEmitter {
       try { this.shim.removeTab(contents); }
       finally { this.unregisteringTabs.delete(contents); }
     }
-    this.shim.addTab(contents, host); this.registeredTabs.set(contents.id, { contents, host });
+    this.syncTab(contents, () => this.shim.addTab(contents, host));
+    this.registeredTabs.set(contents.id, { contents, host });
     contents.once('destroyed', () => this.registeredTabs.delete(contents.id));
     return true;
   }
-  selectTab(contents) {
-    if (this.registerTab(contents)) this.shim.selectTab(contents);
+  selectTab(contents, host = this.getHostWindow?.()) {
+    if (this.registerTab(contents, host)) this.syncTab(contents, () => this.shim.selectTab(contents));
   }
   async openAction(id, contents, anchorRect) {
     await this.init(); this.assertOpen(); const record = this.getRecord(id, { loaded: true });
     if (!record.hasAction) throw failure('This add-on does not provide a toolbar action.');
     const host = this.getHostWindow?.();
     if (!contents || contents.isDestroyed() || !host || host.isDestroyed()) throw failure('Select a browser tab before opening the add-on.');
-    this.registerTab(contents, host); this.shim.selectTab(contents);
+    this.selectTab(contents, host);
     // 4.10.0 exposes toolbar activation only through its renderer IPC. Keep the
     // pinned adapter here rather than leaking its internal API throughout BLACKICE.
     const action = this.shim.api?.browserAction;

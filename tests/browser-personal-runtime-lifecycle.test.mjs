@@ -26,10 +26,8 @@ class CallbackShim extends EventEmitter {
   addTab(contents, host) {
     if (this.tabs.has(contents)) return;
     this.tabs.add(contents); this.hosts.set(contents, host);
-    if (!this.active.get(host) || this.active.get(host).isDestroyed()) {
-      this.active.set(host, contents);
-      this.options.selectTab?.(contents, host);
-    }
+    // 4.10 observes every registered tab as created AND activated.
+    this.selectTab(contents);
     contents.once('destroyed', () => this.removeTab(contents));
   }
   removeTab(contents) {
@@ -50,7 +48,7 @@ class CallbackShim extends EventEmitter {
 
 async function fixture(t, count = 1) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'blackice-tab-removal-'));
-  const calls = { close: [], persist: 0, savedStatus: 0, callback: [], rejected: [] };
+  const calls = { close: [], persist: 0, savedStatus: 0, callback: [], rejected: [], selections: [] };
   const pending = [], injected = new WeakSet();
   const originalInit = BrowserAddons.prototype.init;
   t.mock.method(BrowserAddons.prototype, 'init', function () {
@@ -83,7 +81,7 @@ async function fixture(t, count = 1) {
   const session = { extensions };
   const makeHost = id => ({
     id, isDestroyed: () => false, getContentSize: () => [1200, 800],
-    webContents: { id: id + 1000, send() {}, getZoomFactor: () => 1 },
+    webContents: { id: id + 1000, send: (...message) => calls.selections.push(message), getZoomFactor: () => 1 },
   });
   let host = makeHost(10), closeFailure = null;
   const driver = Object.assign(new EventEmitter(), {
@@ -146,6 +144,29 @@ async function fixture(t, count = 1) {
     replaceHost: () => { host = makeHost(host.id + 1); return host; },
     failClose: error => { closeFailure = error; } };
 }
+
+test('registration and host mirroring preserve selection while an extension request selects once', async t => {
+  const f = await fixture(t, 2);
+  assert.equal(f.driver.activeTab, f.tab.id);
+  assert.deepEqual(f.calls.selections, []);
+  const host = f.shim.hosts.get(f.contents);
+  assert.equal(f.shim.active.get(host), f.contents);
+
+  const background = new Contents(30, f.driver.session);
+  const tab = { id: 'background', owner: { taskId: 'background-run' },
+    window: { webContents: background, isDestroyed: () => background.isDestroyed() } };
+  f.driver.tabs.set(tab.id, tab);
+  f.driver.emit('tab-materialized');
+  f.driver.emit('changed');
+  assert.equal(f.shim.tabs.has(background), true);
+  assert.equal(f.driver.activeTab, f.tab.id);
+  assert.equal(f.shim.active.get(host), f.contents);
+  assert.deepEqual(f.calls.selections, []);
+
+  f.shim.selectTab(background);
+  assert.equal(f.driver.activeTab, tab.id);
+  assert.deepEqual(f.calls.selections, [['relay:browser-tab-selected', tab.id]]);
+});
 
 test('native destruction after driver retirement does not request another close', async t => {
   const f = await fixture(t, 2);
