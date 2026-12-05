@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.113",
+  "version": "2.40.114",
   "publish": true,
-  "appFingerprint": "05d0d8394ab5b0268ae2f7f8801b9d1cee5fa8469dd6f9ecc514cd705a622801",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.113.json",
+  "appFingerprint": "65f41500c6cd04c4c729bb9aaa7115ee5b47e80465631a6c89c7a3fc570ab3d0",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.114.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.113",
-    "reviewedAppFingerprint": "05d0d8394ab5b0268ae2f7f8801b9d1cee5fa8469dd6f9ecc514cd705a622801",
+    "reviewedVersion": "2.40.114",
+    "reviewedAppFingerprint": "65f41500c6cd04c4c729bb9aaa7115ee5b47e80465631a6c89c7a3fc570ab3d0",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Windows source commit 59f708f0573c13c549572f98d4899f163ff7cc49 includes the independently accepted tip 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical checkout commit 74372062000ac3cff1e9139991a3611cd4e21c2c. The release is based on published v2.40.112 and contains the field-tested fixes documented in RELEASE-NOTES.md. The canonical worktree has 89 pre-existing uncommitted entries (65 tracked, 24 untracked), all from November 29 or earlier, covering earlier browser, diagnostics, provider and test work. These entries predate the published baseline. They remain in that worktree and were not integrated in this field-test release. Windows qualification covered 1212 files with 12391 passing tests, zero failures and 14 optional skips."
+    "note": "Windows source commit 4d35bb12438ef8c3a64addcfd6e3123f43af5a12 includes the independently accepted tip 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical checkout commit 74372062000ac3cff1e9139991a3611cd4e21c2c. The release is based on published v2.40.113 and contains the field-tested fixes documented in RELEASE-NOTES.md. The canonical worktree has 89 pre-existing uncommitted entries (65 tracked, 24 untracked), all from November 29 or earlier, covering earlier browser, diagnostics, provider and test work. These entries predate the published baseline. They remain in that worktree and were not integrated in this field-test release. Windows qualification covered 1212 files with 12403 passing tests, zero failures and 14 optional skips."
   }
 }
