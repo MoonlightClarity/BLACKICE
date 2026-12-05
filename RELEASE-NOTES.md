@@ -2,6 +2,16 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.116 - Discovery and source verification
+
+- New Chat tasks can follow independent source links in a batch, then inspect the underlying records before reporting a result.
+- Compact browser results preserve the document title and directly observed, labelled links when they fit. Goal continuations can recover earlier findings about the same source and distinguish observed page content from a previous agent's report.
+- Browser reads and snapshots can select an open, task-owned page by its exact URL. An ambiguous or conflicting target returns a diagnostic so the agent can choose the intended tab.
+- Registering a background tab with browser add-ons preserves its background state. Automatic tab registration no longer counts as a person selecting the page.
+- After navigation returns an empty HTTP document, the contained browser briefly checks for client-rendered content. Delayed content can appear in the first result without repeating the navigation.
+- Compact browser results keep short descriptions that the source explicitly associates with a link. Those descriptions can identify the records or fields that a link covers.
+- When a browser action starts a same-tab navigation during page capture, BLACKICE checks which document supplied the observation before reporting the result.
+
 ## BLACKICE 2.40.115 - Faster discovery and Goal continuation
 
 - Large browser results now show the observed titles, links or excerpts for multiple entries. Chat can read the next group directly from the saved page. When a Goal changes threads, its working history carries those entries and their source.
