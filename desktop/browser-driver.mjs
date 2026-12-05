@@ -3365,13 +3365,24 @@ export class ElectronBrowserDriver extends EventEmitter {
   }
   watchNavigation(tab, signal) {
     const wc = tab.window.webContents; let started = false, wake, timer;
-    const listener = () => { started = true; wake?.(); };
+    let departingMainRevision;
+    const listener = (event, url, inPlace, main) => {
+      started = true;
+      if ((main ?? event?.isMainFrame) === true && (inPlace ?? event?.isSameDocument) === false
+        && /^https?:\/\//i.test(url ?? event?.url ?? '')) departingMainRevision = tab.mainRevision;
+      wake?.();
+    };
     wc.on('did-start-navigation', listener);
     return {
       wait: async () => {
         if (!started && !wc.isLoadingMainFrame()) await bounded(new Promise(resolve => { wake = resolve; timer = setTimeout(resolve, 200); }), signal, 1500);
         cancel(signal);
       },
+      outgoingMainDocument: (page, captureRevision) => departingMainRevision !== undefined
+        && departingMainRevision === captureRevision && Boolean(page.frames?.length)
+        && !page.pendingInteraction && !page.protectedContent && !page.navigationUnsettled
+        && ((tab.mainRevision === departingMainRevision && wc.isLoadingMainFrame())
+          || page.documentId !== inputDocumentId(tab)),
       dispose: () => { clearTimeout(timer); wc.removeListener('did-start-navigation', listener); wake?.(); },
     };
   }
@@ -4013,6 +4024,25 @@ export class ElectronBrowserDriver extends EventEmitter {
       observedMainRevision = tab.mainRevision;
       try {
         result = await this.snapshot(tab, args.query, signal, { readContext: args.action === 'read', after: args.action === 'read' ? args.after : undefined, fieldEdit, ...(args.action === 'snapshot' && args.view === 'structure' ? { view: args.view } : {}) });
+        // A main-frame navigation can start during capture after the initial input wait expired.
+        // Observe the destination once within a single budget, never replay the input.
+        if (receipt && ['click', 'press'].includes(args.action) && navigation?.outgoingMainDocument(result, observedMainRevision)) {
+          const deadline = Date.now() + TOP_NAVIGATION_MAX_MS;
+          const stable = await this.waitForTopNavigationQuiet(tab, signal);
+          if (tab.rendererFailure) throw rendererFailure(tab, true);
+          if (tab.loadError) throw currentNavigationFailure();
+          if (tab.pendingInteraction) {
+            result = this.interactionReceipt(tab, { frames: [], actionDispatched: true });
+          } else {
+            if (stable) {
+              observedMainRevision = tab.mainRevision;
+              result = await this.snapshot(tab, args.query, signal, { deadline });
+            }
+            if (!stable || navigation.outgoingMainDocument(result, observedMainRevision)) {
+              result = { ...navigationUnsettled(), hint: 'Input was dispatched and the top-level destination is still changing. Observe the current tab before acting again.' };
+            }
+          }
+        }
         // A committed, quiet HTTP route can still be waiting for its first rendered data.
         // Only re-observe the same empty document, sharing one deadline across all captures.
         if (quietRequired && ['open', 'navigate'].includes(args.action) && !args.query

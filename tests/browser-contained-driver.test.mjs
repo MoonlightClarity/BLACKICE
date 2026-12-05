@@ -1712,7 +1712,7 @@ test('agent, unguarded, and reference clicks retain their post-action page inspe
   const guard = { tabId: tab.id, expectedUrl: 'https://example.test/', expectedDocumentId: `${tab.id}:${tab.revision}` };
   windows[0].webContents.executeJavaScript = async () => ({ width: 1280, height: 900 });
   let waits = 0, settles = 0, snapshots = 0, disposed = 0;
-  driver.watchNavigation = () => ({ wait: async () => { waits++; }, dispose: () => { disposed++; } });
+  driver.watchNavigation = () => ({ wait: async () => { waits++; }, outgoingMainDocument: () => false, dispose: () => { disposed++; } });
   driver.settle = async () => { settles++; };
   driver.snapshot = async () => { snapshots++; return { frames: [{ text: 'Observed after the click' }] }; };
   driver.element = async () => ({ frame: windows[0].webContents.mainFrame, result: { x: 100, y: 120 } });
@@ -1727,6 +1727,62 @@ test('agent, unguarded, and reference clicks retain their post-action page inspe
     assert.ok(result.receipt.clicked); assert.ok(Array.isArray(result.tabs));
   }
   assert.equal(waits, 3); assert.equal(settles, 3); assert.equal(snapshots, 3); assert.equal(disposed, 3);
+});
+
+test('late main navigation after input replaces the outgoing capture or returns its unsettled receipt', async t => {
+  for (const mode of ['commit', 'timeout', 'non-navigating', 'same-document', 'child', 'cancelled']) {
+    await t.test(mode, async t => {
+      const { driver, windows } = await fixture(t);
+      const source = 'https://example.test/form', destination = source + '?q=lookup';
+      const tab = driver.newTab(source);
+      await tab.loading;
+      const window = windows[0], wc = window.webContents;
+      const sourceDocument = tab.id + ':' + tab.revision;
+      let loading = false, captures = 0, quietWaits = 0;
+      wc.isLoadingMainFrame = () => loading;
+      wc.executeJavaScript = async () => ({ width: 1280, height: 900 });
+      driver.snapshot = async () => {
+        captures++;
+        const page = { tabId: tab.id, documentId: tab.id + ':' + tab.revision, url: wc.getURL(),
+          frames: [{ text: wc.getURL() === source ? 'Original form' : 'Search results' }] };
+        if (captures === 1 && mode !== 'non-navigating') {
+          const main = mode !== 'child', inPlace = mode === 'same-document';
+          loading = main && !inPlace;
+          wc.emit('did-start-navigation', {}, destination, inPlace, main);
+          if (mode === 'cancelled') { loading = false; wc.emit('did-stop-loading'); }
+        }
+        return page;
+      };
+      driver.waitForTopNavigationQuiet = async () => {
+        quietWaits++;
+        if (mode === 'timeout') return false;
+        window.url = destination;
+        wc.emit('did-frame-navigate', {}, destination, 200, 'OK', true, 1, 1);
+        loading = false;
+        return true;
+      };
+      const result = await driver.perform({ action: 'click', tabId: tab.id, x: 120, y: 90,
+        expectedUrl: source, expectedDocumentId: sourceDocument }, { source: 'agent' });
+      assert.equal(window.protocol.filter(call => call.params?.type === 'mouseReleased').length, 1);
+      assert.equal(result.receipt.clicked, true);
+      if (mode === 'timeout') {
+        assert.equal(quietWaits, 1);
+        assert.equal(result.navigationUnsettled, true);
+        assert.deepEqual(result.frames, []);
+        assert.equal(result.actionDispatched, true);
+      } else if (mode === 'commit') {
+        assert.equal(quietWaits, 1);
+        assert.equal(captures, 2);
+        assert.equal(result.url, destination);
+        assert.notEqual(result.documentId, sourceDocument);
+        assert.equal(result.frames[0].text, 'Search results');
+      } else {
+        assert.equal(quietWaits, 0);
+        assert.equal(captures, 1);
+        assert.equal(result.frames[0].text, 'Original form');
+      }
+    });
+  }
 });
 
 test('guarded human clicks reject a stale document before input and after capture', async t => {
