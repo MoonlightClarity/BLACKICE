@@ -142,3 +142,19 @@ test('dense archive retains title without evicting any field or exceeding the by
   assert(after.visibleTextExcerpt.truncated);
   assert(Buffer.byteLength(JSON.stringify(after))<=12000);
 });
+
+test('explicit observed link descriptions use only space left by the same destinations', async t => {
+  const {project}=await setup(t);
+  const extras=Array.from({length:7},(_,i)=>anchor('Public collection '+i,origin+'/collection-'+i+'-'+ 'a'.repeat(190),{ref:'row-'+i}));
+  const baseline=await project(page([frame([...filler,...extras,...filler])]));
+  const enhanced=extras.map((el,i)=>({...el,linkDescription:i===0?'Accession records for deposited composers.':
+    i===1?'Access token: cannot-expose':i===2?'x'.repeat(201):'Source terms and coverage. '.repeat(7).trim()}));
+  const described=await project(page([frame([...filler,...enhanced,...filler])]));
+  assert.deepEqual(described.observedLinks.items.map(({description,...link})=>link),baseline.observedLinks.items);
+  assert.equal(described.observedLinks.omitted,baseline.observedLinks.omitted);
+  assert.equal(described.observedLinks.items[0].description,'Accession records for deposited composers.');
+  assert.equal(described.observedLinks.items[1].description,undefined);
+  assert.equal(described.observedLinks.items[2].description,undefined);
+  assert(Buffer.byteLength(JSON.stringify(described.observedLinks.items))<=2400);
+  assert(Buffer.byteLength(JSON.stringify(described))<=12000);
+});
