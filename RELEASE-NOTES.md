@@ -2,11 +2,14 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
-## BLACKICE 2.40.113 - Browser form input and faster status checks
+## BLACKICE 2.40.113 - Browser forms, editing and action recovery
 
 - Browser snapshots show nearby visible captions for unnamed form fields, including printed asterisks. Searches can find the control by that caption or its DOM identifier. Native required-field and accessibility information remains available separately.
 - The contained browser can operate a visually collapsed checkbox or radio button through its associated visible label. It verifies the control, reads back the checked state, and detects links or overlays that intercept the click.
 - Checking which tabs an agent can use now examines unfinished actions and the specific jobs still running. Tabs owned by the same task share that lookup for each status update. This removes repeated scans of long action histories during browser reads and form input.
+- If opening a page times out after BLACKICE creates a tab, the receipt identifies the tab when the task still owns it. The task can inspect that tab without opening another copy.
+- If navigation on an existing tab times out after dispatch, the receipt distinguishes dispatch from page arrival and provides the observed document and URL when the task can access them. Redirects and later navigation can change what appears on the tab.
+- Rich-text editors expose their editing host as one textbox. Snapshots and text input target that host while keeping independently actionable links, buttons and nested editors available.
 
 ## BLACKICE 2.40.112 - Browser input and Goal history
 
