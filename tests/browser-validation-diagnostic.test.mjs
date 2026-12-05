@@ -52,7 +52,7 @@ test('invalid view retains the supplied control word through handler, event, per
 test('unsupported named key and modifier syntax survive the same real failure path',async()=>{
   for(const [input,field,value] of [
     [{action:'press',key:'Control+V'},'key','Control+V'],
-    [{action:'press',key:'enter'},'key','enter'],
+    [{action:'press',key:'F2'},'key','F2'],
     [{action:'press',key:'Enter',modifiers:['Super']},'modifiers',undefined],
     [{action:'press',key:'Ctrl+A',modifiers:['Control']},'key','Ctrl+A'],
   ]){
@@ -84,7 +84,7 @@ test('recording operation and observation lifecycle rejection retain the actual 
 test('the diagnostic change preserves accepted field forms and the existing rejection decisions',()=>{
   for(const args of [
     {action:'snapshot'},{action:'snapshot',view:'text'},{action:'snapshot',view:'structure'},
-    {action:'press',key:'Enter'},{action:'press',key:'a'},
+    {action:'press',key:'Enter'},{action:'press',key:'enter'},{action:'press',key:'a'},
     {action:'press',key:'Ctrl+A'},{action:'press',key:'Shift+Tab'},
     {action:'press',key:'Enter',modifiers:['Alt','Control','Meta','Shift']},
     {action:'recording',operation:'status'},
