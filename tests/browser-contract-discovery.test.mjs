@@ -231,7 +231,7 @@ test('handoff publishes exact page identity, retains ownership and does not cons
 
 test('discovery limits snapshot and interaction to their accepted fields and demonstrates native dialog decisions',()=>{
   const snapshot=describeBrowserActionContract(BROWSER_TOOL.inputSchema,'snapshot');
-  assert.deepEqual(Object.keys(snapshot.inputSchema.properties).sort(),['action','browser','expectedDocumentId','expectedUrl','query','tabId','view'].sort());
+  assert.deepEqual(Object.keys(snapshot.inputSchema.properties).sort(),['action','browser','expectedDocumentId','expectedUrl','query','tabId','url','view'].sort());
   const dialog=describeBrowserActionContract(BROWSER_TOOL.inputSchema,'interaction'),validate=ajv.compile(dialog.inputSchema);
   assert.equal(dialog.inputSchema.properties.recordingId,undefined);
   assert.equal(dialog.inputSchema.properties.destinationOwnerKey,undefined);
