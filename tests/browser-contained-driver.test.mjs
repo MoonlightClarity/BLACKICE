@@ -5564,3 +5564,152 @@ test('a failure before native open allocation cannot report any opened tab', asy
   assert.equal(body.actionDispatched, false);
   assert.deepEqual([...driver.tabs.keys()], [original.id]);
 });
+
+test('workspace deadline retains only the tab allocated by each native open', async t => {
+  const url = 'https://fixture.test/repeated';
+  const owner = taskOwner('deadline-open');
+  for (const mode of ['overlapping opens', 'transferred', 'protected', 'closed']) await t.test(mode, async t => {
+    const pending = [];
+    const expected = mode === 'overlapping opens' ? 2 : 1;
+    const started = Promise.withResolvers();
+    let hold = false;
+    const { driver } = await fixture(t, { loadURL: (target, window) => {
+      if (target === url && hold) return new Promise(resolve => {
+        pending.push({ window, resolve });
+        if (pending.length === expected) started.resolve();
+      });
+    } });
+    const decoy = driver.newTab(url, { owner });
+    await decoy.loading;
+    const router = new BrowserRouter({ independent: driver });
+    const browser = new BrowserWorkspace({ driver: router, timeoutMs: 250 });
+    const handler = createBrowserToolHandler({ browser, owner });
+    const call = handler => handler({ name: 'relay_browser', arguments: { action: 'open', url } });
+    hold = true;
+    const first = call(handler);
+    // A separate native producer can allocate the same URL while the first
+    // request is waiting. The most recently created tab is not its receipt.
+    const secondBrowser = new BrowserWorkspace({ driver: router, timeoutMs: 250 });
+    const second = mode === 'overlapping opens' ? call(createBrowserToolHandler({ browser: secondBrowser, owner })) : null;
+    const outcomes = Promise.all(second ? [first, second] : [first]);
+    try {
+      await Promise.race([started.promise, outcomes]);
+      assert.equal(pending.length, expected, 'each native load started before expiration');
+      const allocated = pending.map(entry => [...driver.tabs.values()].find(tab => tab.window === entry.window));
+      if (mode === 'transferred') allocated[0].owner = taskOwner('other-task');
+      if (mode === 'protected') allocated[0].providerKeyProtected = true;
+      if (mode === 'closed') driver.removeTab(allocated[0]);
+      const results = await outcomes;
+      for (const [index, result] of results.entries()) {
+        const details = JSON.parse(result.contentItems[0].text);
+        assert.equal(result.success, false);
+        assert.equal(result.code, 'BROWSER_TIMEOUT');
+        assert.equal(result.actionDispatched, true);
+        assert.deepEqual(result.receipt, { tabCreated: true });
+        assert.deepEqual(details.receipt, result.receipt);
+        assert.equal(details.recovery.replayOriginal, false);
+        assert.equal(JSON.stringify(details).includes(decoy.id), false);
+        if (mode === 'overlapping opens') {
+          assert.equal(details.tabId, allocated[index].id);
+          assert.deepEqual(details.recovery.nextCall, { action: 'snapshot', browser: 'relay', tabId: allocated[index].id });
+          assert.equal(JSON.stringify(details).includes(allocated[1-index].id), false);
+        } else {
+          assert.deepEqual(details.recovery.nextCall, { action: 'tabs', browser: 'relay' });
+          assert.equal(details.tabId, undefined);
+          assert.equal(details.documentId, undefined);
+          assert.equal(JSON.stringify(details).includes(allocated[0].id), false);
+          assert.equal(JSON.stringify(details).includes(url), false);
+        }
+      }
+    } finally {
+      for (const load of pending) load.resolve();
+      await Promise.all([browser.close(), secondBrowser.close()]);
+    }
+  });
+});
+
+test('workspace deadline before native open allocation cannot borrow an existing tab', async t => {
+  const url = 'https://fixture.test/appears-twice', owner = taskOwner('before-allocation');
+  const { driver } = await fixture(t, { limits: { maxTaskTabs: 1 } });
+  const decoy = driver.newTab(url, { owner });
+  await decoy.loading;
+  let release;
+  driver.reclaimLiveSlot = () => new Promise(resolve => { release = resolve; });
+  const browser = new BrowserWorkspace({ driver, timeoutMs: 100 });
+  const handler = createBrowserToolHandler({ browser, owner });
+  try {
+    const result = await handler({ name: 'relay_browser', arguments: { action: 'open', url } });
+    const details = JSON.parse(result.contentItems[0].text);
+    assert.equal(typeof release, 'function', 'the adapter entered admission and is waiting to reclaim capacity');
+    assert.equal(result.code, 'BROWSER_TIMEOUT');
+    assert.equal(result.actionDispatched, undefined);
+    assert.equal(details.receipt, undefined);
+    assert.equal(details.tabId, undefined);
+    assert.equal(JSON.stringify(details).includes(decoy.id), false);
+    assert.deepEqual([...driver.tabs.keys()], [decoy.id]);
+    const blocked = await handler({ name: 'relay_browser', arguments: { action: 'open', url } });
+    assert.equal(blocked.code, 'BROWSER_RECOVERY_REQUIRED');
+  } finally {
+    release?.(true);
+    await browser.active?.settled;
+    assert.deepEqual([...driver.tabs.keys()], [decoy.id], 'aborted admission never allocated a replacement');
+    await browser.close();
+  }
+});
+
+test('workspace deadline reports a known-tab navigation only after native dispatch', async t => {
+  const previous = 'https://fixture.test/profile', requested = 'https://fixture.test/feed';
+  for (const mode of ['pending', 'intervening', 'predispatch', 'transferred', 'protected']) await t.test(mode, async t => {
+    const owner = taskOwner('deadline-navigate');
+    let release, loadCount = 0;
+    const { driver } = await fixture(t, { loadURL: async (url, window) => {
+      if (url !== requested) return;
+      loadCount++;
+      const tab = [...driver.tabs.values()].find(entry => entry.window === window);
+      if (mode === 'transferred') tab.owner = taskOwner('different-task');
+      if (mode === 'protected') tab.providerKeyProtected = true;
+      if (mode === 'intervening') {
+        window.url = 'https://fixture.test/separate';
+        window.webContents.emit('did-start-navigation', {}, window.url, false, true);
+        window.webContents.emit('did-frame-navigate', {}, window.url, 200, 'OK', true, 1, 1);
+      }
+      await new Promise(resolve => { release = resolve; });
+    } });
+    const tab = driver.newTab(previous, { owner });
+    await tab.loading;
+    const originalDocument = driver.status().tabs.find(row => row.tabId === tab.id).documentId;
+    if (mode === 'predispatch') driver.ensureContained = () => new Promise(resolve => { release = resolve; });
+    const browser = new BrowserWorkspace({ driver: new BrowserRouter({ independent: driver }), timeoutMs: 100 });
+    const handler = createBrowserToolHandler({ browser, owner });
+    try {
+      const result = await handler({ name: 'relay_browser', arguments: { action: 'navigate', tabId: tab.id, url: requested } });
+      const details = JSON.parse(result.contentItems[0].text);
+      assert.equal(result.success, false);
+      assert.equal(result.code, 'BROWSER_TIMEOUT');
+      assert.equal(result.actionDispatched, mode === 'predispatch' ? undefined : true);
+      assert.equal(loadCount, mode === 'predispatch' ? 0 : 1);
+      if (mode === 'predispatch') {
+        assert.equal(details.navigation, undefined);
+        assert.equal(details.tabId, undefined);
+      } else if (mode === 'protected' || mode === 'transferred') {
+        assert.deepEqual(details.recovery.nextCall, { action: 'tabs', browser: 'relay' });
+        assert.equal(details.navigation, undefined);
+        assert.equal(JSON.stringify(details).includes(tab.id), false);
+        assert.doesNotMatch(JSON.stringify(details), /fixture\.test/);
+      } else {
+        assert.equal(details.navigation.tabId, tab.id);
+        assert.equal(details.navigation.previousUrl, previous);
+        assert.equal(details.navigation.previousDocumentId, originalDocument);
+        assert.equal(details.navigation.requestedUrl, requested);
+        assert.equal(details.navigation.currentUrl, mode === 'intervening' ? 'https://fixture.test/separate' : previous);
+        assert.equal(details.navigation.nativeLoadSettled, false);
+        assert.equal(details.navigationCommitted, undefined);
+        assert.equal(details.recovery.replayOriginal, false);
+        assert.deepEqual(details.recovery.nextCall, { action: 'snapshot', browser: 'relay', tabId: tab.id });
+      }
+    } finally {
+      release?.();
+      await browser.close();
+    }
+  });
+});
