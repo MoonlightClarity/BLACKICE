@@ -175,7 +175,7 @@ test('installer rejects overlapping roots, unrelated destination data and juncti
   await assert.rejects(fixture.run(), /unrelated\s+files/); assert.equal(await fs.readFile(sentinel, 'utf8'), 'preserve');
   await fs.rm(fixture.installRoot, { recursive: true });
   const outside = path.join(fixture.directory, 'outside'); await fs.mkdir(outside); await fs.writeFile(path.join(outside, 'sentinel.txt'), 'outside untouched'); const junction = path.join(fixture.source, 'external'); await fs.symlink(outside, junction, 'junction');
-  try { await assert.rejects(fixture.run(), /link or junction/); assert.equal(await fs.readFile(path.join(outside, 'sentinel.txt'), 'utf8'), 'outside untouched'); }
+  try { await assert.rejects(fixture.run(), /link\s+or\s+junction/); assert.equal(await fs.readFile(path.join(outside, 'sentinel.txt'), 'utf8'), 'outside untouched'); }
   finally { await fs.unlink(junction); }
   const overlapping = fixture.args.map((argument,index,array)=>array[index-1]==='-InstallRoot'?fixture.source:argument);
   await assert.rejects(execute('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', script, ...overlapping], { windowsHide: true, timeout: 20000 }), /separate\s+folders/);
