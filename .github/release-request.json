@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.111",
+  "version": "2.40.112",
   "publish": true,
-  "appFingerprint": "ec0d3c7492ec782c695fd30a3a2675cf2caa163e96efbef027c4486d5c282554",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.111.json",
+  "appFingerprint": "6882946b5447291da7f98a93b6c88e2ce58de65bdf0cd978dfc68d9245d44f6b",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.112.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.111",
-    "reviewedAppFingerprint": "ec0d3c7492ec782c695fd30a3a2675cf2caa163e96efbef027c4486d5c282554",
+    "reviewedVersion": "2.40.112",
+    "reviewedAppFingerprint": "6882946b5447291da7f98a93b6c88e2ce58de65bdf0cd978dfc68d9245d44f6b",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Windows source commit 138cf52b646e130a66db742dec08a69ee3a8a9be includes the independently accepted tip 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical checkout commit 74372062000ac3cff1e9139991a3611cd4e21c2c. The canonical checkout retains the 89 previously inventoried local work-in-progress entries outside this release. The two connection guides, provider integrations and tool schemas passed Windows qualification across 1210 files with 12362 passing tests, zero failures and 14 optional skips."
+    "note": "Windows source commit 37faa9ccc1c8b1b6da4d60f83dd66d50786eb41e includes the independently accepted tip 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical checkout commit 74372062000ac3cff1e9139991a3611cd4e21c2c. The release is based on published v2.40.111 and includes the browser and Goal fixes. The separate canonical worktree was not modified. Windows qualification covered 1210 files with 12367 passing tests, zero failures and 14 optional skips."
   }
 }
