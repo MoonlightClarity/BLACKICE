@@ -5,6 +5,7 @@ This file lists Windows releases. Published installers and release evidence are 
 ## BLACKICE 2.40.114 - Recover an opened tab after a workspace timeout
 
 - When the browser workspace times out after creating a tab, the failure receipt identifies that tab while the task still owns it. The task can inspect what loaded without opening the same page again.
+- If Chromium already received a navigation request on an existing tab, the same timeout records that dispatch and directs the task to inspect the tab. The observed URL can reflect a redirect or a later navigation.
 
 ## BLACKICE 2.40.113 - Browser forms, editing and action recovery
 
