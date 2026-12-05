@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.113 - Browser form input and faster status checks
+
+- Browser snapshots show nearby visible captions for unnamed form fields, including printed asterisks. Searches can find the control by that caption or its DOM identifier. Native required-field and accessibility information remains available separately.
+- The contained browser can operate a visually collapsed checkbox or radio button through its associated visible label. It verifies the control, reads back the checked state, and detects links or overlays that intercept the click.
+- Checking which tabs an agent can use now examines unfinished actions and the specific jobs still running. Tabs owned by the same task share that lookup for each status update. This removes repeated scans of long action histories during browser reads and form input.
+
 ## BLACKICE 2.40.112 - Browser input and Goal history
 
 - Browser key presses accept named keys such as `ENTER` and `ARROWDOWN` with the same behavior as `Enter` and `ArrowDown`. Printable text keeps its original case.
