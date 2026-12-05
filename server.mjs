@@ -621,6 +621,18 @@ export async function createHarnessServer(options = {}) {
         const items=conversations.list(new URL(req.url,'http://'+host).searchParams.get('state')||'active');
         return json(res,200,{folderOrganization:{...conversationFolders.snapshot(),counts:conversationFolders.counts(items)}});
       }
+      if(pathname==='/api/conversations/bulk-archive'&&req.method==='POST'){
+        const input=await body(req,8*1024*1024);
+        if(closePromise||maintenanceRequested)return json(res,503,{error:'BLACKICE is closing.'});
+        const pending=(async()=>{
+          const {retirements,...saved}=await conversations.archiveSelected(input?.targets);
+          if(!retirements.size)return saved;
+          try{return {...saved,tabCleanup:await browser.closeTabs({retirements,conversations})};}
+          catch(error){return {...saved,tabCleanup:{closed:0,closedTabIds:[],failedTabs:[],error:error.message}};}
+        })();
+        fileMutations.add(pending);
+        try{return json(res,200,await pending);}finally{fileMutations.delete(pending);}
+      }
       const folderAction=pathname.match(/^\/api\/conversation-folders\/(fld_[a-zA-Z0-9_-]+)\/(archive|delete|restore)$/);
       if(folderAction&&req.method==='POST'){
         const input=await body(req,32768);
@@ -739,7 +751,7 @@ export async function createHarnessServer(options = {}) {
         return json(res,405,{error:'Use the supported Chat task method.'});
       }
       const conversationMatch=pathname.match(/^\/api\/conversations\/([a-zA-Z0-9_-]+)$/);
-      if(conversationMatch&&req.method==='GET')return json(res,200,await conversations.family(conversationMatch[1]));
+      if(conversationMatch&&req.method==='GET')return json(res,200,await conversations.family(conversationMatch[1],{displayOnly:true}));
       if(pathname==='/api/methods'&&req.method==='GET'){
         const params=new URL(req.url,'http://'+host).searchParams;
         if(params.get('compact')!=='true')return json(res,200,methods.snapshot());

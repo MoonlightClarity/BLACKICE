@@ -27,7 +27,7 @@ export function chatRunError(run) {
 export function createChatFrame(mount) {
   mount.innerHTML = [
     '<div class="next-chat" id="next-chat"><aside class="next-chat-sidebar">',
-    '<div class="next-sidebar-head"><div class="next-sidebar-row"><strong>Chats</strong><button id="next-chat-mobile-close" type="button" aria-label="Close conversations and folders">Close</button><button id="next-chat-new" type="button">+ New</button></div>',
+    '<div class="next-sidebar-head"><div class="next-sidebar-row"><strong>Chats</strong><button id="next-chat-mobile-close" type="button" aria-label="Close conversations and folders">Close</button><button id="next-chat-archive-all" type="button" title="Archive all active chats across all folders">Archive all</button><button id="next-chat-new" type="button">+ New</button></div>',
     '<input class="next-field next-sidebar-search" type="search" id="next-chat-search" placeholder="Search" aria-label="Find a conversation">',
     '<div class="next-sidebar-views"><select class="next-field next-sidebar-filter" id="next-chat-bucket" aria-label="Conversation view">',
     '<option value="active">Active</option><option value="archived">Archive</option><option value="deleted">Trash</option></select><button id="next-chat-select" type="button" aria-controls="next-chat-bulk" aria-expanded="false">Multi-select</button></div>',
@@ -36,7 +36,9 @@ export function createChatFrame(mount) {
     '<p id="next-chat-folder-status" class="next-chat-folder-status" role="status" hidden></p><button id="next-chat-folder-undo" type="button" hidden>Undo last move</button>',
     '<section id="next-chat-bulk" class="next-chat-bulk" aria-label="Selected conversations" hidden>',
     '<div class="next-chat-bulk-heading"><span id="next-chat-bulk-count" role="status">0 selected</span><button id="next-chat-bulk-cancel" type="button">Cancel</button></div>',
-    '<button id="next-chat-bulk-all" type="button">Select visible</button>',
+    '<div class="next-chat-bulk-actions"><button id="next-chat-bulk-all" type="button">Select visible</button>',
+    '<button id="next-chat-select-all" type="button" title="Select every chat across all folders in this history view, including chats outside your search">Select all</button>',
+    '<button id="next-chat-select-except-current" type="button" title="Select every other chat across all folders in this history view, including chats outside your search">Select all except current</button></div>',
     '<div class="next-chat-bulk-actions"><button id="next-chat-bulk-archive" type="button" disabled>Archive</button>',
     '<button id="next-chat-bulk-restore" type="button" hidden disabled>Restore</button>',
     '<button id="next-chat-bulk-delete" type="button" disabled>Move to Trash</button></div></section>',
@@ -88,6 +90,7 @@ export function createChatFrame(mount) {
     mobileClose:find('next-chat-mobile-close'),newButton:find('next-chat-new'),mobileList:find('next-chat-mobile-list'),
     title:find('next-chat-title'),subtitle:find('next-chat-subtitle'),browser:find('next-chat-browser'),rename:find('next-chat-rename'),archive:find('next-chat-archive'),closeChat:find('next-chat-close'),
     trash:find('next-chat-delete'),exports:find('next-chat-export'),exportMarkdown:find('next-chat-export-markdown'),exportJson:find('next-chat-export-json'),
+    archiveAll:find('next-chat-archive-all'),selectAll:find('next-chat-select-all'),selectExceptCurrent:find('next-chat-select-except-current'),
     select:find('next-chat-select'),bulk:find('next-chat-bulk'),bulkCount:find('next-chat-bulk-count'),bulkCancel:find('next-chat-bulk-cancel'),bulkAll:find('next-chat-bulk-all'),
     bulkArchive:find('next-chat-bulk-archive'),bulkRestore:find('next-chat-bulk-restore'),bulkDelete:find('next-chat-bulk-delete'),managementStatus:find('next-chat-management-status'),
     trashDialog:find('next-chat-trash-dialog'),trashTitle:find('next-chat-trash-title'),trashMessage:find('next-chat-trash-message'),trashCancel:find('next-chat-trash-cancel'),trashConfirm:find('next-chat-trash-confirm'),
@@ -103,7 +106,7 @@ export function createChatFrame(mount) {
 // exposed window, so the full searchable catalog never becomes a DOM cache.
 const indexViews = new WeakMap();
 
-export function paintIndex(view, items, chosen, onSelect, {limit=CHAT_INDEX_BATCH,onMore,selecting=false,selection=new Map(),onToggle,onAction,busy=false,folderNames=new Map(),folders=[],groupFolders=false,showEmptyFolders=true,onFolderToggle,onFolderDelete,onFolderMove,onFolderRename,onFolderNew,onFolderCreate,onFolderArchive,onFolderRestore,folderState='active',folderDraft=null,expandFolders=false}={}) {
+export function paintIndex(view, items, chosen, onSelect, {limit=CHAT_INDEX_BATCH,onMore,selecting=false,selection=new Map(),onToggle,onAction,busy=false,readingDisabled=busy,folderNames=new Map(),folders=[],groupFolders=false,showEmptyFolders=true,onFolderToggle,onFolderDelete,onFolderMove,onFolderRename,onFolderNew,onFolderCreate,onFolderArchive,onFolderRestore,folderState='active',folderDraft=null,expandFolders=false}={}) {
   const list=view.list,doc=list.ownerDocument;
   let cache=indexViews.get(list);
   if(!cache){cache={rows:new Map(),groups:new Map()};indexViews.set(list,cache);}
@@ -182,7 +185,7 @@ export function paintIndex(view, items, chosen, onSelect, {limit=CHAT_INDEX_BATC
     entry.folderNode.title=item.folderReason||'';
     const selected=id===chosen;
     if(entry.selected!==selected){entry.button.setAttribute('aria-current',String(selected));entry.selected=selected;}
-    if(entry.button.disabled!==busy)entry.button.disabled=busy;
+    if(entry.button.disabled!==readingDisabled)entry.button.disabled=readingDisabled;
     if(entry.check){
       const checked=selection.has(id);
       if(entry.check.checked!==checked)entry.check.checked=checked;

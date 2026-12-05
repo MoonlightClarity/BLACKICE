@@ -567,3 +567,58 @@ test('HTTP cleanup rejects stale preview and remote/connector-wide scope without
   assert.equal(global.status, 400);
   assert.deepEqual(new Set(f.driver.tabs.map(t => t.tabId)), new Set(['page', 'popup', 'other']));
 });
+
+test('bulk archive reconciles compact results and cleans only still-retired conversation tabs in one browser operation',async t=>{
+  const f=await fixture(t);
+  await f.move('conversation','conversation-a');
+  f.driver.tabs.find(tab=>tab.tabId==='other').owner={taskId:'b-followup',runId:'b-followup',nodeId:'agent'};
+  const close=f.browser.closeTabs.bind(f.browser);
+  let calls=0, release, started;
+  const gate=new Promise(resolve=>{release=resolve;}),entered=new Promise(resolve=>{started=resolve;});
+  f.browser.closeTabs=async args=>{calls++;started();await gate;return close(args);};
+  const targets=[{id:'conversation-a',runId:'conversation-a'},{id:'conversation-b',runId:'b-followup'},{id:'deleted',runId:'deleted'}];
+  const archiving=f.request('/api/conversations/bulk-archive',{targets});
+  try{
+    await Promise.race([entered,archiving.then(result=>assert.fail(JSON.stringify(result)))]);
+    assert.equal((await f.request('/api/conversations/conversation-a/restore',{})).status,200);
+    release();
+    const result=await archiving;
+    assert.equal(result.status,200,JSON.stringify(result.data));
+    assert.deepEqual(result.data.archivedIds,['conversation-a','conversation-b']);
+    assert.deepEqual(result.data.skipped.map(item=>item.id),['deleted']);
+    assert.deepEqual(result.data.tabCleanup.closedTabIds,['other']);
+    assert.equal(result.data.conversations,undefined);
+    assert.equal(result.data.retirements,undefined);
+    assert.equal(calls,1);
+    assert.deepEqual(f.driver.tabs.map(tab=>tab.tabId),['page','popup']);
+  }finally{release();await archiving;}
+});
+
+test('Chat reader opens an unrelated saved family while bulk receipt writes are held',async t=>{
+  const f=await fixture(t),archive=f.app.conversations,io=archive.io;
+  let enter,release,timer,readTarget,readTargetDone=false;
+  const started=new Promise(resolve=>{enter=resolve;}), gate=new Promise(resolve=>{release=resolve;});
+  archive.io={...io,rename:async(from,to)=>{
+    if(to===path.join(archive.directory,'conversation-a.json')){enter();await gate;}
+    return io.rename(from,to);
+  }};
+  const archiving=f.request('/api/conversations/bulk-archive',{targets:[{id:'conversation-a',runId:'conversation-a'}]});
+  try{
+    await Promise.race([started,archiving.then(result=>assert.fail(JSON.stringify(result)))]);
+    readTarget=f.request('/api/conversations/conversation-a').then(result=>{readTargetDone=true;return result;});
+    const unrelated=await Promise.race([
+      f.request('/api/conversations/b-followup'),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Unrelated reader waited for receipt storage')),5000);})
+    ]);
+    assert.equal(unrelated.status,200,JSON.stringify(unrelated.data));
+    assert.deepEqual(unrelated.data.runs.map(run=>run.id),['conversation-b','b-followup']);
+    assert.equal(unrelated.data.state,'active');
+    assert.equal(readTargetDone,false);
+    release();
+    const retired=await readTarget;
+    assert.equal(retired.status,200);
+    assert.equal(retired.data.state,'archived');
+    assert.equal(retired.data.runs[0].receiptDiagnosticsRemoved,true);
+    assert.equal((await archiving).status,200);
+  }finally{clearTimeout(timer);release();await Promise.allSettled([archiving,readTarget]);archive.io=io;}
+});
