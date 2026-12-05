@@ -2,6 +2,8 @@ import {tabMarkChange,restoredTabMark,assertTabNotInUse} from '../lib/browser-in
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import { browserLinkDescription } from '../desktop/browser-link-description.mjs';
+import { privateLinkText, publicLinkDescription } from '../lib/browser-observed-links.mjs';
 import { browserEditingHost, browserControlRole, browserControlDescriptor, browserPointerHitMatches, browserAssociatedFileInput } from '../desktop/browser-control-identity.mjs';
 import { readFile } from 'node:fs/promises';
 import { EventEmitter } from 'node:events';
@@ -73,7 +75,8 @@ function fixture({ writeFile = async () => {}, loadURL = async () => {} } = {}) 
   const protection = new EventEmitter();
   protection.status = protection.tabStatus = () => ({});
   protection.forgetTab = () => {};
-  const context = vm.createContext({ ...suspendedNavigation, AsyncLocalStorage, routeContainedDialogs, projectBrowserFailureDiagnostic, browserEditingHost, browserControlRole, browserControlDescriptor, browserPointerHitMatches, browserAssociatedFileInput, tabMarkChange,restoredTabMark,assertTabNotInUse, BrowserWindow: Window, session: { fromPartition: () => session }, EventEmitter,
+  const context = vm.createContext({ browserLinkDescription, privateLinkText, publicLinkDescription,
+    ...suspendedNavigation, AsyncLocalStorage, routeContainedDialogs, projectBrowserFailureDiagnostic, browserEditingHost, browserControlRole, browserControlDescriptor, browserPointerHitMatches, browserAssociatedFileInput, tabMarkChange,restoredTabMark,assertTabNotInUse, BrowserWindow: Window, session: { fromPartition: () => session }, EventEmitter,
     NativePasswordManager, passwordManagerURL, passwordManagerPreload, decorateStoppedTabAdoption, returnTerminalBrowserTab, createHash, randomUUID, path, browserURL, browserCredentialTarget, browserOwner, browserOwnerKey, browserWheelScroll, validateBrowserWheelScroll, validateBrowserPreview, validateBrowserFillRequest, normalizeBrowserFillRequest, BrowserDiagnostics, BrowserTabDiagnostics, diagnosticText, ownershipAction, ownershipChange, sameBrowserOwner, conversationBrowserNode, prepareBrowserCompatibility,
     fs: { writeFile: async (file, value) => { writes.push(JSON.parse(value)); await writeFile(file, value); }, rename: async (...args) => { renames.push(args); } },
     setTimeout, clearTimeout, AbortSignal, structuredClone, URL,
