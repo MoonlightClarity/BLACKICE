@@ -51,7 +51,7 @@ test('nested links, independently focusable children and unrelated coverers cann
 });
 
 test('contained Electron snapshot and trusted pointer activate only the exact label-backed checkable', {
-  skip: process.env.RELAY_LIVE_BROWSER_QA !== '1' && 'Set RELAY_LIVE_BROWSER_QA=1 for native browser tests.',
+  skip: process.platform !== 'win32' && process.env.RELAY_LIVE_BROWSER_QA !== '1' && 'Set RELAY_LIVE_BROWSER_QA=1 to run the native fixture outside Windows.',
   timeout: 90000,
 }, async t => {
   const out = await mkdtemp(path.join(tmpdir(), 'blackice-checkable-'));
