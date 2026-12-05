@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.114",
+  "version": "2.40.115",
   "publish": true,
-  "appFingerprint": "65f41500c6cd04c4c729bb9aaa7115ee5b47e80465631a6c89c7a3fc570ab3d0",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.114.json",
+  "appFingerprint": "b77cd4c571e35571f76397d4332061cc298742546724e4c0f96a7e4c6b6944c7",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.115.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.114",
-    "reviewedAppFingerprint": "65f41500c6cd04c4c729bb9aaa7115ee5b47e80465631a6c89c7a3fc570ab3d0",
+    "reviewedVersion": "2.40.115",
+    "reviewedAppFingerprint": "b77cd4c571e35571f76397d4332061cc298742546724e4c0f96a7e4c6b6944c7",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Windows source commit 4d35bb12438ef8c3a64addcfd6e3123f43af5a12 includes the independently accepted tip 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical checkout commit 74372062000ac3cff1e9139991a3611cd4e21c2c. The release is based on published v2.40.113 and contains the field-tested fixes documented in RELEASE-NOTES.md. The canonical worktree has 89 pre-existing uncommitted entries (65 tracked, 24 untracked), all from November 29 or earlier, covering earlier browser, diagnostics, provider and test work. These entries predate the published baseline. They remain in that worktree and were not integrated in this field-test release. Windows qualification covered 1212 files with 12403 passing tests, zero failures and 14 optional skips."
+    "note": "Source 2778fe133dc06a390742cd5b00c3a46599ba7074 includes the independently accepted tip 15d9927ae98d03f992bb0bf6dd68179a12c9629a, canonical development commit 74372062000ac3cff1e9139991a3611cd4e21c2c and published 2.40.114. The canonical checkout has 89 pre-existing uncommitted entries (65 tracked and 24 untracked) outside this release. Their paths, statuses and available file modification times match the prior 2.40.114 inventory. Windows qualification ran 1214 files with 12429 passing tests, 0 failures and 14 optional skips."
   }
 }
