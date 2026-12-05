@@ -1,16 +1,16 @@
 {
-    "format":  1,
-    "version":  "2.40.110",
-    "publish":  true,
-    "appFingerprint":  "4d0af0d1b877cdbb8615b274bfbcaf3f854445f78951b4ecf3e5dd4045d280c2",
-    "sourceTestReceipt":  "verification/windows-source-publication-2.40.110.json",
-    "lineageReview":  {
-                          "format":  1,
-                          "acknowledged":  true,
-                          "reviewedVersion":  "2.40.110",
-                          "reviewedAppFingerprint":  "4d0af0d1b877cdbb8615b274bfbcaf3f854445f78951b4ecf3e5dd4045d280c2",
-                          "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
-                          "reviewedOutcome":  "included",
-                          "note":  "The Windows-qualified source 64ce7a68cd7a7df68386fa52f6374e30c1eb7034 contains the independently accepted development tip 15d9927ae98d03f992bb0bf6dd68179a12c9629a, canonical checkout HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c, and main\u0027s on-demand skills commit 2e0cf26b. The canonical worktree has 89 previously inventoried older work-in-progress entries outside the Antigravity connector change. This release adds the Google Antigravity public OAuth client, the local consent and browser-code directions, and their regression tests. The exact catalog-size fixture also counts the current bundled skills before constructing its test datasets. The Windows suite passed 12309 checks across 1205 test files with 0 failures and 14 optional skips."
-                      }
+  "format": 1,
+  "version": "2.40.111",
+  "publish": true,
+  "appFingerprint": "ec0d3c7492ec782c695fd30a3a2675cf2caa163e96efbef027c4486d5c282554",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.111.json",
+  "lineageReview": {
+    "format": 1,
+    "acknowledged": true,
+    "reviewedVersion": "2.40.111",
+    "reviewedAppFingerprint": "ec0d3c7492ec782c695fd30a3a2675cf2caa163e96efbef027c4486d5c282554",
+    "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
+    "reviewedOutcome": "included",
+    "note": "Windows source commit 138cf52b646e130a66db742dec08a69ee3a8a9be includes the independently accepted tip 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical checkout commit 74372062000ac3cff1e9139991a3611cd4e21c2c. The canonical checkout retains the 89 previously inventoried local work-in-progress entries outside this release. The two connection guides, provider integrations and tool schemas passed Windows qualification across 1210 files with 12362 passing tests, zero failures and 14 optional skips."
+  }
 }
