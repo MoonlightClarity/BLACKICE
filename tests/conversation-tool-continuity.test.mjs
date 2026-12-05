@@ -6,7 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { conversationHandoff } from '../lib/engine.mjs';
 import { ACCEPTED_PROVIDER_TOOL_DELIVERY } from '../lib/provider-tool-delivery.mjs';
-import { recordConversationToolResult as record, renderConversationToolResults as render, TOOL_CONTINUITY_LIMITS as limits } from '../lib/conversation-tool-continuity.mjs';
+import { archivedToolCheckpoint, recordConversationToolResult as record, renderConversationToolResults as render, TOOL_CONTINUITY_LIMITS as limits } from '../lib/conversation-tool-continuity.mjs';
 
 const run = () => ({id:'run-a',taskId:'task-a',events:[]});
 const delivered = (text, overrides={}) => ({
@@ -241,4 +241,126 @@ test('browser continuity preserves refs without storing password values from a m
   record(saved,'agent',event);
   const row=saved.toolContinuity.records[0];
   assert.equal(row.sensitiveContentOmitted,true); assert.match(row.text,/field/); assert.doesNotMatch(row.text,/fixture-secret/);
+});
+
+const boardUrl = 'https://job-boards.greenhouse.io/engine?error=true';
+const selectedUrl = 'https://job-boards.greenhouse.io/engine/jobs/8160650003';
+function boardPage(count) {
+  const elements = Array.from({length:count},(_,index) => {
+    const last = index === count - 1;
+    return {dialogContext:{state:'outside-dialog'},disabled:false,
+      href:last ? selectedUrl : 'https://job-boards.greenhouse.io/engine/jobs/'+(7000000000+index),
+      name:last ? 'Manager, Member Support' : 'Example listing '+index,
+      pointerObservation:{scope:'frame-local',state:'offscreen'},ref:'historical-ref-'+index,role:'link',tag:'a'};
+  });
+  return {tabId:'tab-a',documentId:'tab-a:56',url:boardUrl,title:'Jobs at Engine',
+    frames:[{frame:'62-4',elements,text:'Current listings',truncated:false}]};
+}
+function observePage(saved,page,changes={}) {
+  const text=JSON.stringify(page),event=delivered(text);
+  event.call={name:'relay_browser',callId:'board-call',arguments:{action:'snapshot',tabId:'tab-a'}};
+  record(saved,'agent',{...event,...changes});
+  return saved.toolContinuity.records.at(-1);
+}
+const checkpointRows = rows => archivedToolCheckpoint([{records:rows,omitted:0,unavailable:false}])
+  .split('\n').filter(line=>line.startsWith('{')).map(line=>JSON.parse(line));
+
+test('a listing URL beyond the raw continuity prefix reaches a crowded checkpoint with attribution',()=>{
+  const saved=run(),page=boardPage(67),wire=JSON.stringify(page);
+  assert.ok(wire.indexOf(selectedUrl)>limits.maxRecordChars);
+  const row=observePage(saved,page);
+  assert.equal(row.resultTextSha256,sha(wire));assert.equal(row.text.length,limits.maxRecordChars);
+  assert.ok(!row.text.includes(selectedUrl));
+  assert.deepEqual(row.discovery.items.at(-1),{title:'Manager, Member Support',href:selectedUrl});
+  assert.equal(row.discovery.pageUrl,boardUrl);
+  assert.equal(row.discovery.totalItems,67);assert.equal(row.discovery.omittedItems,0);
+  assert.doesNotMatch(JSON.stringify(row.discovery),/historical-ref|pointerObservation/);
+  const repeated={...row,callId:'later-board-call'};
+  const noise=Array.from({length:48},(_,i)=>({...row,discovery:undefined,tool:'relay_goal',action:'progress',
+    callId:'progress-'+i,text:'Unrelated progress '.repeat(150)}));
+  const kept=checkpointRows([row,repeated,...noise]).filter(v=>v.discovery);
+  assert.equal(kept.length,1);
+  assert.equal(kept[0].callId,'later-board-call');assert.equal(kept[0].runId,saved.id);
+  assert.equal(kept[0].resultTextSha256,sha(wire));assert.equal(kept[0].effectStatus,row.effectStatus);
+  assert.deepEqual(kept[0].discovery.items.at(-1),row.discovery.items.at(-1));
+});
+
+test('historical discovery exposes omissions and excludes credentials, invalid targets and unobserved links',()=>{
+  const page=boardPage(130);page.frames[0].truncated=true;
+  page.frames[0].elements[0].href='https://job-boards.greenhouse.io/engine/jobs/701?token=secret';
+  page.frames[0].elements[1].href='https://user:secret@job-boards.greenhouse.io/engine/jobs/702';
+  page.frames[0].elements[2].href='javascript:openSomething()';
+  const row=observePage(run(),page),view=row.discovery;
+  assert.ok(view.sourceTruncated&&view.omittedItems>0);
+  assert.equal(view.totalItems,view.items.length+view.omittedItems);
+  assert.ok(view.items.length<=100);
+  assert.doesNotMatch(JSON.stringify(view),/secret|javascript|historical-ref/);
+  const actual=new Set(page.frames[0].elements.map(item=>item.href));
+  assert.ok(view.items.every(item=>actual.has(item.href)));
+  for(const bad of [{protectedContent:true},{navigationUnsettled:true},{pendingInteraction:{id:'dialog'}}])
+    assert.equal(observePage(run(),{...page,...bad}).discovery,undefined);
+  const failed=observePage(run(),page,{result:{success:false,actionDispatched:true,
+    code:'BROWSER_OBSERVATION_FAILED',contentItems:[{type:'inputText',text:JSON.stringify(page)}]}});
+  assert.equal(failed.success,false);assert.equal(failed.actionDispatched,true);
+  assert.equal(failed.discovery,undefined);
+  const malformed=observePage(run(),{...page,frames:[{frame:'frame',elements:'changed'}]});
+  assert.equal(malformed.discovery,undefined);assert.equal(malformed.success,true);
+});
+
+test('an archived feed projection preserves observed words and archive lookup independently of live handles',()=>{
+  const reference='92929292-2929-4292-8292-292929292929',page={externalContext:true,reference,
+    tabId:'tab-a',documentId:'tab-a:57',url:'https://example.test/feed',visibleTextExcerpt:'x'.repeat(1700),
+    discoveryItems:{items:[{title:'An author',excerpt:'A reported finding',ref:'historical-ref-400'}],
+      totalItems:8,omittedItems:7,sourceTruncated:true}};
+  const row=observePage(run(),page);
+  assert.deepEqual(row.discovery.items,[{title:'An author',excerpt:'A reported finding'}]);
+  assert.equal(row.discovery.omittedItems,7);assert.equal(row.discovery.archiveReference,reference);
+  assert.deepEqual(checkpointRows([row])[0].discovery,row.discovery);
+  const old={...row};delete old.discovery;
+  assert.deepEqual(checkpointRows([old])[0].discovery,row.discovery);
+});
+
+test('a later archive page retains observed listing evidence, digest and page identity through a busy checkpoint',()=>{
+  const reference='32323232-3232-4232-8232-323232323232', saved=run();
+  const page={reference,tool:'relay_browser',tabId:'tab-a',documentId:'tab-a:56',url:boardUrl,
+    discoveryItems:{items:[{title:'Earlier on this page',excerpt:'Observed excerpt',ref:'stale-first'},
+      {title:'Manager, Member Support',href:selectedUrl,ref:'stale-role',controlLabel:'Open result'},
+      {title:'Later on this page',excerpt:'Other result'}],start:20,totalItems:27,omittedItems:4,nextStart:23,sourceTruncated:true}};
+  const args={action:'discovery_items',reference,startItem:20};
+  function observe(view,callArgs=args) {
+    const event=delivered(JSON.stringify(view),{call:{name:'relay_context_page',arguments:callArgs,callId:'later-page'}});
+    record(saved,'agent',event);return saved.toolContinuity.records.at(-1);
+  }
+  const row=observe(page);
+  assert.equal(row.resultTextSha256,sha(JSON.stringify(page)));assert.equal(row.kind,'observation');
+  assert.equal(row.discovery.archiveReference,reference);assert.equal(row.discovery.startItem,20);
+  assert.equal(row.discovery.totalItems,27);assert.equal(row.discovery.omittedItems,24);
+  assert.deepEqual(row.discovery.items[1],{title:'Manager, Member Support',href:selectedUrl});
+  const noise=Array.from({length:40},(_,i)=>({...row,tool:'relay_goal',action:'progress',discovery:undefined,callId:'progress-'+i,text:'noise '.repeat(300)}));
+  const kept=checkpointRows([row,...noise]).find(v=>v.discovery);
+  assert.equal(kept.callId,'later-page');assert.deepEqual(kept.discovery,row.discovery);
+  assert.doesNotMatch(JSON.stringify(kept.discovery),/stale-|Open result/);
+  for(const bad of [{...page,reference:'41414141-4141-4141-8141-414141414141'},{...page,tool:'other'},
+    {...page,documentId:''},{...page,discoveryItems:{...page.discoveryItems,start:19}},
+    {...page,discoveryItems:{...page.discoveryItems,omittedItems:5}}]) assert.equal(observe(bad).discovery,undefined);
+  assert.equal(observe({...page,reference:'invalid'},{...args,reference:'invalid'}).discovery,undefined);
+});
+
+test('old raw retained prefixes recover complete listing elements while leaving the missing tail unknown',()=>{
+  const originalPage=boardPage(75),source=JSON.stringify(originalPage),row=observePage(run(),originalPage);
+  delete row.discovery;
+  assert.ok(row.omittedChars>0);assert.equal(source.slice(0,row.retainedChars),row.text);
+  const view=checkpointRows([row])[0];
+  assert.ok(view.discovery.sourceTruncated);assert.ok(view.discovery.totalItems<75);
+  assert.ok(view.discovery.items.length>1);
+  assert.equal(view.resultTextSha256,sha(source));
+  const observed=originalPage.frames[0].elements.filter(item=>row.text.includes(JSON.stringify(item)));
+  assert.deepEqual(view.discovery.items.map(item=>item.href),observed.map(item=>item.href));
+  assert.ok(!view.discovery.items.some(item=>item.href===selectedUrl));
+  assert.equal(row.discovery,undefined);
+  for(const inconsistent of [{...row,source:'legacy-excerpt'},{...row,retainedChars:10},{...row,sensitiveContentOmitted:true},
+    {...row,success:false},{...row,resultTextSha256:'bad'}]) assert.equal(checkpointRows([inconsistent])[0].discovery,undefined);
+  const small=observePage(run(),boardPage(5));delete small.discovery;
+  assert.equal(small.omittedChars,0);assert.equal(checkpointRows([small])[0].discovery.items.length,5);
+  small.text=small.text.replace('Example listing','Changed listing');assert.equal(checkpointRows([small])[0].discovery,undefined);
 });

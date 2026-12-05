@@ -220,3 +220,53 @@ test('duplicate run identities and already short requests are never rewritten', 
   const short = Array.from({length: 3}, (_, i) => goalRun(i, {input: 'Continue.'}));
   assert.equal(goalDispatchInputProjection(short).size, 0);
 });
+
+test('fresh Goal dispatch restores the working evidence and current request without replaying old status reports', async t => {
+  const {engine} = await fixture(t);
+  const node = {id: 'agent', model: 'test'};
+  const runs = [{id:'root', taskId:'root', input:'Find the remaining candidates.', events:[]},
+    ...Array.from({length:48}, (_, i) => goalRun(i))];
+  runs[4].events.push(event('steer', 'Exclude already screened entries.', {accepted:true}));
+  runs[6].events.push(event('steer', 'Rejected direction.', {accepted:false}));
+  runs[8].toolContinuity = {version:1, records:[wireRecord(runs[8], {unknown:true})], omittedRecords:0};
+  const last = runs.at(-1);
+  runs.at(-2).events = [event('message','Selected candidate 46 before the next turn failed to open.',
+    {phase:'commentary',source:'goal-continuation-start-failure'})];
+  last.events.unshift(event('message','Checking the same source again.',{phase:'commentary'}));
+  last.toolContinuity = {version:1, records:[wireRecord(last)], omittedRecords:0};
+  const before = JSON.stringify(runs);
+  const history = engine.savedHandoff(runs, node, {}, last.goalDispatch);
+  const handoff = {...history, to:node.model, sourceRunId:last.id};
+  const current = 'CURRENT GOAL DISPATCH\nChoose the next distinct candidate.';
+  const fitted = await engine.fitHandoff(handoff,node,{},current,'',[{name:'relay_workspace'}],{activeGoal:true});
+  assert.equal(fitted.continuity.method, 'archived-tool-projection');
+  assert(fitted.prompt.endsWith(current));
+  assert.match(fitted.prompt, /USER: Find the remaining candidates/);
+  assert.match(fitted.prompt, /USER DIRECTION: Exclude already screened entries/);
+  assert.doesNotMatch(fitted.prompt, /Rejected direction|Work-period report 10|Checking the same source again/);
+  assert.match(fitted.prompt, /Selected candidate 46 before the next turn failed to open/);
+  assert.match(fitted.prompt, /Work-period report 47/);
+  assert.match(fitted.prompt, /"effectStatus":"UNKNOWN"/);
+  assert.match(fitted.prompt, /CURRENT_STATE_8429/);
+  assert.equal((fitted.prompt.match(/ASSISTANT REPORT:/g)||[]).length,2);
+  assert.match(await readFile(handoff.archivePath,'utf8'), /Work-period report 10/);
+  assert.equal(JSON.stringify(runs),before);
+});
+
+test('Goal recovery retains unrelated history and retried input provenance', async t => {
+  const {engine}=await fixture(t), node={id:'agent',model:'test'};
+  const runs=Array.from({length:10},(_,i)=>goalRun(i));
+  const other=goalRun('other',{goal:{...runs[0].goal,id:'different'},
+    goalDispatch:{...runs[0].goalDispatch,goalId:'different'}});
+  const retry=goalRun('retry',{retryOf:runs[2].id});
+  runs.splice(4,0,other,retry);
+  const current=runs.at(-1).goalDispatch;
+  runs.push({id:'human-followup',taskId:'root',input:'Use the two most recent sources.',events:[]});
+  const active=engine.savedHandoff(runs,node,{},current).projectedContext;
+  assert.match(active,/USER: Use the two most recent sources\./);
+  assert.match(active,/ASSISTANT REPORT: Work-period report other/);
+  assert.match(active,/input source goal-turn-2\nGOAL DISPATCH:/);
+  assert.doesNotMatch(active,/ASSISTANT REPORT: Work-period report 0\n/);
+  const dormant=engine.savedHandoff(runs,node,{}, {...current,generation:4}).projectedContext;
+  assert.match(dormant,/ASSISTANT REPORT: Work-period report 0\n/);
+});

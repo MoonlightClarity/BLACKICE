@@ -326,6 +326,48 @@ test('unrelated factual Goals retain core scope without automatically loading ge
   assert.ok(runStates.every(item=>item.status==='completed'));
 });
 
+test('ordinary private Chat Goal can continue a progress report on its existing provider thread', async t => {
+  let currentRun, calls = 0;
+  const browser = {
+    status: () => ({available:true,contained:true,activeTab:'listing',tabs:currentRun ?
+      [{tabId:'listing',owner:{taskId:currentRun.taskId,runId:currentRun.id,nodeId:'agent'}}] : []}),
+    perform: async () => ({tabId:'listing',url:'https://example.test/list',documentId:'listing:1',
+      frames:[{frame:'main',elements:[],text:'First destination found; the second source remains.'}]}),
+  };
+  const {engine,runtime,goals}=await fixture(t,async opts=>{
+    calls++;
+    assert.equal(calls,1);
+    currentRun=[...engine.runs.values()].at(-1);
+    const read=await opts.onToolCall({name:'relay_browser',arguments:{browser:'relay',tabId:'listing',action:'read'}});
+    assert.equal(read.success,true);
+    assert.equal((await report(opts,'progress',{nextAction:'Read the remaining source.'})).result.success,true);
+    // The adapter supplies the real native turn ID at each completion boundary.
+    const decision=await opts.onBeforeFinal({threadId:'private-thread',turnId:'first-segment',
+      signal:opts.signal,output:'The first source is recorded. The second source remains to be checked.'});
+    assert.equal(decision.continue,true);
+    assert.equal(decision.isStillAdmitted(),true);
+    opts.onEvent({type:'delta',itemId:'draft',delta:'Interim draft'});
+    opts.onEvent({type:'planning.continuation',reason:'review',pass:1,threadId:'private-thread'});
+    assert.equal((await report(opts,'complete')).result.success,true);
+    assert.equal(await opts.onBeforeFinal({threadId:'private-thread',turnId:'second-segment',output:'Both checked.'}),null);
+    opts.onEvent({type:'message',phase:'final_answer',text:'Both checked.',itemId:'final'});
+    return {output:'Both checked.',threadId:'private-thread'};
+  },{engine:{browser},goals:{continuationDelayMs:60000}});
+  const status=runtime.status.bind(runtime);
+  runtime.status=()=>({...status(),isolatedHistory:true});
+  const workflow={...graph(),id:'mission_chat_discovery',description:'A focused task started from Mission.'};
+  const task='Read both example sources and confirm completion.';
+  const first=engine.startRun({workflow,input:{task,goal:{objective:task}}});
+  await waitFor(()=>engine.getRun(first.id).settled);
+  const finished=engine.getRun(first.id);
+  assert.equal(finished.status,'completed',JSON.stringify(finished.nodes.agent.error||finished.error||{}));
+  await waitFor(()=>goals.view(first.id)?.status==='completed','goal completed within same provider session');
+  assert.equal(runtime.calls.length,1);
+  assert.equal(finished.nodes.agent.threadId,'private-thread');
+  assert.equal(finished.events.filter(e=>e.data?.delta==='Interim draft').length,0);
+  assert.equal(finished.events.filter(e=>e.data?.text==='Both checked.').length,1);
+});
+
 test('goals have no implicit budget and reject invalid authored limits', () => {
   assert.deepEqual(validateGoalInput({objective:'Finish the work'}),{objective:'Finish the work',maxTurns:null,maxMinutes:null,completionMode:'objective',completionCriteria:[]});
   assert.throws(() => validateGoalInput({objective:'x',maxTurns:0}),/positive/);

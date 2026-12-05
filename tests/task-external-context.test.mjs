@@ -303,7 +303,7 @@ test('same-length archive tampering cannot masquerade as a valid no-match search
 test('provider and host share closed mutually exclusive action contracts',async t=>{
   const {store}=await fixture(t);
   const schema=EXTERNAL_CONTEXT_TOOL.inputSchema;
-  assert.equal(schema.oneOf.length,4);
+  assert.equal(schema.oneOf.length,5);
   const byAction=Object.fromEntries(schema.oneOf.map(branch=>[branch.properties.action.const,branch]));
   for(const [action,branch] of Object.entries(byAction)){
     assert.equal(branch.type,'object');
@@ -311,6 +311,8 @@ test('provider and host share closed mutually exclusive action contracts',async 
     assert.ok(branch.required.includes('action'));
     assert.ok(schema.properties.action.enum.includes(action));
   }
+  assert.deepEqual(byAction.discovery_items.required,['action','reference']);
+  assert.deepEqual(Object.keys(byAction.discovery_items.properties),['action','reference','startItem']);
   assert.deepEqual(byAction.form_fields.required,['action','reference']);
   assert.deepEqual(Object.keys(byAction.form_fields.properties),['action','reference','startField']);
   assert.deepEqual(byAction.search.required,['action','needle']);

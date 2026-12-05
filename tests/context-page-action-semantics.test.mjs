@@ -30,7 +30,7 @@ test('every advertised task archive operation is accessible to read-only workers
     {success: true, contentItems: [{type: 'inputText', text: JSON.stringify(page)}]});
   const reference = JSON.parse(archived.contentItems[0].text).reference;
   assert.ok(reference);
-  const args = {list: {}, read: {reference}, search: {reference, needle: 'Fixture evidence'}, form_fields: {reference}};
+  const args = {list: {}, read: {reference}, search: {reference, needle: 'Fixture evidence'}, form_fields: {reference}, discovery_items: {reference}};
   const advertised = EXTERNAL_CONTEXT_TOOL.inputSchema.properties.action.enum;
   assert.deepEqual([...advertised].sort(), Object.keys(args).sort());
   for (const action of advertised) {
@@ -39,6 +39,10 @@ test('every advertised task archive operation is accessible to read-only workers
     assert.equal(inFlightEffectSignature(call), null, action);
     const result = await store.handle(call);
     assert.equal(result.success, true, action);
+    if (action === 'discovery_items') {
+      const {discoveryItems} = JSON.parse(result.contentItems[0].text);
+      assert.deepEqual(discoveryItems, {items:[],start:0,totalItems:0,omittedItems:0,nextStart:null,sourceTruncated:false});
+    }
     assert.equal(observeGoalToolOutcome(call, result).kind, 'observation', action);
     // A missing return/failed read cannot establish an external mutation.
     const failure = {success: false, code: 'CONTEXT_ARCHIVE_NOT_FOUND', contentItems: []};

@@ -74,3 +74,35 @@ test('resumed store can read an artifact even when its current task budget start
  const resumed=new TaskExternalContextStore({dataDir:path.dirname(path.dirname(store.root)),taskId:'adaptive-task',visibleResultBudgetBytes:2000});
  assert.equal((await resumed.read({reference:reference(pointer),maxBytes:4096})).text,'b'.repeat(1600));
 });
+
+test('large listings expose observed entries, then page the same immutable archive',async t=>{
+ const store=await setup(t);
+ const tabId='4990af02-fef7-42f7-ad62-1a7d0d84f238';
+ const observationReceipt='obs-0ecf2147-4388-46b4-b966-d35d35135326';
+ const elements=Array.from({length:57},(_,i)=>({tag:'a',role:'link',name:'Role '+i,href:'https://example.com/openings/'+i,ref:'ref-'+i}));
+ const page={browser:'relay',url:'https://example.com/openings',documentId:tabId+':1',tabId,observationReceipt,
+   frames:[{frame:'main',text:'Board',elements,truncated:true}],tabs:[],hint:'x'.repeat(16500)};
+ const snapshot={name:'relay_browser',arguments:{action:'snapshot',tabId}};
+ const observed=await store.archiveResult(snapshot,result(JSON.stringify(page)));
+ const reply=JSON.parse(observed.contentItems[0].text);
+ assert.equal(reply.observationReceipt,observationReceipt);
+ assert.equal(reply.discoveryItems.totalItems,57);
+ assert.equal(reply.discoveryItems.sourceTruncated,true);
+ assert(Buffer.byteLength(observed.contentItems[0].text)<=12000);
+ const all=[...reply.discoveryItems.items];
+ let next=reply.nextDiscoveryCallTemplate;
+ const freshStore=new TaskExternalContextStore({dataDir:path.dirname(path.dirname(store.root)),taskId:'adaptive-task'});
+ while(next){
+   assert.equal(next.arguments.reference,reply.reference);
+   const answer=await freshStore.handle(next);
+   assert.equal(answer.success,true);
+   assert(Buffer.byteLength(answer.contentItems[0].text)<=8192);
+   const batch=JSON.parse(answer.contentItems[0].text);
+   assert.equal(batch.discoveryItems.start,all.length);
+   all.push(...batch.discoveryItems.items);
+   next=batch.nextDiscoveryCallTemplate;
+ }
+ assert.deepEqual(all.map(item=>item.href),elements.map(el=>el.href));
+ const outside=await freshStore.handle({arguments:{action:'discovery_items',reference:reply.reference,startItem:58}});
+ assert.equal(outside.success,false);
+});
