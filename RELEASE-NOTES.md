@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.115 - Faster discovery and Goal continuation
+
+- Large browser results now show the observed titles, links or excerpts for multiple entries. Chat can read the next group directly from the saved page. When a Goal changes threads, its working history carries those entries and their source.
+- A private Chat Goal can keep working on the same Codex thread after a progress report when it has fresh evidence and an unfinished action. It can do this up to three times per work period. Stop, pause, deadlines, user directions and uncertain actions still govern continuation.
+- When a long-running Goal needs a fresh thread, BLACKICE gives it the current request, recent reports and tool evidence. Earlier reports remain available in the original conversation archive.
+
 ## BLACKICE 2.40.114 - Recover an opened tab after a workspace timeout
 
 - When the browser workspace times out after creating a tab, the failure receipt identifies that tab while the task still owns it. The task can inspect what loaded without opening the same page again.
