@@ -2,6 +2,23 @@ import test from 'node:test';import assert from 'node:assert/strict';import{Even
 const turn=(id,parentRunId=null)=>({id,taskId:'turn-0',parentRunId,createdAt:new Date(1700000000000+Number(id.split('-')[1])*1000).toISOString(),input:`Message ${id}`,workflow:createMissionWorkflow({id:'chat',task:'Hello'}),status:'completed',settled:true,nodes:{agent:{status:'completed',threadId:'real-thread',output:`Reply ${id}`}},output:`Reply ${id}`,events:[]});
 class Engine extends EventEmitter{runs=new Map();listRuns(){return[...this.runs.values()];}getRun(id){if(!this.runs.has(id))throw Error('Run not found.');return structuredClone(this.runs.get(id));}}
 
+test('long families bound simultaneous archive reads and return every turn in chronological order',async t=>{
+ const dataDir=await mkdtemp(path.join(tmpdir(),'relay-family-read-'));
+ const archive=await new ConversationArchive({dataDir,engine:new Engine()}).init();
+ t.after(async()=>{await archive.close();await rm(dataDir,{recursive:true,force:true});});
+ const ids=Array.from({length:17},(_,i)=>'turn-'+i);
+ for(const [i,id] of ids.entries())await archive.capture(turn(id,ids[i-1]));
+ let active=0,peak=0;
+ const read=archive.readFile.bind(archive);
+ archive.readFile=async id=>{
+   active++;peak=Math.max(peak,active);
+   try {return await read(id);} finally {active--;}
+ };
+ const result=await archive.family(ids.at(-1));
+ assert.deepEqual(result.runs.map(run=>[run.id,run.output]),ids.map(id=>[id,'Reply '+id]));
+ assert(peak>1&&peak<=4,'simultaneous full-turn reads: '+peak);
+});
+
 test('conversation summaries retain live stopping leases and Trash waits for acknowledgement',async t=>{
  const dataDir=await mkdtemp(path.join(tmpdir(),'blackice-conversation-settlement-')),engine=new Engine(),archives=[];
  t.after(async()=>{for(const archive of archives)await archive.close();await rm(dataDir,{recursive:true,force:true});});

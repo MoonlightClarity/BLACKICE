@@ -100,7 +100,7 @@ export async function updateConversationGoal({api,conversationId,goal,action,obj
 /** The server owns the goal and its loop. This view never schedules work itself. */
 export function createGoalControls({view,api,getContext,onStart,onResult=()=>{},onChange=()=>{},onGoalChange=()=>{},notify=()=>{},onError=()=>{}}) {
   let owner='new',goal=null,loading=false,busy=false,locked=false,readonly=false,working=false,destroyed=false,readToken=0,editorOwner=null;
-  let readError='',queuedRead=null;
+  let readError='',queuedRead=null,pendingFollow=null;
   let editorBinding=null;
   // Goal revisions advance during ordinary progress; only a change of the
   // owner-controlled configuration invalidates an open editor.
@@ -206,6 +206,16 @@ export function createGoalControls({view,api,getContext,onStart,onResult=()=>{},
     if(next&&goal&&next.id===goal.id&&Number(next.revision)<Number(goal.revision))return false;
     ++readToken;loading=false;goal=next??null;readError='';paint();onGoalChange(goal,target);return true;
   }
+  async function followGoalRun(next,target) {
+    const runId=next?.currentRunId;
+    if(!runId||runId===getContext()?.runId||pendingFollow?.runId===runId&&pendingFollow.owner===target)return;
+    // Reading a long conversation can span several checkpoints from the same turn.
+    const follow={owner:target,runId};
+    pendingFollow=follow;
+    try { await onResult({goal:next,run:{id:runId}},target); }
+    catch(error){if(!destroyed&&pendingFollow===follow)onError(error);}
+    finally {if(pendingFollow===follow)pendingFollow=null;}
+  }
   async function act(action,values={}, {fromEditor=false}={}) {
     if(destroyed||busy||locked||readonly)return false;
     const target=owner;
@@ -304,6 +314,7 @@ export function createGoalControls({view,api,getContext,onStart,onResult=()=>{},
       const target=context.conversationId||'new',changed=target!==owner;
       readonly=Boolean(context.readonly);locked=Boolean(context.busy);working=Boolean(context.running);
       if(changed){
+        pendingFollow=null;
         ++readToken;owner=target;goal=null;loading=false;readError='';closeEditor();if(view.goalDetails)view.goalDetails.open=false;
         if(owner!=='new')void refresh();
       }
@@ -315,10 +326,7 @@ export function createGoalControls({view,api,getContext,onStart,onResult=()=>{},
       if(event?.type!=='goal.updated')return false;
       const data=event.data||{},target=data.conversationId;
       if(target!==owner)return false;
-      if(accept(data.goal,target)){
-        const runId=data.goal?.currentRunId;
-        if(runId&&runId!==getContext()?.runId)void onResult({goal:data.goal,run:{id:runId}},target);
-      }
+      if(accept(data.goal,target))void followGoalRun(data.goal,target);
       return true;
     },
     getGoal:()=>goal,

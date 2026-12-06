@@ -391,6 +391,38 @@ test('goal events follow a new run in the same conversation and ignore stale rev
   assert.equal(view.goalObjective.textContent,savedGoal().objective);assert.equal(followed.length,1);
 });
 
+test('successive checkpoints share a pending transcript read while new runs and owner changes can follow immediately',async t=>{
+  const {view}=fixture(t),reads=[],errors=[];
+  let displayed='previous';
+  const controls=createGoalControls({view,api:async()=>({goal:null}),getContext:()=>({runId:displayed}),
+    onResult(result,owner){
+      const pending=Promise.withResolvers();reads.push({owner,id:result.run.id,...pending});return pending.promise;
+    },onError:error=>errors.push(error.message)});
+  t.after(()=>controls.destroy());
+  const checkpoint=(owner,id,revision)=>controls.handleEvent({type:'goal.updated',
+    data:{conversationId:owner,goal:savedGoal({currentRunId:id,revision})}});
+  controls.update({conversationId:'one'});await tick();
+  checkpoint('one','a',3);checkpoint('one','a',4);checkpoint('one','b',5);
+  reads[0].resolve();await tick();
+  checkpoint('one','b',6);
+  assert.deepEqual(reads.map(row=>row.id),['a','b']);
+  controls.update({conversationId:'two'});await tick();
+  checkpoint('two','c',7);
+  controls.update({conversationId:'one'});await tick();
+  checkpoint('one','b',8);
+  reads[1].reject(Error('superseded'));reads[2].resolve();await tick();
+  checkpoint('one','b',9);
+  assert.deepEqual(reads.map(row=>[row.owner,row.id]),[['one','a'],['one','b'],['two','c'],['one','b']]);
+  assert.deepEqual(errors,[]);
+  reads[3].reject(Error('read failed'));await tick();
+  assert.deepEqual(errors,['read failed']);
+  checkpoint('one','b',10);
+  assert.equal(reads.length,5,'the next checkpoint retries a failed read');
+  displayed='b';reads[4].resolve();await tick();
+  checkpoint('one','b',11);
+  assert.equal(reads.length,5,'the displayed turn is current');
+});
+
 test('the Goal editor starts one new goal and keeps unrelated composer text',async t=>{
   const {view}=fixture(t),starts=[];
   const controls=createGoalControls({view,api:()=>assert.fail('new goal uses initial run'),getContext:()=>({draft:'Unsent draft'}),
