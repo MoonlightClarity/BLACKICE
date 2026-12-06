@@ -98,6 +98,8 @@ import { desktopRestartTool } from './lib/desktop-restart-tool.mjs';
 import { frontendDevtoolsTool } from './lib/frontend-devtools-tool.mjs';
 import { createDesktopRestartBarrier } from './lib/desktop-restart-barrier.mjs';
 import { StorageManager } from './lib/storage-management.mjs';
+import { ContextArchiveRetention } from './lib/context-archive-retention.mjs';
+import { createArchiveReferenceReader } from './lib/context-archive-references.mjs';
 import { chatGPTFileImportTool } from './lib/chatgpt-file-import.mjs';
 import { chatGPTStartChatTool } from './lib/chatgpt-start-chat.mjs';
 import { planningOntologyDirectTool } from './lib/planning-ontology-direct-tool.mjs';
@@ -212,6 +214,8 @@ export async function createHarnessServer(options = {}) {
   engine.nativeWindows=nativeWindows;
   const conversations=await startupPhase(diagnostics, 'conversations', () => new ConversationArchive({dataDir,engine}).init());
   engine.historySource=createConversationHistorySource(conversations);
+  const contextRetention = new ContextArchiveRetention({dataDir,
+    getProtectedNames: createArchiveReferenceReader(conversations,engine,path.resolve(dataDir,'context-archives'))});
   const conversationFolders=await startupPhase(diagnostics, 'conversation-folders', () => new ConversationFolders({dataDir,conversations}).init());
   browserConversations = conversations;
   browser.setConversationArchive?.(conversations);
@@ -1089,6 +1093,8 @@ export async function createHarnessServer(options = {}) {
       }
       if (pathname === '/api/diagnostics/export' && req.method === 'GET') {await diagnostics.record({component:'server',event:'support_exported'});return json(res,200,await supportSnapshot());}
       if (pathname.startsWith('/api/storage/') && req.headers['x-blackice-remote'] === '1') return json(res, 403, { error: 'Manage saved data in BLACKICE on this computer.', code: 'STORAGE_LOCAL_REQUIRED' });
+      if (pathname === '/api/storage/context-retention/preview' && req.method === 'POST') return json(res, 200, await contextRetention.preview(await body(req, 8192)));
+      if (pathname === '/api/storage/context-retention/apply' && req.method === 'POST') return json(res, 200, await mutateStorage(async () => contextRetention.apply(await body(req, 8192))));
       if (pathname === '/api/storage/workspace' && req.method === 'GET') return json(res, 200, await storageManager.workspaceItems({ parent: new URL(req.url, 'http://' + host).searchParams.get('parent') || null, offset: new URL(req.url, 'http://' + host).searchParams.get('offset') || 0 }));
       if (pathname === '/api/storage/overview' && req.method === 'GET') return json(res, 200, { ...await storageManager.overview(), startupWarning: storageStartupWarning });
       if (pathname === '/api/storage/cleanup' && req.method === 'POST') return json(res, 202, await mutateStorage(async () => storageManager.schedule(await body(req, 8192))));
@@ -1584,7 +1590,7 @@ export async function createHarnessServer(options = {}) {
         'workspaces/workflow-overview-model.mjs','workspaces/workflow-canvas-model.mjs','workspaces/workflow-canvas.mjs','workspaces/workflow-graph-author.mjs',
         'workspaces/workflow-graph-edit.mjs','workspaces/browser-folders.mjs','workspaces/browser-model.mjs','workspaces/browser-ownership-ui.mjs','workspaces/browser-usage-ui.mjs','workspaces/browser-scoped-cleanup-ui.mjs','workspaces/browser-native.mjs','workspaces/browser-native-prompt.mjs','workspaces/browser-personal.mjs',
         'browser.css','skills.css','runtime.css','workspaces/runtime.mjs','core/folder-tree.mjs',
-        'workspaces/browser.mjs','workspaces/activity.mjs','workspaces/activity-overview.mjs','workspaces/activity-model.mjs','activity.css','workspaces/settings.mjs','workspaces/instruction-audit.mjs','instruction-audit.css','workspaces/settings-passwords.mjs','workspaces/settings-storage.mjs','workspaces/settings-gemini-connector.mjs','workspaces/settings-claude-connector.mjs','workspaces/settings-mcp-apps.mjs','workspaces/settings-restart.mjs',
+        'workspaces/browser.mjs','workspaces/activity.mjs','workspaces/activity-overview.mjs','workspaces/activity-model.mjs','activity.css','workspaces/settings.mjs','workspaces/instruction-audit.mjs','instruction-audit.css','workspaces/settings-passwords.mjs','workspaces/settings-storage.mjs','workspaces/settings-context-cleanup.mjs','workspaces/settings-gemini-connector.mjs','workspaces/settings-claude-connector.mjs','workspaces/settings-mcp-apps.mjs','workspaces/settings-restart.mjs',
         'settings.css','settings-passwords.css','settings-identity.css','settings-providers.css',
         'workspaces/settings-identity.mjs','workspaces/applications.mjs','workspaces/settings-subscriptions.mjs','workspaces/settings-local-models.mjs','workspaces/llama-launch-settings.mjs','workspaces/settings-providers.mjs','workspaces/settings-github.mjs','workspaces/native-write-recovery.mjs'];
       for (const file of nextFiles) files['/next/' + file] = 'next/' + file;
