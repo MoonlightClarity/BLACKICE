@@ -17,6 +17,12 @@ BLACKICE checks selected workspace items against the preview when you schedule t
 
 Workspace deletion is permanent. Custom working folders outside BLACKICE's managed locations are neither scanned nor deleted by this screen.
 
+## Delete old chat context
+
+Open **Delete saved data → Delete old chat context** and choose a date. BLACKICE selects eligible context archives created before the start of that day in your local time. **Include today** includes archives through the time of the preview.
+
+Choose **Preview cleanup** to see how many archives qualify, what space can be recovered, and how many archives are protected. The **Delete** button applies the reviewed selection immediately and reports the space recovered. Your chat messages remain available. BLACKICE keeps context needed by active or resumable work.
+
 ## Delete a category of saved data
 
 Open **Delete saved data**, select the categories, review the selection, then use the same confirmation phrase and **Schedule deletion on next startup** control.
@@ -71,6 +77,8 @@ Storage management requires an authenticated local session on the computer runni
 | --- | --- |
 | `GET /api/storage/overview` | Read category counts, pending cleanup, policy, last report, and startup warning |
 | `GET /api/storage/workspace?parent=…&offset=…` | Browse managed workspace entries and get selection IDs |
+| `POST /api/storage/context-retention/preview` | Review eligible context archives using `beforeDate` and the local midnight’s `timezoneOffsetMinutes` |
+| `POST /api/storage/context-retention/apply` | Delete the reviewed context archives using their `previewId` |
 | `POST /api/storage/cleanup` | Queue category IDs and/or `workspaceEntries` IDs with `confirmation: "DELETE SELECTED DATA"` |
 | `POST /api/storage/cleanup/cancel` | Cancel a queued request; send an empty object |
 | `POST /api/storage/policy` | Save the Boolean `autoClearTemporaryOnStartup` preference |
