@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
+import {createHash} from 'node:crypto';
 import {mkdtemp, mkdir, rm, readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
@@ -2261,4 +2262,132 @@ test('completion receipt reports the actual pending state if a later result arri
   assert.equal(engine.getRun(run.id).nodes.agent.status,'completed',engine.getRun(run.id).nodes.agent.error);
   await waitFor(() => goals.view(run.id)?.status==='budget_exhausted');
   assert.equal(goals.view(run.id).completionEvidence,null);
+});
+
+
+function fixtureBranchPage(run,pageUrl,n,refused) {
+  // Feed the persisted native observation/journal shapes to the real successor scheduler. Guard refusals precede the adapter.
+  const hash=value=>createHash('sha256').update(value).digest('hex'),tabId='branch-tab';
+  const native={observationReceipt:'obs-00000000-0000-4000-8000-'+String(n).padStart(12,'0'),tabId,documentId:tabId+':3',
+    url:pageUrl,title:'Record',browser:'relay',frames:[{frame:'main',url:pageUrl,elements:[],text:'Current record'}]};
+  const call={name:'relay_browser',callId:'read-'+n,arguments:{action:'snapshot',tabId}};
+  const text=JSON.stringify(native),result={success:true,contentItems:[{type:'inputText',text}]};
+  recordConversationToolResult(run,'agent',{call,result});
+  const row=run.toolContinuity.records.at(-1);
+  run.goalEvidence=[{action:'snapshot',tool:'relay_browser',kind:'observation',success:true,at:row.at,signature:row.operationKey,
+    observationDigest:hash('stable-'+pageUrl),summary:text.slice(0,90)}];
+  if (refused) run.toolContinuity.records.push({...row,callId:'refusal-'+n,action:'fill',success:false,kind:'recoverable_no_dispatch',
+    code:'GOAL_EFFECT_RECORDED_OCCURRED',actionDispatched:false,operationKey:hash('volatile-ref-'+n),text:'Prior operation refused.'});
+}
+for(const scenario of [
+  {name:'queued independent item',objective:'Process multiple records.',queued:true,decision:'continue-recorded-item'},
+  {name:'legacy broad objective',objective:'Process records',queued:false,decision:'discover-independent-work'},
+  {name:'fixed target with other saved work',objective:'Monitor only this specific record until it changes.',queued:true,decision:'change-method-on-current-target'},
+  {name:'named requisition submission',objective:'Submit my application for requisition REQ-101 using the other resume. Do not apply to other jobs.',queued:true,decision:'change-method-on-current-target'},
+  {name:'named requisition status',objective:'Check the status of requisition REQ-101. It has several required fields.',queued:true,decision:'change-method-on-current-target'}
+]) test('automatic dispatch selects and tracks the next operation for '+scenario.name,async t=>{
+  const a='https://records.example.test/requests/REQ-101',b='https://records.example.test/requests/REQ-202',c='https://records.example.test/requests/REQ-303';
+  let callbackError;
+  const {engine,goals}=await fixture(t,async(options,n)=>{
+    try {
+      const run=[...engine.runs.values()].at(-1),root=run.taskId||run.id;
+      if(n===1 && scenario.queued) {
+        const {result}=await report(options,'progress',{workItems:[{key:'a',status:'active',targetUrl:a},{key:'b',status:'pending',targetUrl:b},{key:'c',status:'pending',targetUrl:c}]});
+        assert.equal(result.success,true);
+      }
+      if(n===2 && scenario.decision==='change-method-on-current-target') assert.notEqual(goals.recoveryContext(run,'agent').workSelection?.nextItem?.key,'b');
+      if(n<=3)fixtureBranchPage(run,a,n,true);
+      if(n===4) {
+        const recovery=goals.recoveryContext(run,'agent'),saved=goals.raw(root).workAssignment;
+        assert.equal(saved.state,'pending');assert.equal(run.goalDispatch.workAssignmentId,saved.id);
+        assert.equal(recovery.workSelection.decision,scenario.decision);
+        assert.equal(recovery.workSelection.nextItem?.key,scenario.decision==='continue-recorded-item'?'b':undefined);
+        assert.ok(options.prompt.includes('"decision":"'+scenario.decision+'"'));
+        assert.ok(run.input.includes('previous next-action proposal has been superseded'));
+        assert.equal(recovery.branchRecovery.turns,3);
+        if(scenario.decision==='change-method-on-current-target') await report(options,'complete');
+        else fixtureBranchPage(run,a,n,false);
+      }
+      if(n===5) {
+        const assignment=goals.raw(root).workAssignment;
+        assert.equal(assignment.state,'pending');assert.equal(assignment.deviations,1);
+        assert.equal(assignment.lastObservation.state,'same-target');
+        assert.equal(goals.recoveryContext(run,'agent').workSelection.decision,scenario.decision);
+        fixtureBranchPage(run,b,n,false);
+      }
+      if(n===6) {
+        const assignment=goals.raw(root).workAssignment;
+        assert.equal(assignment.state,'attempted');
+        assert.equal(assignment.lastObservation.state,'attempted');
+        if(scenario.queued) {
+          assert.equal(goals.raw(root).workItems.find(row=>row.key==='b').status,'pending');
+          assert.equal(goals.recoveryContext(run,'agent').workSelection.nextItem.key,'b');
+          await report(options,'progress',{workItems:[{key:'b',status:'completed',reason:'The requested results for B were observed.'}]});
+        } else {
+          assert.equal(goals.recoveryContext(run,'agent').workSelection.decision,'continue-alternative-work');
+          await report(options,'complete');
+        }
+      }
+      if(n===7) {
+        assert.equal(goals.recoveryContext(run,'agent').workSelection.nextItem.key,'c');
+        assert.equal(goals.raw(root).workAssignment.itemKey,'c');
+        await report(options,'complete');
+      }
+    }catch(error){callbackError=error;throw error;}
+    return output(n);
+  });
+  const first=engine.startRun({workflow:graph(),input:{task:scenario.objective,goal:{objective:scenario.objective,maxTurns:7}}});
+  await waitFor(()=>{if(callbackError)throw callbackError;return goals.view(first.id)?.status==='completed';},scenario.name);
+});
+
+test('Goal work items survive on-disk pause and resume, with bounded readback and attributed exact-page dispositions', async t=>{
+  const url='https://records.example.test/requests/105',signal=deferred(),release=deferred();
+  let current,callbackError;
+  const tab=()=>({tabId:'current-tab',documentId:'current-tab:2',url,title:'Review request',browser:'relay',
+    owner:{taskId:current.taskId,runId:current.id,nodeId:'agent'}});
+  const browser={status:()=>({available:true,contained:true,tabs:current?[tab()]:[]}),
+    async perform(){return {...tab(),frames:[{frame:'main',url,elements:[],text:'Review request'}]};}};
+  const {engine,goals,dataDir,cwd,conversations}=await fixture(t,async(options,n)=>{
+    current=[...engine.runs.values()].at(-1);
+    try {
+      const saved=await report(options,'progress',{workItems:[{key:'canada',targetUrl:url,status:'excluded',reason:'The role is limited to Canadian residents.'},
+        {key:'active',status:'deferred',reason:'Awaiting a document.'},{key:'queued',status:'pending',nextAction:'Inspect the remaining approved item.'}]});
+      assert.equal(saved.result.success,true);signal.resolve();await release.promise;
+    }catch(error){callbackError=error;signal.resolve();throw error;}
+    return output(n);
+  });
+  const objective='Review the eligible records.';
+  const first=engine.startRun({workflow:graph(),input:{task:objective,goal:{objective,maxTurns:2}}});
+  await signal.promise;if(callbackError)throw callbackError;
+  await goals.control(first.id,{action:'pause_after_turn'});release.resolve();await waitFor(()=>engine.getRun(first.id).settled);
+  await goals.close();await engine.persist();await engine.close();await conversations.close();
+  const runtime=new Runtime(async(options,n)=>{
+    try {
+      current=[...restored.runs.values()].at(-1);
+      assert.equal(options.prompt.includes('Inspect the remaining approved item.'),true);
+      const call=args=>options.onToolCall({name:'relay_goal',arguments:args});
+      const status=JSON.parse((await call({action:'read',workItemKey:'canada'})).contentItems[0].text);
+      assert.equal(status.workSelection.nextItem.key,'queued');assert.equal(status.workItem.status,'excluded');
+      assert.equal(status.workItem.source,'agent-work-item-report');
+      assert.equal(status.goal.workItems,undefined);assert.equal(current.goal.workItems,undefined);
+      assert.equal(restoredGoals.modelRead(current,'peer','canada').workItem,null);
+      const newPage=await options.onToolCall({name:'relay_browser',arguments:{action:'open',browser:'relay',url}});
+      const supplement=newPage.contentItems.map(item=>{try{return JSON.parse(item.text);}catch{return null;}}).find(item=>item?.source==='prior-goal-work-dispositions');
+      assert.equal(supplement?.workItems[0].key,'canada');assert.equal(supplement?.authority,'none');
+      assert.equal((await call({action:'progress',summary:'Check a new prerequisite',workItems:[{key:'active',status:'active'}]})).success,false);
+      assert.equal((await call({action:'progress',summary:'New document arrived',workItems:[{key:'active',fromStatus:'deferred',status:'active',changeEvidence:'The document just arrived.'}]})).success,true);
+      await report(options,'complete');
+    }catch(error){callbackError=error;throw error;}
+    return output(n);
+  });
+  const restored=await new HarnessEngine({runtime,dataDir,defaultCwd:cwd,browser}).init();
+  const archive=await new ConversationArchive({dataDir,engine:restored}).init();
+  const restoredGoals=await new ConversationGoals({engine:restored,conversations:archive,continuationDelayMs:10}).init();
+  try {
+    assert.equal(restoredGoals.raw(first.id).workItems.length,3);
+    await restoredGoals.control(first.id,{action:'resume',requestId:'resume-reported-work-items'});
+    await waitFor(()=>{if(callbackError)throw callbackError;return restoredGoals.view(first.id)?.status==='completed';});
+    assert.equal(runtime.calls.length,1);
+    assert.equal(restoredGoals.raw(first.id).workItems.find(item=>item.key==='active').previousDisposition.status,'deferred');
+  }finally{await restoredGoals.close();await restored.close();await archive.close();}
 });

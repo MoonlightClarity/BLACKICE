@@ -510,6 +510,10 @@ test('the reviewed milestone schema preserves the .75 Goal catalog outside its e
   const historical = structuredClone(GOAL_TOOL);
   delete historical.inputSchema.properties.scopeRationale;
   delete historical.inputSchema.properties.criteriaEvidence;
+  assert.equal(GOAL_TOOL.inputSchema.properties.workItems.maxItems,12);
+  assert.equal(GOAL_TOOL.inputSchema.properties.workItemKey.type,'string');
+  delete historical.inputSchema.properties.workItems;
+  delete historical.inputSchema.properties.workItemKey;
   historical.description = "Track this conversation's ongoing goal. read returns its current goalId, objective and status.\nprogress needs summary; include evidence and nextAction to record a concrete result and the next operation. complete needs goalId, summary and evidence of the completed result; it takes effect only after this turn settles successfully.\nwait needs goalId, summary, evidence and either a future waitUntil or an observed running waitForRunId. effects lists action receipts; reconcile records whether a selected effect occurred, did not occur or remains unknown.\nThis tool saves goal state and does not start another worker.";
   delete historical.inputSchema.properties.milestone.minLength;
   delete historical.inputSchema.properties.milestone.pattern;

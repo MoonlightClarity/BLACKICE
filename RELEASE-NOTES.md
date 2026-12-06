@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.124 - Goal work across turns
+
+- Goals can carry a queue of concrete targets through pauses and fresh model sessions. A checkpoint can record which targets are ready, completed, excluded, or waiting for a change. The agent can look up a particular item when it falls outside the compact handoff.
+- When browser results show the same unsuccessful operation across turns, the Goal can assign another queued target or a change of method. That assignment carries across turns until BLACKICE observes an attempt, the situation changes, or the user redirects the Goal. A previously observed application confirmation also follows the exact posting when it is reopened.
+- When the browser verifies that a field kept a different value after input, the Goal can use that observation to correct the edit. Submission attempts with an unknown outcome still require reconciliation.
+
 ## BLACKICE 2.40.123 - Browser dropdown recovery
 
 - When a site rejects a dropdown selection, the compact browser error can now show the visible labels and the exact values the site accepts for that field. The agent can use those values for a corrected selection.

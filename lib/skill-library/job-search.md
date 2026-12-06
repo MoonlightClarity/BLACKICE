@@ -34,6 +34,8 @@ Use targeted exact-requisition checks, including the browser's attached history 
 
 For an uncertain earlier attempt, check the destination and available receipt before replaying. If its outcome remains uncertain, keep that status and pursue another eligible role allowed by the request without asking about the blocked option.
 
+When running as a Goal, keep exact postings and their dispositions in the work items on your progress checkpoint. An open tab may be a fresh form for a completed posting or a form waiting on an unchanged prerequisite. Look up that target before resuming it. If it is still blocked, take the next eligible queued opening. Once the employer confirms a submission, write the exact requisition, URL, time and receipt to the established application-history file in the same turn. Verify the saved entry so a new conversation can recover it.
+
 ## Search current openings
 
 ### Apply source-side filters before opening results
