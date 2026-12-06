@@ -504,16 +504,16 @@ test('human branch moves durably transfer folder ownership while old agent targe
   finally { await restored.close(); }
 });
 
-test('human resumption and task-folder tabs use the total budget while background worker admission stays bounded', async t => {
-  const { driver } = await fixture(t, { limits: { maxTaskTabs: 1, maxLiveTabs: 3 } }); await driver.init();
+test('user and worker tabs in the same task share the global live budget', async t => {
+  const { driver } = await fixture(t, { limits: { maxLiveTabs: 4 } }); await driver.init();
   const owner = taskOwner('human-resume');
   await driver.perform({ action: 'open', url: 'https://task.example/live' }, { owner });
   const suspended = driver.newTab('https://task.example/saved', { restore: true, owner });
   const result = await driver.perform({ action: 'read', tabId: suspended.id }, { source: 'user' });
   assert.equal(result.tabId, suspended.id); assert.equal(suspended.humanCreated, true); assert.equal(driver.status().capacity.live, 2);
-  await assert.rejects(driver.perform({ action: 'open', url: 'https://task.example/agent-extra' }, { owner }), { code: 'BROWSER_TASK_TAB_LIMIT' });
+  await driver.perform({ action: 'open', url: 'https://task.example/agent-extra' }, { owner });
   const human = await driver.perform({ action: 'open', url: 'about:blank', folderId: suspended.folderId }, { source: 'user' });
-  assert.equal(driver.tabs.get(human.tabId).owner.taskId, owner.taskId); assert.equal(driver.status().capacity.live, 3);
+  assert.equal(driver.tabs.get(human.tabId).owner.taskId, owner.taskId); assert.equal(driver.status().capacity.live, 4);
   await assert.rejects(driver.perform({ action: 'open', url: 'about:blank' }, { source: 'user' }), { code: 'BROWSER_LIVE_LIMIT' });
 });
 
@@ -1422,7 +1422,7 @@ test('the contained profile grants device access and leaves no protected USB cla
 });
 
 test('site popups remain usable and saved even when ordinary tab limits are reached', async t => {
-  const { driver, Window, directory } = await fixture(t, { limits: { maxTabs: 1, maxLiveTabs: 1, maxSavedTabs: 1 } });
+  const { driver, Window, directory } = await fixture(t, { limits: { maxLiveTabs: 1, maxSavedTabs: 1 } });
   await driver.init();
   const parent = driver.newTab('https://example.test/'); await parent.loading;
   const popup = parent.window.webContents.openHandler({ url: 'https://example.test/popup' });
@@ -1433,7 +1433,7 @@ test('site popups remain usable and saved even when ordinary tab limits are reac
   driver.persist(); await driver.writeChain;
   assert.equal(JSON.parse(await readFile(path.join(directory, 'browser-tabs.json'), 'utf8')).tabs.length, 2);
   await driver.close();
-  const restored = new driver.constructor({ dataDir: directory, downloadDir: path.join(directory, 'downloads'), maxTabs: 1, maxLiveTabs: 1, maxSavedTabs: 1 });
+  const restored = new driver.constructor({ dataDir: directory, downloadDir: path.join(directory, 'downloads'), maxLiveTabs: 1, maxSavedTabs: 1 });
   try { await restored.init(); assert.equal(restored.tabs.size, 2); }
   finally { await restored.close(); }
 });
@@ -2740,38 +2740,39 @@ test('visible-ref uploads enforce the observed document before reading and again
 });
 
 test('one durable Chat Mode tab has reserved capacity without displacing normal tabs or lifting their limit', async t => {
-  const { driver, directory } = await fixture(t); driver.maxTabs = 2;
+  const { driver, directory } = await fixture(t); driver.maxLiveTabs = 2;
   const normal = [driver.newTab('https://first.example/'), driver.newTab('https://second.example/')];
   await Promise.all(normal.map(tab => tab.loading));
-  assert.throws(() => driver.newTab('https://third.example/'), { code: 'BROWSER_TAB_LIMIT' });
+  assert.throws(() => driver.newTab('https://third.example/'), { code: 'BROWSER_LIVE_LIMIT' });
   const owned = driver.newTab('https://chatgpt.com/', { purpose: 'chat-mode' }); await owned.loading;
   assert.equal(driver.tabs.size, 3); assert.ok(normal.every(tab => driver.tabs.has(tab.id)));
   assert.equal(driver.status().tabs.find(tab => tab.tabId === owned.id).purpose, 'chat-mode');
   assert.ok(driver.status().tabs.filter(tab => tab.tabId !== owned.id).every(tab => !Object.hasOwn(tab, 'purpose')));
   assert.throws(() => driver.newTab('https://chatgpt.com/', { purpose: 'chat-mode' }), { code: 'BROWSER_CHAT_MODE_TAB_EXISTS' });
-  assert.throws(() => driver.newTab('https://third.example/'), { code: 'BROWSER_TAB_LIMIT' });
+  assert.throws(() => driver.newTab('https://third.example/'), { code: 'BROWSER_LIVE_LIMIT' });
   assert.equal(owned.window.webContents.openHandler({ url: 'https://third.example/' }).action, 'allow');
   driver.persist(); await driver.writeChain;
   const persisted = JSON.parse(await readFile(path.join(directory, 'browser-tabs.json'), 'utf8')), saved = persisted.tabs;
   assert.equal(persisted.version, 2);
   assert.equal(saved.length, 3); assert.equal(saved.filter(tab => tab.purpose === 'chat-mode').length, 1);
   await driver.close();
-  const restored = new driver.constructor({ dataDir: directory, downloadDir: path.join(directory, 'downloads'), maxTabs: 2 });
+  const restored = new driver.constructor({ dataDir: directory, downloadDir: path.join(directory, 'downloads'), maxLiveTabs: 2 });
   try {
     await restored.init(); assert.equal(restored.tabs.size, 3);
     assert.equal([...restored.tabs.values()].filter(tab => tab.purpose === 'chat-mode').length, 1);
     assert.equal(restored.status().tabs.filter(tab => tab.purpose === 'chat-mode').length, 1);
     assert.deepEqual(restored.status().tabs.map(tab => tab.url), saved.map(tab => tab.url));
     assert.ok(restored.status().tabs.every(tab => tab.suspended));
-    assert.throws(() => restored.newTab('https://third.example/'), { code: 'BROWSER_TAB_LIMIT' });
+    await restored.newTab('https://third.example/').loading;
+    assert.equal(restored.status().capacity.live, 1);
   } finally { await restored.close(); }
 });
 
 const taskOwner = (taskId, nodeId = 'agent', runId = `run-${taskId}`) => ({ taskId, runId, nodeId, label: `Research ${taskId}` });
 
-test('eight retained personal pages do not consume task folders and concurrent workers cannot retarget each other', async t => {
+test('nine retained personal pages do not consume task folders and concurrent workers cannot retarget each other', async t => {
   const { driver, windows } = await fixture(t), browser = new BrowserWorkspace({ driver }); t.after(() => browser.close());
-  const personal = Array.from({ length: 8 }, (_, index) => driver.newTab(`https://personal${index}.example/`));
+  const personal = Array.from({ length: 9 }, (_, index) => driver.newTab(`https://personal${index}.example/`));
   await Promise.all(personal.map(tab => tab.loading)); const selected = driver.activeTab;
   const alice = taskOwner('alice'), bob = taskOwner('bob'), delegate = taskOwner('alice', 'delegate');
   const [first, second] = await Promise.all([
@@ -2781,7 +2782,7 @@ test('eight retained personal pages do not consume task folders and concurrent w
   const child = await browser.perform({ action: 'open', url: 'https://electron.example/notes', parentTabId: first.tabId }, { owner: alice });
   const worker = await browser.perform({ action: 'open', url: 'https://review.example/' }, { owner: delegate });
   assert.equal(driver.activeTab, selected, 'Background tasks do not select a user page.');
-  assert.equal(driver.tabs.size, 12); assert.ok(personal.every(tab => driver.tabs.has(tab.id)));
+  assert.equal(driver.tabs.size, 13); assert.ok(personal.every(tab => driver.tabs.has(tab.id)));
   const a = driver.tabs.get(first.tabId), b = driver.tabs.get(second.tabId), c = driver.tabs.get(child.tabId), d = driver.tabs.get(worker.tabId);
   assert.notEqual(a.folderId, b.folderId); assert.equal(c.folderId, a.folderId); assert.equal(c.parentTabId, a.id); assert.equal(d.folderId, a.folderId);
   assert.equal((await browser.perform({ action: 'snapshot' }, { owner: bob })).tabId, b.id);
@@ -2812,8 +2813,8 @@ test('restored legacy pages are metadata-only and task tree identities survive a
   } finally { await restored.close(); }
 });
 
-test('live admission is bounded per task and globally while finished pages retain their folder tree', async t => {
-  const { driver } = await fixture(t, { limits: { maxLiveTabs: 3, maxTaskTabs: 2 } }), alice = taskOwner('quota-a'), bob = taskOwner('quota-b');
+test('the global live budget applies to opening and waking tabs while finished pages retain their folder tree', async t => {
+  const { driver } = await fixture(t, { limits: { maxLiveTabs: 3 } }), alice = taskOwner('quota-a'), bob = taskOwner('quota-b');
   const personal = driver.newTab('https://personal.example/'); await personal.loading;
   const first = await driver.perform({ action: 'open', url: 'https://a.example/' }, { owner: alice });
   const child = await driver.perform({ action: 'open', url: 'https://a.example/child', parentTabId: first.tabId }, { owner: alice });
@@ -2826,8 +2827,13 @@ test('live admission is bounded per task and globally while finished pages retai
   assert.equal(driver.tabs.get(child.tabId).window, null);
   await driver.releaseOwner(bob); await driver.perform({ action: 'read', tabId: child.tabId }, { owner: alice });
   driver.maxLiveTabs = 10;
-  await assert.rejects(driver.perform({ action: 'open', url: 'https://a.example/third' }, { owner: alice }), { code: 'BROWSER_TASK_TAB_LIMIT' });
-  assert.equal(driver.tabs.size, 4, 'Rejected admissions do not consume saved pages.');
+  const resumed = { ...alice, runId: 'fresh-run' };
+  for (let i = 3; i <= 9; i++) {
+    await driver.perform({ action: 'open', url: `https://a.example/page-${i}` }, { owner: resumed });
+  }
+  assert.equal(driver.status().capacity.live, 10, 'Nine pages for one task and one personal page fill the global budget.');
+  assert.equal(driver.tabs.size, 11, 'The other task retains its suspended page.');
+  await assert.rejects(driver.perform({ action: 'open', url: 'https://a.example/overflow' }, { owner: resumed }), { code: 'BROWSER_LIVE_LIMIT' });
 });
 
 test('owner cleanup excludes sibling workers, newer runs, personal pages, pending interactions and active downloads', async t => {
@@ -3152,7 +3158,7 @@ test('completed owner cleanup retains conversation tabs for later Archive or Tra
   assert.equal(saved.tabs.length, 2); assert.ok(saved.folders.some(f => f.id === folderId));
 });
 test('completion retains personal, other worker/run, human-used, chat, pending and downloading tabs', async t => {
-  const { driver } = await fixture(t, { limits: { maxLiveTabs: 20, maxTaskTabs: 20 } }), owner = taskOwner('safe-cleanup');
+  const { driver } = await fixture(t, { limits: { maxLiveTabs: 20 } }), owner = taskOwner('safe-cleanup');
   const open = async (name, scopedOwner = owner) => (await driver.perform({ action: 'open', url: 'https://' + name + '.example/' }, { owner: scopedOwner })).tabId;
   const done = await open('done'), pinned = await open('pinned'), pending = await open('pending'), download = await open('download'), chat = await open('chat');
   const sibling = await open('sibling', taskOwner('safe-cleanup', 'other')), newer = await open('newer', { ...owner, runId: 'newer' });
@@ -3755,7 +3761,7 @@ test('pending effect adoption protection survives browser persistence and restar
   await browser.close();
 });
 
-test('stopped-task adoption obeys cancellation and destination capacity without navigation',async t=>{
+test('stopped-task adoption obeys cancellation and transfers an existing live page without an additional slot',async t=>{
   const {driver}=await fixture(t);await driver.init();const browser=new BrowserWorkspace({driver});t.after(()=>browser.close());
   const old={taskId:'limits-old',runId:'run-old',nodeId:'agent'},next={taskId:'limits-new',runId:'run-new',nodeId:'agent'};
   const opened=await browser.perform({action:'open',url:'https://example.test/'},{owner:old});
@@ -3767,9 +3773,10 @@ test('stopped-task adoption obeys cancellation and destination capacity without 
   assert.deepEqual(driver.tabs.get(opened.tabId).owner,old);
   browser.setStoppedOwnerResolver(owner=>({eligible:owner.taskId===old.taskId,runId:owner.runId,status:'failed'}),async()=>{});
   await browser.perform({action:'open',url:'https://example.test/own'},{owner:next});
-  driver.maxTaskTabs=1;
-  await assert.rejects(browser.perform(args,{owner:next}),{code:'BROWSER_TASK_TAB_LIMIT'});
-  assert.deepEqual(driver.tabs.get(opened.tabId).owner,old);
+  driver.maxLiveTabs=2;
+  await browser.perform(args,{owner:next});
+  assert.deepEqual(driver.tabs.get(opened.tabId).owner,next);
+  assert.equal(driver.status().capacity.live,2);
 });
 
 test('interrupted owner then settled continuation can hand off uncertainty without replay or clearing receipts',async t=>{
@@ -4426,7 +4433,7 @@ function capacityFrameCommand(method,_params,window){
   return {};
 }
 test('live task capacity automatically suspends observed untouched data tabs without deleting saved pages or touching HTML forms',async t=>{
-  const {driver}=await fixture(t,{command:capacityFrameCommand,limits:{maxTaskTabs:2,maxLiveTabs:3}});await driver.init();
+  const {driver}=await fixture(t,{command:capacityFrameCommand,limits:{maxLiveTabs:2}});await driver.init();
   const owner=taskOwner('capacity-cache');
   const first=await driver.perform({action:'open',url:'https://feeds.example/feed-one'},{owner});
   const firstTab=driver.tabs.get(first.tabId),originalWindow=firstTab.window;
@@ -4460,7 +4467,7 @@ test('live task capacity automatically suspends observed untouched data tabs wit
 
 for(const kind of ['pinned','in-use','uncertain-effect','wrong-mime','interactive-data','changed-document','navigation-history','missing-provenance','sibling-owner','user-action']){
  test('automatic capacity reclamation preserves protected or insufficiently observed page: '+kind,async t=>{
-  const {driver}=await fixture(t,{command:capacityFrameCommand,limits:{maxTaskTabs:1,maxLiveTabs:1}});await driver.init();
+  const {driver}=await fixture(t,{command:capacityFrameCommand,limits:{maxLiveTabs:1}});await driver.init();
   const owner=taskOwner('capacity-protection');
   const first=await driver.perform({action:'open',url:kind==='wrong-mime'?'https://forms.example/apply':'https://feeds.example/feed-one'},{owner});
   const tab=driver.tabs.get(first.tabId),window=tab.window;
@@ -5686,7 +5693,7 @@ test('workspace deadline retains only the tab allocated by each native open', as
 
 test('workspace deadline before native open allocation cannot borrow an existing tab', async t => {
   const url = 'https://fixture.test/appears-twice', owner = taskOwner('before-allocation');
-  const { driver } = await fixture(t, { limits: { maxTaskTabs: 1 } });
+  const { driver } = await fixture(t, { limits: { maxLiveTabs: 1 } });
   const decoy = driver.newTab(url, { owner });
   await decoy.loading;
   let release;

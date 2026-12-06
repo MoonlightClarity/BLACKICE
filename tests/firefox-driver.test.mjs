@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { createFirefoxDriver, FirefoxBiDiDriver, closeOwnedFirefoxSession } from '../desktop/firefox-driver.mjs';
 
 function fixture(options = {}) {
@@ -52,6 +53,50 @@ test('Firefox BiDi uses the actual protocol handshake, background task tabs and 
   assert.equal(instance.status().tabs.find(tab=>tab.tabId==='existing-user-tab').owned,false);assert.equal(instance.status().tabs.find(tab=>tab.tabId===result.tabId).owned,true);
   assert.equal(instance.status().accountAuthenticated,'unknown');assert.equal(instance.status().physicalInput,false);assert.equal(instance.status().browserVersion,'158.0');
   assert.equal(mock.commands.some(command=>command.method==='browsingContext.activate'),false);
+});
+
+test('Firefox opens a ninth task page and closes only browser-created contexts', async t => {
+  const { instance, mock } = await driver(t);
+  const opened = [];
+  for (let i = 0; i < 9; i++) opened.push((await open(instance)).tabId);
+  assert.equal(new Set(opened).size, 9);
+  for (const tabId of opened) await instance.perform({ action: 'close', tabId });
+  assert.deepEqual([...mock.contexts.keys()], ['existing-user-tab']);
+});
+
+test('Firefox reads passive announcements as text and keeps their actionable descendants and regions', async t => {
+  const { mock, instance } = await driver(t);
+  const el = (tagName, role, name, options = {}) => ({
+    tagName, innerText: name, tabIndex: -1, isConnected: true, children: [],
+    childNodes: [{ nodeType: 3, textContent: name }],
+    getAttribute: key => key === 'role' ? role : null, hasAttribute: () => false,
+    getBoundingClientRect: () => ({ width: 1, height: 1 }), ...options,
+  });
+  const log = el('SPAN', 'log', 'Two openings announced');
+  const status = el('DIV', 'status', 'Review status');
+  status.children.push(el('BUTTON', '', 'Open application'));
+  const controls = [
+    el('BUTTON', 'status', 'Native status button'),
+    el('SPAN', 'log', 'History details', { onclick() {} }),
+    el('SPAN', 'status', 'Focusable status', { hasAttribute: key => key === 'tabindex' }),
+    el('DIV', 'log', 'Scrollable history', { style: { overflowY: 'auto' }, scrollHeight: 150, clientHeight: 40 }),
+    el('DIV', 'status', 'Editable status', { isContentEditable: true }),
+  ];
+  const context = vm.createContext({
+    document: { documentElement: { children: [log, status, ...controls] }, title: 'Announcements', readyState: 'complete', getElementById: () => null },
+    location: { href: 'https://task.fixture.test/' }, getComputedStyle: node => node.style || {},
+  });
+  mock.behavior.response = ({ method, params }, original) => {
+    if (method !== 'script.callFunction' || !params.functionDeclaration.includes('function snapshotPage')) return original;
+    context.args = params.arguments.map(arg => arg.value);
+    const value = vm.runInContext('(' + params.functionDeclaration + ')(...args)', context);
+    return { type: 'success', result: { type: 'string', value } };
+  };
+  const [frame] = (await open(instance)).frames;
+  assert.match(frame.text, /Two openings announced/);
+  assert.match(frame.text, /Review status/);
+  assert.deepEqual(frame.elements.map(item => item.name), ['Open application', ...controls.map(item => item.innerText)]);
+  assert.ok(frame.elements.every(item => item.ref));
 });
 
 test('Firefox rejects malformed fill text before any protocol input and accepts intentional empty replacement', async t => {

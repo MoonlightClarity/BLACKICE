@@ -500,7 +500,12 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
       const scrollableY = ['auto','scroll','overlay'].includes(style.overflowY) && el.scrollHeight > el.clientHeight + 1;
       const scrollableX = ['auto','scroll','overlay'].includes(style.overflowX) && el.scrollWidth > el.clientWidth + 1;
       const scrollable = el !== document.documentElement && el !== document.body && (scrollableY || scrollableX);
-      const control = (!!role && (namedContainer || !/^(main|navigation|region|list|listitem|article|group|presentation|none|rowgroup|table|grid)$/.test(role))) || editor || el.tabIndex >= 0 || el.tagName === 'CANVAS' || scrollable;
+      // Live announcements are text, not pointer targets solely because they have an ARIA role.
+      const announcement = role === 'log' || role === 'status';
+      const announcementControl = announcement && (['A','BUTTON','INPUT','SELECT','TEXTAREA','SUMMARY'].includes(el.tagName)
+        || el.hasAttribute('tabindex') || typeof el.onclick === 'function'
+        || (style.cursor === 'pointer' && style.pointerEvents !== 'none' && (!el.parentElement || getComputedStyle(el.parentElement).cursor !== 'pointer')));
+      const control = (!!role && (!announcement || announcementControl) && (namedContainer || !/^(main|navigation|region|list|listitem|article|group|presentation|none|rowgroup|table|grid)$/.test(role))) || editor || el.tabIndex >= 0 || el.tagName === 'CANVAS' || scrollable;
       // Reading every ancestor's innerText/geometry can repeatedly lay out a
       // large feed. Only controls need boxes and accessible names.
       const nativeBox = control ? el.getBoundingClientRect() : null;
@@ -990,14 +995,14 @@ function assignChosenFiles(files) {
 }
 
 export class ElectronBrowserDriver extends EventEmitter {
-  constructor({ dataDir, downloadDir, maxTabs = 8, maxLiveTabs = 32, maxTaskTabs = 8, maxSavedTabs = 256, protection, liveSurface = false, createSurfaceWindow, handoffToUser, openExternal = async () => { throw error('The operating system link handler is unavailable.'); } } = {}) {
+  constructor({ dataDir, downloadDir, maxLiveTabs = 32, maxSavedTabs = 256, protection, liveSurface = false, createSurfaceWindow, handoffToUser, openExternal = async () => { throw error('The operating system link handler is unavailable.'); } } = {}) {
     super();
     if (liveSurface && typeof createSurfaceWindow !== 'function') throw error('A native browser view factory is required.');
     this.liveSurface = liveSurface === true; this.createSurfaceWindow = createSurfaceWindow; this.openExternal = openExternal; this.handoffToUser = handoffToUser;
     this.surface = this.liveSurface ? new BrowserSurfaceHost(this) : null;
     this.surfaces = new Set(this.surface ? [this.surface] : []);
-    if (![maxTabs, maxLiveTabs, maxTaskTabs, maxSavedTabs].every(value => Number.isSafeInteger(value) && value > 0 && value <= 1024)) throw error('Browser capacity limits must be positive whole numbers up to 1024.');
-    this.collections = new Map(); this.dataDir = dataDir; this.downloadDir = downloadDir; this.maxTabs = maxTabs; this.maxLiveTabs = maxLiveTabs; this.maxTaskTabs = maxTaskTabs; this.maxSavedTabs = maxSavedTabs; this.tabs = new Map(); this.folders = new Map([[DEFAULT_FOLDER, { id: DEFAULT_FOLDER, name: 'Personal', kind: 'user', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }]]); this.ownerActiveTabs = new Map(); this.downloads = []; this.activeDownloadItems = new Map(); this.activeTab = null; this.key = `__relay_${randomUUID().replaceAll('-', '')}`; this.writeChain = Promise.resolve(); this.closed = false;
+    if (![maxLiveTabs, maxSavedTabs].every(value => Number.isSafeInteger(value) && value > 0 && value <= 1024)) throw error('Browser capacity limits must be positive whole numbers up to 1024.');
+    this.collections = new Map(); this.dataDir = dataDir; this.downloadDir = downloadDir; this.maxLiveTabs = maxLiveTabs; this.maxSavedTabs = maxSavedTabs; this.tabs = new Map(); this.folders = new Map([[DEFAULT_FOLDER, { id: DEFAULT_FOLDER, name: 'Personal', kind: 'user', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }]]); this.ownerActiveTabs = new Map(); this.downloads = []; this.activeDownloadItems = new Map(); this.activeTab = null; this.key = `__relay_${randomUUID().replaceAll('-', '')}`; this.writeChain = Promise.resolve(); this.closed = false;
     // Retire the 2.4.2 partition that could contain transferred site credentials.
     // Preserve its files offline; never open it or replay its cookies again.
     this.session = session.fromPartition('persist:relay-agent-browser-v2');
@@ -1113,7 +1118,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   liveTabs() { return [...this.tabs.values()].filter(tab => tab.window && !tab.window.isDestroyed()); }
   status() {
     const live = this.liveTabs();
-    const status = { contained: true, canShow: false, backgroundAutomation: { requiresForeground: false, snapshot: true, screenshot: true, input: true }, canHandoff: this.liveSurface && typeof this.handoffToUser === 'function', compatibility: { ...this.compatibilityStatus }, protection: this.protection.status(), persistence: { healthy: !this.persistenceError, ...(this.persistenceError ? { error: 'Browser folders and pages could not be saved.' } : {}) }, collections: [...this.collections.values()].map(folder => ({ ...folder })), folders: [...this.folders.values()].map(folder => ({ ...folder })), capacity: { live: live.filter(tab => tab.purpose !== 'chat-mode').length, maxLive: this.maxLiveTabs, saved: this.tabs.size, maxSaved: this.maxSavedTabs, perTaskLive: this.maxTaskTabs }, ownerActiveTabs: Object.fromEntries(this.ownerActiveTabs), tabs: [...this.tabs.values()].map(t => ({ tabId: t.id, documentId: inputDocumentId(t), inUse:t.inUse===true,inUseBy:t.inUse?structuredClone(t.inUseBy):null, collectionId: t.collectionId || null, folderId: t.folderId, parentTabId: t.parentTabId || null, ...(t.owner ? { owner: { ...t.owner } } : {}), ownershipKind: t.owner ? 'ai' : 'user', ...(t.inheritedEffects ? { inheritedEffects: structuredClone(t.inheritedEffects) } : {}), ...(t.externalHandoff?.status === 'pending' ? { effectInFlight: true } : {}), conversationId: t.owner?.conversationId || null, ...(t.humanCreated ? { humanCreated: true } : {}), ...(t.userPinned ? { userPinned: true } : {}), ...(t.adoptionUncertainEffects || t.submissionObservations?.pending?.size || t.externalHandoff && t.externalHandoff.status !== 'handed-to-os' ? { uncertainEffects: true } : {}), ...(t.purpose === 'chat-mode' ? { purpose: 'chat-mode' } : {}), ...(t.providerKeyProtected ? { protectedContent: true } : {}), url: this.tabURL(t), title: this.tabTitle(t), loading: !t.pendingURL && Boolean(t.window?.webContents.isLoading()), canGoBack: t.pendingURL ? t.suspendedNavigation?.index > 0 : Boolean(t.window?.webContents.navigationHistory?.canGoBack?.()), canGoForward: t.pendingURL ? Boolean(t.suspendedNavigation?.entries?.[t.suspendedNavigation.index + 1]) : Boolean(t.window?.webContents.navigationHistory?.canGoForward?.()), visible: Boolean(t.window?.isVisible()), contained: true, canShow: false, canOperateInBackground: Boolean(t.window && !t.pendingURL), protection: this.protection.tabStatus(t.id, this.tabURL(t)), suspended: !t.window || Boolean(t.pendingURL), interactionSettling: t.suspendedWork.size > 0, ...(t.rendererFailure ? { rendererFailure: { ...t.rendererFailure } } : {}), ...(t.siteNotices?.length ? { siteNotices: structuredClone(t.siteNotices) } : {}), ...(t.pendingInteraction ? { pendingInteraction: structuredClone(t.pendingInteraction) } : {}) })), activeTab: this.activeTab, downloads: this.downloads.filter((item, index) => item.status === 'downloading' || index >= this.downloads.length - 20), activeDownloads: this.downloads.filter(item => item.status === 'downloading').length, profile: 'BLACKICE contained browser · saved locally', ...(this.diagnostics ? { diagnostics: this.diagnostics.snapshot() } : {}) };
+    const status = { contained: true, canShow: false, backgroundAutomation: { requiresForeground: false, snapshot: true, screenshot: true, input: true }, canHandoff: this.liveSurface && typeof this.handoffToUser === 'function', compatibility: { ...this.compatibilityStatus }, protection: this.protection.status(), persistence: { healthy: !this.persistenceError, ...(this.persistenceError ? { error: 'Browser folders and pages could not be saved.' } : {}) }, collections: [...this.collections.values()].map(folder => ({ ...folder })), folders: [...this.folders.values()].map(folder => ({ ...folder })), capacity: { live: live.filter(tab => tab.purpose !== 'chat-mode').length, maxLive: this.maxLiveTabs, saved: this.tabs.size, maxSaved: this.maxSavedTabs }, ownerActiveTabs: Object.fromEntries(this.ownerActiveTabs), tabs: [...this.tabs.values()].map(t => ({ tabId: t.id, documentId: inputDocumentId(t), inUse:t.inUse===true,inUseBy:t.inUse?structuredClone(t.inUseBy):null, collectionId: t.collectionId || null, folderId: t.folderId, parentTabId: t.parentTabId || null, ...(t.owner ? { owner: { ...t.owner } } : {}), ownershipKind: t.owner ? 'ai' : 'user', ...(t.inheritedEffects ? { inheritedEffects: structuredClone(t.inheritedEffects) } : {}), ...(t.externalHandoff?.status === 'pending' ? { effectInFlight: true } : {}), conversationId: t.owner?.conversationId || null, ...(t.humanCreated ? { humanCreated: true } : {}), ...(t.userPinned ? { userPinned: true } : {}), ...(t.adoptionUncertainEffects || t.submissionObservations?.pending?.size || t.externalHandoff && t.externalHandoff.status !== 'handed-to-os' ? { uncertainEffects: true } : {}), ...(t.purpose === 'chat-mode' ? { purpose: 'chat-mode' } : {}), ...(t.providerKeyProtected ? { protectedContent: true } : {}), url: this.tabURL(t), title: this.tabTitle(t), loading: !t.pendingURL && Boolean(t.window?.webContents.isLoading()), canGoBack: t.pendingURL ? t.suspendedNavigation?.index > 0 : Boolean(t.window?.webContents.navigationHistory?.canGoBack?.()), canGoForward: t.pendingURL ? Boolean(t.suspendedNavigation?.entries?.[t.suspendedNavigation.index + 1]) : Boolean(t.window?.webContents.navigationHistory?.canGoForward?.()), visible: Boolean(t.window?.isVisible()), contained: true, canShow: false, canOperateInBackground: Boolean(t.window && !t.pendingURL), protection: this.protection.tabStatus(t.id, this.tabURL(t)), suspended: !t.window || Boolean(t.pendingURL), interactionSettling: t.suspendedWork.size > 0, ...(t.rendererFailure ? { rendererFailure: { ...t.rendererFailure } } : {}), ...(t.siteNotices?.length ? { siteNotices: structuredClone(t.siteNotices) } : {}), ...(t.pendingInteraction ? { pendingInteraction: structuredClone(t.pendingInteraction) } : {}) })), activeTab: this.activeTab, downloads: this.downloads.filter((item, index) => item.status === 'downloading' || index >= this.downloads.length - 20), activeDownloads: this.downloads.filter(item => item.status === 'downloading').length, profile: 'BLACKICE contained browser · saved locally', ...(this.diagnostics ? { diagnostics: this.diagnostics.snapshot() } : {}) };
     return decorateStoppedTabAdoption(status, this.stoppedOwnerResolver);
   }
   setActiveOwnerResolver(resolve) { this.activeOwnerResolver = resolve; }
@@ -1190,7 +1195,6 @@ export class ElectronBrowserDriver extends EventEmitter {
       // A local move only changes organization. Live downloads, dialogs and forms stay attached to the same tab.
       if (!family && (moved.pendingInteraction || moved.suspendedWork?.size || this.downloads.some(d => d.tabId === moved.id && d.status === 'downloading'))) throw capacityError('Finish pending input or downloads before transferring the tab.', 'BROWSER_TAB_BUSY');
     }
-    if (!family && change.owner && tab.owner?.taskId !== change.owner.taskId && tab.window && !tab.window.isDestroyed() && this.liveTabs().filter(t => t.owner?.taskId === change.owner.taskId).length >= this.maxTaskTabs) throw capacityError('The destination task live-tab capacity is full.', 'BROWSER_TASK_TAB_LIMIT');
     const previousOwner = tab.owner ? { ...tab.owner } : null, folder = this.folderFor(change.owner, change.folderId);
     const receipt = { action: args.action, tabId: tab.id, documentId: inputDocumentId(tab), url: this.tabURL(tab), previousOwner, owner: change.owner, previousFolderId: tab.folderId, folderId: folder.id, at: new Date().toISOString(), ...(change.adoption ? { adoption: { ...change.adoption, inheritedEffects } } : {}), ...(family ? { movedTabIds: [...branch] } : {}) };
     if (!family) for (const child of this.tabs.values()) if (child.parentTabId === tab.id) child.parentTabId = null;
@@ -1248,21 +1252,10 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (folder.kind !== 'task' || folder.taskId !== owner.taskId) throw capacityError('The task browser folder identity conflicts with saved data.', 'BROWSER_FOLDER_OWNERSHIP');
     return folder;
   }
-  hasTabCapacity(purpose = null, owner = null, humanCreated = false) {
-    if (purpose === 'chat-mode') return ![...this.tabs.values()].some(tab => tab.purpose === 'chat-mode');
-    if (this.tabs.size >= this.maxSavedTabs) return false;
-    const live = this.liveTabs().filter(tab => tab.purpose !== 'chat-mode');
-    if (live.length >= this.maxLiveTabs) return false;
-    if (humanCreated) return true;
-    return owner ? live.filter(tab => tab.owner?.taskId === owner.taskId).length < this.maxTaskTabs : [...this.tabs.values()].filter(tab => tab.purpose !== 'chat-mode' && !tab.owner).length < this.maxTabs;
-  }
   assertLiveCapacity(tab) {
     if (tab.purpose === 'chat-mode') return;
     const live = this.liveTabs().filter(item => item.purpose !== 'chat-mode');
     if (live.length >= this.maxLiveTabs) throw capacityError(`The browser has ${this.maxLiveTabs} live pages. Suspend a page in the browser workspace, or wait for another task to finish. Existing pages were preserved.`, 'BROWSER_LIVE_LIMIT');
-    // Human-created or claimed pages share the total browser budget. Worker
-    // admission remains bounded without limiting a person's browser to eight tabs.
-    if (!tab.humanCreated && tab.owner && live.filter(item => item.owner?.taskId === tab.owner.taskId).length >= this.maxTaskTabs) throw capacityError(`This task has ${this.maxTaskTabs} live pages. Reuse or close one of its own pages before opening another.`, 'BROWSER_TASK_TAB_LIMIT');
   }
   // The live renderer budget is a cache, not a limit on distinct observed
   // data resources. Reclaim only a same-worker, untouched data document.
@@ -1337,8 +1330,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     // conversation. Restoring saved metadata is read-only, not new page admission.
     if (!restore) this.ownerAdmission?.(owner);
     if (!suppliedWindow && !restore && this.tabs.size >= this.maxSavedTabs) throw capacityError('The saved browser page capacity is full. Close an unneeded page in the browser workspace.', 'BROWSER_SAVED_LIMIT');
-    if (purpose === 'chat-mode' && !this.hasTabCapacity(purpose)) throw capacityError('The dedicated human ChatGPT tab is already open.', 'BROWSER_CHAT_MODE_TAB_EXISTS');
-    if (!suppliedWindow && !restore && !humanCreated && purpose !== 'chat-mode' && !owner && [...this.tabs.values()].filter(tab => tab.purpose !== 'chat-mode' && !tab.owner).length >= this.maxTabs) throw capacityError(`Use at most ${this.maxTabs} personal browser tabs. Close one before opening another; task folders have separate capacity.`, 'BROWSER_TAB_LIMIT');
+    if (purpose === 'chat-mode' && [...this.tabs.values()].some(existing => existing.purpose === purpose)) throw capacityError('The dedicated human ChatGPT tab is already open.', 'BROWSER_CHAT_MODE_TAB_EXISTS');
     const tab = { passwordManagerContext, id: id || randomUUID(), url, title: blankPageURL(url) ? 'New tab' : title, purpose, folderId: folder.id, parentTabId: parent?.id || null, owner: ownerRecord(owner), humanCreated: humanCreated === true, providerKeyProtected: providerKeyProtected === true, pendingURL: restore && !suppliedWindow ? url : null, preparingURL: !restore && !suppliedWindow ? url : null, window: null, refs: new Map(), refContexts: new Map(), frameRevisions: new Map(), mainRevision: 0, revision: 0, interactionWaiters: new Set(), rendererWaiters: new Set(), suspendedWork: new Set(), loading: Promise.resolve() };
     if (!restore && !suppliedWindow) this.assertLiveCapacity(tab);
     this.tabs.set(tab.id, tab);
@@ -3454,7 +3446,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       try { tab = create(); }
       catch (cause) {
         if (source !== 'agent' || !owner || cause?.[capacityAdmissionRejected] !== true
-          || !['BROWSER_TASK_TAB_LIMIT','BROWSER_LIVE_LIMIT'].includes(cause.code)) throw cause;
+          || cause.code !== 'BROWSER_LIVE_LIMIT') throw cause;
         capacityReclamation = await this.reclaimLiveSlot(owner,{signal,excluded:new Set([args.parentTabId])});
         if (!capacityReclamation) throw cause;
         cancel(signal);
@@ -3568,7 +3560,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (!tab.window && source === 'agent' && owner && sameWorkerOwner(tab.owner,owner)) {
       try { this.assertLiveCapacity(tab); }
       catch (cause) {
-        if (cause?.[capacityAdmissionRejected] !== true || !['BROWSER_TASK_TAB_LIMIT','BROWSER_LIVE_LIMIT'].includes(cause.code)) throw cause;
+        if (cause?.[capacityAdmissionRejected] !== true || cause.code !== 'BROWSER_LIVE_LIMIT') throw cause;
         capacityReclamation = await this.reclaimLiveSlot(owner,{signal,excluded:new Set([tab.id])});
         if (!capacityReclamation) throw cause;
         cancel(signal);

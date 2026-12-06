@@ -7,7 +7,7 @@ import { createProviderExecutionContract, providerExecutionContractRequiresFresh
 
 const owner = { taskId: 'task', runId: 'run', nodeId: 'agent' };
 const parsed = result => JSON.parse(result.contentItems[0].text);
-function fixture(t, { limit = 3, capacity = true } = {}) {
+function fixture(t, { limit = 5, capacity = true, legacy = false } = {}) {
   const tabs = [
     { tabId: 'sibling-private-id', owner: { ...owner, nodeId: 'reviewer' }, suspended: false },
     { tabId: 'saved-owned', owner, suspended: true },
@@ -17,13 +17,13 @@ function fixture(t, { limit = 3, capacity = true } = {}) {
     { tabId: 'firefox:external', browser: 'firefox', owner, suspended: false },
     { tabId: 'protected-private-id', protectedContent: true, suspended: true },
   ], calls = []; let next = 0;
-  const taskLive = () => tabs.filter(tab => !tab.suspended && tab.purpose !== 'chat-mode' && tab.browser !== 'firefox' && tab.owner?.taskId === owner.taskId).length;
-  const status = () => ({ available: true, contained: true, tabs: tabs.map(tab => ({ ...tab })), ...(capacity ? { capacity: { live: 4 + next, perTaskLive: limit, maxLive: 32 } } : {}) });
+  const live = () => tabs.filter(tab => !tab.suspended && tab.purpose !== 'chat-mode' && tab.browser !== 'firefox').length;
+  const status = () => ({ available: true, contained: true, tabs: tabs.map(tab => ({ ...tab })), ...(capacity ? { capacity: { live: live(), maxLive: limit, ...(legacy ? { perTaskLive: 1 } : {}) } } : {}) });
   const driver = { status, perform: async (args, options) => {
     calls.push(args);
     if (args.action === 'tabs') return status();
     if (args.action === 'open') {
-      if (taskLive() >= limit) throw Object.assign(new Error(`This task has ${limit} live pages. Reuse or close one of its own pages before opening another.`), { code: 'BROWSER_TASK_TAB_LIMIT', actionDispatched: false, capacity: { privateExtra: 'DO-NOT-ECHO' } });
+      if (live() >= limit) throw Object.assign(new Error(`The browser has ${limit} live pages.`), { code: 'BROWSER_LIVE_LIMIT', actionDispatched: false, capacity: { privateExtra: 'DO-NOT-ECHO' } });
       const tab = { tabId: `opened-${++next}`, owner: options.owner, suspended: false, url: args.url }; tabs.push(tab); return { tabId: tab.tabId, url: tab.url, tabs };
     }
     const tab = tabs.find(tab => tab.tabId === args.tabId);
@@ -38,10 +38,10 @@ function fixture(t, { limit = 3, capacity = true } = {}) {
   return { tabs, calls, call: args => handler({ name: 'relay_browser', arguments: { browser: 'relay', ...args } }) };
 }
 
-test('open reports the shared task live budget while preserving worker-scoped page visibility', async t => {
+test('open returns worker-scoped pages without an obsolete task budget', async t => {
   const f = fixture(t), response = await f.call({ action: 'open', url: 'https://example.invalid/research' });
   assert.equal(response.success, true); const result = parsed(response);
-  assert.deepEqual(result.taskCapacity, { live: 2, limit: 3, remaining: 1 });
+  assert.equal(result.taskCapacity, undefined);
   assert.deepEqual(result.tabs.map(tab => tab.tabId), ['saved-owned', 'opened-1']);
   assert.equal(Object.hasOwn(result,'ownershipCandidates'),false,'opening own work does not expose unrelated inventory');
   assert.doesNotMatch(JSON.stringify(result), /reserved-human-id|protected-private-id|firefox:external/);
@@ -80,14 +80,13 @@ test('limit errors preserve no-dispatch semantics and lead to usable tabs, navig
   const f = fixture(t);
   for (let index = 0; index < 2; index++) assert.equal((await f.call({ action: 'open', url: `https://example.invalid/${index}` })).success, true);
   const rejected = await f.call({ action: 'open', url: 'https://example.invalid/not-opened' }), error = parsed(rejected);
-  assert.equal(rejected.success, false); assert.equal(rejected.code, 'BROWSER_TASK_TAB_LIMIT'); assert.equal(error.actionDispatched, false);
+  assert.equal(rejected.success, false); assert.equal(rejected.code, 'BROWSER_LIVE_LIMIT'); assert.equal(error.actionDispatched, false);
   assert.match(error.error, /tabs action on the attached browser inspection tool/); assert.doesNotMatch(error.error, /relay_browser|\{"action":/); assert.match(error.error, /navigate/); assert.match(error.error, /suspend/); assert.match(error.error, /finished.*owned/);
   assert.ok(error.error.length <= 1500, 'Recovery guidance stays within the existing bounded diagnostic size.');
   assert.deepEqual(error.recovery, { nextCall: {action:'tabs',browser:'relay'},
     choose:'Close a finished task page, reuse it with navigate, or suspend it if its URL is needed later.',
     replayOriginal:false,automaticCleanup:false });
-  assert.deepEqual(error.taskCapacity,{live:3,limit:3,remaining:0});
-  assert.deepEqual(Object.keys(error).sort(), ['actionDispatched', 'code', 'error', 'recovery', 'taskCapacity']);
+  assert.deepEqual(Object.keys(error).sort(), ['actionDispatched', 'code', 'error', 'recovery']);
   assert.doesNotMatch(JSON.stringify(error), /DO-NOT-ECHO|private-id/);
   assert.equal(f.tabs.some(tab => tab.url === 'https://example.invalid/not-opened'), false);
   const example = { action: "tabs" };
@@ -102,25 +101,29 @@ test('limit errors preserve no-dispatch semantics and lead to usable tabs, navig
   const suspendResult=await f.call({ action: 'suspend', tabId: 'opened-1',observationReceipt:freshReceipt });
   assert.equal(suspendResult.success, true, JSON.stringify(suspendResult));
   const resumed = await f.call({ action: 'open', url: 'https://example.invalid/next' }); assert.equal(resumed.success, true);
-  assert.deepEqual(parsed(resumed).taskCapacity, { live: 3, limit: 3, remaining: 0 });
   const close = { action: "close", tabId: "opened-2" };
   assert.equal((await f.call(close)).success, true); assert.equal(f.tabs.some(tab => tab.tabId === 'opened-2'), false);
   const afterClose = await f.call({ action: 'open', url: 'https://example.invalid/after-finished-close' });
-  assert.equal(afterClose.success, true); assert.deepEqual(parsed(afterClose).taskCapacity, { live: 3, limit: 3, remaining: 0 });
+  assert.equal(afterClose.success, true);
   for (const id of ['sibling-private-id', 'other-task-private-id', 'personal-private-id', 'reserved-human-id']) assert.equal(f.tabs.find(tab => tab.tabId === id).suspended, false);
 });
 
 test('older or incomplete status metadata omits capacity rather than inventing a limit or failing a successful open', async t => {
-  for (const options of [{ capacity: false }, { limit: '3' }]) {
+  for (const options of [{ capacity: false }, { legacy: true }]) {
     const f = fixture(t, options), response = await f.call({ action: 'open', url: 'https://example.invalid/' });
     assert.equal(response.success, true); assert.equal(parsed(response).taskCapacity, undefined);
   }
 });
 
-test('capacity is visible before a failed open and after a successful slot release',async t=>{
- const f=fixture(t,{limit:2});
- const opened=parsed(await f.call({action:'open',url:'https://example.invalid/first'}));
- assert.equal(opened.taskCapacity.remaining,0);
- const before=parsed(await f.call({action:'tabs'}));assert.equal(before.taskCapacity.remaining,0);assert.match(before.capacityHint,/Do not open another tab/);
- const after=parsed(await f.call({action:'suspend',tabId:'opened-1'}));assert.equal(after.taskCapacity.remaining,1);assert.equal(after.capacityHint,undefined);
+test('a ninth open and a tabs read carry no obsolete task ceiling or warning', async t => {
+  const f = fixture(t, { limit: 32, legacy: true });
+  for (let i = 0; i < 9; i++) {
+    const response = await f.call({ action: 'open', url: `https://example.invalid/page-${i}` });
+    assert.equal(response.success, true);
+    assert.equal(parsed(response).capacityHint, undefined);
+  }
+  const inventory = parsed(await f.call({ action: 'tabs' }));
+  assert.equal(inventory.tabs.filter(tab => !tab.suspended).length, 9);
+  assert.equal(inventory.taskCapacity, undefined);
+  assert.equal(inventory.capacityHint, undefined);
 });

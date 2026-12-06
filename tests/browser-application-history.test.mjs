@@ -137,14 +137,13 @@ for(const page of pages){
         const first=body(opened);
         assert.equal(opened.success,true);
         assert.match(first.observationReceipt,/^obs-/);
-        assert.ok(first.taskCapacity);
+        assert.equal(first.taskCapacity,undefined);
         const observations=[first];
         for(const action of ['snapshot','read']){
           const result=await handler(call('repeat-'+action,{action,tabId:'history-tab'}));
           assert.equal(result.success,true);
           const observed=body(result);observations.push(observed);
           assert.equal(observed.observationReceipt,first.observationReceipt,'equivalent reads preserve the valid receipt');
-          assert.deepEqual(observed.taskCapacity,first.taskCapacity);
         }
         const clicked=await handler(call('current-action',{action:'click',tabId:'history-tab',ref:'submit',
           expectedDocumentId:first.documentId,expectedUrl:first.url,observationReceipt:first.observationReceipt}));
@@ -241,7 +240,7 @@ for(const page of pages){
     const delivered=requests[1].messages.find(message=>message.role==='tool');
     assert.ok(delivered,'the provider receives the actual browser tool result');
     const observed=JSON.parse(delivered.content);assertPageFacts(observed,browser);
-    assert.ok(observed.taskCapacity);
+    assert.equal(observed.taskCapacity,undefined);
     assert.equal(observed.actionDispatched,true);
     assert.equal(observed.inputDispatched,true);
     assert.ok(JSON.stringify(requests[0].messages).includes(marker),'explicit attached-file prompt delivery remains intact');

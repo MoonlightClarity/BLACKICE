@@ -34,7 +34,7 @@ try{
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  await stage('driver-init');
- driver=await bounded(new ElectronBrowserDriver({dataDir:root,downloadDir:path.join(root,'downloads'),maxTaskTabs:2,maxLiveTabs:3,liveSurface:true,createSurfaceWindow:options=>createLiveBrowserWindow({BaseWindow,WebContentsView,options})}).init(),12000,'driver init');
+ driver=await bounded(new ElectronBrowserDriver({dataDir:root,downloadDir:path.join(root,'downloads'),maxLiveTabs:2,liveSurface:true,createSurfaceWindow:options=>createLiveBrowserWindow({BaseWindow,WebContentsView,options})}).init(),12000,'driver init');
  const owner={taskId:'fixture-task',nodeId:'agent',runId:'r1'};
  const open=part=>bounded(driver.perform({action:'open',url:'http://127.0.0.1:'+server.address().port+part},{owner}),16000,'open '+part);
  await stage('open-feed-one');

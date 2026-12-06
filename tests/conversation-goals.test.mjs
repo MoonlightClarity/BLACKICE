@@ -370,6 +370,85 @@ test('ordinary private Chat Goal can continue a progress report on its existing 
   assert.equal(finished.events.filter(e=>e.data?.text==='Both checked.').length,1);
 });
 
+
+for (const useGoal of [false, true]) test('native browser completion reviews delivered, still-owned task pages once in '+(useGoal?'Goal':'Chat'), async t => {
+  const tabs = [], downloads = [], actions = [];
+  const browser = {
+    status: () => ({available:true, contained:true, tabs, downloads}),
+    async perform(args, {owner}) {
+      actions.push(args.action);
+      if (args.action === 'close') {
+        tabs.splice(tabs.findIndex(tab => tab.tabId === args.tabId), 1);
+        return {closed:true};
+      }
+      const tabId = args.tabId || args.url.split('/').at(-1);
+      if (args.action === 'open') tabs.push({tabId, owner, documentId:tabId+'-doc', url:args.url});
+      const tab = tabs.find(item => item.tabId === tabId);
+      return {...tab, frames:[{frame:'main',documentId:tab.documentId,url:tab.url,elements:[],text:'Fixture result recorded'}]};
+    },
+  };
+  const {engine,runtime} = await fixture(t, async opts => {
+    const run = [...engine.runs.values()].at(-1);
+    const candidate = {turnId:'first', output:'The requested form is ready to submit.', signal:opts.signal};
+    const call = (action, tabId) => ({name:'relay_browser',callId:action+'-'+tabId,
+      arguments:{action,browser:'relay',...(action==='open'?{url:'https://fixture.test/'+tabId}:{tabId})}});
+    async function perform(action, tabId, deliver=true) {
+      const request = call(action, tabId), result = await opts.onToolCall(request);
+      assert.equal(result.success, true, result.contentItems?.[0]?.text);
+      if (deliver) opts.onToolResultDelivered({call:request,result});
+      return result;
+    }
+    assert.equal(await opts.onBeforeFinal(candidate),null);
+    await perform('open','old-page',false);
+    await perform('read','old-page');
+    assert.equal(await opts.onBeforeFinal(candidate),null,'read-only revisits do not trigger a review');
+    await perform('open','hub');
+    await perform('open','receipt');
+    const receipt = tabs.find(tab=>tab.tabId==='receipt'), hub = tabs.find(tab=>tab.tabId==='hub');
+    receipt.uncertainEffects = true;
+    tabs.find(tab=>tab.tabId==='old-page').owner = {...hub.owner,nodeId:'conversation'};
+    hub.inUse=true;
+    assert.equal(await opts.onBeforeFinal(candidate),null,'another node, marks and uncertain receipts are excluded');
+    hub.inUse=false; downloads.push({tabId:'hub',status:'downloading'});
+    assert.equal(await opts.onBeforeFinal(candidate),null);
+    downloads.length=0;
+    assert.equal(await opts.onBeforeFinal({...candidate,incomplete:true}),null);
+    assert.equal(await opts.onBeforeFinal({...candidate,output:'Please confirm which form to use.'}),null);
+    const decision = await opts.onBeforeFinal(candidate);
+    assert.equal(decision?.continue,true);
+    assert.match(decision.prompt,/\["hub"\]/);
+    assert.match(decision.prompt,/Continue authorized work you can complete now/);
+    assert.doesNotMatch(decision.prompt,/old-page|receipt|fixture\.test/);
+    assert.equal(decision.isStillAdmitted(),true);
+    hub.documentId='changed-document';
+    assert.equal(decision.isStillAdmitted(),false,'a later navigation invalidates the recommendation');
+    hub.documentId='hub-doc';
+    run.nodes.agent.pendingDirections=[{text:'Stop now'}];
+    assert.equal(decision.isStillAdmitted(),false);
+    run.nodes.agent.pendingDirections=[];
+    assert.equal(decision.isStillAdmitted(),true);
+    assert.equal(await opts.onBeforeFinal({...candidate,turnId:'second'}),null,'one review even if the agent preserves a page');
+    opts.onEvent({type:'delta',itemId:'draft',delta:'Premature draft'});
+    opts.onEvent({type:'planning.continuation',pass:1});
+    await perform('close','hub');
+    assert.deepEqual(tabs.map(tab=>tab.tabId),['old-page','receipt']);
+    if (useGoal) assert.equal((await report(opts,'complete')).result.success,true);
+    opts.onEvent({type:'message',phase:'final_answer',text:'Final result',itemId:'final'});
+    return {output:'Final result',threadId:'browser-review-thread'};
+  }, {engine:{browser},goals:{continuationDelayMs:60000}});
+  const status = runtime.status.bind(runtime);
+  runtime.status=()=>({...status(),isolatedHistory:true});
+  const workflow = {...graph(),id:'mission_chat_browser_review',description:'A focused task started from Mission.'};
+  const task = 'Submit the fixture form and report its result.';
+  const first = engine.startRun({workflow,input:{task,...(useGoal?{goal:{objective:task}}:{})}});
+  await waitFor(()=>engine.getRun(first.id).settled);
+  const finished=engine.getRun(first.id);
+  assert.equal(finished.status,'completed',JSON.stringify(finished.nodes.agent.error||finished.error||{}));
+  assert.equal(actions.filter(action=>action==='close').length,1);
+  assert.equal(finished.events.filter(event=>event.data?.delta==='Premature draft').length,0);
+  assert.equal(finished.events.filter(event=>event.data?.text==='Final result').length,1);
+});
+
 test('goals have no implicit budget and reject invalid authored limits', () => {
   assert.deepEqual(validateGoalInput({objective:'Finish the work'}),{objective:'Finish the work',maxTurns:null,maxMinutes:null,completionMode:'objective',completionCriteria:[]});
   assert.throws(() => validateGoalInput({objective:'x',maxTurns:0}),/positive/);

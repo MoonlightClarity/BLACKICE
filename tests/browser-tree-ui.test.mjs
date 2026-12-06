@@ -6,7 +6,7 @@ import {renderObserveBrowserTree} from '../public/observe-ui.mjs';
 import {planningDOM} from './fixture-planning-dom.mjs';
 
 const page=(tabId,folderId,parentTabId=null,extra={})=>({tabId,folderId,parentTabId,title:'Page '+tabId,url:'https://'+tabId+'.example.test/',browser:'relay',visible:false,canShow:false,...extra});
-const inventory=()=>({available:true,browsers:{relay:{available:true}},activeTab:'one',folders:[{id:'personal',name:'Personal',kind:'user'},{id:'research',name:'Release research',kind:'task',taskId:'task-a'},{id:'other',name:'Other work',kind:'user'}],tabs:[page('one','personal'),page('two','research'),page('three','research','two',{suspended:true}),page('four','other')],capacity:{live:3,maxLive:32,saved:4,maxSaved:256,perTaskLive:8}});
+const inventory=()=>({available:true,browsers:{relay:{available:true}},activeTab:'one',folders:[{id:'personal',name:'Personal',kind:'user'},{id:'research',name:'Release research',kind:'task',taskId:'task-a'},{id:'other',name:'Other work',kind:'user'}],tabs:[page('one','personal'),page('two','research'),page('three','research','two',{suspended:true}),page('four','other')],capacity:{live:3,maxLive:32,saved:4,maxSaved:256}});
 const flatten=nodes=>nodes.flatMap(node=>[node.tabId,...flatten(node.children)]);
 
 test('folder tree preserves parent relationships, task identity, live counts and suspended history',()=>{

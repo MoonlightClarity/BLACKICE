@@ -91,7 +91,17 @@ function snapshotPage(key, prefix, query) {
       const style = getComputedStyle(el), rect = el.getBoundingClientRect();
       if (style.display === 'none' || style.visibility === 'hidden' || el.getAttribute('aria-hidden') === 'true') continue;
       const role = el.getAttribute('role') || ({ A: 'link', BUTTON: 'button', INPUT: ['checkbox','radio'].includes(el.type) ? el.type : 'textbox', TEXTAREA: 'textbox', SELECT: 'combobox', SUMMARY: 'button' }[el.tagName]) || (/^H[1-6]$/.test(el.tagName) ? 'heading' : el.isContentEditable ? 'textbox' : '');
-      const interactive = (rect.width > 0 || rect.height > 0) && (!!role || el.tabIndex >= 0 || el.tagName === 'CANVAS');
+      let roleControl = !!role;
+      if (role === 'log' || role === 'status') {
+        // Keep live-region text in the reading and require a separate affordance for a ref.
+        const scrolls = (['auto','scroll','overlay'].includes(style.overflowY) && el.scrollHeight > el.clientHeight + 1)
+          || (['auto','scroll','overlay'].includes(style.overflowX) && el.scrollWidth > el.clientWidth + 1);
+        roleControl = ['BUTTON','INPUT','SELECT','TEXTAREA','SUMMARY'].includes(el.tagName)
+          || (el.tagName === 'A' && el.hasAttribute('href')) || el.hasAttribute('tabindex') || el.isContentEditable
+          || typeof el.onclick === 'function' || scrolls
+          || (style.cursor === 'pointer' && style.pointerEvents !== 'none' && (!el.parentElement || getComputedStyle(el.parentElement).cursor !== 'pointer'));
+      }
+      const interactive = (rect.width > 0 || rect.height > 0) && (roleControl || el.tabIndex >= 0 || el.tagName === 'CANVAS');
       if (interactive) {
         const labelled = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => document.getElementById(id)?.textContent || '').join(' ');
         const name = normalize(el.getAttribute('aria-label') || labelled || (el.labels ? [...el.labels].map(label => label.textContent).join(' ') : '') || el.getAttribute('placeholder') || el.innerText || el.getAttribute('title') || el.getAttribute('alt')).slice(0, 300);
@@ -187,9 +197,8 @@ function scrollDocument(argument) {
 }
 
 export class FirefoxBiDiDriver extends EventEmitter {
-  constructor({ endpoint, profileName = 'Existing Firefox profile', profileSource = 'existing-profile', timeoutMs = 25000, maxTabs = 8, WebSocketClass, onClose } = {}) {
-    super(); this.connection = new BiDiConnection(endpoint, { timeoutMs, WebSocketClass }); this.profileName = profileName; this.profileSource = profileSource; this.timeoutMs = timeoutMs; this.maxTabs = maxTabs; this.tabs = new Map(); this.contextOwners=new Map();this.ownedTabs = new Set();this.uncertainInputs=new Set();this.operations=new Set();this.lifetime=new AbortController();this.activeTab = null; this.key = `__relay_bidi_${randomUUID().replaceAll('-','')}`; this.closed = false; this.onClose = onClose;
-    if(!Number.isInteger(maxTabs)||maxTabs<1||maxTabs>32)throw fail('Firefox task tab limit must be between 1 and 32.','BROWSER_VALIDATION');
+  constructor({ endpoint, profileName = 'Existing Firefox profile', profileSource = 'existing-profile', timeoutMs = 25000, WebSocketClass, onClose } = {}) {
+    super(); this.connection = new BiDiConnection(endpoint, { timeoutMs, WebSocketClass }); this.profileName = profileName; this.profileSource = profileSource; this.timeoutMs = timeoutMs; this.tabs = new Map(); this.contextOwners=new Map();this.ownedTabs = new Set();this.uncertainInputs=new Set();this.operations=new Set();this.lifetime=new AbortController();this.activeTab = null; this.key = `__relay_bidi_${randomUUID().replaceAll('-','')}`; this.closed = false; this.onClose = onClose;
     this.connection.on('closed', error => { this.connected = false;for(const tab of this.tabs.values())tab.refs.clear();this.lifetime.abort(error); this.emit('changed'); });
     this.connection.on('event', event => {
       const context = event.params?.context;
@@ -296,7 +305,6 @@ export class FirefoxBiDiDriver extends EventEmitter {
     let tab;
     if (args.action === 'open') {
       const url = browserURL(args.url); await this.refreshTabs(signal);
-      if (this.ownedTabs.size >= this.maxTabs) throw fail(`Use at most ${this.maxTabs} Firefox task tabs. Close a test tab first.`, 'BROWSER_VALIDATION');
       const created = await this.connection.send('browsingContext.create', { type: 'tab', background: true }, { signal });
       if(typeof created?.context!=='string')throw fail('Firefox did not return a new tab identity.','BROWSER_PROTOCOL');
       tab = this.newTab(created.context,'about:blank'); this.tabs.set(tab.tabId, tab); this.ownedTabs.add(tab.tabId); this.activeTab = tab.tabId;

@@ -52,6 +52,8 @@ See [API providers](docs/API-PROVIDERS.md), [local models](docs/local-models.md)
 | **Runtime** | Edit common instructions, execution guidance, skills, and model-facing internal tool definitions. |
 | **Config** | Manage models, the working folder, GitHub CLI, passwords, storage, troubleshooting, and incoming app connections. |
 
+In the Chat sidebar, choose **Archive all** to archive eligible active conversations across folders. To choose a subset, enter selection mode. **Select all** includes chats in every folder in the current history view, even when a search is active. **Select all except current** keeps the open conversation out of the selection.
+
 Goals live inside chats. Use **Turn off** to pause a Goal and **Turn on** to resume it. A stop time does not reset when you resume. Once it passes, BLACKICE stops starting new work and requests cancellation of work in progress. An action already sent to a website or program may still finish. See the [Goal guide](docs/GOAL-MODE.md).
 
 Older saved schedules and their results are available under **Config → Storage & Data → Schedule history**. The separate Cronjobs executor, automatic Planning/Directory orchestration, and in-chat Tasks mode are retired. Saved conversations, Goals, compaction, and context archives remain available.
@@ -168,6 +170,10 @@ Implementation lives in `lib/`, the desktop host in `desktop/`, the interface in
 | Diagnosing settings that do not persist | [Persistence diagnostics](docs/persistence-diagnostics.md) |
 | Current release changes and verification limits | [Release notes](RELEASE-NOTES.md) |
 | Bundled component attribution | [Third-party notices](THIRD-PARTY-NOTICES.md) |
+
+## Still in active development
+
+On long browsing tasks, agents can revisit a finished page or spend several turns on a control. Work continues on recognizing when a page is finished and making progress across sites.
 
 ## Status and license
 

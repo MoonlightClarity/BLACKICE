@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.118 - Bulk chat archiving and browser tab management
+
+- The Chat sidebar adds **Archive all**, **Select all** and **Select all except current** across folders. A bulk archive sends one request and refreshes the sidebar when the batch finishes.
+- The browser can open more than eight task pages. A close receipt verifies that the exact page has left the browser. Chat agents receive a close action on eligible working pages. In ordinary native Codex chats and Goals, the agent can also review the pages it used once before its final reply.
+- Screen-reader announcements stay readable in browser observations. The agent can target interactive controls inside them, including options in searchable form fields.
+
 ## BLACKICE 2.40.117 - Goal completion after a later tool result
 
 - A Goal now tells the current Chat turn when a later tool result invalidates its pending completion report. The agent can recheck the objective and confirm completion in that turn after its remaining work, including browser tab housekeeping.

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DirectExecutionAPI } from '../lib/direct-execution-api.mjs';
 import { ChatGPTConnector } from '../lib/chatgpt-connector.mjs';
-import { BROWSER_TOOL } from '../lib/browser.mjs';
+import { BROWSER_TOOL, BrowserWorkspace, createBrowserToolHandler } from '../lib/browser.mjs';
 import * as cleanupPolicy from '../lib/browser-cleanup-policy.mjs';
 
 const { BROWSER_CLEANUP_PROTOCOL } = cleanupPolicy;
@@ -58,6 +58,47 @@ test('native and direct browser cleanup share preservation rules with their own 
   for (const required of ['incrementally', 'newChildTabs', 'navigate', 'relay_browser', 'action:"close"', 'action:"tabs"', 'native tool result', 'verify removal', 'already absent', 'inUse', 'your own', 'personal/pre-existing', 'foreign', 'empty']) assert.ok(native.includes(required), required);
   assert.doesNotMatch(native, /blackice_browser_action|blackice_get_job/);
   assert.doesNotMatch(BROWSER_CLEANUP_PROTOCOL, /relay_browser|native tool result/);
+});
+
+test('task cleanup distinguishes actual removal from a page leaving the task view', async t => {
+  const owner = {taskId:'application-goal', runId:'second-turn', nodeId:'agent'};
+  const pages = [
+    {tabId:'finished', owner}, {tabId:'unfinished', owner},
+    {tabId:'personal', humanCreated:true}, {tabId:'handed-back', owner}
+  ];
+  const status = () => ({available:true, contained:true, tabs:pages.map(tab => ({...tab}))});
+  const driver = {status, async perform(args) {
+    if (args.action === 'close') {
+      const index = pages.findIndex(tab => tab.tabId === args.tabId);
+      if (args.tabId === 'handed-back') pages[index].owner = null;
+      else pages.splice(index, 1);
+    }
+    if (args.action === 'snapshot') return {tabId:args.tabId, url:'https://example.test/record', documentId:'doc', frames:[]};
+    return status();
+  }};
+  const browser = new BrowserWorkspace({driver});
+  t.after(() => browser.close());
+  const handler = createBrowserToolHandler({browser, owner});
+  const call = args => handler({name:'relay_browser', arguments:{browser:'relay', ...args}});
+  const first = await call({action:'tabs'});
+  assert.equal(first.success, true);
+  assert.match(JSON.parse(first.contentItems[0].text).cleanupGuidance, /close task-created pages/);
+  assert.equal(pages.length, 4);
+  const inspect = async tabId => {
+    const snapshot = await call({action:'snapshot',tabId});
+    assert.equal(snapshot.success, true, snapshot.contentItems[0].text);
+    return JSON.parse(snapshot.contentItems[0].text);
+  };
+  assert.deepEqual((await inspect('finished')).pageCleanup.closeCall, {action:'close',browser:'relay',tabId:'finished'});
+  pages[1].uncertainEffects = true;
+  assert.equal((await inspect('unfinished')).pageCleanup, undefined);
+  const result = await call({action:'close',tabId:'finished'});
+  assert.equal(result.success, true);
+  assert.deepEqual(JSON.parse(result.contentItems[0].text).closeReceipt,{tabId:'finished',verifiedAbsent:true});
+  const retained = await call({action:'close',tabId:'handed-back'});
+  assert.equal(retained.success, false);
+  assert.match(retained.contentItems[0].text, /BROWSER_CLOSE_UNCONFIRMED/);
+  assert.deepEqual(pages.map(tab=>tab.tabId), ['unfinished','personal','handed-back']);
 });
 
 test('host completion status reaches both worker and node browser finalizers', async () => {

@@ -99,7 +99,7 @@ test('direct browser capacity recovery uses actions from its attached tools', as
   const browser = new BrowserWorkspace({ driver: {
     status: () => ({ available: true, contained: true, tabs: [] }),
     perform: async args => {
-      if (args.action === 'open') throw Object.assign(new Error('Task page capacity reached.'), { code: 'BROWSER_TASK_TAB_LIMIT', actionDispatched: false });
+      if (args.action === 'open') throw Object.assign(new Error('Live page capacity reached.'), { code: 'BROWSER_LIVE_LIMIT', actionDispatched: false });
       if (args.action === 'tabs') return { tabs: [] };
       throw new Error('Unexpected fixture browser action');
     }
@@ -110,7 +110,7 @@ test('direct browser capacity recovery uses actions from its attached tools', as
   const job = await settle(api, admitted.jobId);
   assert.equal(job.status, 'failed');
   const result = JSON.parse(job.result.text.text);
-  assert.equal(result.code, 'BROWSER_TASK_TAB_LIMIT');
+  assert.equal(result.code, 'BROWSER_LIVE_LIMIT');
   assert.equal(result.actionDispatched, false);
   assert.doesNotMatch(result.error, /relay_browser|\{"action"/);
   const attached = api.tools(client);
