@@ -52,13 +52,14 @@ const projectHistoricalBrowserContracts = (tools, canonicalTools) => withoutDesc
   }
   const previous = withoutDescriptions(frozenCatalog.tools.find(item => item.name === tool.name).inputSchema);
   if (tool.name === 'blackice_browser_read') {
-    const { operation, recordingId, atMs, view, pdfCursor, ...properties } = tool.inputSchema.properties;
+    const { operation, recordingId, atMs, eventSequence, view, pdfCursor, ...properties } = tool.inputSchema.properties;
     assert.deepEqual(properties.action, { ...previous.properties.action,
       enum: [...previous.properties.action.enum, 'recording'] }, 'Only recording is added to read actions');
     assert.deepEqual(previous.properties.operation, { const: 'status' }, 'The legacy read operation permitted protection status only');
-    assert.deepEqual(operation, { enum: ['status', 'events', 'frame'] }, 'Recording inspection remains read-only');
+    assert.deepEqual(operation, { enum: ['status', 'events', 'frame', 'review'] }, 'Recording inspection remains read-only');
     assert.deepEqual(recordingId, reviewedRecordingFields.recordingId);
     assert.deepEqual(atMs, reviewedRecordingFields.atMs);
+    assert.deepEqual(eventSequence, { type: 'integer', minimum: 1 });
     assert.deepEqual(view, { type: 'string', enum: ['text', 'structure'] }, 'Snapshot views retain structure and the reviewed explicit default-text alias');
     assert.deepEqual(pdfCursor, {
       type: 'object', additionalProperties: false, required: ['documentId', 'startPage', 'startChar'],
@@ -72,6 +73,7 @@ const projectHistoricalBrowserContracts = (tools, canonicalTools) => withoutDesc
       reviewedRecordingBranch('status', ['recordingId']),
       reviewedRecordingBranch('events', ['recordingId', 'after', 'limit'], ['recordingId']),
       reviewedRecordingBranch('frame', ['recordingId', 'atMs'], ['recordingId']),
+      reviewedRecordingBranch('review', ['recordingId', 'eventSequence'], ['recordingId']),
       { type: 'object', properties: { action: { const: 'snapshot' }, pdfCursor: false } },
       { type: 'object', properties: { action: { const: 'read' }, view: false } },
       { type: 'object', properties: {
