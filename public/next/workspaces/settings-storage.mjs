@@ -1,3 +1,5 @@
+import { createContextCleanup } from './settings-context-cleanup.mjs';
+
 const size = bytes => {
   if (!Number.isFinite(bytes) || bytes < 0) return 'Unavailable';
   if (bytes < 1024) return bytes + ' B';
@@ -67,6 +69,7 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
     '<p class="next-help">Applies to temporary diagnostics and troubleshooting files. Your chats, workspace files, action history, passwords, and browser data stay saved.</p>',
     '<div class="next-row"><button type="button" id="storage-save-policy">Save preference</button>',
     '<span class="next-help" id="storage-policy-feedback" role="status"></span></div></div></section>',
+    '<section class="next-card" id="storage-context-cutoff"></section>',
     '<details class="next-card storage-delete" id="storage-delete"><summary>Delete saved data</summary>',
     '<div class="storage-delete-body"><p class="next-help">Choose categories or individual workspace items to remove. Their contents will be permanently deleted on the next startup of BLACKICE. You can cancel a scheduled cleanup before it starts.</p>',
     '<div id="storage-categories" class="storage-removal-list"></div>',
@@ -81,7 +84,8 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
   const $ = id => mount.querySelector('#' + id);
 
   // Each task gets a separate view. Navigation never selects data or writes a setting.
-  const sections=[['usage','Usage',['storage-overview','storage-saved-usage']],['workspace','Workspace files',['storage-workspace-panel']],['automatic','Automatic cleanup',['storage-automatic']],['delete','Delete saved data',['storage-delete']],['history','Cleanup history',['storage-history']]];
+  const sections=[['usage','Usage',['storage-overview','storage-saved-usage']],['workspace','Workspace files',['storage-workspace-panel']],['automatic','Automatic cleanup',['storage-automatic']],['delete','Delete saved data',['storage-context-cutoff','storage-delete']],['history','Cleanup history',['storage-history']]];
+  const contextCleanup = createContextCleanup({ mount: $('storage-context-cutoff'), api, formatSize: size, onDeleted: refresh });
   const navigation=mount.ownerDocument.createElement('nav');
   navigation.className='next-settings-sections';navigation.setAttribute('role','tablist');navigation.setAttribute('aria-label','Storage and data');
   const notices=mount.ownerDocument.createElement('div');
@@ -108,6 +112,7 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
   function selectView(id){
     if(!views.has(id))return;
     for(const [name,panel] of views){panel.hidden=name!==id;const button=$('storage-tab-'+name);button.setAttribute('aria-selected',String(name===id));button.tabIndex=name===id?0:-1;}
+    contextCleanup.setVisible(id === 'delete');
     if(id==='delete')$('storage-delete').open=true;
   }
   const reviewWorkspace=mount.ownerDocument.createElement('button');reviewWorkspace.type='button';reviewWorkspace.id='storage-review-workspace-selection';reviewWorkspace.textContent='Review selected files for deletion';

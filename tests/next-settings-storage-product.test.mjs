@@ -311,3 +311,79 @@ test('a folder scan failing after a tab switch stays visible and clears after re
  await d.click('#storage-tab-workspace');await d.click('#storage-workspace-open');await until(()=>d.$('#storage-workspace-notice').hidden);
  assert.deepEqual(d.posts(),[]);
 });
+
+test('dated context cleanup previews local midnight and deletes only the reviewed archives', async t => {
+  const previewRoute = '/api/storage/context-retention/preview';
+  const applyRoute = '/api/storage/context-retention/apply';
+  const result = { eligibleCount: 3, eligibleBytes: 4096, recoverableBytes: 2048, protectedCount: 1 };
+  const d = await setup(t, { beforeApi: (route, method, body) => {
+    if (route === previewRoute) return { ...result, beforeDate: body.beforeDate, previewId: 'review-3' };
+    if (route === applyRoute) return { deletedCount: 2, deletedBytes: 3500, recoveredBytes: 1024, protectedCount: 2 };
+  } });
+  await d.click('#storage-tab-delete');
+  assert.equal(d.$('#context-cutoff-date').getAttribute('type'), 'date');
+  assert.equal(d.$('#context-cutoff-preview').disabled, true);
+  await d.input('#context-cutoff-date', '2020-02-31');
+  assert.equal(d.$('#context-cutoff-preview').disabled, true);
+  await d.input('#context-cutoff-date', '2020-03-08');
+  await d.click('#context-cutoff-preview');
+  assert.deepEqual(d.posts().map(call => [call.route, call.body]), [[previewRoute, {
+    beforeDate: '2020-03-08', timezoneOffsetMinutes: new Date(2020, 2, 8).getTimezoneOffset()
+  }]]);
+  assert.match(d.$('#context-cutoff-status').textContent, /3 archives.*4 KiB.*2 KiB.*1/);
+  assert.equal(d.$('#context-cutoff-apply').textContent, 'Delete 3 archives');
+  await d.input('#context-cutoff-date', '2020-03-09');
+  assert.equal(d.$('#context-cutoff-apply').hidden, true);
+  await d.click('#context-cutoff-apply');
+  assert.equal(d.posts().length, 1);
+  await d.click('#context-cutoff-preview');
+  await d.click('#context-cutoff-apply');
+  assert.deepEqual(d.posts().slice(-1).map(call => [call.route, call.body]), [[applyRoute, { previewId: 'review-3' }]]);
+  assert.match(d.$('#context-cutoff-status').textContent, /Deleted 2 archives.*Space recovered: 1 KiB.*2/);
+  assert.equal(d.$('#context-cutoff-apply').hidden, true);
+  assert.equal(d.posts().some(call => call.route === '/api/storage/cleanup'), false);
+});
+
+test('context cleanup includes today on request and discards stale previews and duplicate deletions', async t => {
+  const first = deferred(), applying = deferred();
+  let previews = 0, applies = 0;
+  const d = await setup(t, { beforeApi: async (route, method, body) => {
+    if (route.endsWith('/context-retention/preview')) {
+      if (++previews === 1) await first.promise;
+      return { previewId: 'review-' + previews, beforeDate: body.beforeDate, eligibleCount: 1,
+        eligibleBytes: 2048, recoverableBytes: 1024, protectedCount: 0 };
+    }
+    if (route.endsWith('/context-retention/apply')) {
+      applies++;
+      await applying.promise;
+      throw Error('Preview expired.');
+    }
+  } });
+  await d.click('#storage-tab-delete');
+  await d.click('#context-cutoff-today');
+  const end = new Date();
+  end.setDate(end.getDate() + 1);
+  const expectedDate = [end.getFullYear(), ...[end.getMonth() + 1, end.getDate()].map(n => String(n).padStart(2, '0'))].join('-');
+  assert.equal(d.$('#context-cutoff-date').value, expectedDate);
+  assert.equal(d.posts().length, 0);
+  const pending = d.click('#context-cutoff-preview');
+  await until(() => previews === 1);
+  await d.input('#context-cutoff-date', '2020-01-01');
+  first.resolve();
+  await pending;
+  assert.equal(d.$('#context-cutoff-apply').hidden, true);
+  await d.click('#context-cutoff-preview');
+  const deleting = d.click('#context-cutoff-apply');
+  await until(() => applies === 1);
+  await d.click('#context-cutoff-apply');
+  assert.equal(applies, 1);
+  applying.resolve();
+  await deleting;
+  assert.match(d.$('#context-cutoff-status').textContent, /Preview expired.*Preview again/);
+  assert.equal(d.$('#context-cutoff-apply').disabled, true);
+  await d.click('#context-cutoff-preview');
+  await d.click('#storage-tab-usage');
+  await d.click('#storage-tab-delete');
+  assert.equal(d.$('#context-cutoff-apply').hidden, true);
+  assert.equal(d.$('#context-cutoff-date').value, '');
+});
