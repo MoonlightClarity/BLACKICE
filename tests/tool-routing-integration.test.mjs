@@ -32,7 +32,11 @@ test('browser guidance exposes proactive recording and structure only when the a
   const guidance=capabilityGuidance([BROWSER_TOOL,contextTool]);
   assert.match(guidance,/Before multi-step form input/);
   assert.match(guidance,/recording.*verification or recovery/);
-  assert.match(guidance,/recordingId.*events.*frame.*atMs/);
+  assert.match(guidance,/recordingId.*one recording review call.*events.*frame.*atMs/);
+  const olderRecorder=structuredClone(BROWSER_TOOL);
+  olderRecorder.inputSchema.properties.operation.enum=olderRecorder.inputSchema.properties.operation.enum.filter(operation=>operation!=='review');
+  assert.doesNotMatch(capabilityGuidance([olderRecorder]),/one recording review call/);
+  assert.match(capabilityGuidance([olderRecorder]),/events and frame atMs/);
   assert.match(guidance,/status after an uncertain recording reply/);
   assert.match(guidance,/view:"structure"/);
   assert.match(guidance,/structure node IDs/);

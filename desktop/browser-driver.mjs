@@ -553,13 +553,17 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
           const interactionRegion = containingRegion(el);
           const linkDescription = el.tagName === 'A' ? describeLink?.(el) : undefined;
           items.push({ ref, ...(el === focusedElement ? { focused: true } : {}), ...(interactionRegion ? { interactionRegion } : {}), pointerObservation: observePointer(el, box, labelSurface), dialogContext: dialogContext(el), ...(uploadOnly ? { uploadOnly: true, hidden: true } : {}), role: role || (editor ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : scrollable ? 'scroll-region' : 'element'), name: label, ...(fieldContext ? { fieldContext } : {}), ...(linkDescription ? { linkDescription } : {}), tag: el.tagName.toLowerCase(), ...(scrollable ? { scrollable: true, scroll: { x: el.scrollLeft, y: el.scrollTop, maxX: Math.max(0, el.scrollWidth - el.clientWidth), maxY: Math.max(0, el.scrollHeight - el.clientHeight) } } : {}), ...(el.type ? { type: el.type } : {}), ...(required === undefined ? {} : { required }), ...(value === undefined ? {} : { value: value.slice(0, 300) }), disabled: Boolean(el.disabled || el.matches?.(':disabled') || el.getAttribute('aria-disabled') === 'true'), ...(el.tagName === 'INPUT' && ['radio','checkbox'].includes(el.type) && typeof el.checked === 'boolean' ? { checked: el.checked } : {}),
+            ...(el.tagName === 'INPUT' && ['checkbox','radio'].includes(el.type) && el.willValidate &&
+              typeof el.validity?.valueMissing === 'boolean' ? {valueMissing:el.validity.valueMissing,
+                ...(el.type === 'radio' && el.name && el.name.length <= 200 ? {radioGroup:el.name} : {})} : {}),
             ...(!(el.tagName==='INPUT' && ['checkbox','radio'].includes(el.type)) && ['true','false'].includes(ariaChecked) ? {checked:ariaChecked==='true'} : {}),
             ...(role==='checkbox' && ariaChecked==='mixed' && el.tagName!=='INPUT' ? {checked:'mixed'} : {}),
             ...(['true','false'].includes(ariaSelected) ? {selected:ariaSelected==='true'} : {}),
             ...(maxLength === undefined ? {} : { maxLength }),
             ...((['INPUT','TEXTAREA'].includes(el.tagName) && el.readOnly===true) || ariaReadOnly==='true' ? {readOnly:true} : ariaReadOnly==='false' ? {readOnly:false} : {}),
             ...(el.tagName === 'SELECT' && el.type === 'select-one' && Number.isSafeInteger(el.selectedIndex) ? { selectedIndex: el.selectedIndex } : {}),
-            ...(['INPUT','SELECT','TEXTAREA','BUTTON'].includes(el.tagName) && typeof el.form?.id === 'string' && el.form.id && el.form.id.length <= 200 ? { formId: el.form.id } : {}), ...(el.getAttribute('aria-expanded') ? { expanded: el.getAttribute('aria-expanded') } : {}), ...(el.tagName === 'A' ? { href: el.href } : {}), ...(el.tagName === 'SELECT' ? { options: [...el.options].slice(0, 80).map(o => ({ value: o.value, label: o.label })) } : {}) });
+            ...(['INPUT','SELECT','TEXTAREA','BUTTON'].includes(el.tagName) && el.form ?
+              (el.form.id && el.form.id.length <= 200 ? { formId: el.form.id } : { hasFormOwner: true }) : {}), ...(el.getAttribute('aria-expanded') ? { expanded: el.getAttribute('aria-expanded') } : {}), ...(el.tagName === 'A' ? { href: el.href } : {}), ...(el.tagName === 'SELECT' ? { options: [...el.options].slice(0, 80).map(o => ({ value: o.value, label: o.label })) } : {}) });
         }
       }
       for (const node of el.childNodes) if (node.nodeType === 3 && !hiddenByClosedDetails(node)) {

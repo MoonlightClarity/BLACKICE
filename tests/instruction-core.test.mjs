@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BLACKICE_HARNESS_INSTRUCTIONS } from '../lib/harness-identity.mjs';
 import { analyticalMethodInstructions } from '../lib/analytical-method.mjs';
-import { EXECUTION_COMPLETION_RULE } from '../lib/task-completion-guidance.mjs';
+import { CRITICAL_PATH_GUIDANCE, EXECUTION_COMPLETION_RULE } from '../lib/task-completion-guidance.mjs';
 import { capabilityGuidance } from '../lib/tool-routing.mjs';
 
 const tool = (name, actions = [], properties = {}) => ({ name, inputSchema: { properties: { action: { enum: actions }, ...properties } } });
@@ -44,6 +44,24 @@ test('common Instructions serve user authority and calibrate effort across tasks
  "complete independent steps now",
  "Act on the best supported answer without demanding exhaustive proof"
 ])assert.ok(BLACKICE_HARNESS_INSTRUCTIONS.includes(expected),expected);
+});
+
+test('operational routing carries discovery through to an action across task types and modes', async () => {
+  const { directTaskContractInterpretation } = await import('../lib/direct-task-guidance.mjs');
+  for (const planningMode of ['on', 'off']) {
+    for (const attached of [[tool('relay_workspace', ['read', 'write'])], [tool('relay_browser', ['snapshot', 'click'])]]) {
+      const routing = capabilityGuidance(attached, {planningMode});
+      assert.ok(routing.includes(CRITICAL_PATH_GUIDANCE));
+    }
+  }
+  assert.ok(directTaskContractInterpretation({contract: {}}).decisionGuidance.includes(CRITICAL_PATH_GUIDANCE));
+  const desktop = capabilityGuidance([tool('relay_desktop', ['screenshot', 'inspect', 'invoke'])]);
+  assert.match(desktop, /visually ambiguous/);
+  assert.doesNotMatch(desktop, /recording review/);
+  const readOnly = capabilityGuidance([tool('relay_desktop', ['inspect'])]);
+  assert.doesNotMatch(readOnly, /current screenshot/);
+  assert.ok(!capabilityGuidance([]).includes(CRITICAL_PATH_GUIDANCE));
+  assert.match(CRITICAL_PATH_GUIDANCE, /user requested comparison or broader coverage/);
 });
 
 test('local file routing follows the attached schema instead of advertising a retired find action', () => {

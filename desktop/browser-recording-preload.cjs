@@ -60,7 +60,7 @@ function mediaEvent(video, type, action, accept = () => true) {
     try { action(); } catch (error) { clean(); reject(error); }
   });
 }
-async function frame({ fileUrl, atMs }) {
+async function frame({ fileUrl, atMs, reviewAtMs }) {
   const video = document.createElement('video'), canvas = document.createElement('canvas');
   video.muted = true; video.preload = 'auto';
   document.body.append(video);
@@ -72,17 +72,40 @@ async function frame({ fileUrl, atMs }) {
       await mediaEvent(video, 'durationchange', () => { video.currentTime = 1e10; }, () => Number.isFinite(video.duration));
     }
     if (!video.videoWidth || !video.videoHeight || !(video.duration > 0)) throw Error('The saved file has no decodable video frames.');
-    const target = Math.min(atMs / 1000, video.duration);
-    if (Math.abs(video.currentTime - target) > 0.0001) await mediaEvent(video, 'seeked', () => { video.currentTime = target; });
-    else if (video.seeking) await mediaEvent(video, 'seeked', () => {});
-    else if (video.readyState < 2) await mediaEvent(video, 'loadeddata', () => {});
-    video.pause();
-    const scale = Math.min(1, 1600 / video.videoWidth);
-    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
-    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    const compare = reviewAtMs !== undefined, samples = [];
+    const labels = ['Before', 'During', 'After', 'Later'];
+    for (const [i, requestedTimeMs] of (reviewAtMs || [atMs]).entries()) {
+      const target = Math.min(requestedTimeMs / 1000, video.duration);
+      // Several intended samples can fall past the encoded endpoint. Seek and
+      // render that available frame once and show which phases shared it.
+      if (samples.length && Math.round(samples.at(-1).target * 1000) === Math.round(target * 1000))
+        samples.at(-1).labels.push(labels[i]);
+      else samples.push({ target, requestedTimeMs, labels: [labels[i]] });
+    }
+    const scale = compare ? Math.min(1, 800 / video.videoWidth, 600 / video.videoHeight) : Math.min(1, 1600 / video.videoWidth);
+    const width = Math.max(1, Math.round(video.videoWidth * scale)), height = Math.max(1, Math.round(video.videoHeight * scale));
+    const captionHeight = compare ? 28 : 0;
+    const cols = Math.min(samples.length, 2), rowHeight = height + captionHeight;
+    canvas.width = width * cols;
+    canvas.height = rowHeight * Math.ceil(samples.length / cols);
+    const ctx = canvas.getContext('2d'), positions = [];
+    for (const { target, requestedTimeMs, labels: phases } of samples) {
+      if (Math.abs(video.currentTime - target) > 0.0001) await mediaEvent(video, 'seeked', () => { video.currentTime = target; });
+      else if (video.seeking) await mediaEvent(video, 'seeked', () => {});
+      else if (video.readyState < 2) await mediaEvent(video, 'loadeddata', () => {});
+      video.pause();
+      const x = width * (positions.length % cols), y = rowHeight * Math.floor(positions.length / cols);
+      const actualTimeMs = Math.round(video.currentTime * 1000);
+      ctx.drawImage(video, x, y + captionHeight, width, height);
+      if (compare) {
+        ctx.fillStyle = '#18212c'; ctx.fillRect(x, y, width, captionHeight);
+        ctx.font = '16px sans-serif'; ctx.fillStyle = '#fff';
+        ctx.fillText(phases.join(' / ') + '  ' + actualTimeMs + ' ms', x + 8, y + 20);
+      }
+      positions.push({ requestedTimeMs, actualTimeMs, ...(compare ? { phases } : {}) });
+    }
     return { imageUrl: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height,
-      requestedTimeMs: atMs, actualTimeMs: Math.round(video.currentTime * 1000), durationMs: Math.round(video.duration * 1000),
+      requestedTimeMs: atMs, actualTimeMs: positions[0].actualTimeMs, ...(compare ? { positions } : {}), durationMs: Math.round(video.duration * 1000),
       timeBasis: 'Playback position after seek; approximate decoded-frame correlation, not a frame capture timestamp.' };
   } finally { video.removeAttribute('src'); video.load(); video.remove(); }
 }

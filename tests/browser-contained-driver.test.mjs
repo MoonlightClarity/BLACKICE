@@ -1007,7 +1007,7 @@ test('an agent no-effect scroll attaches a live screenshot and a task-owned rece
   assert.equal(result.imageUrl, 'data:image/png;base64,fixture');
   assert.equal(result.scrollOutcome.moved, false);
   assert.equal(result.scrollOutcome.visualRecovery.status, 'captured');
-  assert.equal(result.scrollOutcome.recordingReview.nextCall.operation, 'frame');
+  assert.equal(result.scrollOutcome.recordingReview.nextCall.operation, 'review');
   assert.ok(windows.every(window => !window.visible), 'The recovery must not foreground a browser window.');
 });
 

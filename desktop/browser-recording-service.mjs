@@ -12,9 +12,34 @@ const copy = value => structuredClone(value);
 const errorInfo = error => ({ code: error.code || 'BROWSER_RECORDING_STORAGE', message: String(error.message || error) });
 const fields = {
   start: ['tabId', 'durationMs'], stop: ['recordingId'], status: ['recordingId'],
-  events: ['recordingId', 'after', 'limit'], frame: ['recordingId', 'atMs'], delete: ['recordingId'],
+  events: ['recordingId', 'after', 'limit'], frame: ['recordingId', 'atMs'], review: ['recordingId', 'eventSequence'], delete: ['recordingId'],
 };
 export const BROWSER_RECORDING_RETENTION = Object.freeze({ maxAgeMs: 86400000, maxRecords: 32, maxBytes: 256 * 1024 * 1024 });
+
+const reviewableInputs = new Set(['click', 'hover', 'fill', 'type', 'select', 'press', 'scroll', 'upload', 'interaction',
+  'navigate', 'back', 'forward', 'reload']);
+
+// Correlate request and outcome from one call. A dropped edge or different call
+// cannot supply the other side, even if its action and timing look similar.
+function reviewInterval(events, eventSequence) {
+  const selected = eventSequence === undefined
+    ? events.findLast(event => reviewableInputs.has(event.action))
+    : events.find(event => event.sequence === eventSequence);
+  if (!selected || !reviewableInputs.has(selected.action))
+    return { status: eventSequence === undefined ? 'no-recorded-input' : 'input-not-found' };
+  const wanted = ['callId', 'jobId', 'requestId', 'operationId'].find(key => identity(selected[key]));
+  if (!wanted) return { status: 'incomplete-input', eventSequence: selected.sequence };
+  const sameCall = events.filter(event => event[wanted] === selected[wanted] && event.action === selected.action);
+  const start = sameCall.find(event => event.phase === 'requested');
+  const end = sameCall.find(event => event.phase === 'returned' || event.phase === 'error');
+  if (!start || !end || end.sequence <= start.sequence || !Number.isFinite(start.elapsedMs) ||
+      !Number.isFinite(end.elapsedMs) || start.elapsedMs < 0 || end.elapsedMs < start.elapsedMs)
+    return { status: 'incomplete-input', eventSequence: selected.sequence };
+  return { status: 'matched', action: start.action, requestSequence: start.sequence, outcomeSequence: end.sequence,
+    outcomePhase: end.phase, ...(typeof end.success === 'boolean' ? { success: end.success } : {}),
+    ...(identity(end.code) ? { code: end.code } : {}),
+    requestMs: start.elapsedMs, outcomeMs: end.elapsedMs };
+}
 
 function savedOwner(owner) {
   if (owner == null) return null;
@@ -47,6 +72,10 @@ export function createBrowserRecordingService({ getDriver, createRecorder, outpu
   for (const key of ['maxAgeMs', 'maxRecords', 'maxBytes']) if (!Number.isSafeInteger(policy[key]) || policy[key] < 1)
     throw new TypeError('Recording retention limits must be positive integers.');
   const records = new Map(), active = new Map(), readers = new Set();
+  // One bounded historical PNG. The recording and timeline are checked again
+  // on every read, including a cache hit.
+  let lastReview;
+  const maxReviewImageChars = 4 * 1024 * 1024;
   let directory, indexPath, initializing, initialized = false, closed = false, closing, tail = Promise.resolve();
   const instant = () => new Date(now()).toISOString();
   const serial = operation => {
@@ -158,6 +187,7 @@ export function createBrowserRecordingService({ getDriver, createRecorder, outpu
     return bytes;
   }
   async function remove(row) {
+    if (lastReview?.recordingId === row.recordingId) lastReview = null;
     for (const filename of Object.values(paths(row))) if (await regular(filename, true)) await fs.unlink(filename);
     records.delete(row.recordingId); await persist();
   }
@@ -228,7 +258,7 @@ export function createBrowserRecordingService({ getDriver, createRecorder, outpu
     recorder.on('changed', changed); target.driver.on?.('changed', targetChanged);
   }
   function validate(args) {
-    if (!plain(args) || args.action !== 'recording' || !fields[args.operation]) throw fail('Choose browser recording start, stop, status, events, frame or delete.');
+    if (!plain(args) || args.action !== 'recording' || !fields[args.operation]) throw fail('Choose browser recording start, stop, status, events, frame, review or delete.');
     const allowed = new Set(['action', 'operation', 'browser', 'requestId', ...fields[args.operation]]);
     if (Object.keys(args).some(key => !allowed.has(key)) || args.browser && args.browser !== 'relay')
       throw fail('Use the fields for the chosen recording operation; arbitrary paths and page input are not accepted.');
@@ -254,8 +284,9 @@ export function createBrowserRecordingService({ getDriver, createRecorder, outpu
           throw fail('This reserved browser page is masked for tools and cannot be recorded.', 'BROWSER_HUMAN_CHAT_RESERVED');
         if (tab.closing || !contents || tab.window.isDestroyed?.() || contents.isDestroyed?.())
           throw fail('Open the selected browser tab before recording it.', 'BROWSER_RECORDING_TAB_UNAVAILABLE');
-        if ([...active.values()].some(value => value.row.recording.tabId === args.tabId))
-          throw fail('This tab already has an active recording. Inspect or stop that recordingId.', 'BROWSER_RECORDING_ACTIVE');
+        const existing = [...active.values()].find(value => value.row.recording.tabId === args.tabId);
+        if (existing) throw fail('This tab already has an active recording.', 'BROWSER_RECORDING_ACTIVE',
+          canRead(existing.row, owner) ? { recording: sync(existing.row, existing.recorder) } : undefined);
         const id = makeId();
         if (!fileIdentity(id) || records.has(id)) throw fail('The new recording identity is unavailable.', 'BROWSER_RECORDING_STORAGE');
         const createdAt = instant(), row = { recordingId: id, owner: savedOwner(owner), createdAt,
@@ -319,17 +350,55 @@ export function createBrowserRecordingService({ getDriver, createRecorder, outpu
           dropped: saved?.value.eventsDropped || 0,
           timing: saved?.value.timing || { correlation: 'approximate' } });
       }
-      const atMs = args.atMs ?? 0;
-      if (!Number.isSafeInteger(atMs) || atMs < 0 || atMs > 300000) throw fail('Choose a playback position from 0 to 300000 milliseconds.');
+      let review;
+      if (args.operation === 'review') {
+        if (args.eventSequence !== undefined && (!Number.isSafeInteger(args.eventSequence) || args.eventSequence < 1))
+          throw fail('Select a positive recording event sequence.');
+        if (row.recording.status === 'failed') throw fail(row.recording.error?.message || 'The recording failed.',
+          row.recording.error?.code || 'BROWSER_RECORDING_FAILED', { recording: describe(row) });
+        const saved = await timeline(row);
+        const interval = reviewInterval(saved.value.events || [], args.eventSequence);
+        const basis = { interval, timing: 'Recording-relative request and outcome times. Pixel changes alone do not confirm an external effect.' };
+        if (running) return envelope('review', row, { review: { ...basis, status: 'recording-in-progress',
+          hint: 'Continue using the live page while capture runs. After the action, stop the recording to review immediately or let its bounded duration finish.',
+          stopCall: { action: 'recording', operation: 'stop', recordingId: row.recordingId } } });
+        if (interval.status !== 'matched') return envelope('review', row, { review: { ...basis, status: interval.status,
+          hint: 'Inspect the recording events for an action captured with its request and outcome.' } });
+        review = basis;
+      }
+      const atMs = review ? Math.max(0, Math.floor(review.interval.requestMs) - 150) : (args.atMs ?? 0);
+      if (!Number.isSafeInteger(atMs) || atMs < 0 || (!review && atMs > 300000)) throw fail('Choose a playback position from 0 to 300000 milliseconds.');
       if (running || !row.recording.artifact) throw fail('Stop and finalize this recording before reading its frames.', 'BROWSER_RECORDING_NOT_FINALIZED', { recording: describe(row) });
       const file = paths(row).outputPath, stat = await regular(file), bytes = await fs.readFile(file);
-      if (stat.size !== row.recording.artifact.bytes || createHash('sha256').update(bytes).digest('hex') !== row.recording.artifact.sha256)
+      if (stat.size !== row.recording.artifact.bytes || createHash('sha256').update(bytes).digest('hex') !== row.recording.artifact.sha256) {
+        if (lastReview?.recordingId === row.recordingId) lastReview = null;
         throw fail('The saved recording no longer matches its artifact receipt.', 'BROWSER_RECORDING_ARTIFACT_CHANGED');
+      }
+      const reviewKey = review && row.recording.timelineArtifact && JSON.stringify([row.recordingId, row.recording.artifact.sha256,
+        row.recording.timelineArtifact.sha256, review.interval.requestSequence, review.interval.outcomeSequence]);
+      if (reviewKey && lastReview?.key === reviewKey) return envelope('review', row, { imageUrl: lastReview.imageUrl,
+        review: { ...copy(lastReview.review), reusedFrames: true,
+          hint: 'These are the same verified recording samples. For a closer view, use the detailCall on the relevant panel.' } });
       const decoder = createRecorder(); readers.add(decoder);
-      let frameError;
+      let frameError, completedReview;
       try {
-        const { imageUrl, ...frame } = await decoder.frame({ filePath: file, atMs });
-        return envelope('frame', row, { imageUrl, frame });
+        const reviewAtMs = review && [atMs, Math.round((review.interval.requestMs + review.interval.outcomeMs) / 2),
+          Math.ceil(review.interval.outcomeMs) + 150, Math.ceil(review.interval.outcomeMs) + 900];
+        const { imageUrl, ...frame } = await decoder.frame({ filePath: file, atMs, ...(review ? { reviewAtMs } : {}) });
+        if (review) {
+          if (!Array.isArray(frame.positions) || !frame.positions.length || frame.positions.length > 4 ||
+              !frame.positions.every(position => Number.isFinite(position.actualTimeMs)))
+            throw fail('The decoder did not return the historical recording positions.', 'BROWSER_RECORDING_DECODE_FAILED');
+          const before = frame.positions[0], after = frame.positions.at(-1);
+          if (after.actualTimeMs <= before.actualTimeMs || after.actualTimeMs < review.interval.outcomeMs)
+            return envelope('review', row, { review: { ...review, status: 'clip-does-not-cover-outcome', positions: frame.positions } });
+          const positions = frame.positions.map(position => ({ ...position,
+            ...(Number.isSafeInteger(position.actualTimeMs) && position.actualTimeMs >= 0 && position.actualTimeMs <= 300000
+              ? { detailCall: { action: 'recording', operation: 'frame', recordingId: row.recordingId, atMs: position.actualTimeMs } } : {}) }));
+          completedReview = { imageUrl, review: { ...review, status: 'reviewed', frame: { ...frame, positions },
+            coverage: after.actualTimeMs < reviewAtMs.at(-1) ? 'ends-before-later-sample' : 'full-sample-window',
+            hint: 'Read samples in time order. If a detail is unclear or conflicts with the requested value, use the relevant panel’s detailCall for a full-resolution frame. Other page activity may be visible. Use current page evidence for further input.' } };
+        } else return envelope('frame', row, { imageUrl, frame });
       } catch (error) { frameError = error; throw error; }
       finally {
         readers.delete(decoder);
@@ -338,6 +407,9 @@ export function createBrowserRecordingService({ getDriver, createRecorder, outpu
           throw cleanup;
         }
       }
+      lastReview = !closed && reviewKey && completedReview.imageUrl.length <= maxReviewImageChars
+        ? { key: reviewKey, recordingId: row.recordingId, imageUrl: completedReview.imageUrl, review: copy(completedReview.review) } : null;
+      return envelope('review', row, completedReview);
     });
   }
   function recordEvent(value, { owner = null } = {}) {
@@ -355,6 +427,7 @@ export function createBrowserRecordingService({ getDriver, createRecorder, outpu
   function close() {
     if (closing) return closing;
     closed = true;
+    lastReview = null;
     for (const decoder of readers) void decoder.dispose().catch(() => {});
     closing = serial(async () => {
       const errors = [];

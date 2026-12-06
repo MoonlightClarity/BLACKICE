@@ -6,7 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { createBrowserRecordingService } from '../desktop/browser-recording-service.mjs';
-import { BrowserWorkspace } from '../lib/browser.mjs';
+import { BrowserWorkspace, createBrowserToolHandler } from '../lib/browser.mjs';
 import { browserBlockerInterruption } from '../lib/browser-signin.mjs';
 
 const owner = { taskId: 'form-task', nodeId: 'worker-one', runId: 'run-one' };
@@ -83,7 +83,9 @@ async function fixture(t, options = {}) {
       calls.push(['frame', input]); if (decodeError) throw decodeError;
       return { filePath: input.filePath, requestedTimeMs: input.atMs, actualTimeMs: input.atMs,
         durationMs: 1000, width: 800, height: 600, timeBasis: 'approximate',
-        imageUrl: 'data:image/png;base64,iVBORw0KGgo=' };
+        ...(input.reviewAtMs === undefined ? {} : { positions: input.reviewAtMs.map(requestedTimeMs =>
+          ({ requestedTimeMs, actualTimeMs: Math.min(options.decodedDurationMs ?? 1000, requestedTimeMs) })) }),
+        imageUrl: options.reviewImageUrl ?? 'data:image/png;base64,iVBORw0KGgo=' };
     }
     async dispose() { this.disposed = true; calls.push(['dispose']); if (this.state.status === 'recording') await this.stop({ reason: 'app-disposal' }); if (this.state.status === 'idle' && disposeError) throw disposeError; }
   }
@@ -202,7 +204,8 @@ test('separate owned tabs may record concurrently; same-tab start never replaces
   const f = await fixture(t);
   const first = await start(f), second = await start(f, 'second');
   assert.notEqual(first.recording.recordingId, second.recording.recordingId);
-  await assert.rejects(start(f), { code: 'BROWSER_RECORDING_ACTIVE' });
+  await assert.rejects(start(f), error => error.code === 'BROWSER_RECORDING_ACTIVE' &&
+    error.data.recording.recordingId === first.recording.recordingId);
   assert.equal(f.calls.filter(([type]) => type === 'start').length, 2);
   await assert.rejects(f.service.execute(args('delete', { recordingId: first.recording.recordingId }), context()), { code: 'BROWSER_RECORDING_ACTIVE' });
   await stop(f, first.recording.recordingId); await stop(f, second.recording.recordingId);
@@ -283,6 +286,89 @@ test('completed count and byte policies evict older owned files and disclose pro
   await f.service.execute(args('delete', { recordingId: latest }), context());
   assert.deepEqual((await f.service.execute(args('status'), context())).recordings, []);
   assert.equal(await fs.readFile(sentinel, 'utf8'), 'untouched');
+});
+
+test('one model call reviews a matched control transition from an owned clip and supplies no live input receipt', async t => {
+  const f = await fixture(t), id = (await start(f)).recording.recordingId;
+  const event = (action, phase, callId) => f.service.recordEvent({ action, phase, callId, tabId: 'first' }, { owner });
+  await event('snapshot', 'requested', 'page');
+  await event('click', 'requested', 'open-menu'); await event('click', 'returned', 'open-menu');
+  await event('fill', 'requested', 'edit'); await event('fill', 'error', 'edit');
+  const review = args('review', { recordingId: id, eventSequence: 2 });
+  const active = await f.service.execute(review, context());
+  assert.equal(active.review.status, 'recording-in-progress');
+  assert.equal(active.review.interval.requestSequence, 2); assert.equal(active.imageUrl, undefined);
+  assert.equal(f.calls.some(([name]) => name === 'stop' || name === 'frame'), false);
+  await stop(f, id);
+  // Task handler uses the actual recording service. Review operates on the clip
+  // even after the original tab is no longer attached.
+  const driver = { status: () => ({ contained: true, available: true, tabs: [] }), perform: () => assert.fail('Replay must not control a tab.'), async close() {} };
+  const workspace = new BrowserWorkspace({ driver, recordings: f.service }); t.after(() => workspace.close());
+  const handler = createBrowserToolHandler({ browser: workspace, owner });
+  const result = await handler({ name: 'relay_browser', callId: 'inspect-menu', arguments: review });
+  assert.equal(result.success, true, JSON.stringify(result));
+  const [info, image] = result.contentItems, value = JSON.parse(info.text);
+  assert.equal(value.review.status, 'reviewed'); assert.equal(value.review.interval.action, 'click');
+  assert.equal(value.review.interval.outcomeSequence, 3);
+  assert.deepEqual(value.review.frame.positions.map(position => position.actualTimeMs), [0, 15, 170, 920]);
+  assert.equal(result.contentItems.length, 2); assert.equal(image.type, 'inputImage');
+  assert.match(image.imageUrl, /^data:image\/png;base64,/);
+  assert.equal(value.observationReceipt, undefined); assert.equal(value.documentId, undefined);
+  assert.equal(f.calls.filter(([op]) => op === 'frame').length, 1);
+  const repeated = await f.service.execute({ ...review, eventSequence: 3 }, context());
+  assert.equal(repeated.review.reusedFrames, true); assert.equal(repeated.imageUrl, image.imageUrl);
+  assert.equal(f.calls.filter(([op]) => op === 'frame').length, 1);
+  const detailCall = repeated.review.frame.positions[1].detailCall;
+  assert.deepEqual(detailCall, args('frame', { recordingId: id, atMs: 15 }));
+  await f.service.execute(detailCall, context());
+  await assert.rejects(f.service.execute(review, context({ owner: foreign })), { code: 'BROWSER_RECORDING_NOT_FOUND' });
+  assert.equal(f.calls.filter(([op]) => op === 'frame').length, 2);
+  const latest = await f.service.execute(args('review', { recordingId: id }), context());
+  assert.equal(latest.review.reusedFrames, undefined); assert.equal(f.calls.filter(([op]) => op === 'frame').length, 3);
+  assert.equal(latest.review.interval.action, 'fill'); assert.equal(latest.review.interval.outcomePhase, 'error');
+  const missing = await f.service.execute({ ...review, eventSequence: 99 }, context());
+  assert.equal(missing.review.status, 'input-not-found'); assert.equal(missing.imageUrl, undefined);
+  await fs.writeFile(latest.recording.outputPath, 'changed after caching');
+  await assert.rejects(f.service.execute(args('review', { recordingId: id }), context()), { code: 'BROWSER_RECORDING_ARTIFACT_CHANGED' });
+  assert.equal(f.calls.filter(([op]) => op === 'frame').length, 3);
+  const readOnly = await f.service.execute({ ...review, eventSequence: 1 }, context());
+  assert.equal(readOnly.review.status, 'input-not-found');
+  await f.service.execute(args('delete', { recordingId: id }), context());
+  await assert.rejects(f.service.execute(review, context()), { code: 'BROWSER_RECORDING_NOT_FOUND' });
+  await assert.rejects(f.service.execute(review, context({ owner: foreign })), { code: 'BROWSER_RECORDING_NOT_FOUND' });
+});
+
+test('cached review validates its timeline and oversized image results remain uncached', async t => {
+  for (const oversized of [false, true]) {
+    const f = await fixture(t, oversized ? { reviewImageUrl: 'data:image/png;base64,' + 'A'.repeat(4 * 1024 * 1024) } : {});
+    const id = (await start(f)).recording.recordingId;
+    for (const phase of ['requested', 'returned'])
+      await f.service.recordEvent({ action: 'click', phase, callId: 'action', tabId: 'first' }, { owner });
+    await stop(f, id);
+    const review = args('review', { recordingId: id });
+    const first = await f.service.execute(review, context());
+    const again = await f.service.execute(review, context());
+    assert.equal(again.review.reusedFrames === true, !oversized);
+    const decodes = f.calls.filter(([name]) => name === 'frame').length;
+    assert.equal(decodes, oversized ? 2 : 1);
+    await fs.appendFile(first.recording.timelinePath, ' ');
+    await assert.rejects(f.service.execute(review, context()), { code: 'BROWSER_RECORDING_ARTIFACT_CHANGED' });
+    assert.equal(f.calls.filter(([name]) => name === 'frame').length, decodes);
+  }
+});
+
+test('review preserves incomplete, missing and uncovered action evidence without invented pixels', async t => {
+  const f = await fixture(t, { decodedDurationMs: 2 }), id = (await start(f)).recording.recordingId;
+  await f.service.recordEvent({ action: 'click', phase: 'requested', callId: 'orphan', tabId: 'first' }, { owner });
+  await f.service.recordEvent({ action: 'click', phase: 'requested', callId: 'other', tabId: 'first' }, { owner });
+  await f.service.recordEvent({ action: 'click', phase: 'returned', callId: 'other', tabId: 'first' }, { owner });
+  await stop(f, id);
+  const missing = await f.service.execute(args('review', { recordingId: id, eventSequence: 1 }), context());
+  assert.equal(missing.review.status, 'incomplete-input'); assert.equal(missing.imageUrl, undefined);
+  const tooShort = await f.service.execute(args('review', { recordingId: id }), context());
+  assert.equal(tooShort.review.status, 'clip-does-not-cover-outcome'); assert.equal(tooShort.imageUrl, undefined);
+  const empty = (await start(f)).recording.recordingId; await stop(f, empty);
+  assert.equal((await f.service.execute(args('review', { recordingId: empty }), context())).review.status, 'no-recorded-input');
 });
 
 test('tampered completed video is rejected before frame decode and decoder failures retain their original error', async t => {

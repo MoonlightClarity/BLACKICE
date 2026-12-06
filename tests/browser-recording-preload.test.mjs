@@ -10,7 +10,7 @@ function fixture({
   duration = 2, resolvedDuration = 2, currentTime = 0, seeking = false,
   presentedTime = 0, autoSeek = true, seekError = null,
 } = {}) {
-  const listeners = new Map(), draws = [], requests = [];
+  const listeners = new Map(), draws = [], requests = [], captions = [];
   const video = {
     duration, _time: currentTime, seeking, presentedTime, readyState: 2,
     videoWidth: 2000, videoHeight: 1000, src: '', removed: false, paused: false,
@@ -55,7 +55,7 @@ function fixture({
         assert.equal(target, video);
         draws.push({ time: video.currentTime, presentedTime: video.presentedTime,
           seeking: video.seeking, x, y, width, height });
-      } };
+      }, fillRect() {}, fillText(text, x, y) { captions.push({ text, x, y }); } };
     },
     toDataURL(type) {
       assert.equal(type, 'image/png');
@@ -80,7 +80,7 @@ function fixture({
     },
   }, { filename: 'browser-recording-preload.cjs' });
   return {
-    api, video, draws, requests,
+    api, video, draws, requests, captions,
     assertClean() {
       assert.equal(video.removed, true);
       assert.equal(video.src, '');
@@ -106,6 +106,25 @@ for (const atMs of [2000, 3000]) {
     f.assertClean();
   });
 }
+
+test('one decode places transient and later control states in four ordered labeled panels', async () => {
+  const f = fixture();
+  const result = await f.api.frame({ fileUrl: 'file:///saved.webm', atMs: 100, reviewAtMs: [100, 520, 1440, 2000] });
+  assert.deepEqual(f.requests, [0.1, 0.52, 1.44, 2]);
+  assert.deepEqual(f.draws.map(draw => [draw.presentedTime, draw.x, draw.y]), [[0, 0, 28], [0.5, 800, 28], [1.25, 0, 456], [2, 800, 456]]);
+  assert.deepEqual(f.captions.map(caption => caption.text), ['Before  100 ms', 'During  520 ms', 'After  1440 ms', 'Later  2000 ms']);
+  assert.deepEqual(Array.from(result.positions, position => position.actualTimeMs), [100, 520, 1440, 2000]);
+  assert.equal(result.width, 1600); assert.equal(result.height, 856);
+  f.assertClean();
+});
+
+test('scheduled positions beyond the media endpoint share one labeled frame', async () => {
+  const f = fixture();
+  const result = await f.api.frame({ fileUrl: 'file:///short.webm', atMs: 100, reviewAtMs: [100, 500, 2250, 3000] });
+  assert.deepEqual(f.requests, [0.1, 0.5, 2]); assert.equal(f.draws.length, 3);
+  assert.equal(f.captions.at(-1).text, 'After / Later  2000 ms');
+  assert.deepEqual(Array.from(result.positions.at(-1).phases), ['After', 'Later']); f.assertClean();
+});
 
 test('a requested position before the endpoint keeps its own decoded frame', async () => {
   const f = fixture();

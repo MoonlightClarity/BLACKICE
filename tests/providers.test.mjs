@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ProviderRuntime, ProviderStore } from '../lib/providers.mjs';
 import { HarnessEngine } from '../lib/engine.mjs';
+import { ConversationGoals } from '../lib/conversation-goals.mjs';
+import { ConversationArchive } from '../lib/conversations.mjs';
 import { projectTurnMachineTrace } from '../lib/turn-machine-trace.mjs';
 import { createMissionWorkflow } from '../public/mission-model.mjs';
 import { BLACKICE_HARNESS_INSTRUCTIONS } from '../lib/harness-identity.mjs';
@@ -1436,6 +1438,84 @@ test('steering cancels admitted child work, blocks remaining batch calls and ret
   assert.match(messages.find(m => m.tool_call_id === 'one').content, /Confirmed effect one/);
   assert.match(messages.find(m => m.tool_call_id === 'two').content, /Not executed.*newer user direction/);
   assert.equal(messages.at(-1).content, 'Do not start any more old-plan work.');
+});
+
+test('an operational API Goal uses the ordinary engine and completes a second workspace action within the same provider run',async t=>{
+  const objective='Read first.txt and second.txt and report their contents.';
+  const {runtime,baseUrl,cwd,requests}=await harness(t,(_,res,i)=>{
+    const ask=path=>({role:'assistant',content:null,tool_calls:[{id:'read-'+i,type:'function',
+      function:{name:'relay_workspace',arguments:JSON.stringify({action:'read',path})}}]});
+    const message=[ask('first.txt'),{role:'assistant',content:'The next step is to inspect the second source.'},
+      ask('second.txt'),{role:'assistant',content:'Observed ALPHA and BETA.'}][i-1];
+    return json(res,{choices:[{message,finish_reason:message?.tool_calls?'tool_calls':'stop'}]});
+  });
+  await runtime.saveProvider({id:'fixture',type:'compatible',baseUrl,models:['work-model']});
+  await writeFile(path.join(cwd,'first.txt'),'ALPHA');
+  await writeFile(path.join(cwd,'second.txt'),'BETA');
+  const engine=await new HarnessEngine({runtime,dataDir:cwd,defaultCwd:cwd}).init();
+  const conversations=await new ConversationArchive({dataDir:cwd,engine}).init();
+  const goals=await new ConversationGoals({engine,conversations,continuationDelayMs:120000}).init();
+  try{
+    const workflow=createMissionWorkflow({task:objective,id:'mission_chat_api_goal',model:'fixture::work-model',cwd,planningMode:'off'});
+    const run=engine.startRun({workflow,input:{task:objective,cwd,goal:{objective,completionMode:'manual'},
+      planningMode:'off',directoryActions:'off',directoryMode:'off',chatPlanning:'off',pastChats:'off'}});
+    await engine.executions.get(run.id);
+    const done=engine.getRun(run.id);
+    assert.equal(done.status,'completed',done.error);
+    assert.equal(done.nodes.agent.output,'Observed ALPHA and BETA.');
+    assert.equal(requests.length,4);
+    assert.match(JSON.stringify(requests[2].body.messages),/BLACKICE INTERNAL CONTINUATION/);
+    assert.match(JSON.stringify(requests[3].body.messages.at(-1)),/BETA/);
+    assert.equal(engine.runs.size,1);
+  } finally {await goals.close();await engine.close();await conversations.close();}
+});
+
+for (const type of ['openai','anthropic','compatible']) test(type+' optional continuation shares the provider history and reaches the wire once', async t => {
+  const {runtime,baseUrl,cwd,requests}=await harness(t,(_,res,i)=>{
+    const text=i===1?'One field remains.':'Verified.';
+    if (type==='openai') return json(res,{status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text}]}]});
+    if (type==='anthropic') return json(res,{type:'message',role:'assistant',stop_reason:'end_turn',content:[{type:'text',text}]});
+    return json(res,{choices:[{message:{role:'assistant',content:text},finish_reason:'stop'}]});
+  });
+  await runtime.saveProvider({id:'wire',type,baseUrl,apiKey:'test-only',models:['fixture']});
+  assert.equal(runtime.supportsOptionalFinalAdmission('wire'),true);
+  assert.equal(runtime.supportsOptionalFinalAdmission('codex'),false);
+  assert.equal(runtime.supportsOptionalFinalAdmission('unconfigured'),false);
+  const stages=[],events=[];
+  const ended=await runtime.runAgent({cwd,prompt:'Perform the fixture.',model:'wire::fixture',onEvent:e=>events.push(e),
+    onBeforeFinal:c=>{stages.push([c.threadId,c.responseId]);return stages.length===1?
+      {continue:true,prompt:'Use the observed control.',isStillAdmitted:()=>true}:null;}});
+  assert.equal(ended.output,'Verified.');
+  assert.equal(requests.length,2);
+  assert.equal(stages[0][0],stages[1][0]);assert.notEqual(stages[0][1],stages[1][1]);
+  assert.equal((JSON.stringify(requests[1].body).match(/Use the observed control/g)||[]).length,1);
+  assert.equal(events.filter(e=>e.type==='planning.continuation').length,1);
+});
+
+for (const when of ['after-review','before-fetch','dispatch-microtask','step-limit','steering']) test('optional provider continuation respects '+when+' before a request',async t=>{
+  let admitted=true, offered=false, threadId;
+  const {runtime,baseUrl,cwd,requests}=await harness(t,(_,res,i)=>json(res,{choices:[{message:{role:'assistant',
+    content:i===1?'First report.':'Applied new direction.'},finish_reason:'stop'}]}));
+  await runtime.saveProvider({id:'wire',type:'compatible',baseUrl,models:['fixture'],...(['step-limit','steering'].includes(when)?{maxSteps:1}:{})});
+  const events=[];
+  const ended=await runtime.runAgent({cwd,model:'wire::fixture',prompt:'Handle the fixture.',
+    onBeforeFinal:()=>{if(offered)return null;offered=true;return {continue:true,prompt:'Admitted follow-up.',isStillAdmitted:()=>admitted};},
+    onInstructionAuditPrepared:()=>{
+      if(offered&&when==='before-fetch')admitted=false;
+      if(offered&&when==='dispatch-microtask')queueMicrotask(()=>{admitted=false;});
+    },
+    onEvent:e=>{events.push(e);threadId ||= e.threadId;
+      if(e.type==='host.final-review'&&e.reviewDecision==='continue'){
+        if(when==='after-review')admitted=false;
+        if(when==='steering')void runtime.steerAgent(threadId,'Use the new direction.');
+      }}});
+  assert.equal(requests.length,when==='steering'?2:1);
+  assert.equal(ended.output,when==='steering'?'Applied new direction.':'First report.');
+  assert.equal(events.filter(e=>e.type==='message'&&e.phase==='final_answer').length,1);
+  assert.ok(!requests.some(r=>JSON.stringify(r.body).includes('Admitted follow-up.')));
+  if(when==='steering')assert.match(JSON.stringify(requests[1].body),/Use the new direction/);
+  const record=JSON.parse(await readFile(runtime.threadFile(threadId),'utf8'));
+  assert.ok(!record.transcript.some(m=>String(m.content).includes('Admitted follow-up.')));
 });
 
 test('steering interrupts planning review and preserves the latest direction', async t => {

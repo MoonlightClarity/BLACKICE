@@ -32,10 +32,13 @@ function bounded(operation, milliseconds, message, signal) {
 }
 
 /** Decode one finalized local clip without starting a recording or selecting a tab. */
-export async function decodeBrowserRecordingFrame({ filePath, atMs = 0, runtime = async () => import('electron'), signal, timeoutMs = 15000 } = {}) {
+export async function decodeBrowserRecordingFrame({ filePath, atMs = 0, reviewAtMs, runtime = async () => import('electron'), signal, timeoutMs = 15000 } = {}) {
   if (typeof filePath !== 'string' || !path.isAbsolute(filePath) || path.extname(filePath).toLowerCase() !== '.webm')
     throw fail('Choose an absolute saved .webm recording path.');
   if (!Number.isFinite(atMs) || atMs < 0) throw fail('Choose a nonnegative playback time in milliseconds.');
+  if (reviewAtMs !== undefined && (!Array.isArray(reviewAtMs) || reviewAtMs.length !== 4 || reviewAtMs[0] !== atMs ||
+      reviewAtMs.some((time, index) => !Number.isSafeInteger(time) || time < 0 || (index > 0 && time < reviewAtMs[index - 1]))))
+    throw fail('A recording review needs four ordered playback positions.');
   const ensureOpen = () => { if (signal?.aborted) throw fail('Recording playback was cancelled.', 'BROWSER_RECORDING_CLOSED'); };
   ensureOpen();
   const stat = await bounded(fs.stat(filePath), timeoutMs, 'The saved recording could not be read.', signal); ensureOpen();
@@ -52,7 +55,7 @@ export async function decodeBrowserRecordingFrame({ filePath, atMs = 0, runtime 
     await bounded(helper.loadFile(fileURLToPath(new URL('../public/browser-recording.html', import.meta.url))),
       timeoutMs, 'The recording playback helper did not load.', signal);
     ensureOpen();
-    const input = JSON.stringify({ fileUrl: pathToFileURL(filePath).href, atMs });
+    const input = JSON.stringify({ fileUrl: pathToFileURL(filePath).href, atMs, reviewAtMs });
     const value = await bounded(helper.webContents.executeJavaScript('window.blackiceTabRecorder.frame(' + input + ')', true),
       timeoutMs, 'The saved recording could not be decoded before the frame deadline.', signal);
     ensureOpen();
@@ -92,10 +95,10 @@ export class BrowserTabRecorder extends EventEmitter {
     });
   }
   changed() { this.emit('changed', this.status()); }
-  frame({ filePath, atMs = 0 } = {}) {
+  frame({ filePath, atMs = 0, reviewAtMs } = {}) {
     if (this.disposed) return Promise.reject(fail('The browser recorder has closed.', 'BROWSER_RECORDING_CLOSED'));
     const work = { controller: new AbortController() }; this.frames.add(work);
-    work.promise = decodeBrowserRecordingFrame({ filePath, atMs, runtime: this.runtime,
+    work.promise = decodeBrowserRecordingFrame({ filePath, atMs, reviewAtMs, runtime: this.runtime,
       signal: work.controller.signal, timeoutMs: this.startupTimeoutMs }).finally(() => this.frames.delete(work));
     return work.promise;
   }

@@ -35,6 +35,18 @@ test('BLACKICE isolated runtime keeps Chat, worker and learning turns ephemeral 
   assert.deepEqual(stored.threads, [], 'Completion releases every private fixture thread instead of keeping a sidebar entry.');
 });
 
+test('ordinary native tool turns carry the code-mode image renderer before the model acts', async t => {
+  const {client, requests} = runtime(t);
+  const dynamicTools = [{ type: 'function', name: 'relay_browser', description: 'Owned page', inputSchema: { type: 'object', properties: {} } }];
+  await client.runAgent({ cwd, prompt: 'Observe the page', developerInstructions: 'Existing instructions', dynamicTools });
+  const start = requests.find(row => row.method === 'thread/start').params;
+  assert.ok(start.developerInstructions.startsWith('Existing instructions'));
+  assert.ok(start.developerInstructions.includes('raw.split("\\n")'));
+  assert.match(start.developerInstructions, /line\.startsWith\("data:image\/"\)\) image\(line\)/);
+  assert.equal(start.config.tool_output_token_limit, undefined);
+  assert.deepEqual(requests.find(row => row.method === 'turn/start').params.input, [{ type: 'text', text: 'Observe the page' }]);
+});
+
 for (const flag of ['--no-ephemeral', '--omit-ephemeral']) test(`unsupported private thread acknowledgement fails before any user turn (${flag})`, async t => {
   const {client, requests} = runtime(t, [flag]);
   await assert.rejects(client.runAgent({cwd, prompt: 'Never send this user task to stored Codex history.', codexHistory: 'codex'}), {code: 'CODEX_HISTORY_UNSUPPORTED'});

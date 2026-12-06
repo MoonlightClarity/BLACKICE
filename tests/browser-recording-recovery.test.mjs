@@ -86,6 +86,8 @@ function fixture({ loseResponse = false, postActionObservation = true, failEvent
         const events = saved.events.filter(event => event.sequence > (args.after ?? 0)).slice(0, args.limit ?? 100);
         return { ...envelope, events: structuredClone(events), nextAfter: events.at(-1)?.sequence ?? args.after ?? 0, hasMore: false, dropped: 0 };
       }
+      if (args.operation === 'review') return { ...envelope, imageUrl, review: { status: 'reviewed',
+        frame: { positions: [{ actualTimeMs: 0 }, { actualTimeMs: 500 }] } } };
       if (args.operation === 'frame') return {
         ...envelope, imageUrl,
         frame: { requestedTimeMs: args.atMs, actualTimeMs: args.atMs, durationMs: 1000, width: 1, height: 1, timeBasis: 'approximate-recording-relative' },
@@ -148,7 +150,7 @@ test('ordinary browser discovery separates recording read/write grants without d
   const connector = new ChatGPTConnector({ dataDir: f.directory, execution: f.api, planning: { tools: () => [], call: async () => assert.fail('Discovery must not run a model.') }, oauth: {} });
   assert.ok(BROWSER_TOOL.inputSchema.properties.action.enum.includes('recording'));
   for (const [name, operations, scope] of [
-    ['blackice_browser_read', ['status', 'events', 'frame'], 'browser:read'],
+    ['blackice_browser_read', ['status', 'events', 'frame', 'review'], 'browser:read'],
     ['blackice_browser_action', ['start', 'stop', 'delete'], 'browser:write'],
   ]) {
     const tool = f.api.tools().find(tool => tool.name === name);
@@ -161,6 +163,7 @@ test('ordinary browser discovery separates recording read/write grants without d
       const args = { requestId: 'discovery-' + operation, action: 'recording', operation,
         ...(operation === 'start' ? { tabId: 'form-tab', durationMs: 30000 } : operation === 'status' ? {} : { recordingId }),
         ...(operation === 'frame' ? { atMs: 500 } : {}),
+        ...(operation === 'review' ? { eventSequence: 2 } : {}),
         ...(operation === 'events' ? { after: 0, limit: 10 } : {}),
       };
       assert.equal(validDirectArguments(args, tool.inputSchema), true, name + ': ' + operation);
@@ -287,6 +290,13 @@ test('direct recording receipts survive replay and review remains available afte
   assert.equal(frame.result.status, 'succeeded', JSON.stringify(frame.result));
   assert.equal(Object.hasOwn(jobBody(frame.result), 'observationReceipt'), false);
   assert.equal(Object.hasOwn(jobBody(frame.result), 'tabId'), false);
+  const compared = await read({ requestId: 'direct-review-sequence', action: 'recording', operation: 'review',
+    recordingId, eventSequence: event.sequence });
+  assert.equal(compared.result.status, 'succeeded', JSON.stringify(compared.result));
+  assert.equal(jobBody(compared.result).review.status, 'reviewed');
+  assert.equal(f.controls.at(-1).args.eventSequence, event.sequence);
+  const delivered = await f.api.getJob(compared.admitted.jobId, client, { includeImages: true });
+  assert.deepEqual(delivered.result.images, [{ imageUrl }]);
   assert.equal(f.calls.length, priorDispatches, 'Historical review must not reopen or activate the old tab.');
   assert.equal(f.site.submissions, 1);
   assert.equal(inspections, priorInspections, 'Historical evidence remains inspectable during native quarantine and a pending page dialog.');
@@ -305,6 +315,9 @@ test('historical frames do not renew a consumed live-page observation', async t 
   assert.equal((await call('fill', { action: 'fill', tabId: 'form-tab', ref: 'name-field', text: 'Fixture', observationReceipt: observed.observationReceipt })).success, true);
   assert.equal((await call('stop', { action: 'recording', operation: 'stop', recordingId })).success, true);
   assertHistoricalFrame(await call('frame', { action: 'recording', operation: 'frame', recordingId, atMs: 500 }));
+  const comparison = await call('history-review', { action: 'recording', operation: 'review', recordingId });
+  assert.equal(body(comparison).review.status, 'reviewed'); assert.equal(body(comparison).observationReceipt, undefined);
+  assert.equal(comparison.contentItems.filter(item => item.type === 'inputImage').length, 1);
   const stale = await call('stale-input', { action: 'click', tabId: 'form-tab', ref: 'submit-control', observationReceipt: observed.observationReceipt });
   assert.equal(stale.success, false); assert.equal(stale.code, 'BROWSER_REOBSERVE_REQUIRED');
   assert.equal(f.site.submissions, 0);

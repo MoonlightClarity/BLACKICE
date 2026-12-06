@@ -27,6 +27,179 @@ function observed(signature, changes = {}) {
     signature, observationDigest: signature, success: true, ...changes };
 }
 
+async function formFixture(changes = {}) {
+  const f = fixture();
+  const page = {browser:'relay', tabId:'tab-1', documentId:'doc-1', url:'https://forms.test/contact',
+    observationReceipt:'obs-1', frames:[{frame:'frame-1', elements:[
+      {formId:'contact',name:'Contact email',tag:'input',type:'email',role:'textbox',ref:'email-1',
+        value:'',required:true,disabled:false,...changes}]}]};
+  const status = {acceptingActions:true,tabs:[{tabId:page.tabId,documentId:page.documentId,url:page.url}]};
+  f.goals.engine.browser = {status:() => status};
+  f.goal.objective = f.run.goal.objective = 'Complete the contact form using the saved information.';
+  const observe = (action = 'snapshot', body = page, name = 'relay_browser', args = {}) =>
+    f.goals.wrapTools(f.run, 'agent', async () => ({success:true,
+      contentItems:[{type:'inputText',text:JSON.stringify(body)}]}))(
+      {name,arguments:{action,browser:'relay',tabId:page.tabId,...args}});
+  await observe();
+  // Seed the identical previous-run evidence: .121's normal distinct-evidence
+  // branch would otherwise be enough to extend this final without the form path.
+  f.goal.lastToolEvidence = [...f.run.goalEvidence];
+  return {...f,page,status,observe};
+}
+
+const formFinal = {turnId:'first', output:'The next step is to fill the current form.'};
+
+test('a bound native form preserves actionable input across skill and tab reads on the same thread', async () => {
+  const f = await formFixture();
+  await f.observe('read', {entry:{id:'active-skill'}}, 'relay_skills');
+  await f.observe('tabs', f.status);
+  const controller = f.bind();
+  const decision = controller.beforeFinal(formFinal);
+  assert.match(decision.prompt, /Continue the form action/);
+  assert.match(decision.prompt, /email-1/);
+  assert.equal(decision.isStillAdmitted(), true);
+
+  const requests = [];
+  const native = {threadId:'same-thread',turnId:'first',pendingDirections:[],toolController:new AbortController(),
+    finalMessageEvents:[{type:'message',text:formFinal.output}],usage:{},completedReviewTurns:new Set(),
+    messages:new Map(),contextPrompt:'Complete the contact form',turnOptions:{},onBeforeFinal:() => decision};
+  await CodexRuntime.prototype._reviewFinal.call({_emitRun() {}, _finalOutput:() => formFinal.output,
+    _flushPendingDirections:async () => {}, _request:async (operation,args) => {
+      requests.push([operation,args.threadId]); return {turn:{id:'second'}};
+    }}, native);
+  assert.deepEqual(requests,[['turn/start','same-thread']]);
+  assert.equal(controller.beforeFinal({...formFinal,turnId:'second'}), null);
+  assert.equal(f.run.goalFormReviewKeys.length, 1);
+
+  f.goals.conversations.changeState = async (_, patch) => Object.assign(f.state, patch);
+  f.goals.publish = () => {};
+  f.goals.schedule = () => {};
+  Object.assign(f.run, {status:'completed',settled:true});
+  await f.goals.settled('t', f.run);
+  assert.deepEqual(f.state.goal.lastSettlementAssessment.formReviewKeys, f.run.goalFormReviewKeys);
+  const next = await formFixture({ref:'rotated-ref'});
+  next.goal.lastSettlementAssessment = f.state.goal.lastSettlementAssessment;
+  assert.equal(next.bind().beforeFinal(formFinal), null);
+});
+
+test('an anonymous native form qualifies through its observed form owner while an unassociated input does not', async () => {
+  const anonymous = await formFixture({formId:undefined,hasFormOwner:true});
+  assert.match(anonymous.bind().beforeFinal(formFinal).prompt, /Continue the form action/);
+  const unassociated = await formFixture({formId:undefined});
+  assert.equal(unassociated.bind().beforeFinal(formFinal), null);
+});
+
+test('apply, registration and enrollment use native radio-group or checkbox validation without selecting an answer', async () => {
+  const output='The application remains incomplete. A required question remains unanswered.';
+  for (const [objective,type,missing,expected] of [
+    ['apply to jobs','radio',true,true],['Register me for the workshop.','checkbox',true,true],
+    ['Enroll in the workshop.','radio',true,true],['Inspect the registration form.','radio',true,false],
+    ['apply to jobs','radio',false,false],['Register me for the workshop.','checkbox',false,false],
+    ['apply to jobs','radio',undefined,false],
+  ]) {
+    const f=await formFixture({type,role:type,checked:false,valueMissing:missing,radioGroup:type==='radio'?'groupA':undefined});
+    f.run.goal.objective=f.goal.objective=objective;
+    const decision=f.bind().beforeFinal({turnId:'first',output});
+    assert.equal(Boolean(decision),expected,objective+' '+type+' '+missing);
+    if (decision) {
+      assert.match(decision.prompt,/click the control for the intended answer and verify its checked state/);
+      assert.doesNotMatch(decision.prompt,/(?:choose|select|check) (?:yes|no|the first)/i);
+    }
+  }
+});
+
+test('an objective Goal continues an unfinished form only with its own fresh nonterminal input proposal', async () => {
+  const f = await formFixture();
+  f.goal.completionMode = f.run.goal.completionMode = 'objective';
+  const controller = f.bind();
+  assert.equal(controller.beforeFinal(formFinal), null);
+  f.run.goalProgress = {runId:f.run.id,nodeId:'agent',at:new Date().toISOString(),nextAction:'Inspect the form.'};
+  assert.equal(controller.beforeFinal(formFinal), null);
+  f.run.goalProgress.nextAction = 'Complete the form.';
+  f.run.goalProgress.laterToolActivity = {count:1};
+  assert.equal(controller.beforeFinal(formFinal), null);
+  delete f.run.goalProgress.laterToolActivity;
+  assert.match(controller.beforeFinal(formFinal).prompt, /Continue the form action/);
+});
+
+test('a current checkpoint cannot override a final limiting this form to inspection', async () => {
+  const f = await formFixture();
+  f.run.goalProgress = {runId:f.run.id,nodeId:'agent',at:new Date().toISOString(),nextAction:'Fill the current form.'};
+  const decision = f.bind().beforeFinal({turnId:'first',output:'This is an inspection-only request. I will not fill this form.'});
+  assert.equal(decision,null);
+});
+
+test('native navigation and a same-tab recording retain a form for an explicitly requested unfinished input', async () => {
+  const output = 'The station intake form is open, but I haven’t filled or submitted it yet.';
+  for (const [objective,recordTab,expected] of [
+    ['Check the bulletin, and submit an intake request for the approved station.','tab-1',true],
+    ['Check the bulletin, and submit an intake request for the approved station.','unrelated',false],
+    ['Inspect the form and report missing fields.','tab-1',false],
+  ]) {
+    const f = await formFixture();
+    f.run.goal.objective = f.goal.objective = objective;
+    f.run.goalEvidence = [];
+    await f.observe('navigate');
+    await f.observe('recording',{action:'recording',operation:'start',recording:{tabId:recordTab}},'relay_browser',{operation:'start',tabId:recordTab});
+    f.goal.lastToolEvidence = [...f.run.goalEvidence];
+    assert.equal(Boolean(f.bind().beforeFinal({turnId:'first',output})),expected);
+  }
+});
+
+test('a matching live screenshot and a current checkpoint survive later bookkeeping', async () => {
+  const f = await formFixture();
+  const {frames,...view} = f.page;
+  await f.observe('screenshot', view);
+  f.run.goalProgress = {runId:f.run.id,nodeId:'agent',at:new Date().toISOString(),
+    nextAction:'Fill the remaining fields.',laterToolActivity:{count:2}};
+  await f.observe('read', {entry:{id:'skill'}}, 'relay_skills');
+  await f.observe('tabs', f.status);
+  const decision = f.bind().beforeFinal({turnId:'first',output:'The current state is saved.'});
+  assert.match(decision.prompt,/Use the current screenshot/);
+  assert.doesNotMatch(decision.prompt,/email-1/);
+  f.status.tabs[0].documentId = 'replacement';
+  assert.equal(decision.isStillAdmitted(), false);
+});
+
+test('ordinary reads, owner handoffs, uncertain effects and inapplicable native fields preserve the prior final', async () => {
+  for (const output of ['I will continue watching the form.', 'The shipment remains pending.',
+    'The form contains an empty required field.', 'The next step is to fill this form if the owner approves.',
+    'I will not complete the form.', 'The page says “I will complete the form.”',
+    'The next step is to fill the current form. Please confirm first.']) {
+    const f = await formFixture();
+    assert.equal(f.bind().beforeFinal({turnId:'first',output}), null, output);
+  }
+  for (const field of [{readOnly:true},{disabled:true},{hidden:true},{value:'saved'},
+    {required:false},{type:'password'},{type:'checkbox',checked:false},{type:'file',uploadOnly:true}]) {
+    const f = await formFixture(field);
+    assert.equal(f.bind().beforeFinal(formFinal), null, JSON.stringify(field));
+  }
+  for (const setup of [
+    f => {f.run.goalProgress={blockedBranch:'User sign-in required'};},
+    f => {f.run.viability={awaitingInput:true};},
+    f => {f.run.browserSignIn={status:'awaiting-user'};},
+    f => {f.status.tabs[0].documentId='replacement';},
+    f => {f.status.acceptingActions=false;},
+    f => {f.goals.engine.browser.status=() => { throw new Error('Browser disconnected'); };},
+    f => {f.state.goalUnresolvedEffects=[{kind:'uncertain_external_effect',runId:'older',tool:'relay_browser',
+      signature:'a'.repeat(64),target:'tab-1',resolution:{outcome:'unknown'}}];},
+  ]) {
+    const f = await formFixture();
+    setup(f);
+    assert.equal(f.bind().beforeFinal(formFinal), null);
+  }
+});
+
+test('an unrelated screenshot, navigation or invalid capture cannot carry an older form into review', async () => {
+  for (const [action,patch] of [['screenshot',{documentId:'other-doc'}],['navigate',{documentId:'other-doc',frames:[]}],
+    ['snapshot',{protectedContent:true}],['snapshot',{navigationUnsettled:true}],['snapshot',{pendingInteraction:{kind:'dialog'}}]]) {
+    const f = await formFixture();
+    await f.observe(action, {...f.page,...patch});
+    f.goal.lastToolEvidence = [...f.run.goalEvidence];
+    assert.equal(f.bind().beforeFinal(formFinal), null, action);
+  }
+});
+
 test('a manual Goal continues on distinct operational evidence, at most three times per durable run', () => {
   const { run, bind } = fixture();
   const controller = bind();
