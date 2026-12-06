@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.122 - Visual evidence and task follow-through
+
+- Across BLACKICE tasks, agents are guided to act once they have enough information for the next requested step. When a transition matters, browser recording review can show several labeled moments in one image. Reopening the same verified recording reuses the decoded comparison.
+- Native Codex agents get guidance for displaying visual tool results in code mode. They can inspect a detail frame when a comparison is hard to read.
+- Goals can continue on the same model thread when an observed form has an actionable, required input. The continuation checks that the document and controls are still relevant and respects pause, stop and action-outcome checks.
+
 ## BLACKICE 2.40.121 - Form choices and Goal handoffs
 
 - After typing in a searchable dropdown, the agent can see whether it is open and which matching choices the page returned. This helps it select an option before moving to another field.
