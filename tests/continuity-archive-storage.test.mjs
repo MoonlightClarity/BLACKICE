@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { archiveManifestParts, continuityArchivePath, readContinuityArchive, writeContinuityArchive } from '../lib/continuity-archive.mjs';
@@ -38,6 +38,40 @@ test('growing histories keep exact content and reuse parts after edits and inser
   t.diagnostic(JSON.stringify({snapshots:32,flatBytes:fullSnapshots,sharedBytes:total,finalBytes,files:names.length}));
   assert(total<fullSnapshots/8);
   assert(total<finalBytes*2);
+});
+
+
+test('many short turns share files and compact indexes, including after an earlier insertion',async t=>{
+  const {directory}=await fixture(t);
+  const turns=Array.from({length:8000},(_,i)=>'TURN s'+i+' (task tiny)\nUSER: clarification '+i+'\nASSISTANT REPORT: recorded.');
+  let totalFlat=0;
+  for(const source of [turns.join('\n\n'),['TURN inserted (task tiny)\nUSER: before',...turns].join('\n\n')]){
+    totalFlat+=Buffer.byteLength(source);
+    const file=continuityArchivePath(directory,source,true);
+    await writeContinuityArchive(directory,file,source);
+    assert.equal(await readContinuityArchive(directory,file),source);
+    const manifest=JSON.parse(await readFile(file,'utf8'));
+    assert(manifest.parts.length<48);
+  }
+  const all=await readdir(directory);
+  const actual=(await Promise.all(all.map(async n=>(await stat(path.join(directory,n))).size))).reduce((x,y)=>x+y,0);
+  assert(all.length<60);
+  assert(actual<totalFlat*0.6);
+  t.diagnostic(JSON.stringify({shortTurns:turns.length,flatBytes:totalFlat,sharedBytes:actual,files:all.length}));
+});
+
+test('reused immutable indexes retain old part boundaries and can repair a missing part',async t=>{
+  const {directory}=await fixture(t);await mkdir(directory);
+  const pieces=['x'.repeat(180000),'y'.repeat(120000)];
+  const digest=text=>createHash('sha256').update(text).digest('hex');
+  const text=pieces.join(''), file=continuityArchivePath(directory,text,true);
+  const parts=pieces.map(part=>({file:digest(part)+'.txt',bytes:part.length}));
+  const original=JSON.stringify({format:'blackice-continuity-v1',sha256:digest(text),bytes:text.length,parts});
+  await writeFile(file,original);
+  await writeFile(path.join(directory,parts[0].file),pieces[0]);
+  await writeContinuityArchive(directory,file,text);
+  assert.equal(await readFile(file,'utf8'),original);
+  assert.equal(await readContinuityArchive(directory,file),text);
 });
 
 test('native handoff supplies a workspace-readable index and verifies all historical bytes',async t=>{
