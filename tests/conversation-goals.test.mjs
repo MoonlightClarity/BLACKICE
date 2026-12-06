@@ -389,7 +389,7 @@ for (const useGoal of [false, true]) test('native browser completion reviews del
   };
   const {engine,runtime} = await fixture(t, async opts => {
     const run = [...engine.runs.values()].at(-1);
-    const candidate = {turnId:'first', output:'The requested form is ready to submit.', signal:opts.signal};
+    const candidate = {turnId:'first', output:'Record A is REF-417. The requested form is ready to submit.', signal:opts.signal};
     const call = (action, tabId) => ({name:'relay_browser',callId:action+'-'+tabId,
       arguments:{action,browser:'relay',...(action==='open'?{url:'https://fixture.test/'+tabId}:{tabId})}});
     async function perform(action, tabId, deliver=true) {
@@ -418,7 +418,8 @@ for (const useGoal of [false, true]) test('native browser completion reviews del
     assert.equal(decision?.continue,true);
     assert.match(decision.prompt,/\["hub"\]/);
     assert.match(decision.prompt,/Continue authorized work you can complete now/);
-    assert.doesNotMatch(decision.prompt,/old-page|receipt|fixture\.test/);
+    assert.match(decision.prompt,/answer the original request in full, including the requested findings and identifiers/);
+    assert.doesNotMatch(decision.prompt,/old-page|receipt|fixture\.test|REF-417/,'the native thread already contains the draft and evidence');
     assert.equal(decision.isStillAdmitted(),true);
     hub.documentId='changed-document';
     assert.equal(decision.isStillAdmitted(),false,'a later navigation invalidates the recommendation');
@@ -433,8 +434,9 @@ for (const useGoal of [false, true]) test('native browser completion reviews del
     await perform('close','hub');
     assert.deepEqual(tabs.map(tab=>tab.tabId),['old-page','receipt']);
     if (useGoal) assert.equal((await report(opts,'complete')).result.success,true);
-    opts.onEvent({type:'message',phase:'final_answer',text:'Final result',itemId:'final'});
-    return {output:'Final result',threadId:'browser-review-thread'};
+    const output='Record A is REF-417. Record B is REF-926. The hub is closed.';
+    opts.onEvent({type:'message',phase:'final_answer',text:output,itemId:'final'});
+    return {output,threadId:'browser-review-thread'};
   }, {engine:{browser},goals:{continuationDelayMs:60000}});
   const status = runtime.status.bind(runtime);
   runtime.status=()=>({...status(),isolatedHistory:true});
@@ -446,7 +448,8 @@ for (const useGoal of [false, true]) test('native browser completion reviews del
   assert.equal(finished.status,'completed',JSON.stringify(finished.nodes.agent.error||finished.error||{}));
   assert.equal(actions.filter(action=>action==='close').length,1);
   assert.equal(finished.events.filter(event=>event.data?.delta==='Premature draft').length,0);
-  assert.equal(finished.events.filter(event=>event.data?.text==='Final result').length,1);
+  assert.match(finished.nodes.agent.output,/REF-417.*REF-926/);
+  assert.equal(finished.events.filter(event=>event.data?.text===finished.nodes.agent.output).length,1);
 });
 
 test('goals have no implicit budget and reject invalid authored limits', () => {
