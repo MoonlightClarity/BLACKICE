@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.122",
+  "version": "2.40.123",
   "publish": true,
-  "appFingerprint": "3a525a1ca10d30e54e3d0c62e0da281fadc5a28b35da44338fa6c48aeec0d76c",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.122.json",
+  "appFingerprint": "3bfafb4ff750f322f658c61745682d8a7cfae5a1afa07c6dc9f1cff9bd96e36a",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.123.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.122",
-    "reviewedAppFingerprint": "3a525a1ca10d30e54e3d0c62e0da281fadc5a28b35da44338fa6c48aeec0d76c",
+    "reviewedVersion": "2.40.123",
+    "reviewedAppFingerprint": "3bfafb4ff750f322f658c61745682d8a7cfae5a1afa07c6dc9f1cff9bd96e36a",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Qualified Windows source 8fc591f130e9944d710e9221a92859c7c85c218e includes published 2.40.121, accepted development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. The reviewed canonical checkout preserved 65 modified and 24 untracked files from its prior classified inventory. The suite ran 1222 test files with 12542 passes, 0 failures and 2 optional skips."
+    "note": "Qualified Windows source e30da18ee4a063fb1d61274309aafa7c5a004a16 includes 2.40.122, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a, and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. The canonical checkout retained its 65 modified and 24 untracked files from the prior classified inventory. The suite ran 1222 test files with 12548 passes, 0 failures and 2 optional skips."
   }
 }
