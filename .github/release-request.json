@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.119",
+  "version": "2.40.120",
   "publish": true,
-  "appFingerprint": "a9c6f98eb38a5f469d350dafd0dcbd5a8f2a678f988c31103751429d96aabf93",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.119.json",
+  "appFingerprint": "6336b61388dbaa6c7b4e8eb897bc51ec7d328ac1fa481c3b26ae00cadf4f89bc",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.120.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.119",
-    "reviewedAppFingerprint": "a9c6f98eb38a5f469d350dafd0dcbd5a8f2a678f988c31103751429d96aabf93",
+    "reviewedVersion": "2.40.120",
+    "reviewedAppFingerprint": "6336b61388dbaa6c7b4e8eb897bc51ec7d328ac1fa481c3b26ae00cadf4f89bc",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Qualified Windows source 213a57a3e4b369b32f3f1926ba79d16b17910678 includes the objective-mode Goal final-report change, published main e333df80e4d1b4a36e95beb1bc7f11d97e76c48f, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. The 65 modified and 24 untracked canonical entries match the previously reviewed inventory by path, status and modification time and are outside this candidate. The Windows suite ran 1220 test files with 12493 passes, 0 failures and 2 optional skips."
+    "note": "Qualified Windows source 4ee187d4461c5fc952b9b7bc924d6f2fb2bf3c5d includes published main 0baf6ffa27327b4237b3e75e91bdc6d34b87827f, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. The 65 modified and 24 untracked canonical files matched the previously reviewed inventory by path, status and modification time. They are outside this release. The Windows suite ran 1220 test files with 12498 passes, 0 failures and 2 optional skips."
   }
 }
