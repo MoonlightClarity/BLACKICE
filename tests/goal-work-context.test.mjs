@@ -36,6 +36,28 @@ test('goal continuity labels claims and routes as data and carries only bounded 
   assert.equal(goalRecoveryPrompt(null),'');
 });
 
+test('Goal recovery includes a bounded recent list of website acknowledgements as exact-target data',()=>{
+  const statuses = new Map();
+  for (let i=0;i<30;i++) {
+    const urlKey=String(i).padStart(64,'0');
+    statuses.set(urlKey,{urlKey,address:'https://jobs.example.test/roles/'+i,title:'Role '+i,
+      statusText:'Application submitted',at:'2026-12-06T20:36:29Z',runId:'r'+i,callId:'c'+i});
+  }
+  const recovery = () => goalRecoveryData({...goal,noProgressTurns:0},{earlierCheckpoints:[]},[],[],statuses);
+  const data = recovery(), rows=data.priorWebsiteStatuses;
+  assert.deepEqual(rows.map(row=>row.runId),Array.from({length:8},(_,i)=>'r'+(22+i)));
+  assert.equal(rows.at(-1).urlKey,String(29).padStart(64,'0'));
+  assert.match(goalRecoveryPrompt(data),/Application submitted/);
+  assert.match(goalRecoveryPrompt(data),/earlier target and action/);
+  assert.match(goalRecoveryPrompt(data),/shared page address alone does not establish a match/);
+  assert.match(goalRecoveryPrompt(data),/current user request calls for it/);
+  for (const row of statuses.values()) row.address+='x'.repeat(1100);
+  const bounded = recovery().priorWebsiteStatuses;
+  assert.ok(Buffer.byteLength(JSON.stringify(bounded))<=4000);
+  assert.equal(bounded.at(-1).runId,'r29');
+  assert.equal(statuses.size,30, 'prompt trimming keeps the exact-match lookup intact');
+});
+
 test('stalled autonomous Chat Planning refreshes the action list with prior observations rather than reinterpreting a fixed deadline or reselecting stale discovery',async()=>{
   const directory=new TaskActionDirectory({taskId:'t1',objective:'Find a viable employer'});
   const admitted=()=>{};

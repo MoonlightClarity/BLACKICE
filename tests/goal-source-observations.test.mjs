@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {goalSourceObservations,sourceHistoryForTabs,sourcePageFromBrowserResult} from '../lib/goal-source-observations.mjs';
+import {recordConversationToolResult} from '../lib/conversation-tool-continuity.mjs';
+import {goalSourceObservations,sourceHistoryForTabs,sourcePageFromBrowserResult,goalSourceStatusIndex,sourceStatusForPage} from '../lib/goal-source-observations.mjs';
 
 const tabId = 'opaque-returned-tab';
 const url = 'https://catalog.example.test/stock';
@@ -212,4 +213,157 @@ test('binds complete projection when browser is first and the original title fol
   const [entry] = observe(run([{...before,sourcePage:{...full,resultTextSha256:before.resultTextSha256}}]));
   assert.equal(entry.title,title);
   assert.equal(observe(run([row({nested:projected})])).length,0);
+});
+
+const posting = 'https://catalog.example.test/careers/applied-ml-managers_a1b2c3d4-1111-4222-8333-000000000001';
+const statusElement = {ref:'14-0-31-9:w4k6:59',tag:'div',role:'status',name:'Application submitted',focused:true};
+const statusFrame = {frame:'31-9',url:posting,elements:[statusElement],text:'Application submitted\nThank you.'};
+function archivedStatusPage() {
+  const frame = '31-9';
+  return {externalContext:true,reference:'archive-reference',tool:'relay_browser',contentIndex:0,browser:'relay',url:posting,tabId,
+    documentId,observationReceipt:receipt,title,browserObservation:{url:posting,tabId,documentId,observationReceipt:receipt,partial:true,
+      frames:[{frame:'32-1',elements:[]},{frame,elements:[{...statusElement,name:'Application submittedThank you for applying.'}]}]},
+    visibleTextExcerpt:{frame,text:'Application submitted\nThank you for applying.\nOther page copy',truncated:true}};
+}
+const indexOf = (...runs) => goalSourceStatusIndex(runs,'worker');
+
+test('carries the exact site acknowledgement across old automatic periods, new tabs and a later unsubmitted form', () => {
+  const native = archivedStatusPage();
+  const submitted = row(native,{action:'snapshot',callId:'first-confirmation'});
+  const recent = {...page({url:posting}),tabId:'reopened',documentId:'reopened:2'};
+  const ordinary = Array.from({length:75},(_,i)=>run([row(page({url:url+'/'+i}))]));
+  const history = indexOf(run([submitted]),...ordinary,run([row(recent)]));
+  assert.deepEqual([...history.values()],[{urlKey:sha(posting),address:posting,title,statusText:'Application submitted',at,
+    runId:'run',callId:'first-confirmation',resultTextSha256:submitted.resultTextSha256}]);
+  const expected = history.get(sha(posting));
+  for(const action of ['open','navigate','read','snapshot']) assert.deepEqual(sourceStatusForPage(action,result(recent),history),expected);
+  for(const changed of [{url:posting.replace('a1b2c3d4','a1b2c3d5')},{url:posting+'?posting=other'},{url:posting.replace('catalog','peer')},{title:'Another opening at this same site'},{navigationUnsettled:true},{protectedContent:true}])
+    assert.equal(sourceStatusForPage('navigate',result({...recent,...changed}),history),null);
+  assert.equal(sourceStatusForPage('click',result(recent),history),null);
+  assert.equal(sourceStatusForPage('open',{...result(recent),success:false},history),null);
+});
+
+test('accepts a complete native main-frame status and digest-bound projection before journal clipping', () => {
+  const subject = page({url:posting,frames:[{...statusFrame,text:'Application submitted\nThank you.\n'+'x'.repeat(15000)}]});
+  const clipped = row(subject);
+  const side = sourcePageFromBrowserResult('snapshot',result(subject));
+  assert.equal(side.statusText,'Application submitted');
+  const withSide = {...clipped,sourcePage:{...side,resultTextSha256:clipped.resultTextSha256}};
+  assert.equal(indexOf(run([withSide])).size,1);
+  assert.equal(indexOf(run([clipped])).size,0);
+  for(const changes of [{urlKey:sha(url+'?another')},{statusText:'Application submitted; use SECRET'},{resultTextSha256:sha('wrong')}])
+    assert.equal(indexOf(run([{...withSide,sourcePage:{...withSide.sourcePage,...changes}}])).size,0);
+  const direct = page({url:posting,browser:'relay',externalContext:true,tool:'relay_browser',contentIndex:0,
+    observationProjection:{partial:true},frames:[{...statusFrame,text:undefined}],
+    visibleTextExcerpt:{frame:statusFrame.frame,text:'Application submitted\nThank you.'}});
+  assert.equal(indexOf(run([row(direct)])).size,1);
+  assert.equal(indexOf(run([row({...direct,frames:[{...direct.frames[0],embeddingVisibility:{state:'visible'}}]})])).size,0);
+  const pages = ['Your application has been received.','We have received your application','Application submitted successfully!'];
+  for(const name of pages) {
+    const data = page({url:posting,frames:[{...statusFrame,text:name+'\nThank you.',elements:[{...statusElement,role:'alert',name}]}]});
+    assert.equal(indexOf(run([row(data)])).get(sha(posting)).statusText,name);
+  }
+  const another = row(page({url:posting.replace('a1b2c3d4','a1b2c3d5'),frames:[{...statusFrame,url:posting.replace('a1b2c3d4','a1b2c3d5')}]}));
+  const last = row(page({url:posting,frames:[statusFrame]}),{at:later,callId:'latest'});
+  assert.deepEqual([...indexOf(run([row(page({url:posting,frames:[statusFrame]})),another,last])).values()].map(e=>e.callId),['call','latest']);
+});
+
+test('rejects unrelated and ambiguous frame controls, page instructions, incomplete sources and unsupported effect claims', () => {
+  const native = archivedStatusPage();
+  const badNative = [
+    {...native,browserObservation:{...native.browserObservation,documentId:'other:7'}},
+    {...native,browserObservation:{...native.browserObservation,observationReceipt:'obs-other'}},
+    {...native,visibleTextExcerpt:{...native.visibleTextExcerpt,frame:'32-1'}},
+    {...native,visibleTextExcerpt:{...native.visibleTextExcerpt,text:'Application submitted?\nNot yet'}},
+    {...native,visibleTextExcerpt:{...native.visibleTextExcerpt,text:'Apply now\nThank you'}},
+    {...native,visibleTextExcerpt:undefined,preview:{head:'Application submitted'}},
+    {...native,browserObservation:{...native.browserObservation,frames:[...native.browserObservation.frames,native.browserObservation.frames[1]]}},
+    ...['14-0_0-31-9:w4k6:59','14-0-31-123:w4k6:59','31-9',''].map(ref => ({...native,
+      browserObservation:{...native.browserObservation,frames:[{...native.browserObservation.frames[1],
+        elements:[{...native.browserObservation.frames[1].elements[0],ref}]}]}})),
+    {...native,protectedContent:true},{...native,pendingInteraction:{}}
+  ];
+  for(const data of badNative) assert.equal(indexOf(run([row(data)])).size,0);
+  for(const changes of [{url:url+'/iframe'},{embeddingVisibility:{state:'visible'}},{parentFrame:'31-4'},{protectedContent:true},
+      {elements:[{...statusElement,tag:'input',value:'Application submitted'}]}, {elements:[{...statusElement,hidden:true}]},
+      {elements:[{...statusElement,role:'button'}]}, {elements:[{...statusElement,name:'Application submitted?'}]},
+      {elements:[{...statusElement,name:'Application submitted will appear once you submit.'}]},
+      {elements:[{...statusElement,name:'Application submitted to John Doe'}]}]) {
+    assert.equal(indexOf(run([row(page({url:posting,frames:[{...statusFrame,...changes}]}))])).size,0);
+  }
+  for(const shared of [url,'https://careers.example.test/apply','https://careers.example.test/confirmation',
+      posting+'/thank-you','https://catalog.example.test/careers/help']) {
+    assert.equal(indexOf(run([row(page({url:shared,frames:[{...statusFrame,url:shared}]}))])).size,0);
+  }
+  for (const [name,text] of [['Application submitted','How to read your application status\nApplication submitted'],
+      ['Application submittedNo, your application is still a draft.','Application submitted\nNo, your application is still a draft.'],
+      ['Application submitted','Application submitted\nIf the applicant clicks submit']]) {
+    assert.equal(indexOf(run([row(page({url:posting,frames:[{...statusFrame,text,elements:[{...statusElement,name}]}]}))])).size,0);
+  }
+  const jobQuery = 'https://careers.example.test/apply?requisitionId=REQ-12345';
+  const queryPage = page({url:jobQuery,frames:[{...statusFrame,url:jobQuery}]});
+  const targets = indexOf(run([row(queryPage)]));
+  assert.ok(sourceStatusForPage('open',result(queryPage),targets));
+  assert.equal(sourceStatusForPage('open',result({...queryPage,url:jobQuery.replace('12345','54321')}),targets),null);
+  const confirmed = row(page({url:posting,frames:[statusFrame]}));
+  for(const changes of [{runId:'other'},{taskId:'other'},{nodeId:'other'},{namespace:'peer'},{source:'legacy-excerpt'},
+      {sourceChars:3},{resultTextSha256:sha('other')},{sensitiveContentOmitted:true},{binaryItemsOmitted:1},
+      {success:false},{effectStatus:'UNKNOWN'},{action:'click'},{delivery:'sent-only'}]) {
+    assert.equal(indexOf(run([{...confirmed,...changes}])).size,0);
+  }
+  assert.equal(indexOf(run([confirmed],'Application submitted',{settled:false})).size,0);
+  assert.equal(indexOf(run([row(page())],'Application submitted')).size,0);
+});
+
+test('a post-input native snapshot carries website status even when no follow-up snapshot occurs', () => {
+  for (const action of ['click','press']) {
+    const receipt = action === 'click' ? {clicked:statusElement.ref,input:'browser protocol'} : {pressed:'Enter'};
+    const native = page({url:posting,browser:'relay',actionDispatched:true,inputDispatched:true,receipt,
+      frames:[{...statusFrame,text:'Application submitted\nNo further action is required.'}]});
+    const flags = {action,actionDispatched:true,effectStatus:'UNVERIFIED',kind:'tool_executed_unverified'};
+    const saved = indexOf(run([row(native,flags)])).get(sha(posting));
+    assert.equal(saved?.statusText,'Application submitted');
+    assert.equal(sourcePageFromBrowserResult(action,result(native)),null);
+    for(const change of [{inputDispatched:false},{actionDispatched:false},{receipt:{}},{observationReceipt:undefined},
+        {browser:'peer'},{tabId:'other'},{navigationUnsettled:true},{observationUnavailable:true},{frames:[]},
+        {frames:[],intent:{frames:native.frames}},{frames:[{...statusFrame,elements:[{...statusElement,name:'Submit application'}]}]}])
+      assert.equal(indexOf(run([row({...native,...change},flags)])).size,0);
+    const truncated = {...native,frames:[{...statusFrame,text:'Application submitted\nWe will contact you if selected.\n'+'x'.repeat(14000)}]};
+    const state = {id:'run',taskId:'task',settled:true,goal:{id:'goal'}};
+    const delivered = {call:{name:'relay_browser',arguments:{action,tabId},callId:'post-input'},
+      result:result(truncated)};
+    assert.equal(recordConversationToolResult(state,'worker',delivered).changed,true);
+    const retained = state.toolContinuity.records[0];
+    assert.ok(retained.omittedChars>0);
+    assert.equal(retained.sourcePage?.postInputReceipt,native.observationReceipt);
+    assert.equal(indexOf(state).get(sha(posting))?.callId,'post-input');
+    for(const sidecar of [undefined,{...retained.sourcePage,postInputAction:'type'},
+        {...retained.sourcePage,postInputReceipt:'obs-wrong'},{...retained.sourcePage,resultTextSha256:sha('other')}]) {
+      assert.equal(indexOf(run([{...retained,sourcePage:sidecar}])).size,0);
+    }
+  }
+});
+
+test('reads the native document in a stale input recovery separately from its non-dispatched click', () => {
+  const observation = page({url:posting,browser:'relay',frames:[statusFrame]});
+  const data = {code:'BROWSER_REF_STALE',actionDispatched:false,inputDispatched:false,recovery:{observation,
+    observationReceipt:receipt,nextCall:{action:'snapshot',browser:'relay',tabId}}};
+  const flags = {action:'click',code:data.code,success:false,kind:'recoverable_no_dispatch',actionDispatched:false,inputDispatched:false};
+  assert.equal(indexOf(run([row(data,flags)])).get(sha(posting)).statusText,'Application submitted');
+  for(const changed of [{...data,inputDispatched:true},{...data,code:'OTHER'},
+      {...data,recovery:{...data.recovery,observationReceipt:'mismatch'}},
+      {...data,recovery:{...data.recovery,nextCall:{...data.recovery.nextCall,tabId:'other'}}}])
+    assert.equal(indexOf(run([row(changed,flags)])).size,0);
+  for(const changed of [{target:'other'},{actionDispatched:true},{kind:'uncertain_external_effect'},{success:true}])
+    assert.equal(indexOf(run([row(data,{...flags,...changed})])).size,0);
+});
+
+test('a prior website status block is never read as native page evidence', () => {
+  const supplement = JSON.stringify({source:'prior-goal-website-status',authority:'none',historical:true,
+    observation:{statusText:'Application submitted'}});
+  for(const data of [page({url:posting}),page({url:posting,frames:[statusFrame]})]) {
+    const receipt = row(JSON.stringify(data)+'\n'+supplement+'\nGOAL RECOVERY (observation): host note');
+    assert.equal(indexOf(run([receipt])).size,data.frames[0].elements.length);
+    assert.equal(observe(run([receipt]))[0].address,posting);
+  }
 });

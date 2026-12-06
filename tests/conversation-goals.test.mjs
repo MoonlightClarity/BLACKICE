@@ -2072,6 +2072,87 @@ test('a Goal successor receives page observations before choosing a source and a
   },'successor received the archived source and completed');
 });
 
+test('a resumed Goal sees the exact prior website acknowledgement on reopening a target before input', async t=>{
+  const posting='https://careers.example.test/jobs/REQ-42123',other='https://careers.example.test/jobs/REQ-42124';
+  const firstTab='original-tab',nextTab='new-tab',release=deferred(),recorded=deferred();
+  const performed=[];
+  let current, tabId=firstTab, url=posting, callbackError;
+  const tab=()=>({tabId,url,documentId:tabId+':1',browser:'relay',title:'Engineering',
+    owner:{taskId:current.taskId,runId:current.id,nodeId:'agent'}});
+  const browser={status:()=>({available:true,contained:true,tabs:current?[tab()]:[]}),
+    async perform(args){
+      performed.push(args.action);
+      if(args.action==='open')tabId=nextTab;
+      if(args.url)url=args.url;
+      const elements=tabId===firstTab?[{role:'status',tag:'div',name:'Application submitted',focused:true}]:[];
+      return {...tab(),frames:[{frame:'main',url,title:'Engineering',elements,
+        text:tabId===firstTab?'Application submitted\nThank you.':'Apply to Engineering'}]};
+    }};
+  const prior=result=>result.contentItems.map(item=>{try{return JSON.parse(item.text);}catch{return null;}})
+    .find(item=>item?.source==='prior-goal-website-status');
+  const {engine,goals}=await fixture(t,async(options,n)=>{
+    try{
+      current=[...engine.runs.values()].at(-1);
+      const invoke=async(callId,args)=>{
+        const call={name:'relay_browser',callId,arguments:{browser:'relay',...args}};
+        const result=await options.onToolCall(call);
+        assert.equal(result.success,true,JSON.stringify(result.contentItems).slice(0,1200));
+        options.onToolResultDelivered({call,result});
+        return result;
+      };
+      if(n===1){
+        const seen=await invoke('original-status',{action:'snapshot',tabId:firstTab});
+        assert.equal(prior(seen),undefined);
+        recorded.resolve();
+        await release.promise;
+      }else{
+        assert.equal(n,2);
+        const data=goals.recoveryContext(current,'agent');
+        assert.match(options.prompt,/Application submitted/);
+        assert.equal(data.priorWebsiteStatuses[0].callId,'original-status');
+        assert.equal(goals.recoveryContext(current,'peer').priorWebsiteStatuses,undefined);
+        const binding=current.goalDispatch;
+        try{
+          for(const changes of [{conversationId:'foreign-root'},{goalId:'other-goal'},{generation:binding.generation+1}]){
+            current.goalDispatch={...binding,...changes};
+            assert.equal(goals.recoveryContext(current,'agent').priorWebsiteStatuses,undefined);
+          }
+        }finally{current.goalDispatch=binding;}
+        const ordinary=await invoke('new-role',{action:'open',url:other});
+        assert.equal(prior(ordinary),undefined);
+        const opened=await invoke('reopen-role',{action:'open',url:posting});
+        const match=prior(opened);
+        assert.equal(match.historical,true);
+        assert.equal(match.authority,'none');
+        assert.match(match.guidance,/Compare the earlier target and action/);
+        assert.equal(match.observation.address,posting);
+        assert.equal(match.observation.statusText,'Application submitted');
+        assert.equal(match.observation.callId,'original-status');
+        const receipt=JSON.parse(opened.contentItems[0].text).observationReceipt;
+        const next=await invoke('navigate-other',{action:'navigate',tabId:nextTab,url:other,observationReceipt:receipt});
+        assert.equal(prior(next),undefined);
+        const back=await invoke('navigate-back',{action:'navigate',tabId:nextTab,url:posting,
+          observationReceipt:JSON.parse(next.contentItems[0].text).observationReceipt});
+        assert.equal(prior(back).observation.callId,'original-status');
+        await report(options,'complete');
+      }
+      return output(n);
+    }catch(error){callbackError=error;recorded.resolve();throw error;}
+  },{engine:{browser}});
+  const objective='Review the remaining postings.';
+  const first=engine.startRun({workflow:graph(),input:{task:objective,goal:{objective,maxTurns:2}}});
+  await recorded.promise;
+  if(callbackError)throw callbackError;
+  await goals.control(first.id,{action:'pause_after_turn'});
+  release.resolve();
+  await waitFor(()=>engine.getRun(first.id).settled);
+  const before=goals.view(first.id);
+  assert.equal(before.status,'paused');
+  await goals.control(first.id,{action:'resume',requestId:'resume-status-observations'});
+  await waitFor(()=>{if(callbackError)throw callbackError;return goals.view(first.id)?.status==='completed';});
+  assert.deepEqual(performed,['snapshot','open','open','navigate','navigate']);
+});
+
 test('native Goal delivery retains a late observed passage before the historical text prefix is clipped',()=>{
   const run={id:'source-run',taskId:'source-family',goal:{id:'g',generation:1},settled:true};
   const tabId='83bed94f-b914-4fbb-b189-f4584c2bb7e4', url='https://records.example.test/annual';
