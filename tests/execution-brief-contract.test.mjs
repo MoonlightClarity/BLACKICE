@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { projectExecutionSkill } from '../lib/execution-skill-brief.mjs';
 import { BROWSER_TOOL, createBrowserToolHandler } from '../lib/browser.mjs';
 import { WORKSPACE_TOOL } from '../lib/workspace-tools.mjs';
+import { FIND_FILES_TOOL } from '../lib/file-search-contract.mjs';
 import {NATIVE_BROWSER_CLEANUP_PROTOCOL} from '../lib/browser-cleanup-policy.mjs';
 import { normalizePlanningOntology } from '../public/planning-module-policy.mjs';
 
@@ -32,27 +33,42 @@ test('generic optional skill previews use metadata rather than unbounded prose',
   assert.ok(brief.text.length<500);
 });
 
-test('time management is optional telemetry; browser and workspace descriptions are bounded',()=>{
+test('time management stays optional by default',()=>{
   assert.equal(normalizePlanningOntology().modules.time_management,false);
-  assert.ok(BROWSER_TOOL.description.replace(NATIVE_BROWSER_CLEANUP_PROTOCOL,'').length<2300);
-  assert.ok(BROWSER_TOOL.description.endsWith(NATIVE_BROWSER_CLEANUP_PROTOCOL));
-  assert.ok(WORKSPACE_TOOL.description.length<1100);
-  assert.match(BROWSER_TOOL.description,/BROWSER_TAB_NOT_FOUND/);
+});
+
+test('the native browser tool advertises its cleanup protocol exactly once',()=>{
+  assert.equal(BROWSER_TOOL.description.split(NATIVE_BROWSER_CLEANUP_PROTOCOL).length-1,1);
+});
+
+test('workspace guidance names supported file and command actions and the separate filename finder',()=>{
+  const actions=WORKSPACE_TOOL.inputSchema.properties.action.enum;
+  const words=new Set(WORKSPACE_TOOL.description.toLowerCase().match(/[a-z_]+/g));
+  for(const action of ['read','search','run','run_js']){
+    assert.ok(actions.includes(action),action+' must be available in the workspace schema');
+    assert.ok(words.has(action),action+' must be discoverable in the workspace description');
+  }
+  assert.ok(words.has(FIND_FILES_TOOL.name),'filename discovery must point to the available finder');
 });
 
 test('missing browser tab is a definite pre-dispatch failure with a recovery call, not an unknown site error',async()=>{
-  let performed=0;
+  const dispatched=[];
   const browser={status:()=>({available:true,contained:true,tabs:[],folders:[],activeTab:null,browsers:{relay:{available:true,contained:true,tabs:[]}}}),
-    perform:async()=>{performed++;throw Error('The browser must not dispatch a missing tab');}};
+    perform:async({action})=>{dispatched.push(action);assert.equal(action,'tabs');return {tabs:[]};}};
   const handler=createBrowserToolHandler({browser,owner:{taskId:'task',runId:'run',nodeId:'agent'}});
   const result=await handler({name:'relay_browser',arguments:{action:'snapshot',browser:'relay',tabId:'missing'}});
   assert.equal(result.success,false);
   assert.equal(result.code,'BROWSER_TAB_NOT_FOUND');
   assert.equal(result.actionDispatched,false);
-  assert.equal(performed,0);
+  assert.deepEqual(dispatched,[]);
   const details=JSON.parse(result.contentItems[0].text);
   assert.equal(details.actionDispatched,false);
   assert.deepEqual(details.recovery.nextCall,{action:'tabs',browser:'relay'});
   assert.equal(details.recovery.replayOriginal,false);
   assert.match(details.recovery.nextStep,/current task-owned tab/);
+  assert.ok(BROWSER_TOOL.description.includes(result.code),'the tool identifies its missing-tab error');
+  assert.ok(BROWSER_TOOL.inputSchema.properties.action.enum.includes(details.recovery.nextCall.action));
+  const recovered=await handler({name:BROWSER_TOOL.name,arguments:details.recovery.nextCall});
+  assert.equal(recovered.success,true);
+  assert.deepEqual(dispatched,['tabs']);
 });

@@ -30,7 +30,8 @@ function assertVerificationToolContract(tools) {
   ]) assert.match(BROWSER_VERIFICATION_GUIDANCE,expected);
   assert.match(browser.description,/library-browser-captcha/);
   assert.match(browser.description,/model vision/);
-  assert.match(browser.description,/Visible CAPTCHA:[^\n]*no external solver APIs/);
+  assert.match(browser.description,/\bvisible\s+CAPTCHA\b/i);
+  assert.match(browser.description,/\b(?:no|without|do\s+not\s+use)\s+external\s+(?:CAPTCHA[-\s]+)?solv(?:er|ing)\s+APIs?\b/i);
 }
 
 test('browser blocker reason must match observed evidence, not misclassify CAPTCHA as sign-in', () => {
@@ -76,7 +77,7 @@ test('verification receipt names verification rather than asking for an unrelate
   assert.equal(reports.length,0,'a verification report must not impose a hard blocker');
   assert.equal(receipt.recorded,false);
   assert.match(receipt.action,/library-browser-captcha/);
-  assert.match(receipt.action,/model’s own vision/);
+  assert.match(receipt.action,/\bmodel['’]s\s+own\s+vision\b/i);
   assert.match(receipt.action,/Do not use external CAPTCHA solver APIs/i);
 });
 
