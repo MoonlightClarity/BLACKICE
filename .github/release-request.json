@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.118",
+  "version": "2.40.119",
   "publish": true,
-  "appFingerprint": "46b7fc52b04a8698bad6b315aae8de3512b11f32d6a5f5d5726cef87530512de",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.118.json",
+  "appFingerprint": "a9c6f98eb38a5f469d350dafd0dcbd5a8f2a678f988c31103751429d96aabf93",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.119.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.118",
-    "reviewedAppFingerprint": "46b7fc52b04a8698bad6b315aae8de3512b11f32d6a5f5d5726cef87530512de",
+    "reviewedVersion": "2.40.119",
+    "reviewedAppFingerprint": "a9c6f98eb38a5f469d350dafd0dcbd5a8f2a678f988c31103751429d96aabf93",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Qualified Windows source 327510ee4743800a4c0916bbd8c285ee0efa1cfb includes the Chat sidebar archiving and contained browser changes, previously published main a9bb29f7807b63a58e970389e5a62c6df195545a, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. The 65 modified and 24 untracked canonical entries match the prior .117 inventory by path, status and modification time and are outside this candidate. 1220 test files ran with 12493 passes, 0 failures and 2 optional skips."
+    "note": "Qualified Windows source 213a57a3e4b369b32f3f1926ba79d16b17910678 includes the objective-mode Goal final-report change, published main e333df80e4d1b4a36e95beb1bc7f11d97e76c48f, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. The 65 modified and 24 untracked canonical entries match the previously reviewed inventory by path, status and modification time and are outside this candidate. The Windows suite ran 1220 test files with 12493 passes, 0 failures and 2 optional skips."
   }
 }
