@@ -397,6 +397,98 @@ test('field projection keeps exact edits while generic page projection preserves
   }
 });
 
+function nativeSelectFailure() {
+  const args = { action: 'select', tabId: 'tab', expectedUrl: 'https://example.test/form',
+    expectedDocumentId: 'tab:12', ref: 'source', value: 'Referral' };
+  const options = [{ value: '', label: 'Choose a source' }, { value: 'source-id-17', label: 'Referral' },
+    { value: 'source-id-42', label: 'Referral' }];
+  const target = { ref: args.ref, name: 'How did you hear about us?', role: 'combobox',
+    tag: 'select', type: 'select-one', options };
+  const unrelated = { ...target, ref: 'country', name: 'Country', options: [{ label: 'Referral', value: 'unrelated-id' }] };
+  const frame = { frame: 'main', text: 'Ordinary page content. '.repeat(800), elements: [
+    ...Array.from({ length: 60 }, (_, index) => ({ ref: 'field-' + index, name: 'Field ' + index, tag: 'input', type: 'text' })),
+    unrelated, target
+  ] };
+  const observation = { tabId: args.tabId, documentId: args.expectedDocumentId, url: args.expectedUrl,
+    observationReceipt: 'obs-00000000-0000-4000-8000-000000000001', frames: [frame] };
+  const body = { code: 'BROWSER_SELECT_VALUE_UNAVAILABLE', error: 'Select value is not available.',
+    inputDispatched: false, recovery: { nextCall: { action: 'snapshot', tabId: args.tabId }, observation } };
+  return { call: { name: 'relay_browser', arguments: args }, body, target, observation };
+}
+
+const failedBrowserResult = body => ({ ...result(JSON.stringify(body)), success: false, code: body.code });
+
+test('compacted failed select exposes exact choices from the addressed native control', async t => {
+  const { store } = await fixture(t);
+  const { call, body, observation, target } = nativeSelectFailure();
+  const failed = failedBrowserResult(body);
+  const returned = await store.archiveResult(call, failed);
+  const projected = parsed(returned);
+  assert.equal(returned.success, false);
+  assert.equal(projected.code, body.code);
+  assert.equal(projected.inputDispatched, false);
+  assert.deepEqual(projected.recovery.nextCall, body.recovery.nextCall);
+  assert.equal(projected.recovery.observation.observationReceipt, observation.observationReceipt);
+  const evidence = projected.recovery.selectOptions;
+  assert.ok(evidence, 'Include choices for the failed select even when the general control projection is crowded.');
+  assert.equal(evidence.ref, target.ref);
+  assert.equal(evidence.frame, observation.frames[0].frame);
+  assert.equal(evidence.observedCount, target.options.length);
+  assert.deepEqual(evidence.options.toSorted((a, b) => a.value.localeCompare(b.value)), target.options);
+  assert.equal(projected.reference, returned.failureArchive.reference);
+  assert.equal(await readFile(store.file(projected.reference, '.txt'), 'utf8'), failed.contentItems[0].text);
+});
+
+test('failed select does not attribute choices to a stale, ambiguous or unsafe target', async t => {
+  const { store } = await fixture(t);
+  const cases = [
+    ['changed document', f => { f.observation.documentId = 'tab:13'; }],
+    ['changed URL', f => { f.observation.url += '/new'; }],
+    ['other tab', f => { f.observation.tabId = 'other'; }],
+    ['missing ref', f => { f.call.arguments.ref = 'missing'; }],
+    ['ambiguous ref', f => { f.observation.frames.push({ frame: 'child', elements: [{ ...f.target }] }); }],
+    ['malformed frame', f => { f.observation.frames[0].elements = 'unavailable'; }],
+    ['custom combobox', f => { f.target.tag = 'div'; }],
+    ['protected page', f => { f.observation.protectedContent = true; }],
+    ['uncertain dispatch', f => { delete f.body.inputDispatched; }],
+    ['different failure', f => { f.body.code = 'BROWSER_DOCUMENT_CHANGED'; }]
+  ];
+  for (const [name, change] of cases) {
+    const input = nativeSelectFailure();
+    change(input);
+    const returned = await store.archiveResult(input.call, failedBrowserResult(input.body));
+    const projected = parsed(returned);
+    assert.equal(returned.success, false, name);
+    assert.equal(returned.failureArchive.status, 'retained', name);
+    assert.equal(projected.code, input.body.code, name);
+    assert.equal(projected.inputDispatched, input.body.inputDispatched, name);
+    assert.equal(projected.recovery.selectOptions, undefined, name);
+  }
+});
+
+test('failed select keeps a matching late option within the reply budget and archives the rest', async t => {
+  const { dataDir } = await fixture(t);
+  const store = new TaskExternalContextStore({ dataDir, taskId: 'long-select' });
+  const { call, body, target } = nativeSelectFailure();
+  const options = Array.from({ length: 79 }, (_, index) => ({
+    label: 'Choice ' + index + ' ' + 'long label '.repeat(16), value: 'opaque-' + index
+  }));
+  const match = { label: call.arguments.value, value: 'opaque-last' };
+  target.options = [...options, match];
+  const returned = await store.archiveResult(call, failedBrowserResult(body));
+  const projected = parsed(returned);
+  const evidence = projected.recovery.selectOptions;
+  assert.ok(evidence);
+  assert.equal(evidence.observedCount, target.options.length);
+  assert.ok(evidence.options.length < evidence.observedCount);
+  assert.ok(evidence.options.some(option => option.value === match.value && option.label === match.label));
+  assert.ok(evidence.options.every(option => target.options.some(pair => pair.value === option.value && pair.label === option.label)));
+  assert.ok(Buffer.byteLength(returned.contentItems[0].text, 'utf8') <= store.thresholdBytes);
+  const archived = JSON.parse(await readFile(store.file(projected.reference, '.txt'), 'utf8'));
+  const fullTarget = archived.recovery.observation.frames[0].elements.find(element => element.ref === target.ref);
+  assert.deepEqual(fullTarget.options, target.options);
+});
+
 test('invalid archive search term points to fixing the term instead of implying no archive match',async t=>{
  const {store}=await fixture(t);
  const saved=parsed(await store.archiveResult(readCall,result('unique term '+ 'long '.repeat(500))));

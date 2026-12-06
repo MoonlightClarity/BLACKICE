@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.123 - Browser dropdown recovery
+
+- When a site rejects a dropdown selection, the compact browser error can now show the visible labels and the exact values the site accepts for that field. The agent can use those values for a corrected selection.
+
 ## BLACKICE 2.40.122 - Chat context storage, visual evidence and task follow-through
 
 - In **Config → Storage & Data → Delete saved data**, choose a cutoff date to preview and delete old chat context archives. **Include today** covers eligible archives through the preview. Cleanup shows the space recovered and keeps your chats and context needed by active or resumable work.
