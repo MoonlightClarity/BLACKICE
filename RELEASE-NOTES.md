@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.120 - Sidebar search and Goal handoff
+
+- Searching chats across many folders now looks up each matching folder and its ancestors once per render. Matching chats keep their existing order and folder hierarchy.
+- Opening or listing conversations with long-running Goals does less work to display their status.
+- When you pause a Goal after its current turn, the agent's next progress checkpoint asks it to finish work already in flight and hand off at the next safe stopping point.
+
 ## BLACKICE 2.40.119 - Recording a finished Goal
 
 - In the default finish mode, the agent is prompted to record completion after verifying the objective and finishing its other tool work. This helps a Goal deliver the result and finish in the same turn.

@@ -118,8 +118,20 @@ export function paintIndex(view, items, chosen, onSelect, {limit=CHAT_INDEX_BATC
   const visible=pinned?[pinned,...shown]:shown,order=[],retained=new Set();
   const groupedRows=new Map(),groupCounts=new Map();let moved=false;
   const folderKey=item=>folderNames.has(item.folderId)?item.folderId:'';
-  if(groupFolders)for(const item of items){const key=folderKey(item);groupCounts.set(key,(groupCounts.get(key)||0)+1);}
-  const parentOf=id=>folders.find(folder=>folder.id===id)?.parentId??null;
+  const parentByFolder=new Map(),childrenByParent=new Map(),matchingFolders=new Set();
+  const parentOf=id=>parentByFolder.get(id)??null;
+  if(groupFolders){
+    for(const {id,parentId=null} of folders){
+      parentByFolder.set(id,parentId);
+      if(!childrenByParent.has(parentId))childrenByParent.set(parentId,[]);
+      childrenByParent.get(parentId).push(id);
+    }
+    for(const item of items){const key=folderKey(item);groupCounts.set(key,(groupCounts.get(key)||0)+1);}
+    // Search includes ancestors of every match, even when its row is on a later page.
+    if(!showEmptyFolders)for(let id of groupCounts.keys()){
+      while(id&&!matchingFolders.has(id)){matchingFolders.add(id);id=parentOf(id);}
+    }
+  }
   const exposed=()=>visible.filter(item=>{let key=folderKey(item);while(key!==null){if(!cache.groups.get(key)?.node.open)return false;key=parentOf(key);}return true;});
   const focused=list.contains(doc.activeElement)?doc.activeElement:null,scrollTop=list.scrollTop;
   const setText=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
@@ -215,8 +227,7 @@ export function paintIndex(view, items, chosen, onSelect, {limit=CHAT_INDEX_BATC
     const allGroups=[...folderNames.entries(),['','Unfiled']];
     for(const [key,name] of allGroups){
       const rows=groupedRows.get(key)||[],total=groupCounts.get(key)||0;
-      const hasContent=id=>items.some(item=>{let p=folderKey(item);while(p){if(p===id)return true;p=parentOf(p);}return false;});
-      if(!total&&(key===''||!showEmptyFolders&&!hasContent(key)))continue;
+      if(!total&&(key===''||!showEmptyFolders&&!matchingFolders.has(key)))continue;
       let group=cache.groups.get(key);
       if(!group){
         const node=doc.createElement('details');node.className='next-chat-folder-group';node.dataset.chatFolder=key;
@@ -261,7 +272,7 @@ export function paintIndex(view, items, chosen, onSelect, {limit=CHAT_INDEX_BATC
       group.onCreate=()=>onFolderCreate?.(key);
       if(group.child){group.child.hidden=!onFolderCreate||folderState!=='active';group.child.disabled=busy||Boolean(folderDraft);group.child.setAttribute('aria-label','New subfolder in '+name);group.child.title='New subfolder in '+name;}
       group.beginMove=()=>onFolderMove?.('folder',key);
-      group.keyboardMove=out=>{const commit=group.beginMove();if(!commit)return;const parent=parentOf(key),siblings=folders.filter(f=>(f.parentId??null)===parent),index=siblings.findIndex(f=>f.id===key);if(out){if(parent)void commit(parentOf(parent));}else if(index>0)void commit(siblings[index-1].id);};
+      group.keyboardMove=out=>{const commit=group.beginMove();if(!commit)return;const parent=parentOf(key),siblings=childrenByParent.get(parent)||[],index=siblings.indexOf(key);if(out){if(parent)void commit(parentOf(parent));}else if(index>0)void commit(siblings[index-1]);};
       if(group.remove){group.remove.disabled=busy;group.remove.hidden=!onFolderDelete||folderState==='deleted';group.remove.setAttribute('aria-label','Move '+name+' folder and its chats to Trash');}
       group.onRename=()=>onFolderRename?.(key);
       group.onNew=()=>onFolderNew?.(key||null);group.newChat.hidden=!onFolderNew||folderState!=='active';group.newChat.disabled=busy;group.newChat.setAttribute('aria-label','New chat in '+name);
@@ -272,9 +283,10 @@ export function paintIndex(view, items, chosen, onSelect, {limit=CHAT_INDEX_BATC
       const containsChosen=visible.some(item=>rootId(item)===chosen&&(folderNames.has(item.folderId)?item.folderId:'')===key);
       if(containsChosen&&group.chosen!==chosen)group.node.open=true;
       group.chosen=containsChosen?chosen:null;
-      const children=[...rows,...folders.filter(f=>f.parentId===key&&(showEmptyFolders||hasContent(f.id))).map(f=>cache.groups.get(f.id)?.node).filter(Boolean)];
+      const childFolders=childrenByParent.get(key)||[];
+      const children=[...rows,...childFolders.filter(id=>showEmptyFolders||matchingFolders.has(id)).map(id=>cache.groups.get(id)?.node).filter(Boolean)];
       if(folderDraft?.parentId===key){children.unshift(folderDraft.node);let p=key;while(p){cache.groups.get(p)&&(cache.groups.get(p).node.open=true);p=parentOf(p);}}
-      if(!rows.length&&!folders.some(f=>f.parentId===key)&&folderDraft?.parentId!==key){if(!group.empty)group.empty=text(doc.createElement('div'),'','p','next-chat-folder-empty');setText(group.empty,total?'Load more chats below to see this folder.':'No chats in this folder.');children.push(group.empty);}
+      if(!rows.length&&!childFolders.length&&folderDraft?.parentId!==key){if(!group.empty)group.empty=text(doc.createElement('div'),'','p','next-chat-folder-empty');setText(group.empty,total?'Load more chats below to see this folder.':'No chats in this folder.');children.push(group.empty);}
       for(let i=0;i<children.length;i++)if(group.body.childNodes[i]!==children[i]){group.body.insertBefore(children[i],group.body.childNodes[i]||null);moved=true;}
       while(group.body.childNodes.length>children.length)group.body.lastChild.remove();
       renderedGroups.push([key,group]);

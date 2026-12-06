@@ -124,7 +124,7 @@ Read with `action: "get"` before changing a saved goal, and pass its current `re
 | `set` | Replace the goal and start a new allowance. |
 | `update` | Edit the goal while preserving its current allowance and status. |
 | `pause` | Interrupt the current run and pause continuation. |
-| `pause_after_turn` | Let the current turn finish and prevent the next automatic turn. |
+| `pause_after_turn` | Let the current turn finish and prevent the next automatic turn. A subsequent progress checkpoint asks the agent to hand off at the next safe stopping point. |
 | `resume` | Resume with a fresh allowance. |
 | `clear` | Remove the goal without cancelling a run already in progress. |
 

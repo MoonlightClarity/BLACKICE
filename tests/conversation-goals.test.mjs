@@ -1530,17 +1530,25 @@ test('unnamed remote job Goals do not automatically inject owner skill revisions
 });
 
 
-test('pause-after-turn preserves exact in-flight recovery and progress, not successor authority',async t=>{
+for (const manualChild of [false,true]) test('pause-after-turn preserves exact in-flight recovery and progress for '+(manualChild?'a manual child':'an ordinary Goal'),async t=>{
  const entered=deferred(),release=deferred();
  const {engine,goals,runtime,conversations}=await fixture(t,async options=>{
    entered.resolve(options);await release.promise;return output(1);
  });
  t.after(()=>release.resolve());
  const first=engine.startRun({workflow:graph(),input:{task:'Finish the observed local check',goal:{objective:'Finish the observed local check'}}});
- const options=await entered.promise,run=engine.runs.get(first.id);
+ const run=engine.runs.get(first.id);
+ if(manualChild){
+   run.nativeController={type:'native-agent',ownerRootId:'test-parent'};
+   run.goalPauseAfterInitial=true;
+ }
+ const options=await entered.promise;
  const original=goals.raw(first.id);
+ assert.equal(original.status,manualChild?'paused':'active');
  const effect={id:'fixture-command-unknown',tool:'relay_workspace',action:'run',kind:'uncertain_external_effect',
    signature:'a'.repeat(64),at:new Date().toISOString(),runId:first.id};
+ const beforePause=await report(options,'progress',{nextAction:'Inspect the command receipt.'});
+ assert.match(JSON.parse(beforePause.result.contentItems[0].text).note,/continue available authorized actions/);
  await conversations.changeState(first.id,{goalUnresolvedEffects:[effect]});
  const paused=await goals.control(first.id,{action:'pause_after_turn'});
  assert.equal(paused.goal.status,'paused');assert.equal(goals.recoveryRunCurrent(run),true);
@@ -1552,6 +1560,7 @@ test('pause-after-turn preserves exact in-flight recovery and progress, not succ
  assert.equal(conversations.states[first.id].goalUnresolvedEffects[0].resolution.outcome,'unknown');
  const progress=await report(options,'progress',{nextAction:'Inspect the saved test output.'});
  assert.equal(progress.result.success,true);
+ const pauseNote=JSON.parse(progress.result.contentItems[0].text).note;
  assert.equal(goals.raw(first.id).lastEvidence.runId,first.id);
  assert.equal(goals.raw(first.id).status,'paused');
  assert.match(goals.raw(first.id).lastReason,/Automatic continuation paused/);
@@ -1568,6 +1577,9 @@ test('pause-after-turn preserves exact in-flight recovery and progress, not succ
  assert.equal(goals.recoveryRunCurrent(run),false);
  assert.equal(runtime.calls.length,1);
  assert.equal(goals.raw(first.id).status,'paused');
+ assert.match(pauseNote,/pause was requested/i);
+ assert.match(pauseNote,/handoff at the next safe stopping point/i);
+ assert.doesNotMatch(pauseNote,/continue available authorized actions/i);
 });
 test('a newer owner objective revokes finishing-turn recovery without giving old turns new authority',async t=>{
  const entered=deferred(),release=deferred();

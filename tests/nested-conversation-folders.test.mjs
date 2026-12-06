@@ -54,3 +54,34 @@ test('child creation remains reachable when filtering or external changes remove
  paintIndex({list},[],null,()=>{},{...opts,showEmptyFolders:false});assert(list.contains(draft),'filtered parent leaves draft at root');
  paintIndex({list},[],null,()=>{},{...opts,folders:[],folderNames:new Map()});assert(list.contains(draft),'removed parent leaves draft at root');assert.equal(input.value,'Keep draft');assert.equal(opts.folderDraft.parentId,'parent');
 });
+
+test('folder search indexes the full catalog once and retains nested matches beyond the row window',t=>{
+ const d=fixture(t),list=d.element('div');d.mount.append(list);
+ const definitions=Array.from({length:247},(_,i)=>({id:'empty-'+i,parentId:null}));
+ definitions.push({id:'project',parentId:null},{id:'work',parentId:'project'},{id:'later',parentId:'project'});
+ let idReads=0,parentReads=0,assignmentReads=0;
+ const folders=definitions.map(folder=>({
+   get id(){idReads++;return folder.id;},get parentId(){parentReads++;return folder.parentId;}
+ }));
+ const items=Array.from({length:512},(_,i)=>{
+   const assignment=i===0?'unavailable':i===511?'later':'work';
+   return {rootId:'chat-'+i,get folderId(){assignmentReads++;return assignment;}};
+ });
+ const options={limit:3,folders,folderNames:new Map(definitions.map(({id})=>[id,id])),
+   groupFolders:true,showEmptyFolders:false,expandFolders:true};
+ const paint=chosen=>paintIndex({list},items,chosen,()=>{},options).map(item=>item.rootId);
+ assert.deepEqual(paint(null),['chat-0','chat-1','chat-2']);
+ assert(idReads<=folders.length*4,`Read ${idReads} folder IDs for ${folders.length} folders`);
+ assert(parentReads<=folders.length*4,`Read ${parentReads} parent IDs for ${folders.length} folders`);
+ assert(assignmentReads<=items.length*4,`Read ${assignmentReads} assignments for ${items.length} search matches`);
+ const folder=id=>list.querySelector('[data-chat-folder="'+id+'"]');
+ assert.deepEqual(list.querySelectorAll('.next-chat-folder-group').map(group=>group.dataset.chatFolder),['project','work','later','']);
+ assert(folder('project').contains(folder('later')));assert(folder('project').contains(folder('work')));
+ assert.equal(folder('project').querySelector('small').textContent,'0');
+ assert.equal(folder('work').querySelector('small').textContent,'510');
+ assert.equal(folder('later').querySelector('small').textContent,'1');
+ assert.match(folder('later').textContent,/Load more chats/);
+ assert(folder('').contains(list.querySelector('[data-conversation="chat-0"]')));
+ assert.deepEqual(paint('chat-511'),['chat-511','chat-0','chat-1','chat-2']);
+ assert(folder('later').contains(list.querySelector('[data-conversation="chat-511"]')));
+});
