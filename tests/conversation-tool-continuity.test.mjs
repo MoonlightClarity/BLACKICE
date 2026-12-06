@@ -265,6 +265,30 @@ function observePage(saved,page,changes={}) {
 const checkpointRows = rows => archivedToolCheckpoint([{records:rows,omitted:0,unavailable:false}])
   .split('\n').filter(line=>line.startsWith('{')).map(line=>JSON.parse(line));
 
+test('earlier unknown effects remain visible when later dispatched actions fill the checkpoint',()=>{
+  const saved=run();
+  const click=(callId,result)=>record(saved,'agent',{
+    call:{name:'relay_browser',callId,arguments:{action:'click',tabId:'task-page',ref:'submit'}},result,
+  });
+  click('unsettled-click',{success:false,code:'TIMEOUT',actionDispatched:true,
+    contentItems:[{type:'inputText',text:JSON.stringify({code:'TIMEOUT',actionDispatched:true})}]});
+  const uncertain=saved.toolContinuity.records[0];
+  assert.equal(uncertain.effectStatus,'UNKNOWN');
+  click('dispatched-click',{success:true,actionDispatched:true,
+    contentItems:[{type:'inputText',text:JSON.stringify({actionDispatched:true})}]});
+  const dispatched=saved.toolContinuity.records[1];
+  assert.equal(dispatched.effectStatus,'UNVERIFIED');
+  const history=[uncertain,...Array.from({length:120},(_,index)=>({...dispatched,callId:'later-'+index}))];
+  const checkpoint=checkpointRows(history);
+  const locator=checkpoint.find(row=>row.callId===uncertain.callId);
+  assert.ok(locator);
+  assert.equal(locator.runId,uncertain.runId);
+  assert.equal(locator.resultTextSha256,uncertain.resultTextSha256);
+  assert.equal(locator.effectStatus,'UNKNOWN');
+  assert.ok(checkpoint.some(row=>row.callId==='later-119'));
+  assert.ok(checkpoint.length<history.length);
+});
+
 test('a listing URL beyond the raw continuity prefix reaches a crowded checkpoint with attribution',()=>{
   const saved=run(),page=boardPage(67),wire=JSON.stringify(page);
   assert.ok(wire.indexOf(selectedUrl)>limits.maxRecordChars);

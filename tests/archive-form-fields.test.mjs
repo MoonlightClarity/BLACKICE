@@ -258,3 +258,45 @@ test('compact field receipts retain explicit normalization and the observed leng
       assert.equal(compactBrowserFieldReceipt(call,JSON.stringify({...page,fieldNormalization:bad})),null);
   }
 });
+
+test('compact combobox fills preserve the edited field and its observed listbox options',async t=>{
+  const s=await fixture(t,{compactFieldEdits:true}),page=observation();
+  const frame=page.frames[1],ref=frame.elements[0].ref;
+  const field={ref,tag:'input',role:'combobox',name:'Destination',value:'North',focused:true,expanded:'true'};
+  const option=(ref,name,region='region-1')=>({ref,name,role:'option',interactionRegion:region,selected:false,disabled:false});
+  const match=option('option-a','North Pier'),other=option('option-b','North Beach');
+  frame.elements=[field,match,other,option('wrong-menu','South','region-2'),
+    {...match,ref:'disabled',disabled:true},{...match,ref:'hidden',hidden:true}];
+  page.frames[0].elements.push(option('wrong-frame','North'));
+  frame.interactionContext={scope:'frame-local',focusedRef:ref,
+    regions:[{id:'region-1',role:'listbox',source:'aria-controls'},{id:'region-2',role:'listbox',source:'aria-controls'}],
+    relationships:[{controllerRef:ref,attribute:'aria-controls',region:'region-1'},
+      {controllerRef:'another-field',attribute:'aria-controls',region:'region-2'}]};
+  page.receipt={filled:true,characters:5,input:'browser'};
+  const call={name:'relay_browser',arguments:{action:'fill',tabId,ref,text:'North',expectedDocumentId:page.documentId}};
+  const edit=async()=>decode(await s.archiveResult(call,result(page)));
+  const opened=await edit();
+  assert.deepEqual(opened.receipt,page.receipt);
+  assert.deepEqual(opened.frames[0].elements.map(e=>e.ref),[ref,'option-a','option-b']);
+  assert.equal(opened.frames[0].elements[0].expanded,'true');
+  assert.equal(opened.frames[0].elements[0].focused,true);
+  assert.equal(opened.frames[0].elements[1].selected,false);
+  assert.match(opened.nextAction,/matching.*option/i);
+  assert.doesNotMatch(JSON.stringify(opened),/wrong-frame|wrong-menu|private answer/);
+  const original=JSON.parse(await readFile(path.join(s.root,opened.reference+'.txt'),'utf8'));
+  assert.deepEqual(original.frames[1].elements,frame.elements);
+  frame.elements.push(...Array.from({length:12},(_,i)=>option('extra-'+i,'Destination '+i)));
+  assert.equal((await edit()).frames[0].elements.length,9);
+  frame.interactionContext.truncated=true;
+  assert.deepEqual((await edit()).frames[0].elements.map(e=>e.ref),[ref]);
+  delete frame.interactionContext.truncated;
+  frame.interactionContext.relationships.push(...Array.from({length:16},()=>frame.interactionContext.relationships[1]));
+  frame.interactionContext.relationships.push({controllerRef:'another-field',attribute:'aria-controls',region:'region-1'});
+  assert.deepEqual((await edit()).frames[0].elements.map(e=>e.ref),[ref]);
+  frame.interactionContext.relationships=[];
+  assert.deepEqual((await edit()).frames[0].elements.map(e=>e.ref),[ref]);
+  field.expanded='false';
+  const closed=await edit();
+  assert.equal(closed.frames[0].elements[0].expanded,'false');
+  assert.match(closed.nextAction,/open the combobox/i);
+});

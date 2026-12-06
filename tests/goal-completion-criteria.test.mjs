@@ -78,6 +78,7 @@ test('complete criterion coverage is saved as an agent report and settles withou
 test('delegated scope needs a rationale but never requires the user to fill in criteria',async t=>{
   const f=fixture(t);
   assert.deepEqual(f.read().completionCriteria,[]);
+  assert.match(GOAL_TOOL.inputSchema.properties.scopeRationale.description,/Use progress if required work remains/);
   const rejected=await f.report('complete');
   assert.equal(rejected.code,'GOAL_COMPLETION_SCOPE_REQUIRED');
   assert.equal(f.run.goalCompletion,undefined);

@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.121 - Form choices and Goal handoffs
+
+- After typing in a searchable dropdown, the agent can see whether it is open and which matching choices the page returned. This helps it select an option before moving to another field.
+- Long conversation handoffs keep actions with unknown outcomes visible ahead of later clicks. The full transcript remains available when the agent needs to check what happened before retrying.
+- Goal completion guidance directs the agent to record progress when a required result is still missing.
+
 ## BLACKICE 2.40.120 - Sidebar search and Goal handoff
 
 - Searching chats across many folders now looks up each matching folder and its ancestors once per render. Matching chats keep their existing order and folder hierarchy.
