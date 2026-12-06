@@ -205,6 +205,10 @@ test('instructions retain the objective, explain current report fields and disti
   assert.ok(defaultInstructions.includes('failed approach'));
   assert.ok(defaultInstructions.includes('do not invent minimum counts, required categories or sources'));
   const ongoingInstructions = goalCompletionInstructions({...value, completionMode: 'manual'});
+  const completionStep = 'call relay_goal complete with the observed evidence before your final reply';
+  assert.ok(instructions.includes(completionStep));
+  assert.ok(defaultInstructions.includes(completionStep));
+  assert.ok(!ongoingInstructions.includes(completionStep));
   assert.ok(ongoingInstructions.includes('Do not call relay_goal complete'));
   assert.ok(ongoingInstructions.includes('This mode adds no action approvals'));
   assert.ok(ongoingInstructions.includes('do not invent busywork'));

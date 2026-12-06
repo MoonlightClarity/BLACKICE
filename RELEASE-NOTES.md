@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.119 - Recording a finished Goal
+
+- In the default finish mode, the agent is prompted to record completion after verifying the objective and finishing its other tool work. This helps a Goal deliver the result and finish in the same turn.
+
 ## BLACKICE 2.40.118 - Bulk chat archiving and browser tab management
 
 - The Chat sidebar adds **Archive all**, **Select all** and **Select all except current** across folders. A bulk archive sends one request and refreshes the sidebar when the batch finishes.
