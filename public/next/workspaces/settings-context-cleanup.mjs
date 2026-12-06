@@ -11,7 +11,7 @@ export function createContextCleanup({ mount, api, formatSize, onDeleted }) {
     '<label class="next-label" for="context-cutoff-date">Delete archives before this date</label>',
     '<div class="next-row"><input class="next-field" type="date" id="context-cutoff-date" aria-describedby="context-cutoff-help context-cutoff-boundary">',
     '<button type="button" id="context-cutoff-today">Include today</button></div>',
-    '<p class="next-help" id="context-cutoff-boundary">The cutoff is midnight at the start of the selected date in your local time.</p>',
+    '<p class="next-help" id="context-cutoff-boundary">Includes archives last modified before midnight at the start of this date in your local time.</p>',
     '<div class="next-row"><button type="button" id="context-cutoff-preview" disabled>Preview cleanup</button>',
     '<button type="button" class="next-primary" id="context-cutoff-apply" hidden disabled>Delete archives</button></div>',
     '<p class="next-help" id="context-cutoff-status" role="status" aria-live="polite"></p>'

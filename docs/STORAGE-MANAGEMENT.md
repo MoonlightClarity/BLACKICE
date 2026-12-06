@@ -19,7 +19,7 @@ Workspace deletion is permanent. Custom working folders outside BLACKICE's manag
 
 ## Delete old chat context
 
-Open **Delete saved data → Delete old chat context** and choose a date. BLACKICE selects eligible context archives created before the start of that day in your local time. **Include today** includes archives through the time of the preview.
+Open **Delete saved data → Delete old chat context** and choose a date. BLACKICE selects eligible context archives last modified before the start of that day in your local time. **Include today** includes archives through the time of the preview.
 
 Choose **Preview cleanup** to see how many archives qualify, what space can be recovered, and how many archives are protected. The **Delete** button applies the reviewed selection immediately and reports the space recovered. Your chat messages remain available. BLACKICE keeps context needed by active or resumable work.
 
