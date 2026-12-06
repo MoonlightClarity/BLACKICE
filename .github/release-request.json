@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.117",
+  "version": "2.40.118",
   "publish": true,
-  "appFingerprint": "85b4db6e94d24633d1e9bd7f7c2aa0b777d6711137ae068f8f6c68d0167e57d5",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.117.json",
+  "appFingerprint": "46b7fc52b04a8698bad6b315aae8de3512b11f32d6a5f5d5726cef87530512de",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.118.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.117",
-    "reviewedAppFingerprint": "85b4db6e94d24633d1e9bd7f7c2aa0b777d6711137ae068f8f6c68d0167e57d5",
+    "reviewedVersion": "2.40.118",
+    "reviewedAppFingerprint": "46b7fc52b04a8698bad6b315aae8de3512b11f32d6a5f5d5726cef87530512de",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Qualified Windows source 05d96ca54e5c63e60bb35c6e3d00dfa0a3e75600 includes the discovery and Goal completion fixes through f36303bc0ef3f94d31f4133e36a2c44aa2a1e3d5, the independent accepted-development tip 15d9927ae98d03f992bb0bf6dd68179a12c9629a, canonical development HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c and published 2.40.115. The canonical checkout still has 65 modified paths and 24 untracked entries outside this release. All 89 paths, statuses and modification times match the previously reviewed .114/.115 inventory. The Windows source suite ran 1219 files with 12484 passes, 0 failures and 2 optional skips. The installed .117 source 744087dddf8c93509b8afd1f2a97197fa70f20d6 differed only in the PowerShell diagnostic test matcher; installed fingerprint and local installer SHA-256 644787dd2350e8ee0619d8b0cc120885107466994739d6aaab542ff8f7489423 were reverified."
+    "note": "Qualified Windows source 327510ee4743800a4c0916bbd8c285ee0efa1cfb includes the Chat sidebar archiving and contained browser changes, previously published main a9bb29f7807b63a58e970389e5a62c6df195545a, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. The 65 modified and 24 untracked canonical entries match the prior .117 inventory by path, status and modification time and are outside this candidate. 1220 test files ran with 12493 passes, 0 failures and 2 optional skips."
   }
 }
