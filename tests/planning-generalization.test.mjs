@@ -21,9 +21,8 @@ const requirement = overrides => ({
 });
 const assess = entry => evaluateViabilityResponse({ requirements: [entry], sources }, sources, { workflowNodeIds: ['worker'] });
 
-test('core delegates behavior rather than duplicating domain policy', () => {
+test('core excludes domain-specific selection and form policy while planning treats evidence as revisable', () => {
   assert.doesNotMatch(BLACKICE_HARNESS_INSTRUCTIONS, /Third-party selection criteria|FORM COMPLETION/);
-  assert.match(BLACKICE_HARNESS_INSTRUCTIONS, /Use SOUL\.md for behavior and relevant skills for task methods/);
   assert.match(PLANNING_DECISION_GUIDANCE, /time-stamped, revisable observations/);
 });
 

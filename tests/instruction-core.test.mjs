@@ -15,7 +15,7 @@ test('the built-in core delegates behavior and contains no retired analytical/ap
   assert.match(BLACKICE_HARNESS_INSTRUCTIONS, /Use SOUL\.md for behavior and relevant skills for task methods/);
   assert.match(BLACKICE_HARNESS_INSTRUCTIONS, /Follow the user's current request, constraints and corrections/);
   assert.match(BLACKICE_HARNESS_INSTRUCTIONS, /Current user directions replace conflicting behavioral defaults, skill instructions and earlier assistant plans/);
-  assert.match(BLACKICE_HARNESS_INSTRUCTIONS, /An ordinary request delegates the actions and choices needed to complete it/);
+  assert.match(BLACKICE_HARNESS_INSTRUCTIONS, /An ordinary request delegates the actions and choices needed to complete it within the user's scope/);
   assert.match(BLACKICE_HARNESS_INSTRUCTIONS, /no extra autonomy or no-questions wording is required/);
   assert.match(BLACKICE_HARNESS_INSTRUCTIONS,/First infer ordinary task scope/);
   assert.match(BLACKICE_HARNESS_INSTRUCTIONS,/silence about a hypothetical exception does not make it a user constraint/);

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { HarnessEngine } from '../lib/engine.mjs';
 import { TaskStateStore } from '../lib/task-state.mjs';
 import { createMissionWorkflow } from '../public/mission-model.mjs';
-import { BLACKICE_HARNESS_INSTRUCTIONS } from '../lib/harness-identity.mjs';
+import { DEFAULT_COMMON_INSTRUCTIONS } from '../lib/instruction-store.mjs';
 import { ADVOCACY_CASES, createFormBrowser, assessAdvocacyCase, questionSignals, runAdvocacyCase } from '../scripts/verify-luna-advocacy.mjs';
 
 const known = ADVOCACY_CASES.find(item => item.id === 'known-nationality');
@@ -81,12 +81,8 @@ test('form fixture rejects stale documents and unsupported values instead of man
 test('actual engine wiring supplies concise mechanics and only the contained browser can dispatch', async t => {
   const root = await temp(t);
   const runtime = new FixtureRuntime(async options => {
-    assert.ok(options.developerInstructions.startsWith(BLACKICE_HARNESS_INSTRUCTIONS));
+    assert.ok(options.developerInstructions.startsWith(DEFAULT_COMMON_INSTRUCTIONS));
     assert.doesNotMatch(options.developerInstructions, /FORM COMPLETION/);
-    assert.match(options.developerInstructions, /Use SOUL\.md for behavior and relevant skills for task methods/);
-    assert.match(options.developerInstructions, /An ordinary request delegates the actions and choices needed to complete it within the user's scope/);
-    assert.match(options.developerInstructions, /no extra autonomy or no-questions wording is required/);
-    assert.match(options.developerInstructions, /Exercise judgment under uncertainty/);
     assert.equal(options.onApproval, undefined);
     const connectionTool = options.dynamicTools.find(tool => tool.name === 'relay_connections');
     assert.equal(connectionTool, undefined);
@@ -130,8 +126,7 @@ for (const planningMode of ['on', 'off']) test(`current mechanics and owner-poli
   const root = await temp(t), cwd = path.join(root, 'work'); await mkdir(cwd);
   const tasks = await new TaskStateStore({ dataDir: root }).init();
   const runtime = new FixtureRuntime(async (options, number) => {
-    assert.ok(options.developerInstructions.startsWith(BLACKICE_HARNESS_INSTRUCTIONS));
-    assert.match(options.developerInstructions, /Use SOUL\.md for behavior and relevant skills for task methods/);
+    assert.ok(options.developerInstructions.startsWith(DEFAULT_COMMON_INSTRUCTIONS));
     assert.doesNotMatch(options.developerInstructions, /limit on weak single-trait inference/);
     assert.match(options.developerInstructions, /Use BLACKICE.s contained browser for websites/);
     assert.equal(options.onApproval, undefined);

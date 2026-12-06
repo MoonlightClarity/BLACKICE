@@ -74,6 +74,26 @@ const until=async(check,label='routing condition')=>{const end=Date.now()+5000;w
 const graph=model=>({id:'routing-workflow',name:'Tool routing protocol test',nodes:[{id:'input',type:'input'},{id:'agent',type:'agent',name:'Worker',prompt:'Answer the current request using attached capabilities when needed.',model},{id:'output',type:'output'}],edges:[{source:'input',target:'agent'},{source:'agent',target:'output'}],settings:{maxParallel:1,planningMode:'off'}});
 const manifest=instructions=>instructions.split('ATTACHED TOOLS\n')[1].split('\nADAPTER NOTES')[0].split(', ').filter(Boolean).map(name=>({name}));
 const occurrences=(text,part)=>text.split(part).length-1;
+async function saveCommonInstructions(engine, previous, content) {
+  return engine.instructionSettings.update({
+    content, expectedRevision: previous.revision, expectedHash: previous.hash
+  });
+}
+
+function assertCommonInstructions(wire, run, saved) {
+  const sections = run.nodes.agent.instructionAudit.sections.filter(section => section.layer === 'developer');
+  const core = sections.find(section => section.id === 'core');
+  assert.ok(core, 'The serialized instructions must include the admitted core audit section');
+  assert.equal(core.text, saved.content);
+  assert.equal(core.revision, saved.revision);
+  assert.equal(core.sourceHash, saved.hash);
+  assert.equal(wire, sections.map(section => section.text).join(''));
+  if (saved.content) {
+    assert.ok(wire.startsWith(saved.content));
+    assert.equal(occurrences(wire, saved.content), 1);
+  }
+}
+
 class OfflineCodex extends EventEmitter{status(){return{connected:false,authenticated:false,models:[],defaultModel:null};}async close(){}}
 const response=(type,text)=>type==='openai'?{status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text}]}],usage:{input_tokens:20,output_tokens:3,total_tokens:23}}:type==='anthropic'?{content:[{type:'text',text}],stop_reason:'end_turn',usage:{input_tokens:20,output_tokens:3}}:{choices:[{message:{role:'assistant',content:text},finish_reason:'stop'}],usage:{prompt_tokens:20,completion_tokens:3,total_tokens:23}};
 
@@ -82,14 +102,16 @@ for(const type of ['openai','anthropic','compatible'])test(`${type}: the engine 
   const runtime=await new ProviderRuntime({dataDir:directory,codex:new OfflineCodex()}).init();await runtime.saveProvider({id:'routing',type,baseUrl:`http://127.0.0.1:${server.address().port}/v1`,apiKey:'routing-fixture-session-key',models:['routing-model']});const engine=await new HarnessEngine({runtime,dataDir:directory,defaultCwd:cwd}).init();
   t.after(async()=>{await engine.close();await runtime.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));assert.match(path.basename(directory),/^relay-routing-provider-/);await rm(directory,{recursive:true,force:true});});
   const settled=id=>until(()=>{const run=engine.getRun(id);return run.settled&&run;},'provider engine run');
+  const initial = await engine.instructionSettings.read();
+  assert.equal(initial.source, 'initial-default');
+  assert.ok(initial.content);
   const first=engine.startRun({workflow:graph('routing::routing-model'),input:'FIRST_ROUTING_USER_MESSAGE'}),one=await settled(first.id);assert.equal(one.status,'completed',one.error);
   const instructions=body=>type==='openai'?body.instructions:type==='anthropic'?body.system:body.messages.find(message=>message.role==='system')?.content;
   const messages=body=>type==='openai'?body.input:body.messages.filter(message=>message.role!=='system');
   const toolNames=body=>(body.tools||[]).map(tool=>type==='compatible'?tool.function.name:tool.name);
   const firstInstructions=instructions(requests[0].body);assert.equal(typeof firstInstructions,'string');assert.match(firstInstructions,/BLACKICE TOOL ROUTING/);assert.doesNotMatch(firstInstructions,/GENERAL ANALYTICAL METHOD/);
-  assert.match(firstInstructions,/Use SOUL\.md for behavior and relevant skills for task methods/);
-  assert.doesNotMatch(firstInstructions,/full quantitative planning contract/);
-  assert.match(firstInstructions,/Current user directions replace conflicting behavioral defaults, skill instructions and earlier assistant plans/);
+  assertCommonInstructions(firstInstructions, one, initial);
+  assert.doesNotMatch(firstInstructions, /full quantitative planning contract/);
   assert.deepEqual(manifest(firstInstructions).map(item=>item.name),toolNames(requests[0].body));assert.deepEqual(new Set(toolNames(requests[0].body)),new Set(['relay_workspace','relay_context_page','relay_code','relay_find_files','relay_control','relay_agents','relay_skills','relay_history']));for(const name of ['relay_browser','relay_desktop','relay_connections','relay_identity','relay_files','relay_task'])assert.ok(!manifest(firstInstructions).some(item=>item.name===name),name);
   // Inspect the actual serialized definitions, not just the manifest names.
   const definitions=new Map(requests[0].body.tools.map(tool=>{
@@ -111,12 +133,33 @@ for(const type of ['openai','anthropic','compatible'])test(`${type}: the engine 
   assert.match(firstInstructions,/For omitted text in an EXTERNAL CONTEXT RECORD use relay_context_page search, not this tool/);
   assert.match(firstInstructions,/relay_code: Save or check actual source code only/);
   assert.ok(!JSON.stringify(messages(requests[0].body)).includes('BLACKICE TOOL ROUTING'),'routing policy must not exist only in a user prompt');
+  const threadFile = path.join(directory, 'provider-threads', one.nodes.agent.threadId + '.json');
+  const firstDisk = JSON.parse(await readFile(threadFile, 'utf8'));
+  const updatedCore = await saveCommonInstructions(engine, initial, 'HTTP_UPDATED_OWNER_LINE_A\nHTTP_UPDATED_OWNER_LINE_B');
   // Retrieval remains available on follow-up without any mutable memory service.
   const second=engine.continueRun(first.id,{nodeId:'agent',message:'SECOND_ROUTING_USER_MESSAGE'}),two=await settled(second.id);assert.equal(two.status,'completed',two.error);assert.equal(two.nodes.agent.threadId,one.nodes.agent.threadId);assert.equal(requests.length,2);
   const latest=requests[1].body,current=instructions(latest);assert.deepEqual(toolNames(latest),['relay_workspace','relay_context_page','relay_code','relay_find_files','relay_control','relay_agents','relay_skills','relay_history']);assert.deepEqual(manifest(current).map(item=>item.name),['relay_workspace','relay_context_page','relay_code','relay_find_files','relay_control','relay_agents','relay_skills','relay_history']);assert.ok(!current.includes('relay_memory'));assert.ok(current.includes('relay_skills'));assert.equal(occurrences(current,'BLACKICE TOOL ROUTING'),1);
   const userMessages=messages(latest).filter(message=>message.role==='user'),history=JSON.stringify(messages(latest));assert.equal(userMessages.length,2);assert.equal(userMessages.filter(message=>JSON.stringify(message.content).includes('FIRST_ROUTING_USER_MESSAGE')).length,1);assert.equal(userMessages.filter(message=>JSON.stringify(message.content).includes('SECOND_ROUTING_USER_MESSAGE')).length,1);assert.equal(occurrences(history,'BLACKICE TOOL ROUTING'),0);if(type==='compatible')assert.equal(latest.messages.filter(message=>message.role==='system').length,1);
-  const disk=JSON.parse(await readFile(path.join(directory,'provider-threads',two.nodes.agent.threadId+'.json'),'utf8'));assert.equal(disk.developerInstructions,current);assert.equal(occurrences(JSON.stringify(disk.messages),'BLACKICE TOOL ROUTING'),0);assert.equal(disk.transcript.filter(message=>message.role==='user'&&JSON.stringify(message.content).includes('FIRST_ROUTING_USER_MESSAGE')).length,1);
-  const bareEstimate=estimateContextTokens([disk.messages,latest.tools]);assert.ok(two.nodes.agent.contextStatus.estimatedInputTokens>bareEstimate+200,'the real context budget includes developer instructions rather than counting only user history');
+  const disk=JSON.parse(await readFile(threadFile, 'utf8'));assert.equal(disk.developerInstructions,current);assert.equal(occurrences(JSON.stringify(disk.messages),'BLACKICE TOOL ROUTING'),0);assert.equal(disk.transcript.filter(message=>message.role==='user'&&JSON.stringify(message.content).includes('FIRST_ROUTING_USER_MESSAGE')).length,1);
+  assertCommonInstructions(current, two, updatedCore);
+  assert.ok(!current.includes(initial.content));
+  const userHistory = [...messages(requests[0].body), ...messages(latest), ...disk.messages, ...disk.transcript]
+    .filter(message => message.role === 'user')
+    .map(message => JSON.stringify(message.content))
+    .join('\n');
+  for (const marker of updatedCore.content.split('\n')) {
+    assert.ok(!userHistory.includes(marker), 'Owner instruction leaked into user history: ' + marker);
+  }
+  // The tool cost is constant, and the fixture reports fewer tokens than the uncalibrated estimate.
+  assert.deepEqual(latest.tools, requests[0].body.tools);
+  for (const record of [firstDisk, disk]) assert.ok(record.lastContextUsage.inputTokens <= record.lastInputEstimate);
+  const messageTokens = (policy, record) => estimateContextTokens([
+    [{ role: 'system', content: policy }, ...record.messages], []
+  ]);
+  const expectedGrowth = messageTokens(current, disk) - messageTokens(firstInstructions, firstDisk);
+  const actualGrowth = two.nodes.agent.contextStatus.estimatedInputTokens - one.nodes.agent.contextStatus.estimatedInputTokens;
+  // Rounding after adding the same tool catalog can shift the difference by one token.
+  assert.ok(Math.abs(actualGrowth - expectedGrowth) <= 1, `Expected context growth of ${expectedGrowth} tokens, observed ${actualGrowth}`);
 });
 
 const fixtureSource=String.raw`import readline from 'node:readline';
@@ -177,6 +220,8 @@ test('the legacy relay history setting preserves native continuation and contain
   engine.browser = { status: () => ({ available: true, contained: true, browsers: { relay: { available: true } } }) };
   engine.connections = { list: () => [{ id: 'optional-browser', enabled: true, connected: false, error: 'fetch failed' }], redact: value => String(value) };
   const settled = id => until(() => { const run = engine.getRun(id); return run.settled && run; }, 'browser routing run');
+  const initial = await engine.instructionSettings.read();
+  const firstCore = await saveCommonInstructions(engine, initial, 'NATIVE_OWNER_LINE_A\nNATIVE_OWNER_LINE_B');
   const firstInput = 'Inspect the current website.';
   const first = engine.startRun({ workflow: graph('routing-native-model'), input: firstInput });
   const one = await settled(first.id);
@@ -184,7 +229,7 @@ test('the legacy relay history setting preserves native continuation and contain
   const firstReceipt = JSON.parse(one.nodes.agent.output);
   assert.ok(firstReceipt.tools.includes('relay_browser'));
   assert.equal(firstReceipt.tools.includes('relay_connections'),false);
-  assert.match(firstReceipt.instructions, /Current user directions replace conflicting behavioral defaults, skill instructions and earlier assistant plans/);
+  assertCommonInstructions(firstReceipt.instructions, one, firstCore);
   const browserDefinition=(await wire()).find(record=>record.method==='thread/start').params.dynamicTools.find(tool=>tool.name==='relay_browser');
   assert.match(firstReceipt.instructions,/relay_browser:.*stopped-task-recovery/);
   assert.ok(browserDefinition.inputSchema.properties.action.enum.includes('recording'));
@@ -200,6 +245,7 @@ test('the legacy relay history setting preserves native continuation and contain
   assert.ok(originalBrowserAudit.text.includes(browserDefinition.description));
   assert.equal(originalBrowserAudit.wireSha256,createHash('sha256').update(JSON.stringify(browserDefinition)).digest('hex'));
   assert.equal(one.input, firstInput);
+  const emptyCore = await saveCommonInstructions(engine, firstCore, '');
   const selectedInput = 'Continue this website task using only the BLACKICE browser.';
   const second = engine.continueRun(first.id, { nodeId: 'agent', message: selectedInput });
   const two = await settled(second.id);
@@ -219,6 +265,15 @@ test('the legacy relay history setting preserves native continuation and contain
   assert.deepEqual(manifest(secondReceipt.instructions).map(item => item.name), secondReceipt.tools);
   const openings = (await wire()).filter(item => ['thread/start', 'thread/resume'].includes(item.method));
   assert.deepEqual(openings.map(item => item.method), ['thread/start', 'thread/resume'], 'The legacy setting preserves the saved native thread.');
+  const [start, resume] = openings;
+  assertCommonInstructions(start.params.developerInstructions, one, firstCore);
+  assertCommonInstructions(resume.params.developerInstructions, two, emptyCore);
+  assert.equal(resume.params.developerInstructions, secondReceipt.instructions);
+  assert.ok(!resume.params.developerInstructions.includes(initial.content), 'Clearing the core must not restore defaults');
+  for (const marker of firstCore.content.split('\n')) {
+    assert.ok(!resume.params.developerInstructions.includes(marker), marker);
+    assert.ok(!JSON.stringify(firstReceipt.input).includes(marker), 'Owner instructions leaked into first turn input');
+  }
   for (const record of openings) {
     assert.match(record.params.developerInstructions,/relay_browser:.*stopped-task-recovery/);
     assert.doesNotMatch(record.params.developerInstructions, /relay_connections:/);

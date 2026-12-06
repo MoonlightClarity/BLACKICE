@@ -34,7 +34,6 @@ test('optional planning documentation retains outcome/evidence guidance while co
     assert.match(instruction, /(?:realistic ability|demonstrated or realistically transferable ability|could realistically do the work)/);
   }
   assert.doesNotMatch(BLACKICE_HARNESS_INSTRUCTIONS, /prioritize avoiding catastrophic failure.*in that order/);
-  assert.match(BLACKICE_HARNESS_INSTRUCTIONS, /Use SOUL\.md for behavior and relevant skills for task methods/);
   assert.doesNotMatch(BLACKICE_HARNESS_INSTRUCTIONS, /FORM COMPLETION|full quantitative planning contract/);
 });
 
