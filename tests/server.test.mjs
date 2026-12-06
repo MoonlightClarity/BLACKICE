@@ -54,6 +54,37 @@ async function application(t, options = {}) {
   const cookie = setCookie.split(';', 1)[0];
   return { app, url, request, home, cookie, auth: { Cookie: cookie } };
 }
+
+test('conversation GET streams the full JSON in order and cancels a disconnected history load', {timeout:10000}, async t => {
+  const {app, url, request, auth} = await application(t);
+  assert.equal((await request('/api/conversations/absent', {headers: auth})).status, 404);
+  const family = {rootId:'long', title:'会話', runs:[], truncated:false, recoveryRequired:false};
+  let wholeFamilyReads=0;
+  Object.defineProperty(family,'toJSON',{get(){wholeFamilyReads++;return undefined;}});
+  app.conversations.family = async () => family;
+  for (const count of [0, 24]) {
+    family.runs = Array.from({length:count}, (_,i) => ({id:'r'+i, text:'検証😀"\\'.repeat(2048)}));
+    const expected=JSON.stringify(family);
+    wholeFamilyReads=0;
+    const response = await request('/api/conversations/long', {headers:auth});
+    assert.equal(response.status,200);
+    assert.equal(response.headers['transfer-encoding'],'chunked');
+    assert.equal(response.text,expected);
+    assert.equal(wholeFamilyReads,0,'the response must not allocate one string for all turns');
+  }
+  const started=Promise.withResolvers(), stopped=Promise.withResolvers();
+  app.conversations.family = (_id,{signal}) => new Promise((resolve,reject) => {
+    if(!signal){started.reject(Error('Missing disconnect signal'));resolve(family);return;}
+    signal.addEventListener('abort',()=>{stopped.resolve();reject(signal.reason);},{once:true});
+    started.resolve();
+  });
+  const client = http.get(new URL('/api/conversations/long',url),{headers:auth});
+  t.after(()=>client.destroy());
+  client.on('error',()=>{});
+  await started.promise;
+  client.destroy();
+  await stopped.promise;
+});
 const graph = {
   id: 'http-test-flow', name: 'HTTP integration',
   nodes: [

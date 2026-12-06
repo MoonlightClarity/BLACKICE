@@ -8,6 +8,7 @@ import { handleInstructionSettingsHttp } from './lib/instruction-settings-http.m
 import { stoppedBrowserOwnerStatus, activeBrowserOwnerStatus, readStoppedTabEffects } from './lib/browser-stopped-adoption.mjs';
 import {VisualArtifacts,visualTool,nativeVisualTools,handleVisualHttp} from './lib/visual-artifacts.mjs';
 import {handleConversationActivityHttp} from './lib/conversation-activity-http.mjs';
+import {sendConversationFamily} from './lib/conversation-family-http.mjs';
 import {createNativePlanningTools} from './lib/native-planning-tools.mjs';
 import {NativeTaskContextBridge,createNativeTaskContextTool} from './lib/native-task-context-bridge.mjs';
 import http from 'node:http';
@@ -751,7 +752,7 @@ export async function createHarnessServer(options = {}) {
         return json(res,405,{error:'Use the supported Chat task method.'});
       }
       const conversationMatch=pathname.match(/^\/api\/conversations\/([a-zA-Z0-9_-]+)$/);
-      if(conversationMatch&&req.method==='GET')return json(res,200,await conversations.family(conversationMatch[1],{displayOnly:true}));
+      if(conversationMatch&&req.method==='GET')return await sendConversationFamily(res,conversations,conversationMatch[1]);
       if(pathname==='/api/methods'&&req.method==='GET'){
         const params=new URL(req.url,'http://'+host).searchParams;
         if(params.get('compact')!=='true')return json(res,200,methods.snapshot());

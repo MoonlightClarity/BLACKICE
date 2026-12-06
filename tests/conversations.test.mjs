@@ -17,6 +17,14 @@ test('long families bound simultaneous archive reads and return every turn in ch
  const result=await archive.family(ids.at(-1));
  assert.deepEqual(result.runs.map(run=>[run.id,run.output]),ids.map(id=>[id,'Reply '+id]));
  assert(peak>1&&peak<=4,'simultaneous full-turn reads: '+peak);
+ const controller=new AbortController();
+ let reads=0;
+ archive.readFile=async id=>{
+   if(++reads===3)controller.abort();
+   return read(id);
+ };
+ await assert.rejects(archive.family(ids.at(-1),{displayOnly:true,signal:controller.signal}),{name:'AbortError'});
+ assert(reads<=5,'after disconnect only reads already in the first batch may finish');
 });
 
 test('conversation summaries retain live stopping leases and Trash waits for acknowledgement',async t=>{

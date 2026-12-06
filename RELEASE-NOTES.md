@@ -6,7 +6,7 @@ This file lists Windows releases. Published installers and release evidence are 
 
 - Searching chats across many folders now looks up each matching folder and its ancestors once per render. Matching chats keep their existing order and folder hierarchy.
 - Opening or listing conversations with long-running Goals does less work to display their status.
-- When a Goal sends several checkpoints while Chat is loading the same turn, Chat reuses the pending history request. Long conversations now load saved turns in batches to reduce peak memory use.
+- When a Goal sends several checkpoints while Chat is loading the same turn, Chat reuses the pending history request. BLACKICE reads long conversations in batches and sends each turn separately, so opening Chat no longer requires one JSON string large enough for the entire history.
 - When you pause a Goal after its current turn, the agent's next progress checkpoint asks it to finish work already in flight and hand off at the next safe stopping point.
 
 ## BLACKICE 2.40.119 - Recording a finished Goal
