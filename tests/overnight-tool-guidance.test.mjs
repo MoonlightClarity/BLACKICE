@@ -12,7 +12,8 @@ test('updated tool methods are delivered from their current effective packaged d
   const entry=payload(await invoke({name:'relay_skills',arguments:{action:'read',id:'library-'+name}})).entry;
   const body=await readFile(new URL('../lib/skill-library/'+name+'.md',import.meta.url),'utf8');
   assert.equal(entry.content,body,name);
-  assert.equal(entry.provenance.revision,'overnight-tool-guidance-20261130',name);
+  const expectedRevision = name === 'browser-navigation' ? 'recording-action-review-20261206' : 'overnight-tool-guidance-20261130';
+  assert.equal(entry.provenance.revision,expectedRevision,name);
   assert.equal(entry.source,'bundled',name);
  }
 });
