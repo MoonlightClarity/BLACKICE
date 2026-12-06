@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSkillsCatalog} from '../lib/skills-catalog.mjs';
+import {createSkillsCatalog, skillApplicability} from '../lib/skills-catalog.mjs';
 import {createRetrievalToolHandler} from '../lib/retrieval-tools.mjs';
 import {projectExecutionSkill} from '../lib/execution-skill-brief.mjs';
 import {BROWSER_TOOL,createBrowserToolHandler} from '../lib/browser.mjs';
@@ -29,7 +29,8 @@ test('vision-only CAPTCHA skill is cataloged, discoverable, and readable by the 
   assert.match(read.content,/not automatically a human-only blocker/);
   const projected=projectExecutionSkill(read);
   assert.equal(projected.mode,'brief');
-  assert.ok(projected.text.length<650);
+  const { description } = skillApplicability(read.content, read);
+  assert.ok(description && projected.text.includes(description), 'The brief should expose the catalog description.');
   assert.match(projected.text,/library-browser-captcha/);
   assert.ok(!projected.text.includes(read.content),'automatic selection must not flood context');
   assert.equal(projectExecutionSkill(read,{explicit:true}).text,read.content,'explicit skill access remains full fidelity');

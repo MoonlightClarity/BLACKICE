@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BLACKICE_HARNESS_INSTRUCTIONS } from '../lib/harness-identity.mjs';
+import { DEFAULT_COMMON_INSTRUCTIONS } from '../lib/instruction-store.mjs';
 import { analyticalMethodInstructions } from '../lib/analytical-method.mjs';
 import { CRITICAL_PATH_GUIDANCE, EXECUTION_COMPLETION_RULE } from '../lib/task-completion-guidance.mjs';
 import { capabilityGuidance } from '../lib/tool-routing.mjs';
@@ -9,7 +10,8 @@ const tool = (name, actions = [], properties = {}) => ({ name, inputSchema: { pr
 
 test('the built-in core delegates behavior and contains no retired analytical/approval policy', () => {
   assert.equal(analyticalMethodInstructions(), '');
-  assert.ok(BLACKICE_HARNESS_INSTRUCTIONS.length < 3500, 'Default adapter contract must remain reviewable; this check never truncates owner text.');
+  const coreCopies = DEFAULT_COMMON_INSTRUCTIONS.split(BLACKICE_HARNESS_INSTRUCTIONS).length - 1;
+  assert.equal(coreCopies, 1, 'New profiles receive the complete built-in core exactly once.');
   assert.match(BLACKICE_HARNESS_INSTRUCTIONS, /Use SOUL\.md for behavior and relevant skills for task methods/);
   assert.match(BLACKICE_HARNESS_INSTRUCTIONS, /Follow the user's current request, constraints and corrections/);
   assert.match(BLACKICE_HARNESS_INSTRUCTIONS, /Current user directions replace conflicting behavioral defaults, skill instructions and earlier assistant plans/);

@@ -32,11 +32,6 @@ test('browser guidance exposes proactive recording and structure only when the a
   const guidance=capabilityGuidance([BROWSER_TOOL,contextTool]);
   assert.match(guidance,/Before multi-step form input/);
   assert.match(guidance,/recording.*verification or recovery/);
-  assert.match(guidance,/recordingId.*one recording review call.*events.*frame.*atMs/);
-  const olderRecorder=structuredClone(BROWSER_TOOL);
-  olderRecorder.inputSchema.properties.operation.enum=olderRecorder.inputSchema.properties.operation.enum.filter(operation=>operation!=='review');
-  assert.doesNotMatch(capabilityGuidance([olderRecorder]),/one recording review call/);
-  assert.match(capabilityGuidance([olderRecorder]),/events and frame atMs/);
   assert.match(guidance,/status after an uncertain recording reply/);
   assert.match(guidance,/view:"structure"/);
   assert.match(guidance,/structure node IDs/);
@@ -53,6 +48,26 @@ test('browser guidance exposes proactive recording and structure only when the a
   const edited=capabilityGuidance([BROWSER_TOOL],{editedDescriptions:['relay_browser']});
   assert.doesNotMatch(edited,/relay_browser:|Before multi-step form input|view:"structure"/,
     'owner instructions must not acquire a conflicting baked-in browser behavior');
+});
+
+test('recording guidance advertises review only on recorders that support it', () => {
+  const recorder = structuredClone(BROWSER_TOOL);
+  recorder.inputSchema.properties.action.enum = ['recording'];
+  const operations = recorder.inputSchema.properties.operation.enum;
+
+  for (const supportsReview of [true, false]) {
+    recorder.inputSchema.properties.operation.enum = supportsReview
+      ? operations
+      : operations.filter(operation => operation !== 'review');
+    const guidance = capabilityGuidance([recorder]);
+    const browserNote = guidance.split('\n').find(line => line.startsWith('relay_browser:'));
+    assert.ok(browserNote, 'The recorder must have browser-specific guidance');
+    for (const term of [/\brecordingId\b/, /\bevents\b/, /\bframe\b/, /\batMs\b/]) {
+      assert.match(browserNote, term);
+    }
+    assert.equal(/\breview\b/.test(browserNote), supportsReview,
+      'Review must be discoverable exactly when the recording schema offers it');
+  }
 });
 
 const until=async(check,label='routing condition')=>{const end=Date.now()+5000;while(Date.now()<end){const result=check();if(result)return result;await new Promise(resolve=>setTimeout(resolve,5));}assert.fail(`${label} did not settle`);};

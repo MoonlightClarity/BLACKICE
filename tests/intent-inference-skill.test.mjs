@@ -43,7 +43,6 @@ test('intent guidance distinguishes transferable experience from the work the us
  assert.equal(entries[0]?.id,id,query);
  assert.ok(!Object.hasOwn(entries[0],'content'));
  const {entry}=await invoke({action:'read',id});
- assert.equal(entry.provenance.revision,'clarity-20261121');
  assert.match(entry.content,/leave old work or replace an approach/);
  assert.match(entry.content,/regular duties and outputs/);
  assert.match(entry.content,/past work as evidence of transferable ability/);

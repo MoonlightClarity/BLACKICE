@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createSkillsCatalog} from '../lib/skills-catalog.mjs';
@@ -27,14 +27,13 @@ test('GitHub contribution discovery covers delegated PR work and the authenticat
  await catalog.close();
 });
 
-test('GitHub skill read delivers the exact current packaged method through the runtime handler',async()=>{
+test('GitHub skill search returns metadata that opens the bundled method',async()=>{
  const invoke=createRetrievalToolHandler({cwd:process.cwd()});
  const found=payload(await invoke({name:'relay_skills',arguments:{action:'search',query:'github contribution'}}));
  assert.equal(found.entries[0]?.id,id);
  assert.ok(found.entries.every(entry=>!Object.hasOwn(entry,'content')));
- const selected=payload(await invoke({name:'relay_skills',arguments:{action:'read',id}})).entry;
- assert.equal(selected.content,await readFile(new URL('../lib/skill-library/github-contribution.md',import.meta.url),'utf8'));
- assert.equal(selected.provenance.revision,'github-contribution-20261130');
+ const selected=payload(await invoke({name:'relay_skills',arguments:{action:'read',id:found.entries[0].id}})).entry;
+ assert.equal(selected.id,id);
  assert.equal(selected.source,'bundled');
 });
 

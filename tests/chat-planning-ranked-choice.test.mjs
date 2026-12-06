@@ -56,7 +56,7 @@ test('incomplete or foreign comparisons supply bounded diagnostics without a com
 });
 
 test('native comparison schema carries one eligible-ID enum as the candidate set grows',()=>{
-  for(const count of [64,2048]) {
+  const [small, large] = [64, 2048].map(count => {
     const ids=Array.from({length:count},(_,i)=>'candidate_'+String(i).padStart(5,'0'));
     const current={...snapshot,focus:null,ready:ids,actions:ids.map(id=>({id,state:'pending',dependsOn:[]}))};
     const schema=compatibleWireOutputSchema(normalizeOutputSchema(chatPlanningArtifactSchema(comparison,current)));
@@ -64,8 +64,11 @@ test('native comparison schema carries one eligible-ID enum as the candidate set
     assert.deepEqual(choices.items.enum,ids);
     assert.equal(choices.maxItems,count);
     assert.equal(encoded.split(ids[0]).length-1,1);
-    assert.equal(encoded.length-JSON.stringify(ids).length<1800,true,'Schema overhead is bounded independently of candidate count');
-  }
+    choices.items.enum = [];
+    delete choices.maxItems;
+    return schema;
+  });
+  assert.deepEqual(large, small, 'Only the eligible IDs and their count change the wire schema.');
 });
 
 test('valid large eligible sets use native-capacity fallback while the full ledger still rejects foreign choices',async()=>{

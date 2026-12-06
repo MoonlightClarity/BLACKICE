@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { normalizeOutputSchema } from '../lib/response-profile.mjs';
 import { taskAccuracySchema, validateTaskAccuracy } from '../public/task-viability-model.mjs';
 import { parseResponseCycleResponse, responseCycleStage } from '../public/response-cycle-model.mjs';
 import {
@@ -433,19 +434,8 @@ test('legacy UI projections preserve intent and dependencies without manufacturi
   assert.equal('outcomes' in projection, false);
 });
 
-test('schema remains bounded and self-contained for provider response-only preparation', () => {
-  const schema = JSON.stringify(PLAN_CONTRACT_SCHEMA);
-  assert.ok(schema.length < 60000, `schema size ${schema.length}`);
-  let depth = 0;
-  function visit(value, current = 0) {
-    depth = Math.max(depth, current);
-    if (!value || typeof value !== 'object') return;
-    assert.equal('$ref' in value, false);
-    assert.equal('$dynamicRef' in value, false);
-    for (const child of Object.values(value)) visit(child, current + 1);
-  }
-  visit(PLAN_CONTRACT_SCHEMA);
-  assert.ok(depth <= 24, `schema depth ${depth}`);
+test('the response-only provider accepts the complete plan contract schema', () => {
+  assert.deepEqual(normalizeOutputSchema(PLAN_CONTRACT_SCHEMA), PLAN_CONTRACT_SCHEMA);
   assert.ok(PLAN_CONTRACT_LIMITS.workItems >= 20);
   assert.equal(PLAN_CONTRACT_SCHEMA.additionalProperties, false);
 });

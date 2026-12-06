@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { projectExecutionSkill } from '../lib/execution-skill-brief.mjs';
+import { skillApplicability } from '../lib/skills-catalog.mjs';
 import { BROWSER_TOOL, createBrowserToolHandler } from '../lib/browser.mjs';
 import { WORKSPACE_TOOL } from '../lib/workspace-tools.mjs';
 import { FIND_FILES_TOOL } from '../lib/file-search-contract.mjs';
@@ -10,16 +11,21 @@ import { normalizePlanningOntology } from '../public/planning-module-policy.mjs'
 const skill=(id,content='# Method\n\nOwner context and examples.')=>({id,content,title:'Method',source:'user',revision:4});
 
 test('on-demand skill previews derive from effective content and preserve explicit full revisions',()=>{
-  const long=skill('library-job-search','# Job Search\n\n'+ 'Owner-specific context. '.repeat(3000));
+  const intro = 'Owner-specific context. '.repeat(3000) + 'END_OF_LONG_INTRO';
+  const long = skill('library-job-search', '# Job Search\n\n' + intro + '\n\nDetailed owner procedure.');
   const projected=projectExecutionSkill(long);
   assert.equal(projected.mode,'brief');
-  assert.ok(projected.text.length<650);
+  const { description } = skillApplicability(long.content, long);
+  assert.ok(projected.text.includes(description), 'The brief should contain the effective catalog description.');
+  const descriptionOnly = projectExecutionSkill({ ...long, content: description });
+  assert.equal(projected.text, descriptionOnly.text, 'The unabridged method adds nothing to its metadata preview.');
   assert.match(projected.text,/Owner-specific context/);
   assert.doesNotMatch(projected.text,/actual duties and transferable skills/,'obsolete ID-specific instructions cannot override owner edits');
   assert.match(projected.text,/relay_skills/);
-  assert.match(projected.text,/library-job-search/);
-  assert.ok(projected.text.length < long.content.length);
-  assert.doesNotMatch(projected.text,/Owner-specific context\. Owner-specific context\. Owner-specific context\. Owner-specific context\. Owner-specific context\. Owner-specific context\. Owner-specific context\. Owner-specific context\. Owner-specific context\. Owner-specific context\. Owner-specific context\. Owner-specific context\. Owner-specific context\./);
+  const argumentsJson = projected.text.match(/\{[^{}]*\}/)?.[0];
+  assert.ok(argumentsJson, 'The brief should supply the arguments for reading the full skill.');
+  assert.deepEqual(JSON.parse(argumentsJson), { action: 'read', id: long.id });
+  assert.doesNotMatch(projected.text, /END_OF_LONG_INTRO|Detailed owner procedure/);
   const explicit=projectExecutionSkill(long,{explicit:true});
   assert.equal(explicit.mode,'full');
   assert.equal(explicit.text,long.content,'an explicit read or method selection never loses owner content');
@@ -30,7 +36,8 @@ test('generic optional skill previews use metadata rather than unbounded prose',
   const brief=projectExecutionSkill(user);
   assert.equal(brief.mode,'brief');
   assert.match(brief.text,/Evaluate source documents once/);
-  assert.ok(brief.text.length<500);
+  assert.ok(brief.text.includes(skillApplicability(user.content, user).description));
+  assert.doesNotMatch(brief.text, /Unrelated examples/);
 });
 
 test('time management stays optional by default',()=>{

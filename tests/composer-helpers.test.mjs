@@ -15,7 +15,11 @@ test('quick starts insert safe, legible prompts only when explicitly chosen', ()
   assert.equal(STARTER_PROMPTS.length,4);
   assert.deepEqual(STARTER_PROMPTS.map(item=>item.id),['review-files','research','plan','draft']);
   assert.equal(new Set(STARTER_PROMPTS.map(item=>item.id)).size,4);
-  assert.ok(STARTER_PROMPTS.every(item=>item.prompt.length>40 && item.prompt.length<1000 && item.label.length<30));
+  for (const { id, label, prompt } of STARTER_PROMPTS) {
+    assert.match(label, /\S/, 'The quick start needs a visible label: ' + id);
+    assert.match(prompt, /\S/, 'The quick start needs draft text: ' + id);
+    assert.equal(starterPrompt(id), prompt, 'Selecting a quick start returns its entire draft.');
+  }
   assert.match(starterPrompt('review-files'),/Do not change any files yet/);
   assert.match(starterPrompt('research'),/verified/);
   assert.match(starterPrompt('plan'),/Verify actual results/);

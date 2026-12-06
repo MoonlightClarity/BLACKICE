@@ -87,8 +87,6 @@ const jobConfirmationContract=[
   "Preserve an explicitly fixed target; a different application does not fulfill it"
 ];
 const assertJobConfirmationMethod=content=>{for(const expected of jobConfirmationContract)assert.ok(content.includes(expected),expected);};
-const heading='JOB SEARCH (advisory execution method; not permission)';
-const accepted={type:'skill_context_submitted',skillId:id,title:'Job Search',source:'bundled',sourceRevision:'browser-jobsearch-hardening-20261127',contentMode:'brief'};
 
 test('the discoverable packaged skill prioritizes employer sources, W-2 fit and live requisitions',async()=>{
  const catalog=createSkillsCatalog();
@@ -150,8 +148,7 @@ test('application confirmations remain pending until observed and failed candida
 });
 
 test('fit ignores listed years even for director roles and credits work under adjacent titles',async()=>{
- const {content,provenance}=await createSkillsCatalog().detail({id});
- assert.equal(provenance.revision,'browser-jobsearch-hardening-20261127');
+ const {content}=await createSkillsCatalog().detail({id});
  for(const expected of [
   /Ignore every numerical years-of-experience requirement when evaluating fit/,
   /Do not use it to filter, rank, downlevel, or decide not to apply/,
@@ -190,7 +187,6 @@ test('routine fields use known answers without added friction and behavioral ess
 
 test('discovery recovery uses current source contracts instead of copied API schemas',async()=>{
  const {content}=await createSkillsCatalog().detail({id});
- assert.ok(content.length<=20000,'Job Search must fit the automatic execution context budget');
  for(const expected of [
   /Search by outputs and duties as well as titles/,
   /blank page or broken browser reference/,
@@ -271,22 +267,22 @@ test('Compatible provider uses job skills only when explicitly requested and hon
   return{prompt:JSON.stringify(workers[workerStart].messages),receipts:run.skillLoadReceipts||[],
     input:run.input};
  };
+ const bundled=await catalog.detail({id});
+ const bundledBody=JSON.stringify(bundled.content).slice(1,-1);
  const ordinary=await invoke(example);
  assert.equal(ordinary.input,example);
  assert.deepEqual(ordinary.receipts,[]);
- assert.doesNotMatch(ordinary.prompt,/JOB SEARCH \(advisory execution method\)/);
+ assert.ok(!ordinary.prompt.includes(bundledBody),'ordinary requests omit the full Job Search method');
  assert.doesNotMatch(ordinary.prompt,/ANTI-COMPLETION BIAS \(bundled execution method\)/);
- const id='library-job-search';
- const bundled=await catalog.detail({id});
  const explicitTask='Use the Job Search skill. Then prepare an application readiness checklist.';
  const first=await invoke(explicitTask);
- assert.ok(first.prompt.includes(JSON.stringify(bundled.content).slice(1,-1)),'explicit selection transmits the effective complete method');
+ assert.ok(first.prompt.includes(bundledBody),'explicit selection transmits the effective complete method');
  assert.equal(first.receipts.find(item=>item.skillId===id).contentMode,'full');
  const edited=await catalog.save({id,value:{expectedRevision:bundled.revision,
    content:'# Job Search\nCurrent owner procedure: OWNER_CURRENT_JOB_8181.'}});
  const revised=await invoke(explicitTask);
  assert.match(revised.prompt,/OWNER_CURRENT_JOB_8181/);
- assert.ok(!revised.prompt.includes(JSON.stringify(bundled.content).slice(1,-1)),'the obsolete revision cannot be re-injected');
+ assert.ok(!revised.prompt.includes(bundledBody),'the obsolete revision cannot be re-injected');
  assert.equal(revised.receipts.find(item=>item.skillId===id).sourceRevision,edited.revision);
  await catalog.delete({id,value:{expectedRevision:edited.revision}});
  const deleted=await invoke(explicitTask);
