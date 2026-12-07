@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { executeBrowserForm, formFieldsSchema } from '../lib/browser-form-execution.mjs';
+import { executeBrowserForm, formFieldsSchema, browserFormFieldAnswerKinds } from '../lib/browser-form-execution.mjs';
 import { BrowserWorkspace, createBrowserToolHandler } from '../lib/browser.mjs';
 
 const args = {tabId:'tab1',expectedUrl:'https://fixture.test/form',expectedDocumentId:'doc1'};
@@ -145,4 +145,90 @@ test('a long field requires positive full native readback even when the first 30
   const f=fixture(t,{after:({action,elements})=>{if(action==='fill'){elements[0].value='x'.repeat(300);elements[0].valueRevision=1;}}});
   const result=await f.run([{ref:'name',text:'x'.repeat(350)}],{submitRef:'submit'});
   assert.equal(result.code,'FORM_VALUE_UNVERIFIED');assert.deepEqual(f.calls.map(c=>c[1]),[null,'name']);
+});
+
+
+test('field answer modes prefer native file and checkable controls over generic accessibility roles',()=>{
+  assert.deepEqual(browserFormFieldAnswerKinds(unit('f','Document','input','file','textbox')),['paths']);
+  assert.deepEqual(browserFormFieldAnswerKinds(unit('r','Choice','input','radio','textbox')),['checked']);
+  assert.deepEqual(browserFormFieldAnswerKinds(unit('b','Answer','button','submit','button')),[]);
+  assert.deepEqual(browserFormFieldAnswerKinds(unit('c','Location','input','text','combobox')),['option','text']);
+  assert.deepEqual(browserFormFieldAnswerKinds(unit('s','Location','select','select-one','combobox')),['option']);
+  assert.deepEqual(browserFormFieldAnswerKinds(unit('b','Location','button','submit','combobox')),['option']);
+  assert.deepEqual(browserFormFieldAnswerKinds(unit('d','Location','div',undefined,'combobox')),['option']);
+  assert.deepEqual(browserFormFieldAnswerKinds(unit('c','Location','input','text','combobox',{readOnly:true})),['option']);
+});
+
+// Some renderers identify an unowned HTML button by its default type=submit,
+// even though the page uses it as one of several answers to a visible question.
+async function choiceButtonCase(answer, {owned=false,duplicate=false,missingCaption=false,truncated=false} = {}) {
+  const calls=[];
+  let text='';
+  const controls = [
+    unit('name','Name','input','text','textbox',{formId:undefined}),
+    unit('yes','Yes','button','submit','button',{formId:owned?'native-form':undefined}),
+    unit('no',duplicate?'Yes':'No','button','submit','button',{formId:undefined}),
+    unit('send','Send application','button','submit','button',{formId:undefined}),
+  ];
+  if (owned) for (const element of controls) element.formId='native-form';
+  const structure = {truncated,reasons:truncated?['nodes']:[],nodes:[
+    {kind:'element',id:'q',tag:'div',parentId:null},
+    {kind:'element',id:'caption',parentId:'q',tag:missingCaption?'p':'label',text:'Available to attend?'},
+    {kind:'element',id:'choices',parentId:'q',tag:'div'},
+    {kind:'element',id:'a',parentId:'choices',tag:'button',ref:'yes'},
+    {kind:'element',id:'b',parentId:'choices',tag:'button',ref:'no'},
+  ]};
+  const browserCall=async request=>{
+    calls.push(request);
+    assert.ok(['snapshot','fill'].includes(request.action),'A field mismatch must never dispatch a button click');
+    if (request.action==='fill') text=request.text;
+    const page={tabId:args.tabId,url:args.expectedUrl,documentId:args.expectedDocumentId,observationReceipt:'obs-current',
+      frames:[{frame:'main',url:args.expectedUrl,elements:controls.map(el=>el.ref==='name'?{...el,value:text}:el),
+        ...(request.view==='structure'?{structure}:{})}],
+      ...(request.action==='fill'?{actionDispatched:true,receipt:{filled:true}}:{})};
+    return {success:true,contentItems:[{type:'inputText',text:JSON.stringify(page)}]};
+  };
+  const result=await executeBrowserForm({...args,fields:[{ref:'name',text:'Example'},{ref:'yes',...answer}],submitRef:'send'},
+    {browserCall});
+  return {result,body:unpack(result),calls};
+}
+test('a non-field button gets a document-bound recovery click for an explicitly intended answer',async()=>{
+  for (const answer of [{checked:true},{option:'Yes'}]) {
+    const {result,body,calls}=await choiceButtonCase(answer);
+    assert.equal(result.code,'FORM_CONTROL_TYPE');
+    assert.deepEqual(calls.map(x=>[x.action,x.view]),[['snapshot',undefined],['fill',undefined],['snapshot','structure']]);
+    assert.equal(body.status,'partial');
+    assert.equal(body.fields.length,1);
+    assert.equal(body.fields[0].status,'verified');
+    assert.equal(body.submission,undefined);
+    assert.deepEqual(body.stopped.answerKinds,[]);
+    const next=body.stopped.recovery;
+    assert.equal(next.frame,'main');
+    assert.equal(next.question,'Available to attend?');
+    assert.equal(next.label,'Yes');
+    assert.equal(next.tool,'relay_browser');
+    assert.deepEqual(next.nextCall,{action:'click',browser:'relay',tabId:args.tabId,ref:'yes',expectedUrl:args.expectedUrl,
+      expectedDocumentId:args.expectedDocumentId,observationReceipt:'obs-current'});
+  }
+});
+test('wrong answer, unclear question, native form ownership and incomplete groups cannot suggest a click',async()=>{
+  for (const [answer,settings] of [[{checked:false},{}],[{option:'No'},{}],[{checked:true},{owned:true}],
+    [{checked:true},{duplicate:true}],[{checked:true},{missingCaption:true}],[{checked:true},{truncated:true}]]) {
+    const {result,body,calls}=await choiceButtonCase(answer,settings);
+    assert.equal(result.code,'FORM_CONTROL_TYPE');
+    assert.equal(body.stopped?.recovery,undefined);
+    assert.ok(calls.every(call=>call.action!=='click'));
+    assert.equal(body.submission,undefined);
+  }
+});
+
+
+test('a native button with role combobox still selects and verifies a linked option without submitting',async t=>{
+  const f=fixture(t,{custom:true});
+  Object.assign(f.elements.find(el=>el.ref==='combo'),{tag:'button',type:'submit'});
+  const result=await f.run([{ref:'combo',option:'Remote'}]);
+  assert.equal(result.success,true,JSON.stringify(unpack(result)));
+  assert.equal(unpack(result).fields[0].status,'verified');
+  assert.deepEqual(f.calls.map(c=>c[1]),[null,'combo','choice','combo','combo']);
+  assert.equal(unpack(result).submission,undefined);
 });

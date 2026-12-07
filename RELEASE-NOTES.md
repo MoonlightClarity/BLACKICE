@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.133 - Wait for application forms to render
+
+- Page inspection waits briefly when a site says it is still fetching a form or listing. It returns the controls as soon as they appear and identifies a persistent loading screen when the wait expires.
+
+- Inspections show the supported answer types and nearby question labels for eligible controls. A checkbox answer aimed at a standalone choice button returns the current click target and preserves the verified fields.
+
 ## BLACKICE 2.40.132 - Page-level browser work in Chat and Goals
 
 - Inspect a results page in one call to see its listings, destinations, form controls and coverage. Send a set of answers together to fill an observed form. BLACKICE checks the current controls locally between inputs and reports where it stopped if the page changes. A caller can include the final submit control when the user has requested submission.

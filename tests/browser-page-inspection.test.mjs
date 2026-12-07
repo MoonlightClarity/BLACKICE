@@ -121,3 +121,106 @@ test('retains unavailable states, native failure receipts, and abort before navi
   aborted.abort();
   await assert.rejects(inspectBrowserPage({url:page.url},{signal:aborted.signal,browserCall:async()=>assert.fail()}),{name:'AbortError'});
 });
+
+const shell = {...page,frames:[{...frame,text:'Fetching application form…',observation:'content-observed',readyState:'complete'}]};
+const readyForm = {...page,frames:[{...frame,text:'Applicant details',elements:[
+  {tag:'input',type:'text',ref:'name',name:'Name',value:''}]}]};
+
+test('hydration is observed in the original inspection without another open or any page input',async()=>{
+  const calls=[];
+  const result=await inspectBrowserPage({url:page.url},{browserCall:async (args,{signal}={})=>{
+    calls.push(args);
+    if(args.action==='tabs')return native({tabs:[]});
+    if(calls.length<=3)return native(shell);
+    assert(signal instanceof AbortSignal);
+    assert.equal(args.expectedDocumentId,page.documentId);assert.equal(args.expectedUrl,page.url);
+    return native(readyForm);
+  }});
+  assert.deepEqual(calls.map(c=>c.action),['tabs','open','snapshot','snapshot']);
+  assert.equal(body(result).records.find(rec=>rec.kind==='field').ref,'name');
+});
+test('embedded loading forms wait despite unrelated page chrome, and hidden frames and ordinary content remain immediate',async()=>{
+  const main={...frame,elements:[{tag:'a',role:'link',ref:'jobs',name:'Jobs',href:identity.url}]};
+  const child={...shell.frames[0],frame:'child'};
+  let count=0;
+  const first=await inspectBrowserPage({tabId:'tab'},{browserCall:async()=>native({...page,frames:[main,
+    ++count===1?child:{...readyForm.frames[0],frame:'child'}]})});
+  assert.equal(first.success,true);assert.equal(count,2);
+  for(const candidate of [
+    {...page,frames:[main,{...child,embeddingVisibility:{state:'hidden'}}]},
+    {...page,frames:[{...frame,text:'This job is no longer available.'}]},
+    {...page,frames:[{...readyForm.frames[0],text:'Fetching application form…'}]},
+    {...page,frames:[{...main,text:'Roles\nLoading results...\n10 matching roles'}]}
+  ]){
+    let calls=0;
+    const result=await inspectBrowserPage({tabId:'tab'},{browserCall:async()=>{calls++;return native(candidate);}});
+    assert.equal(result.success,true);assert.equal(calls,1);
+  }
+});
+test('persistent explicit placeholder is reported as still loading, with an exact tab recovery',async()=>{
+  const calls=[];
+  const r=await inspectBrowserPage({tabId:'tab'},{browserCall:async args=>{calls.push(args);return native(shell);}});
+  assert.equal(r.success,false);assert.equal(r.code,'BROWSER_PAGE_STILL_LOADING');
+  assert.equal(body(r).readiness.state,'loading');assert.deepEqual(body(r).nextCall,{action:'inspect',tabId:'tab'});
+  assert.equal(body(r).records,undefined);
+  assert(calls.length<=9 && calls.every(c=>c.action==='snapshot'));
+});
+test('a replaced document and native read failure are preserved during hydration without another open',async()=>{
+  for(const next of [native({...readyForm,documentId:'replacement'}),failure('BROWSER_READ_TARGET_CHANGED')]){
+    let count=0;
+    const r=await inspectBrowserPage({tabId:'tab'},{browserCall:async()=>++count===1?native(shell):next});
+    assert.equal(r.success,false);assert.equal(r.code,'BROWSER_READ_TARGET_CHANGED');assert.equal(count,2);
+  }
+});
+test('caller cancellation interrupts a readiness wait and a revision-bound cursor never waits for different contents',async()=>{
+  const controller=new AbortController();let count=0;
+  await assert.rejects(inspectBrowserPage({tabId:'tab'},{signal:controller.signal,browserCall:async()=>{
+    count++;setImmediate(()=>controller.abort());return native(shell);
+  }}),{name:'AbortError'});assert.equal(count,1);
+  count=0;
+  const r=await inspectBrowserPage({tabId:'tab',expectedDocumentId:page.documentId,expectedUrl:page.url,inspectionRevision:'a'.repeat(64),start:2},
+    {browserCall:async()=>{count++;return native(shell);}});
+  assert.equal(r.code,'BROWSER_INSPECTION_CHANGED');assert.equal(count,1);
+});
+
+test('structural question context distinguishes a combobox with an icon button and standalone answer buttons',async()=>{
+  const elements=[
+    {ref:'city',name:'Start typing...',tag:'input',role:'combobox',type:'text',value:''},
+    {ref:'icon',name:'',tag:'button',role:'button',type:'submit'},
+    ...['Yes','No'].map(name=>({ref:name,name,tag:'button',role:'button',type:'submit'})),
+  ];
+  const node=(id,parentId,tag,extra={})=>({id,parentId,tag,kind:'element',...extra});
+  const nodes=[node('s1',null,'main'),
+    node('s2','s1','div'),node('s3','s2','label',{text:'Location',attributes:{for:'missing-location-input'}}),
+    node('s4','s2','div'),node('s5','s4','input',{ref:'city'}),node('s6','s4','button',{ref:'icon'}),
+    node('s7','s1','div'),node('s8','s7','label',{text:'Use the supplied contact details?',attributes:{for:'virtual-field'}}),
+    node('s9','s7','div'),node('s10','s9','button',{ref:'Yes'}),node('s11','s9','button',{ref:'No'})];
+  const inspect=async structure=>body(await inspectBrowserPage({tabId:'tab'},{browserCall:async()=>native({...page,
+    frames:[{...frame,elements,structure}]})}));
+  const exact=await inspect({nodes,truncated:true,reasons:['field-length']});
+  const field=exact.records.find(row=>row.ref==='city');
+  assert.equal(field.name,'Start typing...');assert.equal(field.required,undefined);
+  assert.deepEqual(field.questionContext,{question:'Location',refs:['city'],relation:'nearby-label'});
+  assert.deepEqual(field.answerKinds,['option','text']);
+  assert.equal(exact.records.find(row=>row.ref==='icon').questionContext,undefined);
+  for(const name of ['Yes','No']){
+    const button=exact.records.find(row=>row.ref===name);
+    assert.deepEqual(button.questionContext,{question:'Use the supplied contact details?',refs:['Yes','No'],relation:'nearby-label'});
+    assert.equal(button.kind,'control');assert.equal(button.browserAction,'click');assert.equal(button.submitRef,undefined);
+  }
+  const incomplete=await inspect({nodes,truncated:true,reasons:['nodes']});
+  assert(incomplete.records.every(row=>!row.questionContext));
+  const ambiguous=await inspect({nodes:[...nodes,node('s12','s2','label',{text:'Alternate caption'})],truncated:false});
+  assert.equal(ambiguous.records.find(row=>row.ref==='city').questionContext,undefined);
+});
+
+test('native button combobox is an option field, and a failed hydration read can omit contentItems',async()=>{
+  const picker={tag:'button',role:'combobox',type:'submit',ref:'pick',name:'Location',formId:'application'};
+  const inspected=await inspectBrowserPage({tabId:'tab'},{browserCall:async()=>native({...page,frames:[{...frame,elements:[picker]}]})});
+  const rows=body(inspected).records.filter(row=>row.ref==='pick');
+  assert.equal(rows.length,1);assert.equal(rows[0].kind,'field');assert.deepEqual(rows[0].answerKinds,['option']);
+  assert.equal(rows[0].submitRef,undefined);
+  let n=0;
+  const failed=await inspectBrowserPage({tabId:'tab'},{browserCall:async()=>++n===1?native(shell):{success:false,code:'NATIVE_LOST'}});
+  assert.equal(failed.code,'NATIVE_LOST');assert.equal(n,2);assert.equal(JSON.parse(failed.contentItems[0].text).nextCall.tabId,'tab');
+});
