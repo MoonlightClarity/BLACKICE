@@ -17,13 +17,14 @@ const present = async file => { try { await fs.lstat(file); return true; } catch
 async function fixture(t) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'relay-profile-backup-')), profileDir = path.join(directory, 'RelayProfile'), backupDir = path.join(directory, 'saved.relay-backup'); await fs.mkdir(profileDir);
   const files = {
+    'crash-logs/event-saved.json': '{"event":"uncaught_exception"}',
     'data/conversations/chat.json': '{"fixture":"saved conversation"}', 'data/providers.json': '{"encrypted":"fixture-ciphertext"}', 'data/identity/SOUL.md': 'Personal agent identity.',
     'workspace/chess.svg': '<svg xmlns="http://www.w3.org/2000/svg"><rect width="40" height="40"/></svg>', 'workspace/Cache/user-file.txt': 'A project folder called Cache is real content.',
     'Partitions/relay-browser/Network/Cookies': 'fixture-encrypted-cookie-db', 'Partitions/relay-browser/Preferences': '{"browser":"preferences"}',
     'Local Storage/leveldb/000003.log': 'Actual unsaved conversation draft.', 'Preferences': '{"app":"preferences"}', 'Local State': '{"encrypted_key":"fixture-only"}', 'window-state.json': '{"width":1100}', 'desktop-port.json': '{"port":59486}',
   };
   for (const [file, text] of Object.entries(files)) await put(profileDir, file, text);
-  for (const file of ['Cache/temporary', 'GPUCache/generated', 'Partitions/relay-browser/Cache/generated', 'Local Storage/leveldb/LOCK', 'SingletonLock']) await put(profileDir, file, 'regenerable fixture');
+  for (const file of ['crash-logs/desktop-sessions/stale.json', 'Cache/temporary', 'GPUCache/generated', 'Partitions/relay-browser/Cache/generated', 'Local Storage/leveldb/LOCK', 'SingletonLock']) await put(profileDir, file, 'regenerable fixture');
   await put(profileDir, 'desktop-runtime.json', JSON.stringify({ pid: 123456 }));
   t.after(async () => { assert.match(path.basename(directory), /^relay-profile-backup-/); assert.equal(path.dirname(profileDir), directory); await fs.rm(directory, { recursive: true, force: true }); });
   return { directory, profileDir, backupDir, files, args: { ...options, profileDir, backupDir, appVersion: 'release-test' } };
@@ -36,6 +37,7 @@ async function rewriteManifest(backupDir, transform) {
 test('an offline whole-profile backup verifies and restores chats, workspace, browser partitions, preferences and drafts with the previous profile preserved', async t => {
   const f = await fixture(t), backup = await createProfileBackup(f.args);
   assert.equal(backup.files, Object.keys(f.files).length); assert.equal(backup.bindingCompatible, true); assert.equal(backup.requiresReauthentication, false); assert.match(backup.warnings[0], /credentials are not portable/);
+  assert.ok(backup.excluded.includes('crash-logs/desktop-sessions'));
   assert.ok(backup.excluded.includes('Cache')); assert.ok(backup.excluded.includes('desktop-runtime.json')); assert.ok(backup.excluded.includes('Local Storage/leveldb/LOCK')); assert.ok(backup.manifest.entries.some(entry => entry.path === 'workspace/Cache/user-file.txt'));
   const verified = await verifyProfileBackup({ ...options, backupDir: f.backupDir }); assert.equal(verified.manifestSha256, backup.manifestSha256); assert.equal(verified.bytes, Object.values(f.files).reduce((sum, text) => sum + Buffer.byteLength(text), 0));
   await put(f.profileDir, 'workspace/current-only.txt', 'Preserve the state immediately before restore.'); await put(f.profileDir, 'data/providers.json', 'Current fixture provider settings.');

@@ -38,9 +38,13 @@ try {
       $_.ExecutablePath -and [BlackiceUpgradeLongPath]::Expand($_.ExecutablePath) -ieq $expectedExe
     })
   }
+  $observerScript=[regex]::Escape((Join-Path $root 'resources\app\lib\desktop-exit-observer.mjs'))
+  function Is-BlackiceExitObserver($p) {
+    return [string]$p.CommandLine -match ('(?:^|\s)"?' + $observerScript + '"?\s+--watch-primary(?:\s|$)')
+  }
   function Is-BlackiceMain($p) {
     $command=[string]$p.CommandLine
-    return $command -notmatch '(?i)--type=' -and $command -notmatch '(?i)remote-availability-worker\.mjs' -and $command -notmatch '(?i)(?:^|\s)--quit(?:\s|$)'
+    return !(Is-BlackiceExitObserver $p) -and $command -notmatch '(?i)--type=' -and $command -notmatch '(?i)remote-availability-worker\.mjs' -and $command -notmatch '(?i)(?:^|\s)--quit(?:\s|$)'
   }
   function Is-BlackiceHelper($p) {
     $command=[string]$p.CommandLine
@@ -55,6 +59,12 @@ try {
       $owners=@(Get-BlackiceProcesses | Where-Object { Is-BlackiceMain $_ })
     } while ($owners.Count -and (Get-Date) -lt $deadline)
     if ($owners.Count) { throw 'BLACKICE declined or did not complete normal shutdown.' }
+  }
+  # The observer pins the primary process handle and must finish writing its exit code.
+  $deadline=(Get-Date).AddSeconds(15)
+  while (@(Get-BlackiceProcesses | Where-Object { Is-BlackiceExitObserver $_ }).Count) {
+    if ((Get-Date) -ge $deadline) { throw 'The desktop exit observer did not finish.' }
+    Start-Sleep -Milliseconds 200
   }
   # Detached availability and Crashpad processes are allowed during normal
   # shutdown. Retire only these exact installation-owned helpers for upgrades.

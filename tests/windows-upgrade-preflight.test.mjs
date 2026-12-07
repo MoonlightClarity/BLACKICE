@@ -23,6 +23,7 @@ test('NSIS upgrade hook handles existing installs but does not change ordinary d
   assert.match(nsh, /Abort/);
   assert.match(powershell, /--quit/);
   assert.match(powershell, /remote-availability-worker/);
+  assert.match(powershell, /!\(Is-BlackiceExitObserver \$p\)/);
   assert.match(powershell, /crashpad-handler/);
   assert.match(powershell, /Get-CimInstance Win32_Process/);
   assert.match(builder, /include: desktop\/installer\.nsh/);
@@ -58,6 +59,11 @@ test('native in-place upgrade releases abandoned helper processes, without stopp
     };
     const worker = await start(exe, [script]);
     const crashpad = await start(exe, [script, '--type=crashpad-handler']);
+    const observerScript = path.join(installRoot, 'resources', 'app', 'lib', 'desktop-exit-observer.mjs');
+    const observerReceipt = path.join(home, 'exit.json');
+    await fs.mkdir(path.dirname(observerScript), { recursive: true });
+    await fs.writeFile(observerScript, "import fs from 'node:fs'; setTimeout(() => fs.writeFileSync(process.argv[3], 'observed'), 4000);");
+    const observer = await start(exe, [observerScript, '--watch-primary', observerReceipt]);
     const otherDir = path.join(home, 'other');
     await fs.mkdir(otherDir);
     const otherExe = path.join(otherDir, 'BLACKICE.exe');
@@ -82,6 +88,9 @@ test('native in-place upgrade releases abandoned helper processes, without stopp
     };
     assert.equal(await hasExited(worker), true, 'orphaned remote helper exited; CIM before='+before.stdout+'; CIM after='+inspect().stdout);
     assert.equal(await hasExited(crashpad), true, 'orphaned crash handler exited');
+    assert.equal(await hasExited(observer), true);
+    assert.equal(observer.exitCode, 0);
+    assert.equal(await fs.readFile(observerReceipt, 'utf8'), 'observed');
     assert.equal(unrelated.exitCode, null, 'different installation was untouched');
     assert.equal(unrelated.signalCode, null, 'different installation was not signaled');
     assert.equal(await fs.readFile(script, 'utf8'), 'setInterval(() => {}, 1000);\n');

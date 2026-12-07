@@ -162,6 +162,12 @@ For an installer, follow the [Windows packaging and publication guide](SIGNING-A
 
 Implementation lives in `lib/`, the desktop host in `desktop/`, the interface in `public/`, tests in `tests/`, and build tools in `scripts/`. Read [development instructions](AGENTS.md) before changing the project and the [frontend guide](docs/frontend-development.md) for interface development.
 
+## Desktop crash logs
+
+On Windows, open `%APPDATA%\Relay\crash-logs` in File Explorer. If you launch BLACKICE with `--profile-dir`, open `crash-logs` inside that profile. These local JSON files survive automatic temporary-file cleanup. They can contain private error messages and file paths.
+
+An `event-*.json` file records a fatal JavaScript error with its available stack, or an Electron child failure with its process type, reason and exit code. A `main-exit-*.json` file records an unexpected desktop exit. When Windows supplies the exit code, the report includes it in decimal and hexadecimal. A shared session ID connects records from the same launch. When a previous session ended without a witnessed exit, the next launch can record that its cause is unknown. Native minidumps, when available, are in the profile’s `Crashpad` folder.
+
 ## More documentation
 
 | Topic | Guide |

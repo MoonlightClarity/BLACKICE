@@ -36,6 +36,8 @@ import { maintainInstalledStartup } from './startup-install-maintenance.mjs';
 import { createDesktopIdleInterruptions } from './idle-interruptions.mjs';
 import { DesktopRendererRecovery } from './renderer-recovery.mjs';
 import { electronExitReceipt } from './electron-exit-diagnostics.mjs';
+import { createDesktopCrashLog } from '../lib/desktop-crash-log.mjs';
+import { startDesktopExitObserver } from '../lib/desktop-exit-observer.mjs';
 import { initializeLocalCrashReporting } from './local-crash-reporting.mjs';
 import { nativeOwnershipPossible, assertNativeParentUnowned, createNativeParentRetainer, createNativeParentCloseHandler, createNativeSafeQuitHandler } from './native-parent-lifetime.mjs';
 import { createLiveBrowserWindow, performBrowserSurface } from './browser-surface.mjs';
@@ -115,13 +117,31 @@ app.setAppUserModelId(APP_USER_MODEL_ID);
 // Relay profile. Presentation can change without moving saved user data.
 // A separate, verified profile migration can happen later if needed.
 app.setPath('userData', await prepareDesktopProfile(launch, { defaultProfile: path.join(app.getPath('appData'), 'Relay') }));
-// Capture native Chromium/renderer/GPU failures without sending process memory
-// to a vendor or server. Never make app startup depend on Crashpad availability.
-let localCrashReportsEnabled = false;
-try { localCrashReportsEnabled = (await initializeLocalCrashReporting({ app, crashReporter })).localOnly; }
-catch { console.warn('BLACKICE local-only crash reporting could not initialize.'); }
+if (!app.requestSingleInstanceLock({ headless: launch.headless, background: launch.background, quit: launch.quit, restart: launch.restart })) {
+  app.quit();
+} else if (launch.quit) {
+  app.releaseSingleInstanceLock(); app.quit();
+} else {
+const profileDir = app.getPath('userData');
+const version = app.getVersion();
+const sessionId = randomUUID();
+const crashLog = createDesktopCrashLog({ profileDir, version, sessionId });
+const exitObserver = startDesktopExitObserver({ profileDir, version, sessionId,
+  onError: () => console.warn('BLACKICE could not observe the desktop exit code.'),
+});
+const diagnostics = new DiagnosticsStore({ dataDir: profileDir, version });
+let fatalFailure = false;
+const failClosed = (error, event) => {
+  if (fatalFailure) return;
+  fatalFailure = true;
+  crashLog.recordFatal(event, error);
+  rendererRecovery?.stop();
+  void diagnostics.recordError('desktop', event, error);
+  void detachDesktop('BLACKICE stopped after a desktop error.').catch(() => {}).finally(() => app.quit());
+};
+process.on('uncaughtException', error => failClosed(error, 'uncaught_exception'));
+process.on('unhandledRejection', error => failClosed(error, 'unhandled_rejection'));
 nativeTheme.themeSource = 'dark';
-const diagnostics = new DiagnosticsStore({ dataDir: app.getPath('userData'), version: app.getVersion() });
 const criticalStartupTrace = new StartupCriticalTrace({
   dataDir: app.getPath('userData'), profileDir: app.getPath('userData'),
   profileMode: launch.profileDir ? 'custom' : 'default',
@@ -134,6 +154,7 @@ let profileTraceSpan = null;
 // reload a renderer synchronously inside Chromium process-death callbacks.
 const recordProcessGone = receipt => {
   if (receipt.reason === 'clean-exit') return;
+  crashLog.recordProcessGone(receipt);
   setImmediate(() => {
     try { void Promise.resolve(diagnostics.record(receipt)).catch(() => {}); }
     catch { /* An unavailable diagnostics store must never break Electron recovery. */ }
@@ -489,21 +510,6 @@ function createWindow() {
   return recovery.loadInitial();
 }
 
-if (!app.requestSingleInstanceLock({ headless: launch.headless, background: launch.background, quit: launch.quit, restart: launch.restart })) {
-  app.quit();
-} else if (launch.quit) {
-  app.releaseSingleInstanceLock(); app.quit();
-} else {
-  let fatalFailure = false;
-  const failClosed = (error, event) => {
-    if (fatalFailure) return;
-    fatalFailure = true;
-    rendererRecovery?.stop();
-    void diagnostics.recordError('desktop', event, error);
-    void detachDesktop('BLACKICE stopped after a desktop error.').catch(() => {}).finally(() => app.quit());
-  };
-  process.on('uncaughtException', error => failClosed(error, 'uncaught_exception'));
-  process.on('unhandledRejection', error => failClosed(error, 'unhandled_rejection'));
   app.on('second-instance', (_event, commandLine, _directory, extra) => {
     // Malformed secondary arguments must never reach the fatal-error quit path.
     try {
@@ -520,6 +526,9 @@ if (!app.requestSingleInstanceLock({ headless: launch.headless, background: laun
   app.on('window-all-closed', () => {});
   const finishDesktopQuit = (code = 0) => {
     didClose = true;
+    if (code === 0) app.once('quit', (_event, exitCode) => {
+      if (exitCode === 0 && !fatalFailure) exitObserver.markClean();
+    });
     // Once the renderer accepted and services settled, another native veto
     // must not strand the closed backend. Prefer normal Electron quit.
     const fallback = setTimeout(() => { if (!nativeOwnershipPossible(nativeApps)) app.exit(code || 1); }, 3000);
@@ -531,7 +540,11 @@ if (!app.requestSingleInstanceLock({ headless: launch.headless, background: laun
     onReleased:()=>finishDesktopQuit(),
     onRetained:()=>{desktopLifecycle.cancelQuit();reopenCancelledWindow();},
     onBlocked:async error=>{shutdownPromise=null;desktopLifecycle.cancelQuit();void diagnostics.recordError('native-apps','parent_retained',error);if(nativeOwnershipPossible(nativeApps))await retainNativeParent().catch(hideError=>diagnostics.recordError('native-apps','hide_failed',hideError));},
-    onFailure:error=>{console.error('BLACKICE shutdown:',error.message);finishDesktopQuit(1);},
+    onFailure: error => {
+      crashLog.recordFatal('shutdown_failed', error);
+      console.error('BLACKICE shutdown:', error.message);
+      finishDesktopQuit(1);
+    },
     onTimeoutBlocked:()=>{void diagnostics.recordError('native-apps','detach_unconfirmed',new Error('Quit is waiting for the existing native application session to release.'));},
     onTimeout:async()=>{
       // A provider that fails to acknowledge cancellation must not keep the app alive.
@@ -541,7 +554,13 @@ if (!app.requestSingleInstanceLock({ headless: launch.headless, background: laun
           new Promise(resolve => setTimeout(resolve, 3_000)),
         ]);
       } catch (error) { void diagnostics.recordError('desktop', 'stop_failed', error); }
-      finally { await Promise.race([diagnostics.flush(), new Promise(resolve => setTimeout(resolve, 1000))]); if(!nativeOwnershipPossible(nativeApps))app.exit(1); }
+      finally {
+        await Promise.race([diagnostics.flush(), new Promise(resolve => setTimeout(resolve, 1000))]);
+        if (!nativeOwnershipPossible(nativeApps)) {
+          crashLog.recordFatal('shutdown_timeout', new Error('BLACKICE timed out while shutting down.'));
+          app.exit(1);
+        }
+      }
     }
   });
   requestPlannedShutdown = () => { void handleSafeQuit({ preventDefault() {} }); };
@@ -554,6 +573,11 @@ if (!app.requestSingleInstanceLock({ headless: launch.headless, background: laun
   });
   process.on('SIGTERM', () => app.quit());
   process.on('SIGINT', () => app.quit());
+  // Capture native Chromium/renderer/GPU failures without sending process memory
+  // to a vendor or server. Never make app startup depend on Crashpad availability.
+  let localCrashReportsEnabled = false;
+  try { localCrashReportsEnabled = (await initializeLocalCrashReporting({ app, crashReporter })).localOnly; }
+  catch { console.warn('BLACKICE local-only crash reporting could not initialize.'); }
   app.whenReady().then(async () => {
     // Begin best-effort tracing before profile recovery. Diagnostic source reads
     // or checkpoint I/O must never delay the startup indicator or profile work.
@@ -733,6 +757,7 @@ if (!app.requestSingleInstanceLock({ headless: launch.headless, background: laun
     criticalStartupTrace.end(profileTraceSpan, 'failed', error);
     void criticalStartupTrace.finish('failed').catch(() => {});
     if (startup.stopped || shutdownPromise || didClose) return;
+    crashLog.recordFatal('start_failed', error);
     startup.progress('local-harness', 'failed');
     await diagnostics.recordError('desktop', 'start_failed', error);
     if (!launch.headless && !launch.background) dialog.showErrorBox('BLACKICE could not start', error.message);
