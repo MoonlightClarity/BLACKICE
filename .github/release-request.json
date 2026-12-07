@@ -1,16 +1,16 @@
 {
     "format":  1,
-    "version":  "2.40.126",
+    "version":  "2.40.127",
     "publish":  true,
-    "appFingerprint":  "6d3577cad1846a2271e39e170c5b584d0d2f65aedd5db3735d5b18baed438271",
-    "sourceTestReceipt":  "verification/windows-source-publication-2.40.126.json",
+    "appFingerprint":  "c6a6b4f56bd91ab6edc17cc49371485525d9579c97577b8ec10273c0cb7c0ad6",
+    "sourceTestReceipt":  "verification/windows-source-publication-2.40.127.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
-                          "reviewedVersion":  "2.40.126",
-                          "reviewedAppFingerprint":  "6d3577cad1846a2271e39e170c5b584d0d2f65aedd5db3735d5b18baed438271",
+                          "reviewedVersion":  "2.40.127",
+                          "reviewedAppFingerprint":  "c6a6b4f56bd91ab6edc17cc49371485525d9579c97577b8ec10273c0cb7c0ad6",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "Qualified Windows source 3da8a906f7825d5c3aef6e6d19f392c2ce7ddf65 includes v2.40.125, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. The canonical checkout retained its previously inventoried 65 modified and 24 untracked entries. The full Windows suite ran 1225 files with 12593 passes, 0 failures and 2 optional skips."
+                          "note":  "Qualified Windows source b7ae444daa18fd43ca56b067034a7b845900547b includes v2.40.126, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. The canonical checkout retained its previously inventoried 65 modified and 24 untracked entries. The full Windows suite ran 1227 files with 12608 passes, 0 failures and 2 optional skips."
                       }
 }
