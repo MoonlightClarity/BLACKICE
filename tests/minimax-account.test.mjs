@@ -22,19 +22,21 @@ const offeredPermissions = [
 ];
 
 function peer({protocol = 1, http = true, loadSession = true, models = offeredModels, permission = 'auto',
-  permissions = offeredPermissions, rejectChange, onPrompt, stopReason = 'end_turn'} = {}) {
+  permissions = offeredPermissions, efforts = {}, effort = 'default', rejectChange, onPrompt, stopReason = 'end_turn'} = {}) {
   const wire = new EventEmitter();
   let model = flash;
   const state = () => ({configOptions:[
     {type:'select', id:'model', currentValue:model, options:models},
-    {type:'select', id:'permissionMode', currentValue:permission, options:permissions}
+    {type:'select', id:'permissionMode', currentValue:permission, options:permissions},
+    ...(efforts[model] ? [{type:'select', id:'thinkingEffort', category:'thought_level', currentValue:effort,
+      options:efforts[model].map(value => ({value, name:value}))}] : [])
   ]});
   wire.calls = [];
   wire.open = async ({cwd, onRequest}) => {
     wire.cwd = cwd; wire.onRequest = onRequest; return wire;
   };
   wire.initialize = async () => ({protocolVersion:protocol, agentCapabilities:{loadSession, mcpCapabilities:{http}}});
-  wire.close = async () => { wire.closed = true; };
+  wire.close = async () => { wire.removeAllListeners('notification'); wire.closed = true; };
   wire.request = async (method, params) => {
     wire.calls.push({method, params});
     if (method === 'session/new') return {sessionId, ...state()};
@@ -43,6 +45,7 @@ function peer({protocol = 1, http = true, loadSession = true, models = offeredMo
       if (params.configId !== rejectChange) {
         if (params.configId === 'model') model = params.value;
         if (params.configId === 'permissionMode') permission = params.value;
+        if (params.configId === 'thinkingEffort') effort = params.value;
       }
       return state();
     }
@@ -164,6 +167,68 @@ test('M3 reasoning changes the acknowledged ACP choice in the same thread and st
   const fixed = await miniMaxCatalog({open:peer().open,readMetadata:fixtureMetadata});
   await assert.rejects(runMiniMaxAgent({model:flash,effort:'none'}, {open:assert.fail,catalog:fixed}), /does not offer/);
   await assert.rejects(run('medium', oldThread.threadId, other), /different model/);
+});
+
+test('binary M3 uses its account default for a fresh selection and keeps an explicitly disabled session disabled', async () => {
+  const standard = 'm:minimax:M3:v:', thinking = standard + 'thinking';
+  const models = [{value:standard,name:'M3'}, {value:thinking,name:'M3 thinking'}];
+  const wire = peer({models});
+  const catalog = await miniMaxCatalog({open:wire.open,
+    readMetadata:async () => [{providerId:'minimax',modelId:'M3',mode:'switchable',defaultThinking:true}]});
+  const [row] = miniMaxPickerRows(catalog);
+  assert.equal(row.defaultReasoningEffort, 'medium');
+  const run = (effort, threadId) => runMiniMaxAgent({model:standard,effort,threadId,prompt:'fixture'}, {open:wire.open,catalog});
+  const fresh = await run(undefined);
+  assert.equal(fresh.effort, 'medium');
+  assert.equal((await run('none', fresh.threadId)).effort, 'none');
+  assert.equal((await run(undefined, fresh.threadId)).effort, 'none');
+  assert.deepEqual(pick(wire,'model'), [thinking,standard]);
+});
+
+test('graded MiniMax models list and confirm each advertised native effort before a prompt, including an explicit reset', async () => {
+  const m4 = 'm:minimax:MiniMax-M4:v:thinking';
+  const levels = ['default','low','medium','high','xhigh','max'];
+  const models = [flash,m4].map(value => ({value,name:value.split(':')[2]}));
+  const metadata = models.map(({name}) => ({providerId:'minimax', modelId:name, mode:'forced_on', effortOptions:levels, defaultEffort:'default'}));
+  const efforts = {[flash]:levels,[m4]:levels};
+  const catalog = await miniMaxCatalog({open:peer({models}).open, readMetadata:async () => metadata});
+  const rows = miniMaxPickerRows(catalog);
+  assert.equal(rows.length, 2);
+  for (const row of rows) {
+    assert.equal(row.supportsReasoningSelection, true);
+    assert.equal(row.reasoningToggle, undefined);
+    assert.equal(row.providerDefaultEffort, true);
+    assert.equal(row.defaultReasoningEffort, 'default');
+    assert.deepEqual(row.supportedReasoningEfforts, levels.slice(1));
+  }
+  const wire = peer({models,efforts});
+  const run = (model, effort, threadId) => runMiniMaxAgent({model, effort, threadId, prompt:'fixture'}, {open:wire.open, catalog});
+  for (const model of [m4,flash]) {
+    let turn = await run(model, 'low');
+    const first = turn.threadId;
+    for (const effort of ['medium','high','xhigh','max']) {
+      turn = await run(model,effort,first);
+      assert.equal(turn.threadId,first);
+      assert.equal(turn.effort,effort);
+    }
+    assert.equal((await run(model,undefined,first)).effort, 'max');
+    assert.equal((await run(model,'inherit',first)).effort, 'max');
+    assert.equal((await run(model,'default',first)).effort, 'default');
+    await assert.rejects(run(model,'none',first), /does not offer/);
+  }
+  assert.deepEqual(pick(wire,'thinkingEffort'), [...levels.slice(1),'default',...levels.slice(1),'default']);
+  assert.deepEqual(wire.calls.slice(0,4).map(({method,params}) => params.configId || method),
+    ['session/new','model','thinkingEffort','session/prompt']);
+  const noDefault = {models:[{id:m4, name:'M4', thinkingMode:'forced_on', effortOptions:['low','high']}]};
+  await assert.rejects(runMiniMaxAgent({model:m4,effort:'default'}, {open:assert.fail,catalog:noDefault}), /did not declare a default/);
+  const explicitDefault = {models:[{...noDefault.models[0], defaultEffort:'high'}]};
+  const resolved = await runMiniMaxAgent({model:m4,effort:'default',prompt:'fixture'}, {open:wire.open,catalog:explicitDefault});
+  assert.equal(resolved.effort,'high');
+  for (const rejected of [peer({models}), peer({models,efforts:{[m4]:['default','low']}}), peer({models,efforts,rejectChange:'thinkingEffort'})]) {
+    await assert.rejects(runMiniMaxAgent({model:m4,effort:'max',prompt:'must never be sent'}, {open:rejected.open,catalog}),
+      {code:'PROVIDER_UNAVAILABLE'});
+    assert.equal(prompts(rejected),0);
+  }
 });
 
 test('MiniMax tool activity ends the interim message and only the final answer enters review', async () => {

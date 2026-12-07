@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.129 - MiniMax reasoning effort
+
+- In Chat and workflows, choose Default, Low, Medium, High, Extra high, or Max for MiniMax M4 and M3.1 Flash. BLACKICE applies the selected effort in MiniMax Code before sending each turn.
+- New MiniMax M3 chats use the thinking preference from the account. M3 offers On and Off.
+
 ## BLACKICE 2.40.128 - MiniMax reasoning and account model compatibility
 
 - MiniMax M3 now appears once in the model picker. Choose Off or On in the Reasoning control to use the corresponding MiniMax Code mode. Models that require thinking display On (required). Existing MiniMax conversations keep their model and history.

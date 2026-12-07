@@ -39,6 +39,36 @@ test('MiniMax chat renders binary settings and submits the selected or previousl
   assert.deepEqual(effort.options.map(item=>item.textContent), ['On (required)']);
 });
 
+test('MiniMax graded models paint all reported options and send the chosen grade or provider Default', async () => {
+  const {miniMaxPickerRows} = await import('../lib/minimax-account.mjs');
+  const {paintModels} = await import('../public/next/chat/render.mjs');
+  const effortOptions = ['default','low','medium','high','xhigh','max'];
+  const rows = miniMaxPickerRows({models:['M4','M3.1-Flash'].map(name => ({
+    id:'m:vendor:'+name+':v:thinking', name, thinkingMode:'forced_on', effortOptions, defaultEffort:'default',
+  }))});
+  const graded = {models:rows, defaultModel:rows[0].id, runtimeSettings:{defaultEffort:'high'}};
+  const ownerDocument = {createElement:() => ({}), createDocumentFragment:() => ({children:[], append(node){this.children.push(node);}})};
+  const effort = {ownerDocument, options:[], replaceChildren(fragment){this.options=fragment.children;}};
+  for (const row of rows) {
+    const disk = storage();
+    const drafts = createChatEffortSelection(disk);
+    assert.equal(drafts.read('new',[],graded,row.id).effort,'high');
+    for (const requested of [...effortOptions.slice(1),'default']) {
+      drafts.choose('new',requested);
+      const choice = createChatEffortSelection(disk).read('new',[],graded,row.id);
+      const painted = paintModels({effort},graded,{model:row.id,effort:choice.effort});
+      assert.equal(effort.disabled,false);
+      assert.deepEqual(effort.options.map(option=>option.textContent),['Default','Low','Medium','High','Extra high','Max']);
+      assert.equal(effort.value,requested);
+      const writes = [];
+      await submitChat({api:async(route,_method,body)=>{writes.push(body);return route==='/api/workflows'?body:{id:'new'};},
+        runs:[],cwd:'C:/fixture',task:'Start a chat',model:painted.selected.model,
+        effort:chatEffortRequest(choice,graded,painted.selected.model)});
+      assert.equal(writes[0].nodes.find(node=>node.type==='agent').effort,requested);
+    }
+  }
+});
+
 test('new chat captures the concrete effort displayed in its workflow',async()=>{
   const selected=createChatEffortSelection(storage('default')).read('new',[],status,'test');
   assert.equal(selected.effort,'medium');

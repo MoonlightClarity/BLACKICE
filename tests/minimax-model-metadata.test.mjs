@@ -41,6 +41,20 @@ function appServerFixture() {
     const first = {provider_id:'minimax',model_id:'M4',enabled:true,thinking_config:{mode:'forced_on'},privateField:'omit'};
     const rows = [first,{provider_id:'minimax',model_id:'M3',enabled:false,thinking_config:{mode:'switchable'}},
       {provider_id:'other',model_id:'Mödel',thinking_config:{mode:'forced_off'}},{provider_id:'other',model_id:'no-policy'}];
+    const efforts = ['default','low','medium','high','xhigh','max'];
+    if (scenario === 'native-settings') {
+      Object.assign(first, {effort_options:efforts, default_effort:'default'});
+      rows[1].thinking_config.default_value = 'true';
+      rows[2].thinking_config.default_value = false;
+      rows.push({provider_id:'minimax',model_id:'M3.1-Flash',thinking_config:{mode:'forced_on'},effort_options:efforts,default_effort:'default'});
+    }
+    if (scenario === 'wrong-options') first.effort_options = 'low';
+    if (scenario === 'unknown-effort') first.effort_options = ['low', 'unsupported'];
+    if (scenario === 'duplicate-efforts') first.effort_options = ['high', 'high'];
+    if (scenario === 'missing-default-option') Object.assign(first, {effort_options:['low'], default_effort:'high'});
+    if (scenario === 'wrong-effort-default') first.default_effort = 4;
+    if (scenario === 'wrong-thinking-default') first.thinking_config.default_value = 'enabled';
+    if (scenario === 'conflicting-thinking-default') first.thinking_config.default_value = 'false';
     if (scenario === 'duplicate') rows.push(first);
     if (scenario === 'unknown-mode') first.thinking_config.mode='unsupported';
     if (scenario === 'wrong-enabled') first.enabled = 'true';
@@ -73,10 +87,24 @@ test('public model metadata preserves exact account identities and policy from f
   ]);
 });
 
+test('ListModels preserves ordered native effort choices and model-specific thinking defaults', async () => {
+  const options = ['default','low','medium','high','xhigh','max'];
+  assert.deepEqual(await lookup('native-settings'), [
+    {providerId:'minimax',modelId:'M4',mode:'forced_on',enabled:true,effortOptions:options,defaultEffort:'default'},
+    {providerId:'minimax',modelId:'M3',mode:'switchable',enabled:false,defaultThinking:true},
+    {providerId:'other',modelId:'Mödel',mode:'forced_off',defaultThinking:false},
+    {providerId:'other',modelId:'no-policy'},
+    {providerId:'minimax',modelId:'M3.1-Flash',mode:'forced_on',effortOptions:options,defaultEffort:'default'},
+  ]);
+});
+
 test('metadata fails closed on wrong identity, invalid frames, unusable catalogs and unclean exit', async t => {
   const cases=[['identity',/identity/],['http',/HTTP 401/],['early-close',/before completing/],['late-exit',/abnormally/],
     ['frame-error',/complete model metadata/],['raw',/invalid JSON/],['bad-base64',/invalid base64/],['reordered',/out-of-order/],
-    ['duplicate',/duplicate/],['unknown-mode',/unrecognized/],['wrong-enabled',/invalid model availability/],['overrun',/size limit/]];
+    ['duplicate',/duplicate/],['unknown-mode',/unrecognized/],['wrong-enabled',/invalid model availability/],['overrun',/size limit/],
+    ['wrong-options',/effort options/],['unknown-effort',/effort options/],['duplicate-efforts',/effort options/],
+    ['missing-default-option',/effort default/],['wrong-effort-default',/effort default/],
+    ['wrong-thinking-default',/thinking default/],['conflicting-thinking-default',/inconsistent/]];
   for (const [name,message] of cases) await t.test(name,async () => {
     await assert.rejects(lookup(name),error => error.code === 'MINIMAX_MODEL_METADATA' && message.test(error.message));
   });

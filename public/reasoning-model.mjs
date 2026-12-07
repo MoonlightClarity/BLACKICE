@@ -35,7 +35,8 @@ function reasoningCapabilities(status, selection) {
     .map(item => typeof item === 'string' ? item : item?.reasoningEffort)
     .filter(Boolean);
   const protocol = reasoningLevelsForProtocol(model?.providerType);
-  const levels = advertised.length ? [...new Set(advertised.filter(level => protocol.includes(level)))] : protocol;
+  const levels = advertised.length ? [...new Set(advertised.filter(level => protocol.includes(level)))] : [...protocol];
+  if (model?.providerDefaultEffort === true) levels.unshift('default');
   const fixed = REASONING_LEVELS.includes(model?.fixedEffort) ? model.fixedEffort : null;
   const retired = isChatModeModel(selection, status);
   const adjustable = !retired && modelReasoningAdjustable(model) && levels.length > 0;
@@ -58,11 +59,13 @@ function fixedReasoningLabel({ fixed, declared, model }) {
 /** Resolve legacy defaults before displaying or submitting an adjustable effort.
  * Explicit unsupported levels remain visible so their intent is never replaced.
  */
-export function resolveReasoningEffort(status = {}, selection = 'default', selected = 'default') {
+export function resolveReasoningEffort(status = {}, selection = 'default', selected = 'inherit') {
   const capabilities = reasoningCapabilities(status, selection);
   if (!capabilities.adjustable) return 'default';
   if (selected != null && selected !== 'default' && selected !== 'inherit') return selected;
   const { levels, declared, model } = capabilities;
+  // For a provider with a selectable Default, resetting a prior grade must reach the provider.
+  if (selected === 'default' && model?.providerDefaultEffort === true) return 'default';
   // A stored MiniMax route can encode a concrete native thinking variant.
   if (model?.reasoningToggle && declared) return declared;
   const preference = status.runtimeSettings?.defaultEffort;
@@ -73,6 +76,7 @@ export function resolveReasoningEffort(status = {}, selection = 'default', selec
 }
 
 function effortLabel(model, effort) {
+  if (effort === 'default' && model?.providerDefaultEffort === true) return 'Default';
   if (model?.reasoningToggle) {
     if (effort === 'none') return 'Off';
     if (effort === 'medium') return 'On';
@@ -107,7 +111,7 @@ export function reasoningChoices(status = {}, selection = 'default', selected = 
   if (!capabilities.retired && selected && selected !== 'default' && selected !== 'inherit' && !values.includes(selected)) values.push(selected);
   return values.map(value => ({
     value,
-    label: value === 'default' ? fixedReasoningLabel(capabilities) : effortLabel(capabilities.model, value),
+    label: value === 'default' && !capabilities.adjustable ? fixedReasoningLabel(capabilities) : effortLabel(capabilities.model, value),
     ...supportFor(capabilities, value),
   }));
 }

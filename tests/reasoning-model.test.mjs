@@ -25,6 +25,24 @@ test('binary reasoning shows Off/On, restores legacy aliases and labels account-
   }
 });
 
+test('native provider Default resets a prior grade independently of the application preference', () => {
+  const id = 'minimax-account::m:vendor:M4:v:thinking';
+  const model = {id, providerDefaultEffort:true, defaultReasoningEffort:'default', supportsReasoningSelection:true,
+    supportedReasoningEfforts:['low','medium','high','xhigh','max']};
+  const status = {defaultModel:id, models:[model], runtimeSettings:{defaultEffort:'high'}};
+  assert.deepEqual(reasoningChoices(status, id).map(({value,label,available,verified}) => [value,label,available,verified]), [
+    ['default','Default',true,true], ['low','Low',true,true], ['medium','Medium',true,true],
+    ['high','High',true,true], ['xhigh','Extra high',true,true], ['max','Max',true,true],
+  ]);
+  assert.equal(resolveReasoningEffort(status,id,'inherit'), 'high');
+  assert.equal(resolveReasoningEffort(status,id,'default'), 'default');
+  assert.equal(resolveReasoningEffort({...status,runtimeSettings:{}},id), 'default');
+  const rejected = reasoningChoices(status,id,'ultra').at(-1);
+  assert.equal(rejected.value,'ultra');
+  assert.equal(rejected.available,false);
+  assert.equal(reasoningSupport(status,id,'none').available,false);
+});
+
 test('advertised max and ultra are preserved; changing to a narrower model keeps the explicit selection actionable',()=>{
   assert.deepEqual(reasoningChoices(status).map(item=>item.value),['max','ultra']);
   assert.equal(reasoningSupport(status,'deep','ultra').available,true);
