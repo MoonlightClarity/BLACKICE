@@ -508,6 +508,25 @@ test('the reviewed milestone schema preserves the .75 Goal catalog outside its e
   assert.equal(GOAL_TOOL.inputSchema.properties.criteriaEvidence.maxItems, 32);
   assert.match(GOAL_TOOL.description, /whole completed result/);
   const historical = structuredClone(GOAL_TOOL);
+  const historyFields = historical.inputSchema.properties;
+  assert.deepEqual(historyFields.applicationHistoryFile, {
+    type:'string', minLength:1, maxLength:4096,
+    description:'On progress, bind the known absolute JSON or JSONL application history file for this goal. An existing binding can be changed or cleared in user goal settings.',
+  });
+  assert.deepEqual(historyFields.urls, {
+    type:'array', minItems:1, maxItems:32, items:{type:'string',minLength:1,maxLength:2048},
+    description:'On application_history, batch the exact ATS posting URLs from observed application frames to check the bound ledger before filling.',
+  });
+  assert.equal(historyFields.action.enum.pop(), 'application_history');
+  delete historyFields.applicationHistoryFile;
+  delete historyFields.urls;
+  const historySentence='application_history checks exact ATS URLs in the designated read-only history file. ';
+  assert.ok(historical.description.includes(historySentence));
+  historical.description=historical.description.replace(historySentence,'');
+  const priorContract=createProviderExecutionContract({dynamicTools:[historical],planningContractVersion:1});
+  assert.equal(priorContract.catalogHash,'6be57b50d3a5c1912b3466b2f36f9269eba5516a2466fa3d4c558fae65709c7e',
+    'Removing only the application history addition must reproduce the released .129 catalog.');
+
   delete historical.inputSchema.properties.scopeRationale;
   delete historical.inputSchema.properties.criteriaEvidence;
   assert.equal(GOAL_TOOL.inputSchema.properties.workItems.maxItems,12);
