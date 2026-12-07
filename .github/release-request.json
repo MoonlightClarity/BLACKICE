@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.132",
+  "version": "2.40.133",
   "publish": true,
-  "appFingerprint": "d2258b9c2b8b9243fdf37877e05f68f049708c43cb49835b47dcf68cac9aef8a",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.132.json",
+  "appFingerprint": "6a7b4885fc48daf726f534de7812e3701d99a910d53e7f75ecf8456314a47c7d",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.133.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.132",
-    "reviewedAppFingerprint": "d2258b9c2b8b9243fdf37877e05f68f049708c43cb49835b47dcf68cac9aef8a",
+    "reviewedVersion": "2.40.133",
+    "reviewedAppFingerprint": "6a7b4885fc48daf726f534de7812e3701d99a910d53e7f75ecf8456314a47c7d",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Qualified 8fc2e3cf32ebf903f799c270a8852e85d9a4c046 includes v2.40.131, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a, and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. The documentation-only change on main at 0b9ab939a9a015310310d40aec0fa7b5c88af667 is preserved. The previously reviewed 89 canonical worktree entries are still present with matching byte hashes. Source suite exercised 1232 files with 12679 passes, 0 failures and 2 optional skips."
+    "note": "Qualified 387ce181e49312df74d3d9757f80241988e58ae7 includes v2.40.132, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a, and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. Public main 33687dcdf4543956e57f2d7f1c4a6eedd2f95987 is included. The previously reviewed 89 canonical worktree entries are still present with matching byte hashes. Source suite exercised 1232 files with 12695 passes, 0 failures and 2 optional skips."
   }
 }
