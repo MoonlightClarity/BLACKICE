@@ -758,7 +758,8 @@ test('guarded browser reads verify the observed document instead of rejecting th
  assert.equal(calls.length,1,'Incomplete identity guards must not reach the driver');
 });
 test('same-tab mutation dependency explicitly prevents stale batch instruction',()=>{
- assert.match(BROWSER_TOOL.description,/Do not batch several same-tab form mutations/);
+ assert.match(BROWSER_TOOL.description,/related form steps in the same turn/i);
+ assert.match(BROWSER_TOOL.description,/same-tab inputs sequentially using refs from each returned observation/i);
  assert.match(BROWSER_TOOL.description,/input[^.]*invalidate[^.]*refs[^.]*URL/i,
   'Guidance must explain that input can invalidate stale refs without changing the URL.');
 });

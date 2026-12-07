@@ -193,6 +193,9 @@ test('the addressed next-work assignment observes an exact recorded alternative,
   assert.equal(goalBranchAttemptOutcome(nativeTurn(7,{url:next}),'worker',discovery).state,'attempted');
   assert.equal(goalBranchAttemptOutcome(nativeTurn(8,{url:target+'2'}),'worker',discovery).state,'unobserved');
   assert.equal(goalBranchAttemptOutcome(nativeTurn(9,{url:next}),'other',discovery).state,'unobserved');
+  const rotated={...discovery,earlierStalls:[{urlKey:hash(next),at:'2026-01-01T10:00:00Z'}]};
+  assert.equal(goalBranchAttemptOutcome(nativeTurn(10,{url:next}),'worker',rotated).state,'unobserved');
+  assert.equal(goalBranchAttemptOutcome(nativeTurn(11,{url:'https://example.test/tasks/501'}),'worker',rotated).state,'attempted');
 });
 
 test('fixed-target work requires actual changed observed state or a dispatched new method and ignores plans/refusals',()=>{

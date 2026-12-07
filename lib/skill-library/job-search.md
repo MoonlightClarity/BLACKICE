@@ -86,6 +86,8 @@ Keep a compact record: employer, title, exact requisition/posting ID when availa
 
 ## Complete applications efficiently
 
+Carry the current application through its available steps in the same Goal turn. After opening the form, group independent lookups for missing facts. Fill the fields you can answer, using each browser result to choose the next current control. Continue through validation, an authorized submission and its confirmation when ready. If one field needs input, complete independent fields and use another eligible posting when the request permits. Record the checkpoint at a meaningful outcome, a real blocker, or the user's limit.
+
 **Education fallback.** If the school or major is missing from the form’s choices, select **Other**. If the form provides a follow-up text field, enter the actual school or major there.
 
 **Location fallback.** If a job-board, employer, or application location selector does not recognize the user's locality, use the nearest accepted metropolitan area and continue. This is a location-search or picker fallback, not a claim that the applicant resides somewhere else: retain their actual city and street address in factual residence fields, and do not infer willingness to relocate or work on-site.

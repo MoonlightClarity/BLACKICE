@@ -127,6 +127,8 @@ test('the discoverable packaged skill prioritizes employer sources, W-2 fit and 
 test('new applications reuse history by batch and reconcile exact requisitions before submission',async()=>{
  const {content}=await createSkillsCatalog().detail({id});
  assertHistoryMethod(content);
+ assert.match(content,/available steps in the same Goal turn/);
+ assert.match(content,/using each browser result to choose the next current control/);
  assert.ok(content.indexOf('## Reconcile application history')<content.indexOf('## Search current openings'),'history discovery precedes target selection');
  assert.doesNotMatch(content,/Before repeating an application, check any known/,'history discovery must not depend on already knowing this is a repeat');
 });

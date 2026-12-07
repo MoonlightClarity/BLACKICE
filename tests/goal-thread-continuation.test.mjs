@@ -108,6 +108,66 @@ test('apply, registration and enrollment use native radio-group or checkbox vali
   }
 });
 
+async function embeddedApplication({ objective='Apply to jobs.', submitFrame='application', submitDisabled=false } = {}) {
+  const f=fixture('objective');
+  f.goal.objective=f.run.goal.objective=objective;
+  f.run.goal.automatic=true;
+  f.run.goalDispatch={conversationId:'t',goalId:'g',generation:f.goal.generation,epoch:0};
+  const control=(name,ref)=>({name,ref,tag:'input',type:'text',role:'textbox',required:true,disabled:false,value:''});
+  const first=control('First field','ref-1'), second=control('Second field','ref-2');
+  const submit={name:'Submit application',ref:'send',role:'button',tag:'button',type:'submit',disabled:submitDisabled};
+  const page={browser:'relay',tabId:'t1',documentId:'d1',url:'https://forms.test/application',observationReceipt:'obs-1',
+    frames:[{frame:'application',elements:[first,second,...(submitFrame==='application'?[submit]:[])]},
+      {frame:'other',elements:submitFrame==='other'?[submit]:[]}]};
+  const status={acceptingActions:true,tabs:[{tabId:page.tabId,documentId:page.documentId,url:page.url}]};
+  f.goals.engine.browser={status:()=>status};
+  const observe=async(action='snapshot',args={})=>f.goals.wrapTools(f.run,'agent',async()=>({success:true,
+    contentItems:[{type:'inputText',text:JSON.stringify(page)}]}))({name:'relay_browser',arguments:{browser:'relay',tabId:page.tabId,action,...args}});
+  await observe();
+  f.goal.lastToolEvidence=[...f.run.goalEvidence];
+  return {...f,first,second,observe,status};
+}
+
+test('an automatic objective continues a live embedded form across sequential edits and accepts unchanged or finished work',async()=>{
+  const f=await embeddedApplication();
+  const output='The application has not been submitted.';
+  const review=f.bind();
+  const first=review.beforeFinal({turnId:'one',output});
+  assert.equal(first?.isStillAdmitted(),true);
+  assert.match(first.prompt,/same frame/);
+  assert.equal(review.beforeFinal({turnId:'duplicate-page',output}),null,'Repeated setup adds no new field opportunity');
+  f.first.ref='rotated-1';f.second.ref='rotated-2';
+  await f.observe();
+  assert.equal(first.isStillAdmitted(),false,'A refreshed observation invalidates an old admission even on the same URL');
+  assert.equal(review.beforeFinal({turnId:'rotated-page',output}),null,'Rotating refs are not new work');
+  f.first.value='Example';
+  await f.observe('fill',{ref:f.first.ref,text:'Example'});
+  const second=review.beforeFinal({turnId:'two',output});
+  assert.equal(second?.isStillAdmitted(),true,'The newest result now shows a different set of required fields');
+  assert.equal(f.run.goalFormReviewKeys.length,2);
+  f.second.value='Complete';
+  await f.observe('fill',{ref:f.second.ref,text:'Complete'});
+  assert.equal(second.isStillAdmitted(),false);
+  assert.equal(review.beforeFinal({turnId:'done',output}),null,'A submit control alone gives no form review');
+});
+
+test('embedded controls do not authorize input, bypass a handoff or imply ownership across frames', async()=>{
+  for(const [options,output] of [
+    [{objective:'Inspect the application form.'},'The application has not been submitted.'],
+    [{objective:'Apply to jobs, but do not fill or submit forms.'},'The application has not been submitted.'],
+    [{submitFrame:'other'},'The application has not been submitted.'],
+    [{submitDisabled:true},'The application has not been submitted.'],
+    [{},'The application has not been submitted. Please confirm before proceeding.'],
+    [{},'The application has not been submitted. This is a read-only review.'],
+    [{},'I am monitoring the application for a change.'],
+  ]){
+    const f=await embeddedApplication(options);
+    assert.equal(f.bind().beforeFinal({turnId:'first',output}),null,JSON.stringify(options)+' '+output);
+  }
+  const f=await embeddedApplication();f.status.tabs[0].documentId='replaced';
+  assert.equal(f.bind().beforeFinal({turnId:'changed-document',output:'The application has not been submitted.'}),null);
+});
+
 test('an objective Goal continues an unfinished form only with its own fresh nonterminal input proposal', async () => {
   const f = await formFixture();
   f.goal.completionMode = f.run.goal.completionMode = 'objective';
@@ -274,6 +334,27 @@ test('setup receipts, earlier identical evidence and failed last operations do n
   assert.equal(controller.beforeFinal({ turnId: '1' }), null);
   run.goalEvidence.push(observed('new'), observed('failure', { success: false, kind: 'uncertain_external_effect' }));
   assert.equal(controller.beforeFinal({ turnId: '2' }), null);
+});
+
+test('an automatic objective can execute its concrete next step after a changed observation without a checkpoint',()=>{
+  const f=fixture('objective');
+  f.run.goal.automatic=true;f.run.goalDispatch={conversationId:'t',goalId:'g',generation:2,epoch:0};
+  const prior=observed('first'), fresh=observed('second');
+  f.goal.lastToolEvidence=[prior];f.run.goalEvidence=[prior];
+  const controller=f.bind();
+  assert.equal(controller.beforeFinal(progress('unchanged')),null);
+  f.run.goalEvidence.push(fresh);
+  for(const output of [
+    'I will continue watching for changes.',
+    'I will check the next source after the owner confirms.',
+    'The page says “I will inspect the next source.”',
+    'The source remains unfinished.',
+  ]) assert.equal(controller.beforeFinal({turnId:'passive',output}),null,output);
+  const change=controller.beforeFinal(progress('observed'));
+  assert.equal(change?.isStillAdmitted(),true);
+  assert.equal(controller.beforeFinal(progress('same')),null);
+  f.run.goalEvidence.push(observed('third'));
+  assert.equal(controller.beforeFinal(progress('next'))?.continue,true);
 });
 
 test('an objective Goal needs its own fresh nonterminal checkpoint plus operational evidence', () => {

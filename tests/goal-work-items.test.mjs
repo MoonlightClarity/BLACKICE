@@ -136,3 +136,51 @@ test('a new stall at the assigned alternative selects an independent third item'
   assert.equal(next.originalTarget.urlKey,rows[1].target.urlKey);
   assert.notEqual(next.id,assigned.id);
 });
+
+test('a confirmed stall below a directory assignment releases it without crediting the detail page as that item',()=>{
+  const board='https://work.example.test/careers', detail=board+'/post-319';
+  const rows=updates({key:'original',status:'active',targetUrl:a},
+    {key:'directory',status:'pending',targetUrl:board},
+    {key:'unknown',status:'uncertain',targetUrl:b,reason:'An earlier submission has no receipt.'});
+  const broad={...binding,objective:'apply to jobs'};
+  const first=branchFor(rows[0].target);
+  const issued=nextWorkAssignment(rows,broad,first,null,{id:'run-a',events:[]},null);
+  assert.equal(issued.itemKey,'directory');
+  const detailTarget=updates({key:'read',status:'pending',targetUrl:detail})[0].target;
+  const changed={...branchFor(detailTarget),lastRunId:'run-c',lastAt:'2026-01-01T12:00:00Z'};
+  const run={id:'run-c',events:[],goalDispatch:{workAssignmentId:issued.id}};
+  const feedback={state:'unobserved'};
+  const next=nextWorkAssignment(rows,broad,changed,issued,run,feedback);
+  assert.notEqual(next.id,issued.id);
+  assert.equal(next.decision,'discover-independent-work');
+  assert.equal(next.itemKey,undefined);
+  assert.equal(next.originalTarget.urlKey,detailTarget.urlKey);
+  assert.deepEqual(rows.map(row=>row.status),['active','pending','uncertain']);
+  const projected=selectionForAssignment(rows,broad,null,next);
+  assert.equal(projected.nextItem,undefined);
+  assert.equal(projected.assignment.id,next.id);
+  assert.equal(projected.recentDispositions[0].status,'uncertain');
+
+  const later={...broad,at:'2026-01-01T12:30:00Z',runId:'run-d'};
+  const independent=updateGoalWorkItems(rows,[{key:'third',status:'pending',targetUrl:board+'/post-530'}],later);
+  const withThird=nextWorkAssignment(independent,broad,changed,issued,run,feedback);
+  assert.equal(withThird.itemKey,'third');
+  assert.equal(selectionForAssignment(independent,broad,null,withThird).nextItem.key,'third');
+  const newEvidence=updateGoalWorkItems(rows,[{key:'original',changeEvidence:'The previously missing prerequisite has arrived.'}],later);
+  assert.equal(selectionForAssignment(newEvidence,broad,null,next).nextItem.key,'original');
+
+  for (const alternate of [null,{...changed,lastRunId:'old-run'}, {...changed,source:'agent-report'},
+      {...changed,target:updates({key:'other',status:'pending',targetUrl:'https://work.example.test/careers-fair/date'})[0].target},
+      {...changed,target:updates({key:'other',status:'pending',targetUrl:'https://other.example.test/careers/post-319'})[0].target},
+      {...changed,obstacle:{code:'GOAL_EFFECT_UNRESOLVED',requiresReconciliation:true}}]) {
+    const kept=nextWorkAssignment(rows,broad,alternate,issued,run,feedback);
+    assert.equal(kept.id,issued.id);
+    assert.equal(kept.state,'pending');
+  }
+  const unbound=nextWorkAssignment(rows,broad,changed,issued,{...run,goalDispatch:{workAssignmentId:'other'}},feedback);
+  assert.equal(unbound.id,issued.id);
+  const fixed={...binding,objective:'Monitor only this specific posting.'};
+  const narrow=nextWorkAssignment(rows,fixed,changed,issued,run,feedback);
+  assert.equal(narrow.decision,'change-method-on-current-target');
+  assert.equal(narrow.earlierStalls,undefined);
+});
