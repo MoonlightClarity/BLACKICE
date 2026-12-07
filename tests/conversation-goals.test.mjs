@@ -2482,3 +2482,35 @@ test('Goal work items survive on-disk pause and resume, with bounded readback an
     assert.equal(restoredGoals.raw(first.id).workItems.find(item=>item.key==='active').previousDisposition.status,'deferred');
   }finally{await restoredGoals.close();await restored.close();await archive.close();}
 });
+
+test('a bound historical confirmation supersedes stale application work without changing its reported disposition',async t=>{
+  const objective='Apply to jobs',old='https://job-boards.greenhouse.io/sample/jobs/123456',fresh='https://job-boards.greenhouse.io/sample/jobs/987654';
+  let next,problem;
+  const {engine,goals,dir}=await fixture(t,async(options,n)=>{
+    try {
+      if(n===1){
+        const {result}=await report(options,'progress',{workItems:[
+          {key:'old',status:'active',targetUrl:old,operation:'Complete employer application'},
+          {key:'fresh',status:'pending',targetUrl:fresh}],nextAction:'Resume the previous application.'});
+        assert.equal(result.success,true);
+      }else{
+        const run=[...engine.runs.values()].at(-1);
+        const read=await options.onToolCall({name:'relay_goal',arguments:{action:'read',workItemKey:'old'}});
+        next={view:JSON.parse(read.contentItems[0].text),input:run.input};
+        await report(options,'complete');
+      }
+    }catch(error){problem=error;throw error;}
+    return output(n);
+  });
+  const file=path.join(dir,'selected.json');
+  await writeFile(file,JSON.stringify({entries:[{url:old,state:'confirmed'}]}));
+  const run=engine.startRun({workflow:graph(),input:{task:objective,goal:{objective,maxTurns:2,applicationHistoryFile:file}}});
+  await waitFor(()=>problem||next);
+  if(problem)throw problem;
+  assert.equal(next.view.workItem.status,'active');
+  assert.equal(next.view.workSelection.nextItem.key,'fresh');
+  assert.deepEqual(next.view.workSelection.priorApplications,[{key:'old',source:'confirmed-in-designated-application-history'}]);
+  assert.equal(next.view.goal.applicationWorkHistory,undefined);
+  assert.match(next.input,/previous next-action proposal has been superseded/);
+  await waitFor(()=>goals.view(run.id)?.status==='completed');
+});

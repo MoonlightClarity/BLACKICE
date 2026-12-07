@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { createRetrievalToolHandler } from '../lib/retrieval-tools.mjs';
@@ -323,6 +323,82 @@ test('an automatic ongoing Goal executes queued work on its native thread after 
     workItems:[{key:'invoice:41',status:'completed',reason:'Destination receipt exists.'}]}});
   assert.equal(finished.success,true);
   assert.equal(decision.isStillAdmitted(),false,'a held or finished target is never reassigned by a stale review');
+});
+
+test('an automatic collection Goal continues after a bound duplicate check with no current queue entry', async t => {
+  const f=fixture('objective');
+  const dir=await mkdtemp(path.join(tmpdir(),'goal-review-history-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const source=path.join(dir,'applications.json');
+  const prior='https://jobs.ashbyhq.com/example/11111111-1111-4111-8111-111111111111';
+  const other='https://jobs.ashbyhq.com/example/22222222-2222-4222-8222-222222222222';
+  await writeFile(source,JSON.stringify([{url:prior,state:'confirmed'}]));
+  f.run.goal.objective=f.goal.objective='Apply to jobs';
+  f.run.goal.automatic=true;
+  f.run.goal.applicationHistoryFile=f.goal.applicationHistoryFile=source;
+  f.run.goalDispatch={conversationId:'t',goalId:'g',generation:2,epoch:0};
+  const check=urls=>f.goals.handle(f.run,'agent',{arguments:{action:'application_history',urls}});
+  const controller=f.bind(), final=turnId=>({turnId,output:'No new application was submitted this turn.'});
+  assert.equal(controller.beforeFinal(final('before')),null);
+  assert.equal((await check([prior])).success,true);
+  const review=controller.beforeFinal(final('duplicate'));
+  assert.equal(review?.isStillAdmitted(),true);
+  assert.match(review.prompt,/Skip prior confirmed/i);
+  assert.match(review.prompt,/advance its application now/i);
+  assert.equal(f.run.goalEvidence.length,0,'ordinary Goal file lookups are not browser actions');
+  assert.equal((await check([prior])).success,true);
+  assert.equal(controller.beforeFinal(final('same')),null,'repeating a lookup does not renew it');
+  assert.equal((await check([other])).success,true);
+  assert.ok(controller.beforeFinal(final('distinct'))?.isStillAdmitted());
+  assert.equal(review.isStillAdmitted(),false,'the checked batch changed before this old decision could be dispatched');
+  f.goal.lastSettlementAssessment={generation:2,workReviewKeys:f.run.goalWorkReviewKeys};
+  assert.equal(f.bind().beforeFinal(final('next-run-same-batch')),null);
+  for (const objective of ['Apply only to this specific job','Monitor this job']) {
+    f.run.goal.objective=f.goal.objective=objective;
+    assert.equal(f.bind().beforeFinal(final('narrow')),null);
+  }
+});
+
+test('method and tab setup give an unqueued job search one concrete discovery opportunity', async () => {
+  const f=fixture('objective');
+  f.run.goal.objective=f.goal.objective='Apply to jobs';
+  f.run.goal.automatic=true;
+  f.run.goal.applicationHistoryFile=f.goal.applicationHistoryFile=path.join(tmpdir(),'selected.json');
+  f.run.goalDispatch={conversationId:'t',goalId:'g',generation:2,epoch:0};
+  f.run.goalEvidence=[observed('method',{tool:'relay_skills',action:'read'}),observed('inventory',{tool:'relay_browser',action:'tabs'})];
+  const final=turnId=>({turnId,output:'The saved leads still require eligibility and submission checks. No new employer receipt.'});
+  const controller=f.bind();
+  assert.ok(controller.beforeFinal(final('setup'))?.isStillAdmitted());
+  assert.equal(controller.beforeFinal(final('same-setup')),null);
+  const executed=[];
+  const native=f.goals.wrapTools(f.run,'agent',async call=>{
+    executed.push(call.arguments.action);
+    return {success:true,actionDispatched:true,inputDispatched:true,
+      contentItems:[{type:'inputText',text:JSON.stringify({browser:'relay',actionDispatched:true,inputDispatched:true,receipt:{input:'browser protocol'}})}]};
+  });
+  for (const [i, action] of ['fill','select','upload'].entries()) {
+    const result=await native({name:'relay_browser',arguments:{action,ref:'field-'+i,tabId:'application'}});
+    assert.equal(result.success,true);
+    assert.equal(f.run.goalEvidence.at(-1).kind,'tool_executed_unverified');
+    const review=controller.beforeFinal(final('operation-'+i));
+    assert.equal(Boolean(review?.isStillAdmitted()),i<2,'distinct operations can continue up to the existing ceiling');
+    assert.equal(controller.beforeFinal(final('same-operation-'+i)),null);
+  }
+  assert.deepEqual(executed,['fill','select','upload']);
+  f.goal.lastToolEvidence=[...f.run.goalEvidence];
+  f.goal.lastSettlementAssessment={generation:2,workReviewKeys:f.run.goalWorkReviewKeys};
+  assert.equal(f.bind().beforeFinal(final('next-run')),null,'unchanged setup also stays consumed on the adjacent durable turn');
+  f.goal.lastSettlementAssessment={generation:2,workReviewKeys:f.run.goalWorkReviewKeys};
+  f.run.goalEvidence=f.run.goalEvidence.slice(0,2);
+  assert.ok(f.bind().beforeFinal(final('later-run'))?.isStillAdmitted(),'a report on unchanged setup never suppresses a useful opportunity permanently');
+  f.goal.lastSettlementAssessment=null;
+  for (const output of ['I need your approval before continuing.', 'I will wait until the scheduled window.'])
+    assert.equal(f.bind().beforeFinal({turnId:'owner',output}),null);
+  f.run.goal.objective=f.goal.objective='Complete all forms';
+  assert.equal(f.bind().beforeFinal(final('unrelated')),null,'a saved job ledger cannot redirect a different objective');
+  f.run.goal.objective=f.goal.objective='Apply to jobs';
+  f.run.goalEvidence.push(observed('failed',{tool:'relay_browser',action:'click',success:false,kind:'uncertain_external_effect'}));
+  assert.equal(f.bind().beforeFinal(final('failed')),null);
 });
 
 test('setup receipts, earlier identical evidence and failed last operations do not extend a turn', () => {

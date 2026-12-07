@@ -34,7 +34,7 @@ Before filling or resuming forms in a Goal, bind the established history file wi
 
 For an uncertain earlier attempt, check the destination and available receipt before replaying. If its outcome remains uncertain, keep that status and pursue another eligible role allowed by the request without asking about the blocked option.
 
-When running as a Goal, keep exact postings and their dispositions in the work items on your progress checkpoint. An open tab may be a fresh form for a completed posting or a form waiting on an unchanged prerequisite. Look up that target before resuming it. If it is still blocked, take the next eligible queued opening. Once the employer confirms a submission, write the exact requisition, URL, time and receipt to the established application-history file in the same turn. Verify the saved entry so a new conversation can recover it.
+When running as a Goal, keep exact postings and their dispositions in the work items on your progress checkpoint. An open tab may be a fresh form for a completed posting or a form waiting on an unchanged prerequisite. Look up that target before resuming it. After a batch check, use the existing work-item key to record each earlier confirmed requisition as excluded. Omit targetUrl when updating a saved item’s disposition so an employer URL alias cannot replace its original target. Give each new opening its own key. If a posting is held or already confirmed, take the next eligible opening in this turn. Discover another opening when the queue has none. Once the employer confirms a submission, write the exact requisition, URL, time and receipt to the established application-history file in the same turn. Verify the saved entry so a new conversation can recover it.
 
 ## Search current openings
 

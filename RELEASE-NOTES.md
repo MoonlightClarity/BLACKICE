@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.131 - Continue job searches after checking a batch
+
+- Automatic Goals can continue on the same turn after checking candidate postings or finding a prior submission. The worker can move on to another opening without spending a separate turn reporting each intermediate step.
+- A job-search Goal with a selected application-history file can move past an older active queue entry when that exact requisition was already confirmed.
+
 ## BLACKICE 2.40.130 - Application history in job-search Goals
 
 - Goals can check a batch of posting URLs against a selected application-history file before starting forms. The file stays associated with the Goal across restarts.
