@@ -79,6 +79,47 @@ const assertContained = window => {
   assert.equal(window.options.webPreferences.nodeIntegrationInSubFrames, undefined); assert.equal(window.options.webPreferences.preload, undefined);
 };
 
+test('application history identity follows the activated browser frame across a career site embed', async t => {
+  const { driver } = await fixture(t);
+  const id = 'b4df9dbe-618e-4a3b-874c-c9abf87ca5c0';
+  const top = 'https://careers.example/jobs/' + id;
+  const tab = driver.newTab(top); await tab.loading;
+  const main = tab.window.webContents.mainFrame;
+  main.url = top;
+  const button = { tagName: 'BUTTON', type: 'submit', isConnected: true, innerText: 'Submit application', getAttribute: () => null };
+  const bind = (frame, ref, element) => {
+    const context = vm.createContext({ [driver.key]: { elements: new Map([[ref, element]]) } });
+    frame.executeJavaScript = code => vm.runInContext(code, context);
+    rememberFixtureRef(driver, tab, ref, frame);
+  };
+  const atsUrl = 'https://jobs.ashbyhq.com/example/' + id + '/application';
+  const child = { processId: 12, routingId: 5, parent: main, url: atsUrl };
+  const sibling = { processId: 12, routingId: 6, parent: main, url: atsUrl.replace('/example/', '/another/') };
+  main.framesInSubtree = [main, child, sibling];
+  bind(child, 'apply', button);
+  bind(sibling, 'another', { ...button });
+  bind(main, 'outside', { ...button });
+  const handler = createBrowserToolHandler({ browser: new BrowserWorkspace({ driver }) });
+  const describe = (ref, args = {}) => handler.describeOperation({ name: 'relay_browser', arguments: { browser: 'relay', action: 'click', tabId: tab.id, ref, ...args } });
+  for (const args of [{}, { action: 'press', key: 'Enter' }, { action: 'press', key: 'Space' }]) {
+    const descriptor = await describe('apply', args);
+    assert.deepEqual(descriptor.applicationSubmissionTarget, { key: 'ashby:example:' + id, url: atsUrl });
+    assert.equal(descriptor.effect, 'opaque');
+    assert.equal(descriptor.commit, undefined);
+    assert.equal(descriptor.applicationPage.url, top);
+  }
+  assert.equal((await describe('another')).applicationSubmissionTarget.key, 'ashby:another:' + id);
+  assert.equal((await describe('outside')).applicationSubmissionTarget, undefined, 'sibling iframe identity cannot bind this click');
+  assert.equal((await describe('apply', { action: 'press', key: 'Tab' })).applicationSubmissionTarget, undefined);
+  for (const label of ['Continue', 'Apply now', 'Submit', 'Submit application and accept', 'Application received']) {
+    button.innerText = label;
+    assert.equal((await describe('apply')).applicationSubmissionTarget, undefined, label);
+  }
+  button.innerText = 'Submit application';
+  driver.currentSubmissionObservations = async () => { child.url = sibling.url; return {}; };
+  await assert.rejects(describe('apply'), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED', actionDispatched: false });
+});
+
 test('provisional child document fences outgoing controls until its own terminal event',async t=>{
   const {driver}=await fixture(t),tab=driver.newTab('https://fixture.test/');await tab.loading;
   const wc=tab.window.webContents, main=wc.mainFrame;

@@ -10,7 +10,7 @@ const history=option('--history');
 const candidates=option('--candidates');
 const inline=option('--json');
 if(!history||!path.isAbsolute(history)||(Boolean(candidates)===Boolean(inline))||(candidates&&!path.isAbsolute(candidates))){
-  fail('Usage: node scripts/jobsearch-batch-triage.mjs --history <absolute Application History folder> (--candidates <absolute JSON array file> | --json <inline JSON array>)');
+  fail('Usage: node scripts/jobsearch-batch-triage.mjs --history <absolute Application History JSON/JSONL file or folder> (--candidates <absolute JSON array file> | --json <inline JSON array>)');
 } else {
   try{
     const raw=candidates?await readFile(candidates,'utf8'):inline;

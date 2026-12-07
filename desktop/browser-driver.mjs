@@ -2471,10 +2471,14 @@ export class ElectronBrowserDriver extends EventEmitter {
       this.currentInteraction(tab, { ...args, interactionId: args.action === 'interaction' ? args.interactionId : pending.id });
       return { current: false, tabId: tab.id, documentId, url };
     }
-    let control;
+    let control, buttonStamp;
     if (args.ref && ['click', 'hover', 'fill', 'select', 'upload', 'press'].includes(args.action)) {
-      try { control = (await this.element(tab, { ...args, hostRecoveryInspection: recoveryInspection === true }, 'host-inspect', signal)).result; }
-      catch (reason) { throw Object.assign(reason, { actionDispatched: false }); }
+      try {
+        const selected = await this.element(tab, { ...args, hostRecoveryInspection: recoveryInspection === true }, 'host-inspect', signal);
+        control = selected.result;
+        const stamp = tab.refContexts?.get(args.ref)?.stamp;
+        if (control?.buttonLabel && stamp && stamp.frame === selected.frame) buttonStamp = stamp;
+      } catch (reason) { throw Object.assign(reason, { actionDispatched: false }); }
       if (control?.form) control = { ...control, form: { ...control.form, documentId } };
     }
     if(receiptBindings.length>320)throw capacityError('Receipt alternatives exceed the bounded host limit.','BROWSER_RECEIPT_CAPACITY');
@@ -2491,7 +2495,10 @@ export class ElectronBrowserDriver extends EventEmitter {
     cancel(signal);
     if (documentId !== inputDocumentId(tab) || url !== tab.window.webContents.getURL())
       throw capacityError('The observed document changed during inspection.', 'BROWSER_INPUT_DOCUMENT_CHANGED');
-    return { current: true, tabId: tab.id, documentId, url, title: String(tab.window.webContents.getTitle()).slice(0, 1000), ...(control ? { control } : {}), ...(receipts.length ? { receipts } : {}), ...submission };
+    if (buttonStamp && (tab.refs.get(args.ref) !== buttonStamp.frame || !this.frameStampCurrent(tab, buttonStamp)))
+      throw capacityError('The selected control frame changed during inspection.', 'BROWSER_INPUT_DOCUMENT_CHANGED');
+    const selectedButtonFrame = buttonStamp && { id: buttonStamp.lineage[0].key, url: buttonStamp.url };
+    return { current: true, tabId: tab.id, documentId, url, title: String(tab.window.webContents.getTitle()).slice(0, 1000), ...(control ? { control } : {}), ...(selectedButtonFrame ? { selectedButtonFrame } : {}), ...(receipts.length ? { receipts } : {}), ...submission };
   }
   async armSubmissionObservation(tab, operationDescriptor, operationId, signal) {
     const commit = operationDescriptor?.commit;

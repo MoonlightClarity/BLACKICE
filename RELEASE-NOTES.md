@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.130 - Application history in job-search Goals
+
+- Goals can check a batch of posting URLs against a selected application-history file before starting forms. The file stays associated with the Goal across restarts.
+- Before activating a recognized final application control, BLACKICE checks the exact requisition from that control’s browser frame. A prior confirmation skips the posting. A recorded uncertain attempt prompts the Goal to reconcile it and continue other work.
+
 ## BLACKICE 2.40.129 - MiniMax reasoning effort and Goal application progress
 
 - In Chat and workflows, choose Default, Low, Medium, High, Extra high, or Max for MiniMax M4 and M3.1 Flash. BLACKICE applies the selected effort in MiniMax Code before sending each turn.

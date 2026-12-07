@@ -585,6 +585,29 @@ test('a proven-absent previous payload cannot make the corrected admitted effect
   assert.equal(confirmations(await confirmation({ descriptor, commitments })).length, 1);
 });
 
+test('only a resolved final control contributes an ATS submission target; native POST semantics stay intact', async () => {
+  const page = 'https://job-boards.greenhouse.io/acme/jobs/19876';
+  const observed = form({ url: page, selectedButtonFrame: { id: '1-2', url: page } });
+  observed.control.buttonLabel = 'Apply now';
+  observed.control.form.submitLabel = 'Apply now';
+  const describe = (args, observation = observed) => describeHostOperation(browserCall('click', args), { browserObservation: observation });
+  const descriptor = await describe({});
+  assert.deepEqual(descriptor.applicationSubmissionTarget, { key: 'greenhouse:acme:19876', url: page });
+  assert.equal(descriptor.effect, 'commit');
+  const sibling = await describe({}, { ...observed, selectedButtonFrame: { id: '1-3', url: page } });
+  assert.notEqual(sibling.operationKey, descriptor.operationKey);
+  assert.equal(sibling.commit.effectKey, descriptor.commit.effectKey);
+  for (const args of [{ ref: undefined, x: 1, y: 2 }, { ref: 'other' }, { action: 'read' },
+    { action: 'press', key: 'Enter', modifiers: ['Control'] }]) {
+    assert.equal((await describe(args)).applicationSubmissionTarget, undefined);
+  }
+  const forged = { key: 'greenhouse:acme:19876', url: page };
+  assert.equal((await describe({ applicationSubmissionTarget: forged, selectedButtonFrame: { id: '1-2', url: page } },
+    { ...observed, selectedButtonFrame: undefined })).applicationSubmissionTarget, undefined);
+  assert.equal((await describe({}, { ...observed, current: false })).applicationSubmissionTarget, undefined);
+  assert.equal((await describe({}, { ...observed, selectedButtonFrame: { id: '1-2', url: 'https://unrelated.test/' } })).applicationSubmissionTarget, undefined);
+});
+
 test('renderer form inspection reads native controls without firing FormData or page input events', async () => {
   const oldLocation = globalThis.location, oldFormData = globalThis.FormData; let formDataCalls = 0;
   globalThis.location = { href: 'https://portal.test/search' };

@@ -87,7 +87,8 @@ test('connector goal controls preserve private completion identity across restar
   }};
   const tool = conversationGoalsDirectTool({goals}), fixture = await connectorFixture(t,tool);
   const criteria = ['Private skill audit criterion alpha', 'Private skill audit criterion bravo'];
-  const args = {requestId:'completion-options',conversationId:'saved',action:'set',
+  const applicationHistoryFile=path.join(tmpdir(),'connector-history.json');
+  const args = {requestId:'completion-options',conversationId:'saved',action:'set',applicationHistoryFile,
     objective:'Research useful skills and report their audit trail.',completionMode:'manual',completionCriteria:criteria};
   const admitted = await fixture.api.call('blackice_goal',args,client);
   const settled = await until(async () => {
@@ -97,8 +98,11 @@ test('connector goal controls preserve private completion identity across restar
   assert.equal(changes.length,1);
   assert.equal(changes[0].value.completionMode,'manual');
   assert.deepEqual(changes[0].value.completionCriteria,criteria);
+  assert.equal(changes[0].value.applicationHistoryFile,applicationHistoryFile);
   const stored = await fixture.api.jobs.get(admitted.jobId,{ownerId:client.id});
   assertPrivateCriteria(stored.arguments,criteria);
+  assert.equal(stored.arguments.applicationHistoryFileSha256,sha(applicationHistoryFile));
+  assert.equal(Object.hasOwn(stored.arguments,'applicationHistoryFile'),false);
   assert.equal(stored.arguments.completionMode,'manual');
   assert.equal(Object.hasOwn(stored.arguments,'objective'),false);
   await fixture.restart();
@@ -107,6 +111,7 @@ test('connector goal controls preserve private completion identity across restar
   assert.equal(replay.existing,true);
   for (const changed of [
     {...args,completionMode:'objective'},
+    {...args,applicationHistoryFile:null},
     {...args,completionCriteria:[criteria[0],criteria[1].replace('bravo','delta')]},
     {...args,completionCriteria:[]},
   ]) await assert.rejects(fixture.api.call('blackice_goal',changed,client),{code:'DIRECT_REQUEST_CONFLICT'});
@@ -124,16 +129,19 @@ test('connector start chat forwards completion options and retains only their du
   }}});
   const fixture = await connectorFixture(t,tool);
   const criteria = ['Private research coverage criterion'];
+  const applicationHistoryFile=path.join(tmpdir(),'connector-start-history.jsonl');
   const args = {requestId:'start-options',message:'Find and audit useful skills.',planningMode:'off',
-    goal:{completionMode:'manual',completionCriteria:criteria}};
+    goal:{completionMode:'manual',completionCriteria:criteria,applicationHistoryFile}};
   const admitted = await fixture.api.call('blackice_start_chat',args,client);
   const settled = await until(async () => {
     const value = await fixture.api.getJob(admitted.jobId,client); return value.settled && value;
   },'start chat options');
   assert.equal(settled.status,'succeeded');
-  assert.deepEqual(starts[0].input.goal,{objective:args.message,maxTurns:null,completionMode:'manual',completionCriteria:criteria});
+  assert.deepEqual(starts[0].input.goal,{objective:args.message,maxTurns:null,completionMode:'manual',completionCriteria:criteria,applicationHistoryFile});
   const stored = await fixture.api.jobs.get(admitted.jobId,{ownerId:client.id});
   assertPrivateCriteria(stored.arguments.goal,criteria);
+  assert.equal(stored.arguments.goal.applicationHistoryFileSha256,sha(applicationHistoryFile));
+  assert.equal(Object.hasOwn(stored.arguments.goal,'applicationHistoryFile'),false);
   assert.equal(stored.arguments.goal.completionMode,'manual');
   await fixture.restart();
   assert.equal((await fixture.api.call('blackice_start_chat',args,client)).jobId,admitted.jobId);

@@ -7,7 +7,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 const exec=promisify(execFile);
-import {loadJobSearchHistory,triageJobSearchCandidates} from '../lib/jobsearch-batch-triage.mjs';
+import {loadJobSearchHistory,lookupJobSearchSubmission,lookupJobSearchSubmissions,triageJobSearchCandidates} from '../lib/jobsearch-batch-triage.mjs';
 
 const old='11111111-1111-4111-8111-111111111111';
 const uncertain='22222222-2222-4222-8222-222222222222';
@@ -134,4 +134,72 @@ test('unknown source and source filename alone never prove a confirmed external 
  const [r]=triageJobSearchCandidates(idx,[base(newUrl)]).candidates;
  assert.equal(r.disposition,'candidate');
  assert.equal(r.prior.length,0);
+});
+
+const keyFor=id=>'ashby:far.ai:'+id;
+
+test('selected master preserves exact confirmed records across status conflicts and equivalent ATS routes',async t=>{
+ const dir=await fixture(t),file=path.join(dir,'explicit.json'),source=path.basename(file);
+ const board='https://job-boards.greenhouse.io/sample/jobs/123456';
+ await writeFile(file,JSON.stringify({entries:[
+   {url:oldUrl.replace('/application',''),state:'Confirmed'},
+   {url:oldUrl,state:'attempted'},
+   {url:board,state:'previously_submitted_confirmed'},
+   {url:board+'/confirmation',state:'submitted'},
+   {url:uncertainUrl,record:{state:'submitted'}},
+   {url:newUrl,state:'draft'}
+ ]}));
+ const keys=[keyFor(old),'greenhouse:sample:123456',keyFor(uncertain),keyFor(newReq),keyFor(old),'greenhouse:other:123456'];
+ assert.deepEqual(await lookupJobSearchSubmissions(file,keys),[
+   {disposition:'confirmed',source},{disposition:'confirmed',source},{disposition:'uncertain',source},
+   {disposition:'none',source,reportedStatus:'draft'},{disposition:'confirmed',source},{disposition:'none',source}
+ ]);
+ const {candidates}=triageJobSearchCandidates(await loadJobSearchHistory(dir),[base(oldUrl),base(board)]);
+ assert(candidates.every(row=>row.disposition==='do_not_reapply'));
+});
+
+test('exact structured identity binds nested status or explicit confirmation to that posting alone',async t=>{
+ const dir=await fixture(t),file=path.join(dir,'selected.jsonl'),source=path.basename(file);
+ await writeFile(file,[
+   {requisitionKey:keyFor(old),result:{confirmationText:'We have received your application.'}},
+   {url:uncertainUrl,result:{url:newUrl,state:'Submitted - employer confirmation'}},
+   {key:keyFor(uncertain),state:'attempted'}
+ ].map(value=>JSON.stringify(value)).join('\n'));
+ assert.deepEqual(await lookupJobSearchSubmissions(file,[keyFor(old),keyFor(uncertain),keyFor(newReq)]),[
+   {disposition:'confirmed',source},{disposition:'uncertain',source},{disposition:'confirmed',source}
+ ]);
+});
+
+test('a draft, reference or unrelated confirmation language cannot establish prior submission',async t=>{
+ const dir=await fixture(t),file=path.join(dir,'own.json'),source=path.basename(file);
+ await writeFile(file,JSON.stringify({entries:[
+   {url:oldUrl,status:'interview confirmed',evidence:'If your application was successfully submitted, check for a receipt.'},
+   {url:uncertainUrl,state:'draft',evidence:'Your application was successfully submitted.'},
+   {url:newUrl,record:{url:oldUrl,status:'e-mail address confirmed'}},
+   {applicationUrl:oldUrl,postingUrl:newUrl,status:'confirmed'}
+ ]}));
+ assert.deepEqual(await lookupJobSearchSubmissions(file,[keyFor(old),keyFor(uncertain),keyFor(newReq)]),[
+   {disposition:'none',source},{disposition:'none',source,reportedStatus:'draft'},{disposition:'none',source}
+ ]);
+ // The directory's other fixture files report a confirmation; the named file controls this lookup.
+ assert.deepEqual(await lookupJobSearchSubmission(file,keyFor(old)),{disposition:'none',source});
+ const script=fileURLToPath(new URL('../scripts/jobsearch-batch-triage.mjs',import.meta.url));
+ const {stdout}=await exec(process.execPath,[script,'--history',file,'--json',JSON.stringify([base(oldUrl)])]);
+ const checked=JSON.parse(stdout);
+ assert.equal(checked.coverage.files,1);
+ assert.equal(checked.candidates[0].disposition,'candidate');
+});
+
+test('an absent, truncated or invalid selected ledger stays unavailable, including after a prior successful read',async t=>{
+ const dir=await fixture(t),file=path.join(dir,'mutable.jsonl'),source=path.basename(file);
+ const key=keyFor(old);
+ assert.deepEqual(await lookupJobSearchSubmission(file,key),{disposition:'unavailable',source});
+ await writeFile(file,JSON.stringify({url:oldUrl,state:'confirmed'}));
+ assert.deepEqual(await lookupJobSearchSubmission(file,key),{disposition:'confirmed',source});
+ await writeFile(file,JSON.stringify({url:oldUrl,state:'confirmed'})+'\n{');
+ assert.deepEqual(await lookupJobSearchSubmission(file,key),{disposition:'unavailable',source});
+ await writeFile(file,'null');
+ assert.deepEqual(await lookupJobSearchSubmission(file,key),{disposition:'unavailable',source});
+ assert.deepEqual(await lookupJobSearchSubmission('relative.json',key),{disposition:'unavailable',source:null});
+ assert.deepEqual(await lookupJobSearchSubmission(file,'123456'),{disposition:'unavailable',source});
 });

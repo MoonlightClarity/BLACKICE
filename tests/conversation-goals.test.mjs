@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {createHash} from 'node:crypto';
-import {mkdtemp, mkdir, rm, readFile} from 'node:fs/promises';
+import {mkdtemp, mkdir, rm, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {HarnessEngine} from '../lib/engine.mjs';
@@ -55,6 +55,68 @@ async function report(options, action, fields = {}) {
 }
 const output = n => ({output:'Fixture progress '+n,threadId:'goal-test-thread'});
 
+
+test('an application history source requires an explicit absolute JSON or JSONL file',()=>{
+  const source = value=>validateGoalInput({objective:'Inspect records',applicationHistoryFile:value});
+  assert.equal(Object.hasOwn(validateGoalInput({objective:'Inspect records'}),'applicationHistoryFile'),false);
+  assert.equal(source(null).applicationHistoryFile,null);
+  assert.equal(source(path.join(tmpdir(),'history.jsonl')).applicationHistoryFile,path.join(tmpdir(),'history.jsonl'));
+  for(const value of ['',true,'relative.json',path.join(tmpdir(),'history.csv')])assert.throws(()=>source(value),/absolute/);
+  if(process.platform==='win32'){
+    const unc=String.raw`\\server\share\history.json`;
+    assert.equal(source(unc).applicationHistoryFile,unc);
+    for(const value of [String.raw`\history.json`,String.raw`\\?\C:\history.json`,String.raw`\\.\C:\history.json`])
+      assert.throws(()=>source(value),/fully qualified/);
+  }
+});
+
+test('a current Goal can bind one application ledger, check candidates in a batch and retain the binding across turns',async t=>{
+  const observations=[];
+  let ledger;
+  const urls=['https://jobs.ashbyhq.com/acme/11111111-1111-4111-8111-111111111111',
+    'https://jobs.ashbyhq.com/acme/22222222-2222-4222-8222-222222222222',
+    'https://jobs.ashbyhq.com/acme/33333333-3333-4333-8333-333333333333',
+    'https://jobs.ashbyhq.com/acme/44444444-4444-4444-8444-444444444444','https://acme.example/careers'];
+  const {dir,engine,goals,conversations}=await fixture(t,async(options,n)=>{
+    const run=[...engine.runs.values()].at(-1);
+    const call=async args=>options.onToolCall({name:'relay_goal',arguments:args});
+    if(n===1){
+      const before=await call({action:'application_history',urls:[urls[0]]});
+      observations.push(JSON.parse(before.contentItems[0].text).results[0].disposition);
+      const bound=await call({action:'progress',summary:'Bound the selected history.',applicationHistoryFile:ledger});
+      observations.push(bound.success,run.goal.applicationHistoryFile);
+      const switched=await call({action:'progress',summary:'Replace the ledger.',applicationHistoryFile:ledger+'.jsonl'});
+      observations.push(switched.code);
+    }else{
+      observations.push(run.goal.applicationHistoryFile,goals.instructions(run).includes('Count only a new, distinct employer acknowledgement.'));
+      const batch=await call({action:'application_history',urls});
+      observations.push(JSON.parse(batch.contentItems[0].text).results.map(row=>row.disposition));
+      const invalid=await call({action:'read',urls:[urls[0]]});
+      observations.push(invalid.code);
+      await report(options,'complete');
+    }
+    return output(n);
+  });
+  ledger=path.join(dir,'applications.json');
+  await writeFile(ledger,JSON.stringify({entries:[{url:urls[0],state:'confirmed'},
+    {url:urls[1],state:'submitted'},{url:urls[2],state:'draft'}]}));
+  const first=engine.startRun({workflow:graph(),input:{task:'Inspect applications.',goal:{objective:'Inspect applications.',maxTurns:2}}});
+  await waitFor(()=>engine.getRun(first.id).settled);
+  await waitFor(()=>observations.length>=7,'batch history read');
+  await waitFor(async()=>(await goals.get(first.id)).status==='completed');
+  assert.deepEqual(observations,['unavailable',true,ledger,'GOAL_HISTORY_SOURCE_CONFLICT',ledger,true,
+    ['confirmed','uncertain','draft','none','unresolved'],'GOAL_INVALID']);
+  assert.equal((await goals.get(first.id)).applicationHistoryFile,ledger);
+  const paused=await goals.control(first.id,{action:'update',applicationHistoryFile:ledger+'.jsonl',expectedRevision:(await goals.get(first.id)).revision});
+  assert.equal(paused.goal.status,'paused');
+  const keep=await goals.control(first.id,{action:'update',objective:'Inspect remaining applications.'});
+  assert.equal(keep.goal.applicationHistoryFile,ledger+'.jsonl');
+  await assert.rejects(goals.control(first.id,{action:'update',applicationHistoryFile:'relative.json'}),/absolute/);
+  const clear=await goals.control(first.id,{action:'update',applicationHistoryFile:null});
+  assert.equal(clear.goal.applicationHistoryFile,null);
+  assert.equal(conversations.states[first.id].goal.applicationHistoryFile,null);
+});
+
 test('Mission Goal Extended context reaches initial and successor providers and survives reload independently of runtime defaults', async t => {
   const {createMissionWorkflow}=await import('../public/mission-model.mjs');
   const selected={preset:'extended',windowTokens:null,autoCompact:true};
@@ -74,13 +136,15 @@ test('Mission Goal Extended context reaches initial and successor providers and 
     maxContextWindowTokens:872000,effectiveContextWindowPercent:95,contextWindowSource:'runtime-reported'
   }]});
   runtime.status=status;
+  const applicationHistoryFile=path.join(cwd,'fixture-history.jsonl');
   const first=engine.startRun({workflow:createMissionWorkflow({
     task:objective,id:'mission_chat_context',model:'test-model',context:{preset:'extended'},planningMode:'off'
-  }),input:{task:objective,goal:{objective,maxTurns:2}}});
+  }),input:{task:objective,goal:{objective,maxTurns:2,applicationHistoryFile}}});
   await waitFor(async()=>(await goals.get(first.id))?.status==='completed','Extended context Goal completion');
   const family=await conversations.family(first.id);
   assert.equal(runtime.calls.length,2);assert.equal(family.runs.length,2);
   for(const run of family.runs){
+    assert.equal(run.goal.applicationHistoryFile,applicationHistoryFile);
     assert.deepEqual(run.workflow.settings.context,selected);
     assert.equal(run.nodes.agent.goalOutcomeReview,undefined,'fresh Goal turns run without the retired independent reviewer');
     await conversations.capture(engine.getRun(run.id));
@@ -94,7 +158,9 @@ test('Mission Goal Extended context reaches initial and successor providers and 
   const restoredArchive=await new ConversationArchive({dataDir,engine:restoredEngine}).init();
   const restoredGoals=await new ConversationGoals({engine:restoredEngine,conversations:restoredArchive,autoStart:false}).init();
   try{
-    assert.equal((await restoredGoals.get(first.id)).status,'completed');
+    const restoredGoal=await restoredGoals.get(first.id);
+    assert.equal(restoredGoal.status,'completed');
+    assert.equal(restoredGoal.applicationHistoryFile,applicationHistoryFile);
     const saved=await restoredArchive.family(first.id);
     assert.equal(saved.runs.length,2);
     for(const run of saved.runs)assert.deepEqual(run.workflow.settings.context,selected);

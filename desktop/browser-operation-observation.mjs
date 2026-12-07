@@ -33,7 +33,16 @@ export async function inspectObservedFormControl(el, state, args) {
     } catch { return { ref: args.ref, kind: 'opaque' }; }
   }
   const basic = { ref: args.ref };
-  const submit = ['BUTTON', 'INPUT'].includes(el.tagName) && ['submit', 'image'].includes(el.type);
+  const button = ['BUTTON', 'INPUT'].includes(el.tagName);
+  const submit = button && ['submit', 'image'].includes(el.type);
+  const activates = args.action === 'click' || args.action === 'press' && ['Enter', 'Space', ' '].includes(args.key);
+  if (activates && !args.modifiers?.length && button && ['submit', 'button', 'image'].includes(el.type)
+      && !el.disabled && !el.matches?.(':disabled') && el.getAttribute?.('aria-disabled') !== 'true') {
+    // This is the activated control's label, including on JavaScript forms
+    // without a form owner. It is neither a request nor an acknowledgement.
+    const label = String(el.getAttribute?.('aria-label') || el.innerText || el.textContent || el.value || el.alt || '').trim();
+    if (label && label.length <= 200) basic.buttonLabel = label;
+  }
   if (!submit || !['click', 'press'].includes(args.action) || args.action === 'press' && args.key !== 'Enter') {
     if (el.tagName === 'A' && el.href) return { ...basic, kind: 'link', href: el.href };
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) && !['submit', 'image', 'button'].includes(el.type))
