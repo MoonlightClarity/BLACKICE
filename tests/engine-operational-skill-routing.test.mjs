@@ -276,6 +276,18 @@ test('both entry points honor saved owner core and explicitly chosen current ski
 });
 
 
+test('a named saved skill reaches the provider in full without a tool round trip', {timeout:20000}, async t=>{
+ const f=await fixture(t);
+ const skill=await f.catalog.create({value:{content:'# Remote Job Search\n\nVerify the employer confirmation.'}});
+ const task='Apply to jobs. Continue the ongoing search using my saved Remote Job Search skill and its existing eligibility and application instructions. Read the skill and check each exact requisition before filling or submitting it.';
+ const result=await f.invoke('mission',task);
+ requireSkillHeader(result,skill);
+ assert.equal(result.requests.length,1);
+ assert.match(result.prompt,/already included in full/);
+ assert.doesNotMatch(result.prompt,/Before doing covered work, use relay_skills read/,
+   'an explicit current method must not also receive discovery instructions to fetch it');
+});
+
 test('deleted operational skills are not resurrected by ordinary or explicit application turns', {timeout:20000}, async t=>{
  const f=await fixture(t);
  for(const id of operationalIds){const prior=await f.catalog.detail({id});await f.catalog.delete({id,value:{expectedRevision:prior.revision}});}

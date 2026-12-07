@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.125 - Goal continuation and work selection
+
+- Goals resume the most recently updated active item and release obsolete recovery assignments. A queued item stays available while work proceeds on a different target.
+- An automatic Goal can keep the same model thread after a setup-only update and use its existing observations to take the next action. Explicitly named saved skills are delivered at their current revision when the turn starts.
+- Goal history now recognizes a posting’s submission acknowledgement when the site displays a separate success heading above it. The confirmation stays associated with that exact posting on later turns.
+
 ## BLACKICE 2.40.124 - Goal work across turns
 
 - Goals can carry a queue of concrete targets through pauses and fresh model sessions. A checkpoint can record which targets are ready, completed, excluded, or waiting for a change. The agent can look up a particular item when it falls outside the compact handoff.

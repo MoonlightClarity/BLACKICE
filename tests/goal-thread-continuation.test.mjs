@@ -217,6 +217,54 @@ test('a manual Goal continues on distinct operational evidence, at most three ti
   }
 });
 
+test('an automatic ongoing Goal executes queued work on its native thread after a setup-only status', async () => {
+  const f=fixture();
+  f.run.goal.objective=f.goal.objective='Process all invoices';
+  f.run.goal.automatic=true;
+  f.run.goalDispatch={conversationId:'t',goalId:'g',generation:2,epoch:0};
+  f.goals.publish=()=>{};
+  f.goals.conversations.changeState=async (_,patch)=>Object.assign(f.state,patch);
+  const reported=await f.goals.handle(f.run,'agent',{arguments:{action:'progress',summary:'Saved next invoice.',
+    workItems:[{key:'invoice:41',label:'Invoice 41',status:'pending'}]}});
+  assert.equal(reported.success,true,reported.contentItems?.[0]?.text);
+  assert.equal(f.goals.modelRead(f.run,'agent').workSelection?.nextItem?.key,'invoice:41','fixture has current eligible queued work');
+  delete f.run.goalProgress; // This dispatch has no new model-proposed checkpoint.
+  const read=f.goals.wrapTools(f.run,'agent',async()=>({success:true,
+    contentItems:[{type:'inputText',text:JSON.stringify({entry:{id:'applicable-method'}})}]}));
+  await read({name:'relay_skills',arguments:{action:'read',id:'applicable-method'}});
+  const status='Invoice 17 is on the first screen and has no receipt.';
+  const setup=[...f.run.goalEvidence];
+  for(const row of [observed('edit',{kind:'tool_executed_unverified',action:'write'}),
+    observed('dispatch',{actionDispatched:true}),observed('unknown',{kind:'uncertain_external_effect',success:false})]){
+    f.state.goal.lastToolEvidence=[row];
+    f.run.goalEvidence=[row,...setup];
+    assert.equal(f.bind().beforeFinal({turnId:'prior-operation',output:status}),null,
+      'a previously observed operation, dispatch or uncertain effect does not qualify as setup');
+  }
+  f.run.goalEvidence=setup;
+  const controller=f.bind();
+  const decision=controller.beforeFinal({turnId:'first',output:status});
+  assert.ok(decision?.isStillAdmitted());
+  assert.match(decision.prompt,/continue the actionable operation already underway/i);
+  assert.match(decision.prompt,/queue when that work is finished or blocked/i);
+  assert.doesNotMatch(decision.prompt,/invoice:41/i);
+  assert.match(decision.prompt,/reuse/i);
+  const requests=[];
+  const native={threadId:'existing',turnId:'first',pendingDirections:[],toolController:new AbortController(),
+    finalMessageEvents:[{type:'message',text:status}],usage:{},completedReviewTurns:new Set(),
+    messages:new Map(),contextPrompt:f.goal.objective,turnOptions:{},onBeforeFinal:()=>decision};
+  await CodexRuntime.prototype._reviewFinal.call({_emitRun(){},_finalOutput:()=>status,_flushPendingDirections:async()=>{},
+    _request:async(method,args)=>{requests.push([method,args.threadId]);return {turn:{id:'next'}};}},native);
+  assert.deepEqual(requests,[['turn/start','existing']]);
+  assert.equal(controller.beforeFinal({turnId:'second',output:status}),null,'unchanged setup alone cannot keep extending a turn');
+  f.run.goalEvidence.push(observed('processed'));
+  assert.ok(controller.beforeFinal({turnId:'third',output:status}),'fresh operational evidence can continue the current work');
+  const finished=await f.goals.handle(f.run,'agent',{arguments:{action:'progress',summary:'Invoice processed.',
+    workItems:[{key:'invoice:41',status:'completed',reason:'Destination receipt exists.'}]}});
+  assert.equal(finished.success,true);
+  assert.equal(decision.isStillAdmitted(),false,'a held or finished target is never reassigned by a stale review');
+});
+
 test('setup receipts, earlier identical evidence and failed last operations do not extend a turn', () => {
   const { run, goal, bind } = fixture();
   goal.lastToolEvidence = [observed('old')];

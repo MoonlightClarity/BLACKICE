@@ -209,6 +209,24 @@ test('explicit selected method with coordinated constraints survives initial and
  }
 });
 
+test('a saved method explicitly named in an affirmative task is available on its bound Goal dispatch',()=>{
+ const objective='Apply to jobs. Continue the ongoing search using my saved Remote Job Search skill and its existing eligibility and application instructions.';
+ const run={id:'next',taskId:'task',goal:{id:'goal',generation:2,objective},
+   goalDispatch:{conversationId:'task',goalId:'goal',generation:2,epoch:7}};
+ assert.deepEqual(explicitMethodTitles(boundGoalMethodObjective(run)),['Remote Job Search']);
+ assert.deepEqual(explicitMethodTitles('Use my saved Report Assembly skill.'),['Report Assembly']);
+ assert.deepEqual(explicitMethodTitles('Process the invoices using my saved Reconciliation skill.'),['Reconciliation']);
+ assert.deepEqual(explicitMethodTitles('Draft the brief using our current Evidence Review skill.'),['Evidence Review']);
+ for(const input of ['Do not continue the search using my saved Remote Job Search skill.',
+   'Describe the benefits of using my saved Remote Job Search skill.',
+   'Review the benefits of using my saved Reconciliation skill.',
+   'I processed the invoices using my saved Reconciliation skill.',
+   '> Continue our work using my saved Remote Job Search skill.',
+   'Continue reviewing the instruction "using my saved Remote Job Search skill".']){
+   assert.deepEqual(explicitMethodTitles(input),[],input);
+ }
+});
+
 test('stop authority follows the complete admitted task rather than a subject keyword',()=>{
  for(const currentTask of ['Apply to jobs','Translate the document','Reconcile supplier invoices']){
   assert.equal(chatDirectionScope('Do not '+currentTask.toLowerCase()+'.',{currentTask}),'stop');

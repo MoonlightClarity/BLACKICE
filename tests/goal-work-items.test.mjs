@@ -89,3 +89,50 @@ test('automatic assignment survives an unproductive next turn and records the ob
   const correction={...continued,events:[{data:{type:'steer',accepted:true}}]};
   assert.equal(nextWorkAssignment(rows,binding,branch,initial,correction,null),null);
 });
+
+test('newer active work wins over an older board lead and a released assignment',()=>{
+  const older=updates({key:'old-completion',status:'completed',targetUrl:a,reason:'Receipt already recorded.'},
+    {key:'board-lead',status:'active',targetUrl:'https://example.test/openings'},
+    {key:'resolved-alternative',status:'completed',targetUrl:b,reason:'Receipt already recorded.'});
+  const later={...binding,at:'2026-01-01T11:00:00Z',runId:'run-b'};
+  const rows=updateGoalWorkItems(older,[{key:'in-progress',status:'active',targetUrl:'https://example.test/forms/3'}],later);
+  const branch=branchFor(older[0].target);
+  const released={...binding,id:'issued',state:'changed',decision:'continue-recorded-item',branch,
+    originalTarget:branch.target,itemKey:'resolved-alternative'};
+  const selected=selectionForAssignment(rows,binding,null,released);
+  assert.equal(selected.nextItem.key,'in-progress');
+  assert.equal(selected.assignment,undefined);
+  assert.equal(readGoalWorkItem(rows,'board-lead',binding).status,'active');
+});
+
+test('a newer active item supersedes an older recovery assignment after a change to the queue',()=>{
+  const rows=updates({key:'original',status:'active',targetUrl:a},{key:'alternative',status:'pending',targetUrl:b});
+  const branch=branchFor(rows[0].target);
+  const assigned=nextWorkAssignment(rows,binding,branch,null,{id:'run-a',events:[]},null);
+  const later={...binding,at:'2026-01-01T11:00:00Z',runId:'run-b'};
+  const live=updateGoalWorkItems(rows,[{key:'form',status:'active',targetUrl:'https://example.test/forms/3'}],later);
+  const run={id:'run-b',events:[],goalDispatch:{workAssignmentId:assigned.id}};
+  for (const state of ['pending','attempted']) {
+    const prior={...assigned,state};
+    assert.equal(selectionForAssignment(live,binding,null,prior).nextItem.key,'form');
+    assert.equal(selectionForAssignment(live,binding,null,prior).assignment,undefined);
+    const updated=nextWorkAssignment(live,binding,null,prior,run,{state:'unobserved'});
+    assert.equal(updated.itemKey,'form');
+    assert.equal(updated.state,'pending');
+  }
+  const unchanged=updateGoalWorkItems(live,[{key:'alternative',status:'pending'}],later);
+  assert.deepEqual(unchanged,live);
+});
+
+test('a new stall at the assigned alternative selects an independent third item',()=>{
+  const rows=updates({key:'first',status:'deferred',targetUrl:a,reason:'Awaiting response.'},
+    {key:'second',status:'active',targetUrl:b},
+    {key:'third',status:'pending',targetUrl:'https://example.test/forms/3'});
+  const first=branchFor(rows[0].target);
+  const assigned=nextWorkAssignment(rows,binding,first,null,{id:'run-a',events:[]},null);
+  const second={...branchFor(rows[1].target),lastRunId:'run-b',lastAt:'2026-01-01T11:00:00Z'};
+  const next=nextWorkAssignment(rows,binding,second,assigned,{id:'run-b',events:[],goalDispatch:{workAssignmentId:assigned.id}},{state:'unobserved'});
+  assert.equal(next.itemKey,'third');
+  assert.equal(next.originalTarget.urlKey,rows[1].target.urlKey);
+  assert.notEqual(next.id,assigned.id);
+});

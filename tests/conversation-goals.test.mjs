@@ -2265,6 +2265,31 @@ test('completion receipt reports the actual pending state if a later result arri
 });
 
 
+test('an ordinary queued target does not displace a newer operation in progress on automatic dispatch', async t => {
+  const objective = 'Process multiple records.';
+  let successor;
+  const {engine,goals} = await fixture(t, async (options,n) => {
+    if (n === 1) {
+      await report(options,'progress',{workItems:[{key:'older',status:'active',targetUrl:'https://records.example.test/requests/101'}]});
+      await report(options,'progress',{summary:'The second record is open for editing.',
+        evidence:'The second record has a remaining field on the current form.',nextAction:'Fill the remaining field of the second record.'});
+    } else {
+      const run = [...engine.runs.values()].at(-1);
+      const read = await options.onToolCall({name:'relay_goal',arguments:{action:'read'}});
+      successor = {input:run.input,prompt:options.prompt,view:JSON.parse(read.contentItems[0].text)};
+      await report(options,'complete');
+    }
+    return output(n);
+  });
+  const run = engine.startRun({workflow:graph(),input:{task:objective,goal:{objective,maxTurns:2}}});
+  await waitFor(() => goals.view(run.id)?.status === 'completed');
+  assert.equal(successor.view.workSelection.nextItem.key,'older');
+  assert.equal(successor.view.goal.lastEvidence.nextAction,'Fill the remaining field of the second record.');
+  assert.doesNotMatch(successor.input,/previous next-action proposal has been superseded/);
+  assert.match(successor.prompt,/Continue a feasible operation already in progress/);
+  assert.doesNotMatch(successor.prompt,/Selected next operation: Use nextItem/);
+});
+
 function fixtureBranchPage(run,pageUrl,n,refused) {
   // Feed the persisted native observation/journal shapes to the real successor scheduler. Guard refusals precede the adapter.
   const hash=value=>createHash('sha256').update(value).digest('hex'),tabId='branch-tab';

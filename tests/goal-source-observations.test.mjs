@@ -367,3 +367,35 @@ test('a prior website status block is never read as native page evidence', () =>
     assert.equal(observe(run([receipt]))[0].address,posting);
   }
 });
+
+test('carries a corroborated success banner and stores only the acknowledgement before clipping', () => {
+  const acknowledgement='Your application was successfully submitted.';
+  const followup="We'll contact you if there are next steps.";
+  const message=acknowledgement+' '+followup;
+  const banner={...statusElement,name:'Success'+message};
+  const heading={ref:'14-0-31-9:w4k6:60',tag:'h2',role:'heading',name:'Success'};
+  const frame={...statusFrame,text:'Success\n'+message+'\nPosition details',elements:[banner,heading]};
+  const native=page({url:posting,frames:[frame]});
+  const observed=sourcePageFromBrowserResult('snapshot',result(native));
+  assert.equal(observed?.statusText,acknowledgement);
+  const state={id:'run',taskId:'task',settled:true,goal:{id:'goal'}};
+  const large={...native,tabs:[{...tab,title:'x'.repeat(15000)}]};
+  recordConversationToolResult(state,'worker',{call:{name:'relay_browser',arguments:{action:'snapshot',tabId},callId:'banner'},
+    result:result(large)});
+  const entry=state.toolContinuity.records[0];
+  assert.ok(entry.omittedChars>0);
+  assert.equal(entry.sourcePage.statusText,acknowledgement);
+  const history=indexOf(state);
+  assert.equal(sourceStatusForPage('open',result(page({url:posting})),history)?.statusText,acknowledgement);
+  assert.ok(!JSON.stringify([...history.values()]).includes(followup));
+  for (const change of [
+    {text:'Example\n'+message},{text:'Success\n'+message+'\nYour application is still a draft.'},
+    {text:'Success\n'+acknowledgement+' This will appear once you submit.'},
+    {elements:[banner]},{elements:[banner,{...heading,hidden:true}]},
+    {elements:[{...banner,name:'Success'+acknowledgement},heading]},
+    {elements:[{...banner,role:'button'},heading]},{elements:[{...banner,value:message},heading]},
+    {text:'Success\nYour application will be submitted.'},{text:'Success\nYour application was successfully submitted to a named person.'}
+  ]) {
+    assert.equal(sourcePageFromBrowserResult('snapshot',result({...native,frames:[{...frame,...change}]}))?.statusText,undefined);
+  }
+});
