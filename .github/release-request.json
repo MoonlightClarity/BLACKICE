@@ -1,16 +1,16 @@
 {
-  "format": 1,
-  "version": "2.40.124",
-  "publish": true,
-  "appFingerprint": "30d97819f424027db5e6d6b03a454f5884167970b94059daf92ef64f04e87fbe",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.124.json",
-  "lineageReview": {
-    "format": 1,
-    "acknowledged": true,
-    "reviewedVersion": "2.40.124",
-    "reviewedAppFingerprint": "30d97819f424027db5e6d6b03a454f5884167970b94059daf92ef64f04e87fbe",
-    "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
-    "reviewedOutcome": "included",
-    "note": "Qualified Windows source 7eaa800e1f69b60c2847bf93d9ad06a7a871ade6 includes v2.40.123, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a, and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. The canonical checkout retained its 65 modified and 24 untracked files from the previously classified inventory. The Windows suite ran 1225 files with 12583 passes, 0 failures and 2 optional skips."
-  }
+    "format":  1,
+    "version":  "2.40.125",
+    "publish":  true,
+    "appFingerprint":  "58d5259560c895da85f463ab1e2c8cbd2012383b95b61d0c28fc5d3a2d7fb7a0",
+    "sourceTestReceipt":  "verification/windows-source-publication-2.40.125.json",
+    "lineageReview":  {
+                          "format":  1,
+                          "acknowledged":  true,
+                          "reviewedVersion":  "2.40.125",
+                          "reviewedAppFingerprint":  "58d5259560c895da85f463ab1e2c8cbd2012383b95b61d0c28fc5d3a2d7fb7a0",
+                          "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
+                          "reviewedOutcome":  "included",
+                          "note":  "Qualified Windows source 5574adabc7fadf8b3ef27c4f7e3e2de1bdf2f149 includes v2.40.124, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. The canonical checkout retained its previously inventoried 65 modified and 24 untracked entries. The full Windows suite ran 1225 files with 12591 passes, 0 failures and 2 optional skips."
+                      }
 }
