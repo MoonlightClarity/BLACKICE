@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
+import {mkdtemp,mkdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {HarnessEngine} from '../lib/engine.mjs';
+import {createMissionWorkflow} from '../public/mission-model.mjs';
+import {ConversationArchive} from '../lib/conversations.mjs';
+import {ConversationGoals} from '../lib/conversation-goals.mjs';
+import {PAGE_TOOL, READ_ONLY_PAGE_TOOL, executePageTool} from '../lib/page-tool.mjs';
+
+const url = 'https://fixture.example.test/registration';
+const documentId = 'doc-1';
+const tabId = 'fixture-tab';
+const args = {action:'form',tabId,expectedUrl:url,expectedDocumentId:documentId,
+  fields:[{ref:'name',text:'Alex'},{ref:'city',text:'Boston'}]};
+const decoded = result => JSON.parse(result.contentItems[0].text);
+
+async function runPageTask(t,{runProvider,goal=false,disableBrowser=false,disablePage=false,model='fixture'}) {
+  const root = await mkdtemp(path.join(tmpdir(),'blackice-page-engine-'));
+  const cwd = path.join(root,'workspace');
+  await mkdir(cwd);
+  let runId, providerTurns = 0;
+  const actions = [], events = [];
+  const values = {name:'',city:''};
+  const tab = () => ({tabId,url,documentId,browser:'relay',purpose:'task',
+    owner:{runId,taskId:runId,nodeId:'agent'}});
+  const browser = {
+    status:()=>({available:true,contained:true,tabs:[tab()],activeTab:tabId}),
+    async perform(operation) {
+      assert.equal(operation.tabId,tabId);
+      actions.push(operation.action);
+      if (operation.action === 'fill') values[operation.ref] = operation.text;
+      else assert.equal(operation.action,'snapshot');
+      return {tabId,url,documentId,...(operation.action === 'fill' ? {actionDispatched:true,inputDispatched:true,receipt:{filled:true}} : {}),
+        frames:[{frame:'main',url,text:'Observed form content. '.repeat(3500),elements:
+          Object.entries(values).map(([ref,value])=>({ref,tag:'input',role:'textbox',type:'text',name:ref,value}))}]};
+    },
+  };
+  class Runtime extends EventEmitter {
+    status() { return {connected:true,authenticated:true,defaultModel:model,models:[{id:model,available:true,supportsTools:true}]}; }
+    async runAgent(options) {
+      providerTurns++;
+      await runProvider(options,actions);
+      return {output:'Page task finished.',threadId:options.threadId || (model.includes('::') ? 'provider_page_fixture_' : 'page-test-thread-')+providerTurns};
+    }
+  }
+  const engine = await new HarnessEngine({runtime:new Runtime(),browser,dataDir:root,defaultCwd:cwd,
+    contextPagingPolicy:'eager'}).init();
+  const archive = goal && await new ConversationArchive({engine,dataDir:root}).init();
+  const goals = goal && await new ConversationGoals({engine,conversations:archive,autoStart:false}).init();
+  t.after(async()=>{if(goals) await goals.close();await engine.close();if(archive) await archive.close();await rm(root,{recursive:true,force:true});});
+  for (const toolName of [disableBrowser && 'relay_browser',disablePage && 'relay_page'].filter(Boolean))
+    await engine.toolDescriptions.save({name:toolName,action:'disable',expectedRevision:engine.toolDescriptions.revision},engine.nativeToolDefinitions());
+  engine.on('event',event=>{if(event.data?.source === PAGE_TOOL.name) events.push(event.data);});
+  const task = 'Inspect and complete the registration form.';
+  const workflow = createMissionWorkflow({id:'mission_chat_page_test',task,model,cwd,planningMode:'off'});
+  const started = engine.startRun({workflow,input:goal ? {task,goal:{objective:task,maxTurns:1}} : task});
+  runId=started.id;
+  await engine.executions.get(runId);
+  const done = engine.getRun(runId);
+  assert.equal(done.status,'completed',done.error || done.nodes.agent.error);
+  assert.equal(providerTurns,1);
+  return {engine,done,events,actions,values,goalEvidence:done.goalEvidence};
+}
+
+test('one model form call runs multiple guarded inputs from the full native page with child receipts',async t=>{
+  const {events,actions,values,goalEvidence} = await runPageTask(t,{goal:true,async runProvider(options){
+    const names=options.dynamicTools.map(tool=>tool.name);
+    assert.ok(names.includes('relay_page') && names.indexOf('relay_page') < names.indexOf('relay_browser'));
+    assert.match(options.developerInstructions,/start with relay_page.*using the known URL directly/);
+    assert.match(options.developerInstructions,/Send all known fields in one form call/);
+    const call = {name:'relay_page',arguments:JSON.stringify(args),callId:'whole-form'};
+    const result = await options.onToolCall(call);
+    assert.equal(result.success,true,JSON.stringify(result));
+    assert.deepEqual(decoded(result).fields.map(field=>field.status),['verified','verified']);
+  }});
+  assert.deepEqual(actions,['snapshot','fill','fill']);
+  assert.deepEqual(values,{name:'Alex',city:'Boston'});
+  assert.deepEqual(events.map(event=>event.action),actions);
+  assert.deepEqual(goalEvidence.filter(row=>row.tool==='relay_browser').map(row=>row.action),actions);
+  assert.ok(events.every(event=>event.parentCallId==='whole-form' && event.success===true));
+  assert.equal(new Set(events.map(event=>event.callId)).size,3);
+});
+
+test('inspection reads field refs through the engine even when provider paging is eager',async t=>{
+  const {actions} = await runPageTask(t,{async runProvider(options){
+    const tool=options.dynamicTools.find(item=>item.name===PAGE_TOOL.name);
+    const inspect=await options.onToolCall({name:tool.name,arguments:{action:'inspect',tabId}});
+    assert.equal(inspect.success,true,JSON.stringify(inspect));
+    assert.deepEqual(decoded(inspect).records.filter(row=>row.kind==='field').map(row=>row.ref),['name','city']);
+  }});
+  assert.deepEqual(actions,['snapshot']);
+});
+
+test('the restricted page catalog rejects a mutating operation before calling the browser',async()=>{
+  const result = await executePageTool({name:'relay_page',arguments:args},READ_ONLY_PAGE_TOOL,
+    {browserCall:()=>assert.fail('A read-only form must not reach the browser.')});
+  assert.equal(result.success,false);
+  assert.equal(result.actionDispatched,false);
+});
+
+test('a disabled underlying browser cannot be reached through the compound tool',async t=>{
+  const {actions} = await runPageTask(t,{disableBrowser:true,async runProvider(options){
+    assert.ok(!options.dynamicTools.some(item=>item.name===PAGE_TOOL.name));
+    assert.doesNotMatch(options.developerInstructions,/start with relay_page/);
+    const blocked=await options.onToolCall({name:PAGE_TOOL.name,arguments:args});
+    assert.equal(blocked.code,'RUNTIME_TOOL_NOT_ATTACHED');
+    assert.equal(blocked.actionDispatched,false);
+  }});
+  assert.deepEqual(actions,[]);
+});
+
+test('an existing API browser conversation receives the page tool through one saved-history handoff',async t=>{
+  const rounds=[];
+  const {engine,done} = await runPageTask(t,{disablePage:true,model:'fixture-api::model',
+    async runProvider(options){
+      rounds.push({thread:options.threadId,page:options.dynamicTools.some(tool=>tool.name==='relay_page')});
+    }});
+  await engine.toolDescriptions.save({name:'relay_page',action:'enable',expectedRevision:engine.toolDescriptions.revision},engine.nativeToolDefinitions());
+  const next=engine.continueRun(done.id,{nodeId:'agent',message:'Continue the same registration work.'});
+  await engine.executions.get(next.id);
+  const after=engine.getRun(next.id);
+  assert.equal(after.status,'completed',after.error||after.nodes.agent.error);
+  assert.equal(after.taskId,done.taskId);
+  assert.equal(after.modelHandoff.reason,'source-tool-catalog');
+  assert.deepEqual(rounds,[{thread:undefined,page:false},{thread:undefined,page:true}]);
+  const continued=engine.continueRun(next.id,{nodeId:'agent',message:'Inspect the registration again.'});
+  await engine.executions.get(continued.id);
+  const last=engine.getRun(continued.id);
+  assert.equal(last.status,'completed',last.error||last.nodes.agent.error);
+  assert.deepEqual(rounds[2],{thread:after.nodes.agent.threadId,page:true});
+});

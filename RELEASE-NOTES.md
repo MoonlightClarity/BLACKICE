@@ -2,7 +2,9 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
-## BLACKICE 2.40.132 - Recover an application tab during a Goal
+## BLACKICE 2.40.132 - Page-level browser work in Chat and Goals
+
+- Inspect a results page in one call to see its listings, destinations, form controls and coverage. Send a set of answers together to fill an observed form. BLACKICE checks the current controls locally between inputs and reports where it stopped if the page changes. A caller can include the final submit control when the user has requested submission.
 
 - When a browser action stops because its tab or page observation is stale, an automatic Goal can locate its original tab and inspect the current page in the same turn. A compact list of tabs in the task’s browser session can surface a target beyond the first twelve entries.
 - A blank search box inside a custom dropdown can remain after an answer has been selected. Goals now keep that search text separate from the saved answer when checking which fields still need work.

@@ -179,11 +179,11 @@ test('routine fields use known answers without added friction and behavioral ess
   /preserve the application as pending/,
   /reasonable inferences/,
   /lengthy essays and take-homes/,
-  /do not add unsolicited resume tailoring/,
+  /skip behavioral interviews in the application/,
   /current designated application resume unchanged by default/,
   /Do not tailor, rewrite, reformat, or create role-specific resume versions unless the user explicitly requests it/,
   /do not stop at the first workspace hit/,
-  /an effort decision, not a verdict on fit/,
+  /what the applicant previously did in a particular occupation/,
   /Save deeper company preparation for a screen or interview/,
  ])assert.match(content,expected);
 });

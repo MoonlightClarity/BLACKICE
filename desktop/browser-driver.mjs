@@ -550,9 +550,32 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
           const ariaChecked = ['checkbox','radio','switch'].includes(role) ? el.getAttribute('aria-checked') : null;
           const ariaSelected = role === 'option' ? el.getAttribute('aria-selected') : null;
           const ariaReadOnly = el.getAttribute('aria-readonly');
+          const formOwner = 'form' in el ? el.form : el.closest?.('form');
+          let formOwnerRef, valueRevision;
+          if (formOwner) {
+            state.formOwners ||= new WeakMap();
+            formOwnerRef = state.formOwners.get(formOwner);
+            if (!formOwnerRef) {
+              state.nextFormOwner = (state.nextFormOwner || 0) + 1;
+              formOwnerRef = 'form-' + state.documentId + '-' + state.nextFormOwner;
+              state.formOwners.set(formOwner, formOwnerRef);
+            }
+          }
+          // A long field is truncated in the public snapshot. An opaque per-control
+          // revision lets a later observation prove its complete value stayed equal.
+          if (typeof value === 'string' && value.length >= 300 && value.length <= 16384) {
+            state.longFieldValues ||= new WeakMap();
+            let observed = state.longFieldValues.get(el);
+            if (!observed || observed.value !== value) {
+              state.nextFieldRevision = (state.nextFieldRevision || 0) + 1;
+              observed = {value, revision:state.nextFieldRevision};
+              state.longFieldValues.set(el,observed);
+            }
+            valueRevision = observed.revision;
+          } else state.longFieldValues?.delete(el);
           const interactionRegion = containingRegion(el);
           const linkDescription = el.tagName === 'A' ? describeLink?.(el) : undefined;
-          items.push({ ref, ...(el === focusedElement ? { focused: true } : {}), ...(interactionRegion ? { interactionRegion } : {}), pointerObservation: observePointer(el, box, labelSurface), dialogContext: dialogContext(el), ...(uploadOnly ? { uploadOnly: true, hidden: true } : {}), role: role || (editor ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : scrollable ? 'scroll-region' : 'element'), name: label, ...(fieldContext ? { fieldContext } : {}), ...(linkDescription ? { linkDescription } : {}), tag: el.tagName.toLowerCase(), ...(scrollable ? { scrollable: true, scroll: { x: el.scrollLeft, y: el.scrollTop, maxX: Math.max(0, el.scrollWidth - el.clientWidth), maxY: Math.max(0, el.scrollHeight - el.clientHeight) } } : {}), ...(el.type ? { type: el.type } : {}), ...(required === undefined ? {} : { required }), ...(value === undefined ? {} : { value: value.slice(0, 300) }), disabled: Boolean(el.disabled || el.matches?.(':disabled') || el.getAttribute('aria-disabled') === 'true'), ...(el.tagName === 'INPUT' && ['radio','checkbox'].includes(el.type) && typeof el.checked === 'boolean' ? { checked: el.checked } : {}),
+          items.push({ ref, ...(formOwnerRef ? { formOwnerRef } : {}), ...(valueRevision ? { valueRevision } : {}), ...(el === focusedElement ? { focused: true } : {}), ...(interactionRegion ? { interactionRegion } : {}), pointerObservation: observePointer(el, box, labelSurface), dialogContext: dialogContext(el), ...(uploadOnly ? { uploadOnly: true, hidden: true } : {}), role: role || (editor ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : scrollable ? 'scroll-region' : 'element'), name: label, ...(fieldContext ? { fieldContext } : {}), ...(linkDescription ? { linkDescription } : {}), tag: el.tagName.toLowerCase(), ...(scrollable ? { scrollable: true, scroll: { x: el.scrollLeft, y: el.scrollTop, maxX: Math.max(0, el.scrollWidth - el.clientWidth), maxY: Math.max(0, el.scrollHeight - el.clientHeight) } } : {}), ...(el.type ? { type: el.type } : {}), ...(required === undefined ? {} : { required }), ...(value === undefined ? {} : { value: value.slice(0, 300) }), disabled: Boolean(el.disabled || el.matches?.(':disabled') || el.getAttribute('aria-disabled') === 'true'), ...(el.tagName === 'INPUT' && ['radio','checkbox'].includes(el.type) && typeof el.checked === 'boolean' ? { checked: el.checked } : {}),
             ...(el.tagName === 'INPUT' && ['checkbox','radio'].includes(el.type) && el.willValidate &&
               typeof el.validity?.valueMissing === 'boolean' ? {valueMissing:el.validity.valueMissing,
                 ...(el.type === 'radio' && el.name && el.name.length <= 200 ? {radioGroup:el.name} : {})} : {}),
@@ -4207,6 +4230,8 @@ export class ElectronBrowserDriver extends EventEmitter {
     }
     const editOutcome = fieldEdit && !result.protectedContent
       ? browserFieldEditOutcome(args.action, fieldEdit.expected, fieldEdit.observed, receipt) : {};
+    if (fieldEdit?.observed && fieldEdit.expected.length >= 300 && !editOutcome.fieldValueState && !result.protectedContent)
+      editOutcome.fieldValueVerified = true;
     return { ...result, ...(resumed && tab.resumeObservation ? { resume: tab.resumeObservation } : {}), ...(receipt ? { receipt } : {}),
       ...(args.action === 'scroll' && receipt?.scrollDiagnostic?.noMovement === true ? { scrollOutcome: { moved: false, next: 'The observed scroll container did not move. Inspect current frames[].elements[] for scrollable:true and scroll(ref) on the relevant container; alternatively use a wheel scroll at an observed point inside the content pane. Use a live screenshot or recording(status/frame) to locate the intended control. Do not repeat the identical no-effect scroll.' } } : {}), ...editOutcome,
       ...(inputCompleted ? {actionDispatched:true,inputDispatched:true} : {}),
