@@ -2790,12 +2790,23 @@ export class ElectronBrowserDriver extends EventEmitter {
       const keyboard = method === 'Input.insertText' || method === 'Input.dispatchKeyEvent';
       if (keyboard && expected && ['fill', 'press'].includes(expected.action) && typeof expected.ref==='string') {
         this.assertInputDocument(tab,expected);
-        const proof=await this.element(tab,expected,'keyboard-verify',signal);
+        let proof=await this.element(tab,expected,'keyboard-verify',signal);
+        const lease = tab.keyboardFocusLease;
+        // The top-level lease may not reach a site-isolated renderer. Acquire
+        // its own focus only while the browser itself still names this field's
+        // frame as the input recipient. Recheck both after the asynchronous IPC.
+        if (lease && lease.ref === expected.ref && lease.frame === proof.frame && wc.focusedFrame === proof.frame
+            && proof.result?.focused === true && proof.result.documentFocused === false && await lease.acquireChild(this))
+          proof = await this.element(tab,expected,'keyboard-verify',signal);
         // Offscreen top-level documents have a real active element even though
         // Chromium reports no OS document focus. Never grant that exception
         // to a child frame (whose focus might belong to a different frame).
         const offscreenMain=!tab.window.liveSurface&&proof.frame===wc.mainFrame;
-        if(proof.result?.focused!==true||proof.result.documentFocused===false&&!offscreenMain)throw Object.assign(error('The observed keyboard target no longer has focus. Inspect that field before retrying.'),{code:'BROWSER_INPUT_FOCUS_CHANGED',inputDispatched:false,keyboardStage:'pre-key-input',keyboardCheck:'native-input',
+        // An isolated renderer can report document focus under emulation even
+        // after another frame takes input. Electron's browser-owned focus must
+        // still agree with the exact observed field before every native key.
+        const wrongFrame = proof.frame !== wc.mainFrame && 'focusedFrame' in wc && wc.focusedFrame !== proof.frame;
+        if(wrongFrame||proof.result?.focused!==true||proof.result.documentFocused===false&&!offscreenMain)throw Object.assign(error('The observed keyboard target no longer has focus. Inspect that field before retrying.'),{code:'BROWSER_INPUT_FOCUS_CHANGED',inputDispatched:false,keyboardStage:'pre-key-input',keyboardCheck:'native-input',
           ...projectBrowserFailureDiagnostic({code:'BROWSER_INPUT_FOCUS_CHANGED',keyboardStage:'pre-key-input',keyboardCheck:'native-input',
             keyboardFocus:{...proof.result?.keyboardFocus,
               ...(typeof proof.result?.focused==='boolean'?{targetFocused:proof.result.focused}:{}),
@@ -2916,6 +2927,56 @@ export class ElectronBrowserDriver extends EventEmitter {
       if (objectId) void this.cdp(tab, 'Runtime.releaseObject', { objectId }, undefined, undefined, sessionId).catch(() => {});
     }
   }
+  async keyboardFocusSession(tab, frame, expected, signal, sessions) {
+    const wc = tab.window.webContents, main = wc.mainFrame;
+    if (!frame || !Number.isInteger(frame.processId)) return;
+    // A same-process child shares its renderer target with its parent. Stop at
+    // the nearest out-of-process ancestor that owns this field's renderer.
+    let target = frame;
+    while (target !== main && target.parent && target.processId === target.parent.processId) target = target.parent;
+    if (target === main) return;
+    const invalid = () => Object.assign(error('The embedded keyboard target could not be verified. Inspect the field again.'), {
+      code:'BROWSER_INPUT_FOCUS_CHANGED', keyboardStage:'pre-key-input', keyboardCheck:'native-input', inputDispatched:false,
+    });
+    const lineage = [];
+    for (let child = target; child !== main; child = child.parent) {
+      if (!child?.parent || lineage.length >= 64) throw invalid();
+      lineage.unshift(child);
+    }
+    const targets = (await this.cdp(tab, 'Target.getTargets', {}, signal)).targetInfos;
+    let branch = (await this.cdp(tab, 'Page.getFrameTree', {}, signal)).frameTree, sessionId;
+    if (!branch || branch.frame.url !== wc.getURL()) throw invalid();
+    for (const child of lineage) {
+      this.assertInputDocument(tab, expected);
+      const parent = child.parent;
+      if (!parent || !parent.frames.includes(child)) throw invalid();
+      const siblings = parent.frames.filter(sibling => sibling.url === child.url);
+      if (child.processId === parent.processId) {
+        const named = siblings.filter(sibling => sibling.name === child.name);
+        const matches = (branch.childFrames || []).filter(item => item.frame.url === child.url && (item.frame.name || '') === (child.name || ''));
+        if (named.length !== 1 || named[0] !== child || matches.length !== 1) throw invalid();
+        branch = matches[0];
+        continue;
+      }
+      // The parent's frame tree omits a site-isolated child. Bind both native
+      // hierarchies at each process boundary, including nested/duplicate URLs.
+      const matches = targets.filter(item => item.type === 'iframe' && item.url === child.url
+        && (item.parentFrameId || item.parentId) === branch.frame.id);
+      if (siblings.length !== 1 || siblings[0] !== child || matches.length !== 1) throw invalid();
+      const targetId = matches[0].targetId;
+      // Account for the attachment before observing cancellation so its release
+      // remains possible even if the caller was interrupted during native IPC.
+      const attached = await wc.debugger.sendCommand('Target.attachToTarget', {targetId, flatten:true});
+      if (!attached.sessionId) throw invalid();
+      sessionId = attached.sessionId;
+      sessions.push(sessionId);
+      branch = (await this.cdp(tab, 'Page.getFrameTree', {}, signal, undefined, sessionId)).frameTree;
+      if (branch?.frame.id !== targetId || branch.frame.url !== child.url) throw invalid();
+    }
+    this.assertInputDocument(tab, expected);
+    if (!this.referenceCurrent(tab, expected.ref, expected.expectedDocumentId) || tab.refs.get(expected.ref) !== frame) throw invalid();
+    return sessionId;
+  }
   async focusForInput(tab, signal, expected) {
     // Offscreen child documents can retain an active field without native
     // document focus. Acquire the same scoped focus used by parked live views;
@@ -2930,13 +2991,37 @@ export class ElectronBrowserDriver extends EventEmitter {
     // Parked native views can accept text while silently dropping editing keys.
     // Emulate page focus for this action only; never activate an OS window or
     // leave a background page focused after automation returns.
+    const sessions = [], enabled = [], generation = tab.debuggerGeneration;
+    const enable = async sessionId => {
+      cancel(signal); enabled.push(sessionId);
+      await bounded(debugger_.sendCommand('Emulation.setFocusEmulationEnabled', {enabled:true}, sessionId), signal);
+    };
+    const lease = embeddedInput && {
+      frame:tab.refs.get(expected.ref), ref:expected.ref,
+      async acquireChild(driver) {
+        if (enabled.length > 1) return false;
+        const sessionId = await driver.keyboardFocusSession(tab, this.frame, expected, signal, sessions);
+        if (!sessionId) return false;
+        await enable(sessionId);
+        driver.assertInputDocument(tab, expected);
+        return true;
+      },
+    };
     const release = async () => {
-      if (wc.isDestroyed() || !debugger_.isAttached()) return;
-      try { await bounded(debugger_.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: false }), undefined, 1500); }
-      catch { tab.inputWarning = 'Browser input focus cleanup could not be confirmed. Inspect or reload before continuing.'; }
+      if (lease && tab.keyboardFocusLease === lease) delete tab.keyboardFocusLease;
+      if (wc.isDestroyed() || !debugger_.isAttached() || tab.debuggerGeneration !== generation) return;
+      for (const sessionId of enabled.reverse()) {
+        try { await bounded(debugger_.sendCommand('Emulation.setFocusEmulationEnabled', {enabled:false}, sessionId), undefined, 1500); }
+        catch { tab.inputWarning = 'Browser input focus cleanup could not be confirmed. Inspect or reload before continuing.'; }
+      }
+      for (const sessionId of sessions.reverse()) {
+        try { await bounded(debugger_.sendCommand('Target.detachFromTarget', {sessionId}), undefined, 1500); }
+        catch { tab.inputWarning = 'Browser input focus cleanup could not be confirmed. Inspect or reload before continuing.'; }
+      }
     };
     try {
-      await bounded(debugger_.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }), signal);
+      await enable();
+      if (lease) tab.keyboardFocusLease = lease;
       this.assertInputDocument(tab, expected); cancel(signal);
       return release;
     } catch (reason) { await release(); throw reason; }

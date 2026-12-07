@@ -16,6 +16,7 @@ const emergencyExit = error => {
 };
 process.on('uncaughtException', emergencyExit); process.on('unhandledRejection', emergencyExit);
 dialog.showErrorBox = (title, message) => emergencyExit(Error(title + ': ' + message));
+app.commandLine.appendSwitch('site-per-process');
 app.setPath('userData', path.join(dataDir, 'profile'));
 app.on('window-all-closed', () => {});
 app.on('browser-window-created', (_event, window) => {
@@ -37,7 +38,8 @@ const embeddedFrameMarkup = kind => '<!doctype html><title>Embedded ' + kind + '
   'for(const el of document.querySelectorAll("input"))for(const type of ["focus","blur","beforeinput","input","change","keydown","keyup"])el.addEventListener(type,e=>embeddedFixture.events.push({id:el.id,type,trusted:e.isTrusted,value:el.value,focused:document.hasFocus()}));' +
   'document.querySelector("#target").addEventListener("focus",()=>{if(embeddedFixture.stealFocus)document.querySelector("#sentinel").focus()});</script>';
 const embeddedMarkup = (origin, crossOrigin) => '<!doctype html><title>Embedded focus fixture</title><input id="top-sentinel" value="top-sentinel">' +
-  '<iframe id="same" src="' + origin + '/frame?kind=same"></iframe><iframe id="cross" src="' + crossOrigin + '/frame?kind=cross"></iframe>';
+  '<iframe id="same" src="' + origin + '/frame?kind=same"></iframe><iframe id="cross" src="' + crossOrigin + '/frame?kind=cross"></iframe>' +
+  '<iframe src="' + crossOrigin + '/middle"></iframe>';
 
 app.whenReady().then(async () => {
   let driver, shell, server, crossServer, result;
@@ -47,6 +49,8 @@ app.whenReady().then(async () => {
       const url = new URL(req.url, 'http://fixture.test');
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.end(url.pathname === '/frame' ? embeddedFrameMarkup(url.searchParams.get('kind') === 'cross' ? 'cross' : 'same')
+        : url.pathname === '/middle' ? '<!doctype html><iframe src="' + origin + '/nested-field"></iframe>'
+        : url.pathname === '/nested-field' ? '<!doctype html><div id="editor" role="textbox" aria-label="Nested editor" contenteditable="true"></div><script>window.edits=[];editor.oninput=e=>edits.push(e.isTrusted)</script>'
         : url.pathname === '/embedded' ? embeddedMarkup(origin, crossOrigin) : markup);
     };
     crossServer = http.createServer(serve);
@@ -59,13 +63,26 @@ app.whenReady().then(async () => {
       ...(mode === 'live' ? { liveSurface: true, createSurfaceWindow: options => createLiveBrowserWindow({ BaseWindow, WebContentsView, options }) } : {}),
     }).init();
     let snapshot = await driver.perform({ action: 'open', url: origin + '/' });
-    const tab = driver.tab(snapshot.tabId), wc = tab.window.webContents;
-    const focusCommands = [], nativeInputs = [], sendCommand = wc.debugger.sendCommand.bind(wc.debugger);
-    wc.debugger.sendCommand = (method, params, ...rest) => {
-      if (method === 'Emulation.setFocusEmulationEnabled') focusCommands.push(params.enabled);
-      if (method.startsWith('Input.')) nativeInputs.push({method,type:params.type||null});
-      return sendCommand(method, params, ...rest);
+    let tab = driver.tab(snapshot.tabId), wc = tab.window.webContents, interruptChildFocus;
+    const focusCommands = [], childFocusCommands = new Map(), detachedSessions = new Set(), nativeInputs = [];
+    const recordCommands = contents => {
+      const sendCommand = contents.debugger.sendCommand.bind(contents.debugger);
+      contents.debugger.sendCommand = async (method, params, ...rest) => {
+        if (method === 'Emulation.setFocusEmulationEnabled') {
+          const session = rest[0];
+          if (session) {
+            const flags = childFocusCommands.get(session) || [];
+            flags.push(params.enabled); childFocusCommands.set(session, flags);
+          } else focusCommands.push(params.enabled);
+        }
+        if (method === 'Target.detachFromTarget') detachedSessions.add(params.sessionId);
+        if (method.startsWith('Input.')) nativeInputs.push({method,type:params.type||null});
+        const result = await sendCommand(method, params, ...rest);
+        if (method === 'Emulation.setFocusEmulationEnabled' && rest[0] && params.enabled) interruptChildFocus?.abort();
+        return result;
+      };
     };
+    recordCommands(wc);
     const fresh = async () => snapshot = await driver.perform({ action: 'snapshot', tabId: tab.id });
     const ref = name => { const item = snapshot.frames.flatMap(frame => frame.elements).find(item => item.name === name); assert.ok(item, 'Missing field ' + name); return item.ref; };
     const guard = () => ({ expectedUrl: snapshot.url, expectedDocumentId: snapshot.documentId });
@@ -149,7 +166,10 @@ app.whenReady().then(async () => {
 
     const mainFrameFocusCommands = focusCommands.length;
     if (mode === 'offscreen') assert.equal(mainFrameFocusCommands, 0, 'Main-frame offscreen input retains its existing focus path.');
-    snapshot = await driver.perform({ action: 'navigate', tabId: tab.id, url: origin + '/embedded' });
+    // Use a newly parked surface. Prior native input on the main test page
+    // could otherwise supply the focus that the embedded field is meant to obtain.
+    snapshot = await driver.perform({ action: 'open', url: origin + '/embedded' });
+    tab = driver.tab(snapshot.tabId); wc = tab.window.webContents; recordCommands(wc);
     const childFrame = kind => {
       const frame = wc.mainFrame.framesInSubtree.find(frame => frame !== wc.mainFrame && frame.url === (kind === 'cross' ? crossOrigin : origin) + '/frame?kind=' + kind);
       assert.ok(frame, 'Missing native ' + kind + ' frame'); return frame;
@@ -159,7 +179,17 @@ app.whenReady().then(async () => {
       same: await childFrame('same').executeJavaScript('({value:document.querySelector("#target").value,sentinel:document.querySelector("#sentinel").value,focused:document.hasFocus(),active:document.activeElement.id,events:structuredClone(embeddedFixture.events)})'),
       cross: await childFrame('cross').executeJavaScript('({value:document.querySelector("#target").value,sentinel:document.querySelector("#sentinel").value,focused:document.hasFocus(),active:document.activeElement.id,events:structuredClone(embeddedFixture.events)})'),
     });
-    for (const kind of ['same', 'cross']) {
+    await fresh();
+    const beforeInterruption = nativeInputs.length;
+    interruptChildFocus = new AbortController();
+    try {
+      await assert.rejects(driver.perform({action:'fill',tabId:tab.id,ref:ref('Embedded cross field'),text:'must-not-arrive',...guard()},
+        {signal:interruptChildFocus.signal}), {name:'AbortError'});
+    } finally { interruptChildFocus = undefined; }
+    assert.equal(nativeInputs.length,beforeInterruption);
+    assert.equal((await embeddedState()).cross.value,'');
+    checks.push('isolated-focus-interruption-delivers-no-input');
+    for (const kind of ['cross', 'same']) {
       await fresh();
       const fieldRef = ref('Embedded ' + kind + ' field');
       observations.push({stage:'embedded-before-' + kind, state:await embeddedState()});
@@ -191,6 +221,35 @@ app.whenReady().then(async () => {
       observations.push({stage:'embedded-cleared-' + kind,state});
       checks.push(kind + '-origin-iframe-fill-and-empty-clear-exact-target-once');
     }
+    const nested = wc.mainFrame.framesInSubtree.find(frame => frame.url === origin + '/nested-field');
+    assert.ok(nested && nested.parent.parent === wc.mainFrame);
+    assert.notEqual(childFrame('cross').processId, wc.mainFrame.processId);
+    assert.notEqual(nested.processId, nested.parent.processId);
+    const editor = () => nested.executeJavaScript('({value:editor.textContent,edits:edits.slice()})');
+    await fill('Nested editor','nested-native');
+    assert.deepEqual(await editor(),{value:'nested-native',edits:[true]});
+    const afterNested = await embeddedState();
+    assert.equal(afterNested.top,'top-sentinel');
+    assert.equal(afterNested.same.sentinel,'same-sentinel'); assert.equal(afterNested.cross.sentinel,'cross-sentinel');
+    assert.equal(afterNested.same.value,''); assert.equal(afterNested.cross.value,'');
+    checks.push('isolated-nested-editor-receives-one-trusted-edit');
+
+    // The child's emulated document can still claim focus after the parent
+    // selects another frame. Force that transition just before native input.
+    const beforeAncestorTheft = nativeInputs.length, originalElement = driver.element;
+    driver.element = async function(tab, args, action, ...rest) {
+      const proof = await originalElement.call(this,tab,args,action,...rest);
+      if (action === 'keyboard-verify' && proof.frame === nested)
+        await wc.executeJavaScript('document.querySelector("#top-sentinel").focus()');
+      return proof;
+    };
+    try {
+      await assert.rejects(fill('Nested editor','must-not-arrive'),{code:'BROWSER_INPUT_FOCUS_CHANGED',inputDispatched:false});
+    } finally { driver.element = originalElement; }
+    assert.equal(nativeInputs.length,beforeAncestorTheft);
+    assert.deepEqual(await editor(),{value:'nested-native',edits:[true]});
+    assert.equal((await embeddedState()).top,'top-sentinel');
+    checks.push('isolated-ancestor-focus-theft-refuses-native-input');
     await childFrame('same').executeJavaScript('document.querySelector("#sentinel").focus();embeddedFixture.stealFocus=true');
     await fresh();
     const beforeTheft = nativeInputs.length;
@@ -217,6 +276,11 @@ app.whenReady().then(async () => {
     assert.equal(focusCommands.length % 2, 0);
     assert.ok(focusCommands.every((enabled, index) => enabled === (index % 2 === 0)));
     assert.ok(focusCommands.length > mainFrameFocusCommands, 'Embedded native input must acquire and release document focus.');
+    assert.ok(childFocusCommands.size > 0, 'Isolated field action sessions must acquire their own renderer focus.');
+    for (const [session,flags] of childFocusCommands) {
+      assert.deepEqual(flags,[true,false]); assert.ok(detachedSessions.has(session));
+    }
+    checks.push('isolated-native-focus-released-and-session-detached-after-success-and-refusal');
     checks.push('focus-emulation-is-released-after-each-native-action');
     assert.ok(BrowserWindow.getAllWindows().every(window => !window.isVisible()));
     result = { ok: true, mode, checks, observations, electron: process.versions.electron, onlyLoopback: true, liveProfileAccessed: false };

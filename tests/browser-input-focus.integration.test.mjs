@@ -33,6 +33,7 @@ for (const mode of ['live', 'offscreen']) test(
       'same-origin-iframe-fill-and-empty-clear-exact-target-once',
       'cross-origin-iframe-fill-and-empty-clear-exact-target-once',
       'embedded-focus-theft-does-not-dispatch-or-edit-sentinel',
-      'embedded-frame-replacement-rejects-stale-input']) assert.ok(report.checks.includes(check),check);
+      'isolated-nested-editor-receives-one-trusted-edit','isolated-ancestor-focus-theft-refuses-native-input',
+      'isolated-native-focus-released-and-session-detached-after-success-and-refusal','embedded-frame-replacement-rejects-stale-input']) assert.ok(report.checks.includes(check),check);
   },
 );

@@ -7,6 +7,7 @@ This file lists Windows releases. Published installers and release evidence are 
 - In Chat and workflows, choose Default, Low, Medium, High, Extra high, or Max for MiniMax M4 and M3.1 Flash. BLACKICE applies the selected effort in MiniMax Code before sending each turn.
 - New MiniMax M3 chats use the thinking preference from the account. M3 offers On and Off.
 - Job-search Goals can continue on the same turn after inspecting an unfinished application, including an embedded form. Each input uses the browser state returned by the preceding operation.
+- BLACKICE can enter text in a focused field when the embedded form runs in a separate renderer process.
 - Broad job-search Goals can move past a stale assignment when repeated observations show the worker stalled at a different destination.
 
 ## BLACKICE 2.40.128 - MiniMax reasoning and account model compatibility
