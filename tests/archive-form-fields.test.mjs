@@ -4,6 +4,7 @@ import {mkdtemp,rm,readFile,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {TaskExternalContextStore,browserFormFields,compactBrowserFieldReceipt,EXTERNAL_CONTEXT_TOOL} from '../lib/task-external-context.mjs';
+import {ConversationGoals} from '../lib/conversation-goals.mjs';
 
 const tabId='a9bf61dd-3e1f-40f8-89eb-f02db129edc1';
 const fields=()=>Array.from({length:123},(_,i)=>({ref:'7-0-16-4:r832pmcw5s:'+i,tag:'input',
@@ -25,6 +26,34 @@ const request=(s,args)=>s.handle({name:'relay_context_page',arguments:args});
 const form=(s,reference,extra={})=>request(s,{action:'form_fields',reference,...extra});
 const origin={name:'relay_browser',arguments:{action:'snapshot',tabId}};
 const result=(page,success=true)=>({success,contentItems:[{type:'inputText',text:JSON.stringify(page)}]});
+
+test('Goal form review preserves unknown custom choices and identifies unanswered native fields', async () => {
+  const base={tag:'input',type:'text',required:true,disabled:false,formId:'application'};
+  const custom={...base,role:'combobox'};
+  const elements=[
+    {...custom,ref:'chosen',name:'Employment restrictions',value:'',expanded:'false'},
+    {...custom,ref:'typing',name:'Country',value:'partial query',expanded:'true'},
+    {role:'option',tag:'div',name:'An option',ref:'option',selected:true},
+    {...base,ref:'name',name:'First name',value:'recorded'},
+    {...base,ref:'email',name:'Email',type:'email',value:''},
+    {...base,ref:'unanswered',name:'Unanswered native choice',tag:'select',role:'combobox',type:'select-one',value:'',selectedIndex:0},
+    {...base,ref:'answered',name:'Answered native choice',tag:'select',role:'combobox',type:'select-one',value:'recorded',selectedIndex:1},
+  ];
+  const page=observation({frames:[{frame:'f',elements,text:'Employment restrictions\nNo'}]});
+  const byRef=new Map(browserFormFields(page).map(({field})=>[field.ref,field]));
+  assert.equal(byRef.get('chosen').inputPopulated,false);
+  assert.equal(byRef.get('typing').inputPopulated,true);
+  for(const ref of ['chosen','typing'])assert.equal(Object.hasOwn(byRef.get(ref),'populated'),false);
+  assert.equal(byRef.get('answered').populated,true);
+  assert.equal(byRef.get('unanswered').populated,false);
+
+  const goal={id:'goal',generation:1,status:'active',currentRunId:'run',objective:'Complete the application.'};
+  const run={id:'run',taskId:'task',status:'running',goal:{...goal},nodes:{agent:{}},goalEvidence:[]};
+  const goals=new ConversationGoals({engine:{runs:new Map([[run.id,run]])},conversations:{states:{task:{goal}}},autoStart:false});
+  const observe=goals.wrapTools(run,'agent',async()=>result(page));
+  await observe({name:'relay_browser',arguments:{action:'snapshot',browser:'relay',tabId}});
+  assert.deepEqual(run.goalEvidence.at(-1).pendingForm.refs.map(row=>row.ref),['email','unanswered']);
+});
 
 test('native dense form pages preserve ordered field identity, encoded states, complete wire bound and copyable cursor',async t=>{
   const s=await fixture(t),raw=observation(),inline=decode(await s.archiveResult(origin,result(raw)));
@@ -103,7 +132,9 @@ test('archived native and custom fields retain distinct roles, states and a boun
   assert.equal(inline.formFields.optionStartField,129);
   const byRef=new Map(fields.map(row=>[row.field.ref,row.field]));
   assert.equal(byRef.get('combo-a').tag,'a');assert.equal(byRef.get('combo-a').expanded,'true');
-  assert.equal(byRef.get('combo-input').role,'combobox');assert.equal(byRef.get('combo-input').populated,true);
+  assert.equal(byRef.get('combo-input').role,'combobox');
+  assert.equal(byRef.get('combo-input').inputPopulated,true);
+  assert.equal(Object.hasOwn(byRef.get('combo-input'),'populated'),false);
   assert.equal(byRef.get('combo-input').maxLength,255);
   assert.equal(byRef.get('native-select').tag,'select');assert.equal(byRef.get('native-select').selectedIndex,1);
   assert.equal(byRef.get('choice').checked,'mixed');assert.equal(byRef.get('choice').readOnly,true);

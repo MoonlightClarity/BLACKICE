@@ -82,6 +82,26 @@ async function fixture(t){
 }
 const reconcile=(guard,operationId,extra={})=>guard.handle({name:'relay_effects',callId:'receipt-read',arguments:{action:'reconcile',operationId,tabId:'tab',receiptBinding:binding,...extra}});
 
+test('missing tab in native effect description returns read-only recovery before click or scroll dispatch',async t=>{
+  const f=await fixture(t),wrapped=f.guard.wrap(f.raw);
+  for(const action of ['scroll','click']){
+    const request=call(action,'missing-'+action,{tabId:'missing'});
+    const failed=await wrapped(request);
+    assert.equal(failed.code,'BROWSER_TAB_NOT_FOUND');
+    assert.equal(failed.actionDispatched,false);
+    assert.equal(failed.inputDispatched,false);
+    const details=parse(failed);
+    assert.equal(details.inputDispatched,false);
+    assert.deepEqual(details.recovery.nextCall,{action:'tabs',browser:'relay'});
+    assert.deepEqual(details.recovery.ownedTabs.map(item=>item.tabId),['tab']);
+    assert.equal(details.recovery.replayOriginal,false);
+    const unrelated=Object.assign(new Error('unrelated error'),{code:failed.code,actionDispatched:false,inputDispatched:false});
+    assert.equal(await f.raw.recoverStaleReference(request,unrelated),null);
+  }
+  assert.equal(f.driver.dispatches,0);
+  assert.equal((await f.guard.records()).length,0);
+});
+
 test('native driver receives exact durable operation descriptor and ID; lost return reconciles through real owned read',async t=>{
   const f=await fixture(t),first=await f.wrapped(call('click','submit'));
   assert.equal(first.success,false);assert.equal(code(first),'NATIVE_OUTPUT_LOST');

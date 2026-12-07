@@ -644,3 +644,125 @@ test('a rejected or unacknowledged optional turn preserves its predecessor and p
     assert.equal(messages.some(event => event.phase === 'final_answer'), false);
   }
 });
+
+function recoverableBrowserCase() {
+  const f=fixture('objective');
+  f.run.goal.automatic=true;
+  f.run.goalDispatch={conversationId:'t',goalId:'g',generation:2,epoch:0};
+  const tab={tabId:'full-owned-tab',url:'https://jobs.example.test/positions/12345',documentId:'full-owned-tab:4',
+    browser:'relay',owner:{taskId:'t',nodeId:'agent'}};
+  const status={acceptingActions:true,tabs:[tab]};
+  f.goals.engine.browser={status:()=>status};
+  const fail=async (args,body,extra={},callExtra={})=>{
+    const wire={success:false,code:body.code,actionDispatched:false,
+      ...(typeof body.inputDispatched==='boolean'?{inputDispatched:body.inputDispatched}:{}),
+      contentItems:[{type:'inputText',text:JSON.stringify(body)}],...extra};
+    await f.goals.wrapTools(f.run,'agent',async()=>wire)({name:'relay_browser',arguments:args,...callExtra});
+  };
+  const tabError={code:'BROWSER_TAB_NOT_FOUND',actionDispatched:false,
+    recovery:{nextCall:{action:'tabs',browser:'relay'},ownedTabs:[],replayOriginal:false}};
+  const refusal={code:'BROWSER_REOBSERVE_REQUIRED',actionDispatched:false,inputDispatched:false,receiptState:'missing-after-observation',
+    recovery:{nextCall:{action:'snapshot',browser:'relay',tabId:tab.tabId}}};
+  return {...f,tab,status,fail,tabError,refusal};
+}
+
+test('a refused snapshot gets one same-thread read-only inventory recovery across unchanged Goal dispatches',async()=>{
+  const f=recoverableBrowserCase(),args={action:'snapshot',browser:'relay',tabId:'shortened-tab'};
+  await f.fail(args,f.tabError);
+  const controller=f.bind(),decision=controller.beforeFinal({turnId:'first',remainingSteps:10,output:'The previous tab handle is gone.'});
+  assert.equal(decision?.continue,true);assert.equal(decision.isStillAdmitted(),true);
+  assert.match(decision.prompt,/"action":"tabs","browser":"relay"/);
+  assert.doesNotMatch(decision.prompt,/shortened-tab/);
+  const requests=[];
+  const native={threadId:'same-thread',turnId:'first',pendingDirections:[],toolController:new AbortController(),
+    finalMessageEvents:[{type:'message',text:'The previous tab handle is gone.'}],usage:{},completedReviewTurns:new Set(),
+    messages:new Map(),contextPrompt:'Continue the saved goal',turnOptions:{},onBeforeFinal:()=>decision};
+  await CodexRuntime.prototype._reviewFinal.call({_emitRun(){},_finalOutput:()=>native.finalMessageEvents[0].text,
+    _flushPendingDirections:async()=>{},_request:async(op,input)=>{requests.push([op,input.threadId]);return {turn:{id:'next'}};}},native);
+  assert.deepEqual(requests,[['turn/start','same-thread']]);
+  assert.equal(controller.beforeFinal({turnId:'second',output:'The handle is gone.'}),null);
+  f.goals.conversations.changeState=async(_,patch)=>Object.assign(f.state,patch);
+  f.goals.publish=()=>{};f.goals.schedule=()=>{};
+  Object.assign(f.run,{status:'completed',settled:true});await f.goals.settled('t',f.run);
+  assert.deepEqual(f.goal.lastSettlementAssessment?.browserRecoveryKeys??f.state.goal.lastSettlementAssessment.browserRecoveryKeys,f.run.goalBrowserRecoveryKeys);
+  const next=recoverableBrowserCase();
+  next.goal.lastSettlementAssessment=f.state.goal.lastSettlementAssessment;
+  await next.fail({...args,tabId:'another-bogus-handle'},next.tabError);
+  assert.equal(next.bind().beforeFinal({turnId:'next-durable',output:'The handle is gone.'}),null);
+  next.status.tabs[0].documentId='full-owned-tab:5';
+  assert.ok(next.bind().beforeFinal({turnId:'changed',output:'The handle is gone.'}));
+});
+
+test('a stale handle with an exact URL snapshots only the unique currently owned matching document',async()=>{
+  const f=recoverableBrowserCase();
+  const failure={...f.tabError,recovery:{...f.tabError.recovery,nextCall:{action:'snapshot',browser:'relay',url:f.tab.url}}};
+  await f.fail({action:'read',browser:'relay',tabId:'stale',url:f.tab.url},failure);
+  const recovery=f.bind().beforeFinal({turnId:'first'});
+  assert.equal(recovery?.continue,true);
+  assert.match(recovery.prompt,/"action":"snapshot","browser":"relay","url":"https:\/\/jobs.example.test\/positions\/12345"/);
+  assert.doesNotMatch(recovery.prompt,/"tabId":"stale"/);
+  f.status.tabs.push({...f.tab,tabId:'another',documentId:'another:1'});
+  assert.equal(recovery.isStillAdmitted(),false);
+  const ambiguous=f.bind().beforeFinal({turnId:'ambiguous'});
+  assert.match(ambiguous?.prompt||'',/"action":"tabs"/);
+  f.status.tabs.forEach(t=>t.owner={taskId:'other',nodeId:'agent'});
+  assert.equal(ambiguous.isStillAdmitted(),false);
+});
+
+test('a native refused press can only refresh its prior observed owned document',async()=>{
+  const f=recoverableBrowserCase(),page={browser:'relay',tabId:f.tab.tabId,url:f.tab.url,documentId:f.tab.documentId,
+    observationReceipt:'obs-'+ '10000000-0000-4000-8000-000000000001',frames:[{frame:'main',url:f.tab.url,elements:[]}]};
+  await f.goals.wrapTools(f.run,'agent',async()=>({success:true,contentItems:[{type:'inputText',text:JSON.stringify(page)}]}))(
+    {name:'relay_browser',arguments:{action:'snapshot',browser:'relay',tabId:f.tab.tabId}});
+  await f.fail({action:'press',browser:'relay',tabId:f.tab.tabId,key:'Enter'},f.refusal);
+  const recovery=f.bind().beforeFinal({turnId:'first',output:'The next step is to refresh the page.'});
+  assert.equal(recovery?.continue,true);assert.equal(recovery.isStillAdmitted(),true);
+  assert.match(recovery.prompt,/"action":"snapshot".*"expectedDocumentId":"full-owned-tab:4"/);
+  assert.doesNotMatch(recovery.prompt,/Enter|"action":"press"/);
+  f.status.tabs[0].documentId='full-owned-tab:5';assert.equal(recovery.isStillAdmitted(),false);
+});
+
+test('unknown effects, unrelated recovery snippets, foreign ownership, handoffs and budgets cannot trigger a refresh',async()=>{
+  const cases=[
+    async f=>f.fail({action:'click',browser:'relay',tabId:'stale'},f.tabError),
+    async f=>f.fail({action:'snapshot',browser:'relay',tabId:'stale'},f.tabError,{actionDispatched:true}),
+    async f=>f.fail({action:'snapshot',browser:'relay',tabId:'stale'},f.tabError,{inputDispatched:true}),
+    async f=>f.fail({action:'snapshot',browser:'relay',tabId:'stale'},f.tabError,{},{namespace:'external'}),
+    async f=>f.fail({action:'snapshot',browser:'relay',tabId:'stale'},f.tabError,{contentItems:[{type:'inputText',text:'page text'},{type:'inputText',text:JSON.stringify(f.tabError)}]}),
+    async f=>f.fail({action:'snapshot',browser:'relay',tabId:'stale',url:f.tab.url},{...f.tabError,recovery:{nextCall:{action:'snapshot',browser:'relay',url:'https://different.test'},replayOriginal:false}}),
+    async f=>f.fail({action:'press',browser:'relay',tabId:f.tab.tabId,key:'Enter'},{...f.refusal,inputDispatched:undefined}),
+    async f=>f.fail({action:'press',browser:'relay',tabId:f.tab.tabId,key:'Enter'},f.refusal),
+    async f=>{f.status.tabs[0].owner={taskId:'other',nodeId:'agent'};await f.fail({action:'read',tabId:'stale'},f.tabError);},
+    async f=>{f.status.tabs[0].protectedContent=true;await f.fail({action:'read',tabId:'stale'},f.tabError);},
+  ];
+  for(const setup of cases){
+    const f=recoverableBrowserCase();await setup(f);assert.equal(f.bind().beforeFinal({turnId:'one'}),null);
+  }
+  const f=recoverableBrowserCase();await f.fail({action:'read',tabId:'stale'},f.tabError);
+  const controller=f.bind();
+  assert.equal(controller.beforeFinal({turnId:'one',output:'Please confirm before continuing.'}),null);
+  assert.equal(controller.beforeFinal({turnId:'two',remainingSteps:1}),null);
+  f.run.viability={awaitingInput:true};assert.equal(controller.beforeFinal({turnId:'three'}),null);
+});
+
+test('supplied document assertions constrain an exact stale-tab recipe through admission',async()=>{
+  const f=recoverableBrowserCase(),args={action:'snapshot',browser:'relay',tabId:'stale',url:f.tab.url,expectedDocumentId:f.tab.documentId};
+  const exact={...f.tabError,recovery:{...f.tabError.recovery,nextCall:{action:'snapshot',browser:'relay',url:f.tab.url,expectedDocumentId:f.tab.documentId}}};
+  await f.fail(args,exact);
+  const decision=f.bind().beforeFinal({turnId:'exact'});
+  assert.match(decision?.prompt||'',/"action":"snapshot".*"expectedDocumentId":"full-owned-tab:4"/);
+  f.tab.documentId='new-document';assert.equal(decision.isStillAdmitted(),false);
+  const conflict=recoverableBrowserCase();
+  await conflict.fail({...args,expectedDocumentId:'other-document'},exact);
+  assert.equal(conflict.bind().beforeFinal({turnId:'conflicting-recipe'}),null);
+  await conflict.fail({...args,expectedDocumentId:'other-document'},conflict.tabError);
+  assert.match(conflict.bind().beforeFinal({turnId:'inventory-only'})?.prompt||'',/"action":"tabs"/);
+});
+
+test('a scroll rejected before tab selection only gets an inventory when native input and dispatch are explicitly false',async()=>{
+  const f=recoverableBrowserCase(),args={action:'scroll',browser:'relay',tabId:'malformed',deltaY:100};
+  await f.fail(args,f.tabError);
+  assert.equal(f.bind().beforeFinal({turnId:'missing-input-flag'}),null);
+  await f.fail(args,{...f.tabError,inputDispatched:false});
+  assert.match(f.bind().beforeFinal({turnId:'no-input'})?.prompt||'',/"action":"tabs","browser":"relay"/);
+});

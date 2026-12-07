@@ -181,6 +181,39 @@ test('missing-tab recovery exposes current owned choices without choosing or rep
  assert.equal(f.calls.length,0);
 });
 
+test('a large restored workspace retains exact page identities before detailed tab metadata',async t=>{
+ const f=fixture(t,args=>args.action==='tabs' ? {tabs:f.state.tabs} : {});
+ const extra=Array.from({length:18},(_,i)=>({...f.tab,tabId:'restored-'+i,
+  documentId:'restored-'+i+':1',url:'https://example.test/posts/'+i,title:'Long page title '.repeat(65)}));
+ f.state.tabs.push(...extra,{...f.tab,tabId:'reserved',purpose:'chat-mode',url:'https://reserved.test/'},
+  {...f.tab,tabId:'key-setup',protectedContent:true,url:'https://secret.test/private/path'});
+ const listed=body(await f.handler({name:'relay_browser',arguments:{action:'tabs',browser:'relay'}}));
+ assert.equal(Object.keys(listed)[0],'tabIndex');
+ assert.deepEqual(listed.tabIndex.at(-1),{tabId:'restored-17',url:'https://example.test/posts/17'});
+ assert.doesNotMatch(JSON.stringify(listed.tabIndex),/reserved|secret|private|foreign|key-setup/);
+ assert.equal(listed.tabs.find(tab=>tab.tabId==='restored-17').documentId,'restored-17:1');
+ assert.ok(JSON.stringify(listed).slice(0,12000).includes('https://example.test/posts/17'));
+ const before=f.calls.length;
+ const call=fields=>f.handler({name:'relay_browser',arguments:{action:'snapshot',browser:'relay',tabId:'missing',...fields}});
+ const unknown=body(await call({})).recovery;
+ assert.deepEqual(unknown.nextCall,{action:'tabs',browser:'relay'});
+ assert.equal(unknown.ownedTabs.length,12);
+ assert.equal(unknown.tabCount,19);
+ assert.deepEqual(unknown.tabIndex,listed.tabIndex);
+ assert.doesNotMatch(JSON.stringify(unknown),/reserved|secret|private|foreign|key-setup/);
+ const exactUrl='https://example.test/posts/17';
+ const exact=body(await call({expectedUrl:exactUrl})).recovery;
+ assert.deepEqual(exact.nextCall,{action:'snapshot',browser:'relay',url:exactUrl});
+ assert.equal(exact.replayOriginal,false);
+ assert.deepEqual(body(await call({url:exactUrl,expectedDocumentId:'old-document'})).recovery.nextCall,{action:'tabs',browser:'relay'});
+ assert.deepEqual(body(await call({url:exactUrl,expectedUrl:url})).recovery.nextCall,{action:'tabs',browser:'relay'});
+ assert.deepEqual(body(await call({url:exactUrl,expectedDocumentId:'restored-17:1'})).recovery.nextCall,
+  {action:'snapshot',browser:'relay',url:exactUrl,expectedDocumentId:'restored-17:1'});
+ f.state.tabs.push({...extra.at(-1),tabId:'another-copy'});
+ assert.deepEqual(body(await call({url:exactUrl})).recovery.nextCall,{action:'tabs',browser:'relay'});
+ assert.equal(f.calls.length,before);
+});
+
 test('possibly dispatched failures neither offer a corrected mutation nor create recovery proof',async t=>{
  const f=fixture(t,async(args)=>{
   if(args.action==='type')throw Object.assign(new Error('uncertain input'),{code:'BROWSER_VALIDATION',actionDispatched:true,inputDispatched:true});

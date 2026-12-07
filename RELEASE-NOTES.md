@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.132 - Recover an application tab during a Goal
+
+- When a browser action stops because its tab or page observation is stale, an automatic Goal can locate its original tab and inspect the current page in the same turn. A compact list of tabs in the task’s browser session can surface a target beyond the first twelve entries.
+- A blank search box inside a custom dropdown can remain after an answer has been selected. Goals now keep that search text separate from the saved answer when checking which fields still need work.
+
 ## BLACKICE 2.40.131 - Continue job searches after checking a batch
 
 - Automatic Goals can continue on the same turn after checking candidate postings or finding a prior submission. The worker can move on to another opening without spending a separate turn reporting each intermediate step.
