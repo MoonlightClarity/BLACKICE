@@ -264,10 +264,11 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
     text.push(value.slice(0, remaining)); textChars += Math.min(value.length, remaining) + (text.length > 1 ? 1 : 0); lastTextIndex = index;
     if (value.length > remaining) truncated = true;
   };
+  let textDestination = text;
   const collectText = node => {
     if (contextual && (++textScanned > 16000 || textChars >= 22000)) { truncated = true; return; }
     const value = normalized(node.textContent); if (!value) return;
-    if (!contextual) { if (!query || value.toLowerCase().includes(needle)) text.push(value); return; }
+    if (!contextual) { if (!query || value.toLowerCase().includes(needle)) textDestination.push(value); return; }
     const index = textIndex++;
     const matching = value.toLowerCase().includes(needle);
     if (matching && matches < 12) {
@@ -469,16 +470,26 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
     }
     return null;
   };
-  const visited = new Set();
-  function walk(root, hiddenAncestor = false, passageEligible = true) {
+  const visited = new Set(), priorityText = new Map();
+  function walk(root, hiddenAncestor = false, passageEligible = true, readOwnText = true) {
     const includeText = query && !readContext && passageEligible && !items.length && !matchedPassage && passageNodes < 16000;
-    for (const el of (includeText ? root.childNodes || root.children : root.children) || []) {
+    const readTextNodes = includeText || (!query && readOwnText);
+    for (const el of (readTextNodes ? root.childNodes || root.children : root.children) || []) {
       if (hiddenByClosedDetails(el)) continue;
       if (el.nodeType === 3) {
-        if (!items.length && !matchedPassage && passageNodes < 16000) observePassageText(el);
+        if (!query) collectText(el);
+        else if (!items.length && !matchedPassage && passageNodes < 16000) observePassageText(el);
         continue;
       }
-      if (!el.tagName || visited.has(el)) continue;
+      if (!el.tagName) continue;
+      if (visited.has(el)) {
+        const saved = priorityText.get(el);
+        if (saved) {
+          for (const value of saved) textDestination.push(value);
+          priorityText.delete(el);
+        }
+        continue;
+      }
       visited.add(el);
       if (++scanned > 16000 || items.length >= 300) { truncated = true; return; }
       if (['SCRIPT','STYLE','NOSCRIPT','TEMPLATE'].includes(el.tagName)) continue;
@@ -488,8 +499,8 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
       // Unlike display:none, visibility is inherited and descendants can
       // override it. Keep walking without exposing the hidden node itself.
       if (style.visibility === 'hidden' && !associatedUpload) {
-        if (el.shadowRoot) walk(el.shadowRoot, true, false);
-        walk(el, true, false);
+        if (el.shadowRoot) walk(el.shadowRoot, true, false, false);
+        walk(el, true, false, false);
         continue;
       }
       const role = controlRole(el);
@@ -589,7 +600,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
               (el.form.id && el.form.id.length <= 200 ? { formId: el.form.id } : { hasFormOwner: true }) : {}), ...(el.getAttribute('aria-expanded') ? { expanded: el.getAttribute('aria-expanded') } : {}), ...(el.tagName === 'A' ? { href: el.href } : {}), ...(el.tagName === 'SELECT' ? { options: [...el.options].slice(0, 80).map(o => ({ value: o.value, label: o.label })) } : {}) });
         }
       }
-      for (const node of el.childNodes) if (node.nodeType === 3 && !hiddenByClosedDetails(node)) {
+      if (query) for (const node of el.childNodes) if (node.nodeType === 3 && !hiddenByClosedDetails(node)) {
         if (contextual && (textScanned >= 16000 || textChars >= 22000)) { truncated = true; break; }
         collectText(node);
       }
@@ -603,14 +614,19 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   }
   // Unfiltered observations visit the actual focus and sampled semantic regions
   // first, so a late portal survives the same 300-control/16000-node budget.
-  // Filtered text reads retain document order and passage adjacency.
+  // Save each priority subtree's text until its place in the document walk.
+  // This preserves reading order without measuring or walking that subtree twice.
   if (!query) {
     for (const node of new Set([focusedElement, ...regionNodes.keys()].filter(Boolean))) {
+      if (visited.has(node)) continue;
       let hiddenAncestor = false, ancestor = node.parentElement;
       for (let depth = 0; ancestor && depth < 128; depth++, ancestor = ancestor.parentElement)
         if (getComputedStyle(ancestor).visibility === 'hidden') hiddenAncestor = true;
+      textDestination = [];
       walk({ children: [node] }, hiddenAncestor, false);
+      if (textDestination.length) priorityText.set(node, textDestination);
     }
+    textDestination = text;
   }
   walk(document.documentElement);
   const deliveredRefs = new Set(items.map(item => item.ref));

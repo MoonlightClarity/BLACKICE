@@ -2,11 +2,14 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
-## BLACKICE 2.40.133 - Wait for application forms to render
+## BLACKICE 2.40.133 - Read and finish application forms
 
 - Page inspection waits briefly when a site says it is still fetching a form or listing. It returns the controls as soon as they appear and identifies a persistent loading screen when the wait expires.
 
 - Inspections show the supported answer types and nearby question labels for eligible controls. A checkbox answer aimed at a standalone choice button returns the current click target and preserves the verified fields.
+
+- Page text keeps its reading order when a choice gains focus. Labeled button groups show observed state information for each choice. Editable comboboxes distinguish typed text from a verified option selection.
+- A prepared form can submit with its observed submit control and an empty field list.
 
 ## BLACKICE 2.40.132 - Page-level browser work in Chat and Goals
 

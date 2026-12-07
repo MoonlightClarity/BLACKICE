@@ -63,6 +63,27 @@ test('rich editor formatting descendants supply content without becoming indepen
   assert.equal(fixture.run('Composer').elements.filter(item => item.role === 'textbox').length,1);
 });
 
+test('focusing a choice keeps its control first while the question and its answers stay in reading order', () => {
+  const yes = element('button', 'Yes'), no = element('button', 'No');
+  const question = element('label', 'Can you attend the meeting?');
+  const fixture = domFixture([element('h1', 'Application'), question, yes, no, element('button', 'Submit')]);
+  const expected = ['Application', 'Can you attend the meeting?', 'Yes', 'No', 'Submit'];
+  const before = fixture.run();
+  assert.deepEqual(before.text.split('\n'), expected);
+  const yesRef = before.elements.find(control => control.name === 'Yes').ref;
+  fixture.context.document.activeElement = yes;
+  const after = fixture.run();
+  assert.equal(after.elements[0].ref, yesRef);
+  assert.equal(after.elements[0].focused, true);
+  assert.deepEqual(after.text.split('\n'), expected);
+});
+
+test('unfiltered text keeps nested inline content between its surrounding text nodes', () => {
+  const inline = element('strong', 'middle');
+  const sentence = element('p', '', {children:[inline], childNodes:[text('Before'), inline, text('after')]});
+  assert.deepEqual(domFixture([sentence]).run().text.split('\n'), ['Before','middle','after']);
+});
+
 test('closed native details omit body controls, text and semantic records while preserving the first summary', () => {
   const summaryChild = element('button', 'Summary action');
   const summary = element('summary', 'Disclosure', {children:[summaryChild]});

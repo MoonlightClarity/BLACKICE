@@ -194,7 +194,8 @@ test('structural question context distinguishes a combobox with an icon button a
     node('s2','s1','div'),node('s3','s2','label',{text:'Location',attributes:{for:'missing-location-input'}}),
     node('s4','s2','div'),node('s5','s4','input',{ref:'city'}),node('s6','s4','button',{ref:'icon'}),
     node('s7','s1','div'),node('s8','s7','label',{text:'Use the supplied contact details?',attributes:{for:'virtual-field'}}),
-    node('s9','s7','div'),node('s10','s9','button',{ref:'Yes'}),node('s11','s9','button',{ref:'No'})];
+    node('s9','s7','div'),node('s10','s9','button',{ref:'Yes',attributes:{class:'_base_123 _option_456'}}),
+    node('s11','s9','button',{ref:'No',attributes:{class:'_container_pjyt6_1 _option_1svni_32 _active_1svni_57 ashby-application-form-input-yesno-option'}})];
   const inspect=async structure=>body(await inspectBrowserPage({tabId:'tab'},{browserCall:async()=>native({...page,
     frames:[{...frame,elements,structure}]})}));
   const exact=await inspect({nodes,truncated:true,reasons:['field-length']});
@@ -205,9 +206,17 @@ test('structural question context distinguishes a combobox with an icon button a
   assert.equal(exact.records.find(row=>row.ref==='icon').questionContext,undefined);
   for(const name of ['Yes','No']){
     const button=exact.records.find(row=>row.ref===name);
-    assert.deepEqual(button.questionContext,{question:'Use the supplied contact details?',refs:['Yes','No'],relation:'nearby-label'});
+    assert.deepEqual(button.questionContext,{question:'Use the supplied contact details?',refs:['Yes','No'],relation:'nearby-label',
+      choices:[{ref:'Yes',name:'Yes'},{ref:'No',name:'No',classMarkers:['_active_1svni_57']}]});
+    assert.equal(button.checked,undefined);assert.equal(button.selected,undefined);
     assert.equal(button.kind,'control');assert.equal(button.browserAction,'click');assert.equal(button.submitRef,undefined);
   }
+  const declared=await inspect({nodes:nodes.map(node=>node.ref==='Yes'?{...node,attributes:{'aria-pressed':'false','data-state':'off',class:'focus-visible:active'}}:
+    node.ref==='No'?{...node,attributes:{'aria-pressed':'true','data-state':'on',class:'is-active','data-private':'secret'}}:node),truncated:false});
+  assert.deepEqual(declared.records.find(row=>row.ref==='Yes').questionContext.choices,[
+    {ref:'Yes',name:'Yes',aria:{'aria-pressed':'false'},data:{'data-state':'off'}},
+    {ref:'No',name:'No',aria:{'aria-pressed':'true'},data:{'data-state':'on'},classMarkers:['is-active']},
+  ]);
   const incomplete=await inspect({nodes,truncated:true,reasons:['nodes']});
   assert(incomplete.records.every(row=>!row.questionContext));
   const ambiguous=await inspect({nodes:[...nodes,node('s12','s2','label',{text:'Alternate caption'})],truncated:false});

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
+import {validDirectArguments} from '../lib/direct-execution-api.mjs';
 import {mkdtemp,mkdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -131,4 +132,10 @@ test('an existing API browser conversation receives the page tool through one sa
   const last=engine.getRun(continued.id);
   assert.equal(last.status,'completed',last.error||last.nodes.agent.error);
   assert.deepEqual(rounds[2],{thread:after.nodes.agent.threadId,page:true});
+});
+
+test('page catalog accepts empty field lists only with an explicit final submit control',()=>{
+  assert.equal(validDirectArguments({...args,fields:[],submitRef:'submit'},PAGE_TOOL.inputSchema),true);
+  assert.equal(validDirectArguments({...args,fields:[]},PAGE_TOOL.inputSchema),false);
+  assert.equal(validDirectArguments(args,PAGE_TOOL.inputSchema),true);
 });

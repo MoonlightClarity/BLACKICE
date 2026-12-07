@@ -232,3 +232,30 @@ test('a native button with role combobox still selects and verifies a linked opt
   assert.deepEqual(f.calls.map(c=>c[1]),[null,'combo','choice','combo','combo']);
   assert.equal(unpack(result).submission,undefined);
 });
+
+test('an already prepared form accepts a submit-only plan and never fabricates field verification',async t=>{
+  const f=fixture(t);
+  const completed=await f.run([],{submitRef:'submit'});
+  assert.equal(completed.success,true);
+  assert.equal(unpack(completed).status,'submit-click-returned');
+  assert.deepEqual(unpack(completed).fields,[]);
+  assert.deepEqual(f.calls.map(([action,key])=>[action,key]),[['snapshot',null],['click','submit']]);
+  const invalid=fixture(t);
+  assert.equal((await invalid.run([])).success,false);
+  assert.deepEqual(invalid.calls,[]);
+  assert.equal((await invalid.run([],{submitRef:'name'})).success,false);
+  const choice=fixture(t,{initial:[unit('yes','Yes','button','submit','button',{formId:undefined,hasFormOwner:false})]});
+  assert.equal((await choice.run([],{submitRef:'yes'})).success,false);
+  assert.equal(choice.calls.some(([action])=>action==='click'),false);
+  assert.equal(invalid.calls.some(([action])=>action==='click'),false);
+});
+
+test('editable combobox reports typed text independently of selected suggestions',async t=>{
+  const f=fixture(t,{custom:true});
+  const result=await f.run([{ref:'combo',text:'Remote'}]);
+  const field=unpack(result).fields[0];
+  assert.equal(result.success,true);
+  assert.equal(field.verification,'text-entry-only');
+  assert.equal(field.optionSelection,'unverified');
+  assert.equal(f.calls.some(([action])=>action==='click'),false);
+});

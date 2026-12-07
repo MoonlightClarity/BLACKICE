@@ -43,9 +43,14 @@ export function browserPageStructure(root, { query = '', controls = [], refForEl
       if (name) record.name = clip(name, limits.maxTextCodeUnits);
       if (control && typeof ref === 'string') record.ref = ref;
       const attributes = {};
-      for (const key of attrNames) {
+      // A button group can expose its current choice via ARIA or a site-defined
+      // state attribute. Capture only small enumerated states, never arbitrary data.
+      const stateAttributes = role === 'button' && control ? ['aria-pressed','data-state','data-active','data-selected','data-checked'] : [];
+      for (const key of [...stateAttributes,...attrNames]) {
         const value = element.getAttribute?.(key);
         if (value === null || value === undefined) continue;
+        if (key === 'aria-pressed' && !['true','false','mixed'].includes(value)) continue;
+        if (key.startsWith('data-') && !/^(?:|true|false|mixed|on|off|active|inactive|checked|unchecked|selected|unselected|indeterminate|open|closed)$/i.test(value)) continue;
         if (Object.keys(attributes).length >= limits.maxAttributes) { reasons.add('attributes'); break; }
         attributes[key] = clip(value, limits.maxAttributeCodeUnits);
       }
