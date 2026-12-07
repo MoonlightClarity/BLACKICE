@@ -1,16 +1,16 @@
 {
-    "format":  1,
-    "version":  "2.40.131",
-    "publish":  true,
-    "appFingerprint":  "aced1d4acb68e89fc67d198f0f81a9e4d05d46aa05609f75e4f921276ecc1af3",
-    "sourceTestReceipt":  "verification/windows-source-publication-2.40.131.json",
-    "lineageReview":  {
-                          "format":  1,
-                          "acknowledged":  true,
-                          "reviewedVersion":  "2.40.131",
-                          "reviewedAppFingerprint":  "aced1d4acb68e89fc67d198f0f81a9e4d05d46aa05609f75e4f921276ecc1af3",
-                          "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
-                          "reviewedOutcome":  "included",
-                          "note":  "Qualified Windows source 878335a54f64f5f0541ac6929b4bdea9ea84c87c includes v2.40.130, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. Its previously inventoried 65 modified and 24 untracked entries remain intact. The Windows source suite ran 1229 test files with 12647 passes, 0 failures and 2 optional skips."
-                      }
+  "format": 1,
+  "version": "2.40.132",
+  "publish": true,
+  "appFingerprint": "d2258b9c2b8b9243fdf37877e05f68f049708c43cb49835b47dcf68cac9aef8a",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.132.json",
+  "lineageReview": {
+    "format": 1,
+    "acknowledged": true,
+    "reviewedVersion": "2.40.132",
+    "reviewedAppFingerprint": "d2258b9c2b8b9243fdf37877e05f68f049708c43cb49835b47dcf68cac9aef8a",
+    "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
+    "reviewedOutcome": "included",
+    "note": "Qualified 8fc2e3cf32ebf903f799c270a8852e85d9a4c046 includes v2.40.131, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a, and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. The documentation-only change on main at 0b9ab939a9a015310310d40aec0fa7b5c88af667 is preserved. The previously reviewed 89 canonical worktree entries are still present with matching byte hashes. Source suite exercised 1232 files with 12679 passes, 0 failures and 2 optional skips."
+  }
 }
