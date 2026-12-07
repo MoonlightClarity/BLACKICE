@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.126 - Resume long-running Goals
+
+- When a Goal resumes after a pause or update, its next model session can continue from a compact history of earlier automatic turns. The handoff keeps user directions and recent work, and the full transcript remains available for exact receipts.
+
 ## BLACKICE 2.40.125 - Goal continuation and work selection
 
 - Goals resume the most recently updated active item and release obsolete recovery assignments. A queued item stays available while work proceeds on a different target.

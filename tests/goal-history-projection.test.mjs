@@ -270,3 +270,68 @@ test('Goal recovery retains unrelated history and retried input provenance', asy
   const dormant=engine.savedHandoff(runs,node,{}, {...current,generation:4}).projectedContext;
   assert.match(dormant,/ASSISTANT REPORT: Work-period report 0\n/);
 });
+
+test('the first and later dispatches after a verified resume keep historical boundaries and fold earlier reports', async t => {
+  const {engine} = await fixture(t), node = {id:'agent', model:'test'};
+  const resumed = {id:'goal', generation:3, objective:'Continue the owner’s current search.', status:'active'};
+  engine.goals = {raw: root => root === 'root' ? resumed : null};
+  const binding = {conversationId:'root', goalId:'goal', generation:3, epoch:1};
+  const period = (generation, index, objective) => {
+    const id = generation + '-' + index, run = goalRun(id);
+    return {...run, goal:{...run.goal, generation, objective},
+      goalDispatch:{...run.goalDispatch, generation},
+      input:'Boundary ' + id + ': ' + objective + '\n' + run.input};
+  };
+  const first = Array.from({length:24}, (_, i) => period(1, i, 'Earlier owner objective.'));
+  const second = Array.from({length:24}, (_, i) => period(2, i, resumed.objective));
+  first[5].events.push(event('steer','Accepted human clarification.',{accepted:true}));
+  second[6].events.push(event('steer','Direction without a recorded acceptance.'));
+  second[7].events.push(event('steer','Rejected human clarification.',{accepted:false}));
+  first[7].toolContinuity = {version:1, records:[wireRecord(first[7],{unknown:true})], omittedRecords:0};
+  const retry = goalRun('retry',{retryOf:first[8].id, input:'Verbatim retry payload.'});
+  const human = {id:'human', taskId:'root', input:'Manual request kept in chronological order.', events:[]};
+  const other = goalRun('separate',{goal:{...first[0].goal,id:'other-goal'},
+    goalDispatch:{...first[0].goalDispatch,goalId:'other-goal'}});
+  const future = period(4, 0, 'Future scope.');
+  const foreign = period(1, 'other-task', 'Foreign conversation.');
+  foreign.taskId = foreign.goalDispatch.conversationId = 'unrelated';
+  const malformed = period(1, 'malformed', 'Inconsistent metadata.');
+  malformed.goalDispatch.generation = 9;
+  const base = [...first, human, other, ...second, retry, foreign, future, malformed];
+  for (const count of [0, 1, 4]) {
+    const runs = [...base, ...Array.from({length:count},(_, i) => period(3, i, resumed.objective))];
+    const before = JSON.stringify(runs);
+    const history = engine.savedHandoff(runs, node, {}, binding);
+    const original = history.context;
+    const handoff = {...history, to:node.model, sourceRunId:runs.at(-1).id};
+    const fitted = await engine.fitHandoff(handoff,node,{},'Live current dispatch','',[{name:'relay_workspace'}],{activeGoal:true});
+    const text = fitted.prompt;
+    assert.equal(fitted.continuity.method, 'archived-tool-projection');
+    for (const group of [first, second]) {
+      assert.ok(text.includes(group[0].input));
+      assert.ok(text.includes(group.at(-1).input));
+      assert.ok(text.includes('Work-period report ' + group.at(-2).id.slice('goal-turn-'.length)));
+      assert.ok(!text.includes('Work-period report ' + group[12].id.slice('goal-turn-'.length)));
+    }
+    for (const evidence of [human.input, 'Accepted human clarification.', 'Direction without a recorded acceptance.',
+      first[8].input, retry.input, 'Work-period report separate', 'Work-period report 1-other-task',
+      'Work-period report 4-0', 'Work-period report 1-malformed', '"effectStatus":"UNKNOWN"']) assert.ok(text.includes(evidence), evidence);
+    assert.doesNotMatch(text, /Rejected human clarification/);
+    assert.ok(text.endsWith('Live current dispatch'));
+    assert.equal(await readFile(handoff.archivePath,'utf8'), original);
+    assert.equal(JSON.stringify(runs), before);
+  }
+});
+
+test('a stale or unbound live goal cannot project a different generation’s reports', async () => {
+  const {goalRecoveryHistory} = await import('../lib/goal-history-projection.mjs');
+  const runs = Array.from({length:8}, (_, i) => goalRun(i));
+  const binding = {...runs[0].goalDispatch, generation:3};
+  const current = {id:'goal', generation:3, status:'active', objective};
+  for (const candidate of [undefined, {...current, id:'unrelated'}, {...current, generation:1},
+    {...current, status:'paused'}, {...current, objective:''}]) {
+    assert.equal(goalRecoveryHistory(runs, 'agent', binding, candidate), null);
+  }
+  assert.equal(goalRecoveryHistory(runs, 'agent', {...binding,conversationId:'foreign'}, current), null);
+  assert.equal(goalRecoveryHistory([...runs,runs[0]], 'agent', binding, current), null);
+});
