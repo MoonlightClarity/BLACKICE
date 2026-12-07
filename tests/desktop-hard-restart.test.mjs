@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -266,4 +266,34 @@ test('record-free discovery matches profile and executable, refuses ambiguity, t
   assert.equal(unrelatedApp.exitCode, null, 'unrelated Electron app remains running');
   for (let n = 0; n < 100; n++) { if ((await readFile(path.join(profile, 'events'), 'utf8')).trim().split('\n').length === 3) break; await delay(100); }
   assert.equal((await readFile(path.join(profile, 'events'), 'utf8')).trim().split('\n').length, 3);
+});
+
+test('record-free default-profile discovery never returns the packaged exit observer', { skip: process.platform !== 'win32', timeout: 45000 }, async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'blackice-hard-observer-'));
+  const exe = path.join(dir, 'BLACKICE.exe'), profile = path.join(dir, 'profile');
+  const script = path.join(dir, 'resources', 'app', 'lib', 'desktop-exit-observer.mjs');
+  await mkdir(path.dirname(script), { recursive: true });
+  await copyFile(process.execPath, exe);
+  await writeFile(script, 'setInterval(() => {}, 1000);\n');
+  const children = [];
+  t.after(async () => {
+    await Promise.all(children.map(child => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      const exited = new Promise(resolve => child.once('exit', resolve));
+      child.kill();
+      return exited;
+    }));
+    await removeFixture(dir);
+  });
+  const start = async args => {
+    const child = spawn(exe, args, { windowsHide: true, stdio: 'ignore' });
+    children.push(child);
+    await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
+    return child;
+  };
+  await start([script, '--watch-primary', profile]);
+  const context = { expectedExecutable: exe, defaultProfile: profile };
+  await assert.rejects(discoverWindowsRestartTarget(profile, context), { code: 'DESKTOP_RESTART_HARD_IDENTITY' });
+  const primary = await start(['-e', 'setInterval(() => {}, 1000)']);
+  assert.equal((await discoverWindowsRestartTarget(profile, context)).identity.pid, primary.pid);
 });
