@@ -1,16 +1,16 @@
 {
     "format":  1,
-    "version":  "2.40.130",
+    "version":  "2.40.131",
     "publish":  true,
-    "appFingerprint":  "902fd3decd9dfcd15222954e43cfa3c9a8b1b7c6d348e1c82ec9a9ff84a6162c",
-    "sourceTestReceipt":  "verification/windows-source-publication-2.40.130.json",
+    "appFingerprint":  "aced1d4acb68e89fc67d198f0f81a9e4d05d46aa05609f75e4f921276ecc1af3",
+    "sourceTestReceipt":  "verification/windows-source-publication-2.40.131.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
-                          "reviewedVersion":  "2.40.130",
-                          "reviewedAppFingerprint":  "902fd3decd9dfcd15222954e43cfa3c9a8b1b7c6d348e1c82ec9a9ff84a6162c",
+                          "reviewedVersion":  "2.40.131",
+                          "reviewedAppFingerprint":  "aced1d4acb68e89fc67d198f0f81a9e4d05d46aa05609f75e4f921276ecc1af3",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "Qualified Windows source e2645eaa09e7a0c7ad0ba8aa0cbddd3e1513111f includes v2.40.129, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. Its previously inventoried 65 modified and 24 untracked entries remain intact. The Windows source suite ran 1228 test files with 12639 passes, 0 failures and 2 optional skips."
+                          "note":  "Qualified Windows source 878335a54f64f5f0541ac6929b4bdea9ea84c87c includes v2.40.130, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. Its previously inventoried 65 modified and 24 untracked entries remain intact. The Windows source suite ran 1229 test files with 12647 passes, 0 failures and 2 optional skips."
                       }
 }
