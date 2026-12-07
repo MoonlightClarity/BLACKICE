@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.128 - MiniMax reasoning and account model compatibility
+
+- MiniMax M3 now appears once in the model picker. Choose Off or On in the Reasoning control to use the corresponding MiniMax Code mode. Models that require thinking display On (required). Existing MiniMax conversations keep their model and history.
+- BLACKICE supplies MiniMax Code with the tool names its session actually exposes, so it can call an attached tool directly.
+- Removed the outgoing Antigravity model provider, including its four Hydrogen entries. Live tests reproduced a model-server capacity delay longer than a minute with no tool activity. Saved conversations and the incoming Antigravity MCP connection remain available.
+
 ## BLACKICE 2.40.127 - Desktop crash reports
 
 - Fatal desktop errors now save their message and stack to a local crash report. Renderer and child-process failures record the reason and exit code Electron reported.

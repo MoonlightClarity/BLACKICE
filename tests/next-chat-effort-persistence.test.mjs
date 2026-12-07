@@ -10,6 +10,35 @@ const storage=legacy=>{
   return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};
 };
 
+
+test('MiniMax chat renders binary settings and submits the selected or previously saved native variant', async () => {
+  const {miniMaxPickerRows} = await import('../lib/minimax-account.mjs');
+  const {paintModels} = await import('../public/next/chat/render.mjs');
+  const rows = miniMaxPickerRows({models:[
+    {id:'m:vendor:M3:v:', name:'M3', thinkingMode:'switchable'},
+    {id:'m:vendor:M3:v:thinking', name:'M3 thinking', thinkingMode:'switchable'},
+    {id:'m:vendor:M4:v:thinking', name:'M4', thinkingMode:'forced_on'},
+  ]});
+  const [m3, m4] = rows, legacy = m3.reasoningAliases[0].id;
+  const status = {models:rows, defaultModel:m3.id, nativeAccountIds:['minimax-account']};
+  const ownerDocument = {createElement:() => ({}), createDocumentFragment:() => ({children:[], append(node){this.children.push(node);}})};
+  const effort = {ownerDocument, options:[], replaceChildren(fragment){this.options=fragment.children;}};
+  const drafts = createChatEffortSelection(storage());
+  for (const [rawModel, override, expected] of [[m3.id,'none','none'], [m3.id,'medium','medium'], [legacy,undefined,'medium']]) {
+    if (override) drafts.choose('chat', override); else drafts.clear('chat');
+    const saved=drafts.read('chat', [], status, rawModel);
+    const painted=paintModels({effort}, status, {model:rawModel, effort:saved.effort});
+    assert.equal(painted.selected.model, m3.id);
+    assert.equal(effort.disabled, false);
+    assert.deepEqual(effort.options.map(item=>item.textContent), ['Off','On']);
+    assert.equal(effort.value, expected);
+    assert.equal(chatEffortRequest(saved, status, painted.selected.model), expected);
+  }
+  paintModels({effort}, status, {model:m4.id});
+  assert.equal(effort.disabled,true);
+  assert.deepEqual(effort.options.map(item=>item.textContent), ['On (required)']);
+});
+
 test('new chat captures the concrete effort displayed in its workflow',async()=>{
   const selected=createChatEffortSelection(storage('default')).read('new',[],status,'test');
   assert.equal(selected.effort,'medium');

@@ -60,7 +60,8 @@ test('Config App connections provides dedicated guides, live controls and keyboa
  await until(()=>agy.querySelector('[data-mcp-id="agy"]'));
  assert.equal(agy.hidden,false);assert.equal(mini.hidden,true);assert.equal(d.$('#next-settings-section-apps').getAttribute('aria-selected'),'true');
  assert.deepEqual(JSON.parse(agy.querySelector('pre code').textContent),{mcpServers:{BLACKICE:{serverUrl:current.endpoint}}});
- for(const term of ['Authenticate','https://antigravity.google/oauth-callback','Enter authorization code','A12B34CD','Config → Models → Accounts','Refresh Antigravity models','agy','README.md','blackice_direct_status','quota'])assert.ok(agy.textContent.includes(term),term);
+ for(const term of ['Authenticate','https://antigravity.google/oauth-callback','Enter authorization code','A12B34CD','blackice_direct_status'])assert.ok(agy.textContent.includes(term),term);
+ assert.doesNotMatch(agy.textContent,/Refresh Antigravity models|Use Antigravity models in BLACKICE/);
  assert.equal(agy.querySelector('[data-mcp-id="mini"]'),null);
  await d.$('#next-settings-section-antigravity').dispatch('keydown',{key:'ArrowRight'});
  await until(()=>mini.querySelector('[data-mcp-id="mini"]'));

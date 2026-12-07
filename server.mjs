@@ -1193,11 +1193,8 @@ export async function createHarnessServer(options = {}) {
           return json(res, 200, await runtime.nativeAccounts.refresh('minimax-account'));
         } catch (cause) { return json(res, cause.status || 503, {error:cause.message}); }
       }
-      if (pathname === '/api/providers/gemini-account/models') {
-        if (req.headers['x-blackice-remote'] === '1') return json(res, 403, { error: 'Local account access required.' });
-        if (req.method !== 'POST') return json(res, 405, { error: 'Use POST to refresh account models.' });
-        try { return json(res, 200, await runtime.refreshGoogleAccount()); }
-        catch (error) { return json(res, 503, { error: error.message }); }
+      if (pathname === '/api/providers/gemini-account/models' && !runtime.store?.get('gemini-account')) {
+        return json(res, 410, { error: 'The Antigravity model provider has been retired. Existing conversations remain saved.' });
       }
       if (pathname === '/api/providers/preview') {
         const controller = new AbortController();

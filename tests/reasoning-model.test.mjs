@@ -7,6 +7,24 @@ import {createMissionWorkflow,modelFailure} from '../public/mission-model.mjs';
 import {validateWorkflow} from '../lib/engine.mjs';
 import {providerModelIssues,renderProviderModelRows} from '../public/connections-ui.mjs';
 const status={defaultModel:'deep',models:[{id:'deep',supportedReasoningEfforts:[{reasoningEffort:'max'},{reasoningEffort:'ultra'}]},{id:'fast',displayName:'Fast',supportedReasoningEfforts:['low','medium']}]};
+test('binary reasoning shows Off/On, restores legacy aliases and labels account-required thinking', () => {
+  const base = 'minimax-account::m:provider:M3:v:', alias = base+'thinking';
+  const model = { id:base, reasoningToggle:true, supportsReasoningSelection:true, supportedReasoningEfforts:['none','medium'],
+    defaultReasoningEffort:'none', reasoningAliases:[{id:alias,effort:'medium'}] };
+  const status = {defaultModel:base, models:[model]};
+  assert.deepEqual(reasoningChoices(status,base).map(item => [item.value,item.label,item.available,item.verified]),
+    [['none','Off',true,true],['medium','On',true,true]]);
+  assert.equal(resolveReasoningEffort(status,base,'default'), 'none');
+  assert.equal(resolveReasoningEffort(status,alias,'default'), 'medium');
+  assert.equal(resolveReasoningEffort({...status,defaultModel:alias},'default','default'), 'medium');
+  assert.equal(reasoningSupport(status,alias,'high').available, false);
+  for (const [reasoningDefaultEnabled,label] of [[true,'On (required)'],[false,'Off (not adjustable)']]) {
+    const fixed = {models:[{id:'fixed',supportsReasoningSelection:false,reasoningToggle:true,reasoningDefaultEnabled}]};
+    assert.deepEqual(reasoningChoices(fixed,'fixed').map(item => item.label), [label]);
+    assert.equal(reasoningSupport(fixed,'fixed','none').available, false);
+  }
+});
+
 test('advertised max and ultra are preserved; changing to a narrower model keeps the explicit selection actionable',()=>{
   assert.deepEqual(reasoningChoices(status).map(item=>item.value),['max','ultra']);
   assert.equal(reasoningSupport(status,'deep','ultra').available,true);

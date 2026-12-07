@@ -1,5 +1,5 @@
 import { MODEL_LIMIT_SOURCE_LABELS } from './provider-catalog.mjs';
-import { missingApiModelConnection, readyDisabledProvider } from './provider-availability.mjs';
+import { missingApiModelConnection, readyDisabledProvider, retiredAccountModel } from './provider-availability.mjs';
 
 const knownLimitSource = value => Object.hasOwn(MODEL_LIMIT_SOURCE_LABELS, value);
 const retrievedLimitSource = value => knownLimitSource(value) && value !== 'user-configured';
@@ -127,9 +127,10 @@ export function connectionDefaultModels(status = {}) {
   const selected = status.defaultModelSelection || 'default';
   const seen = new Set(values.map(value => value.value));
   for (const model of status.models || []) {
-    const id = model.id === selected || model.model === selected ? selected : model.id || model.model;
+    const id = model.id === selected || model.model === selected || model.reasoningAliases?.some(alias => alias.id === selected)
+      ? selected : model.id || model.model;
     const native = !String(id).includes('::'), available = typeof model.available === 'boolean' ? model.available : native && codexReady;
-    if (id && !missingApiModelConnection(status, id) && (available || readyDisabledProvider(status, id)) && !/^(?:antigravity|qwen_code)::/.test(id) && !seen.has(id)) { values.push({ value: id, ...(!available ? { disabled: true } : {}), label: `${model.displayName || id}${native && model.hidden === true ? ' · Hidden by Codex' : native && model.source === 'custom' ? ' · Custom model ID' : ''}${native && codexModelLifecycleLabel(model) ? ` · ${codexModelLifecycleLabel(model)}` : ''}` }); seen.add(id); }
+    if (id && !missingApiModelConnection(status, id) && (available || readyDisabledProvider(status, id)) && !retiredAccountModel(status, id) && !seen.has(id)) { values.push({ value: id, ...(!available ? { disabled: true } : {}), label: `${model.displayName || id}${native && model.hidden === true ? ' · Hidden by Codex' : native && model.source === 'custom' ? ' · Custom model ID' : ''}${native && codexModelLifecycleLabel(model) ? ` · ${codexModelLifecycleLabel(model)}` : ''}` }); seen.add(id); }
   }
   if (!seen.has(selected) && missingApiModelConnection(status, selected)) {
     values.push({ value: selected, label: 'API connection removed. Choose a new default.', disabled: true, historical: true });

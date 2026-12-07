@@ -14,7 +14,12 @@ export function reasoningModel(status = {}, selection = 'default') {
   const id = selection === 'default' ? status.defaultModel : selection === 'codex' ? (status.codex || status).defaultModel : selection;
   if (!id) return undefined;
   const models = status.models || [];
-  return models.find(model => model.id === id) || models.find(model => model.model === id);
+  const exact = models.find(model => model.id === id) || models.find(model => model.model === id);
+  if (exact) return exact;
+  for (const model of models) {
+    const alias = model.reasoningAliases?.find(item => item.id === id);
+    if (alias) return {...model, defaultReasoningEffort:alias.effort};
+  }
 }
 
 export function modelReasoningAdjustable(model, providerType = model?.providerType) {
@@ -43,6 +48,8 @@ export function reasoningSelectionSupported(status = {}, selection = 'default') 
 }
 
 function fixedReasoningLabel({ fixed, declared, model }) {
+  if (model?.reasoningToggle && typeof model.reasoningDefaultEnabled === 'boolean')
+    return model.reasoningDefaultEnabled ? 'On (required)' : 'Off (not adjustable)';
   if (fixed) return reasoningLabel(fixed) + ' (fixed)';
   if (model?.reasoningDefaultEnabled === false) return 'Off (not adjustable)';
   return declared ? reasoningLabel(declared) + ' (fixed)' : 'Not adjustable';
@@ -56,6 +63,8 @@ export function resolveReasoningEffort(status = {}, selection = 'default', selec
   if (!capabilities.adjustable) return 'default';
   if (selected != null && selected !== 'default' && selected !== 'inherit') return selected;
   const { levels, declared, model } = capabilities;
+  // A stored MiniMax route can encode a concrete native thinking variant.
+  if (model?.reasoningToggle && declared) return declared;
   const preference = status.runtimeSettings?.defaultEffort;
   if (levels.includes(preference)) return preference;
   if (model?.reasoningDefaultEnabled === false && levels.includes('none')) return 'none';
@@ -63,9 +72,17 @@ export function resolveReasoningEffort(status = {}, selection = 'default', selec
   return levels.includes('medium') ? 'medium' : levels[0];
 }
 
+function effortLabel(model, effort) {
+  if (model?.reasoningToggle) {
+    if (effort === 'none') return 'Off';
+    if (effort === 'medium') return 'On';
+  }
+  return reasoningLabel(effort);
+}
+
 export function defaultReasoningLabel(status = {}, selection = 'default') {
   const capabilities = reasoningCapabilities(status, selection);
-  return capabilities.adjustable ? reasoningLabel(resolveReasoningEffort(status, selection)) : fixedReasoningLabel(capabilities);
+  return capabilities.adjustable ? effortLabel(capabilities.model, resolveReasoningEffort(status, selection)) : fixedReasoningLabel(capabilities);
 }
 
 function supportFor(capabilities, effort) {
@@ -90,7 +107,7 @@ export function reasoningChoices(status = {}, selection = 'default', selected = 
   if (!capabilities.retired && selected && selected !== 'default' && selected !== 'inherit' && !values.includes(selected)) values.push(selected);
   return values.map(value => ({
     value,
-    label: value === 'default' ? fixedReasoningLabel(capabilities) : reasoningLabel(value),
+    label: value === 'default' ? fixedReasoningLabel(capabilities) : effortLabel(capabilities.model, value),
     ...supportFor(capabilities, value),
   }));
 }

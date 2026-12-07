@@ -1,5 +1,5 @@
-import { missingApiModelConnection } from '../../provider-availability.mjs';
-import { reasoningChoices, resolveReasoningEffort, reasoningSupport } from '../../reasoning-model.mjs';
+import { missingApiModelConnection, retiredAccountModel } from '../../provider-availability.mjs';
+import { reasoningChoices, reasoningModel, resolveReasoningEffort, reasoningSupport } from '../../reasoning-model.mjs';
 import { serviceTierSupport } from '../../service-tier-model.mjs';
 import { UNKNOWN_CHAT_MODEL } from './model.mjs';
 import {assertExecutablePlanningMode} from '../../response-cycle-model.mjs';
@@ -32,7 +32,11 @@ function unavailableAccountModel(status, route) {
 }
 export function resolvedDefaultModel(status={}) {
   const saved=typeof status.defaultModel==='string'&&status.defaultModel.trim()&&status.defaultModel!=='default'?status.defaultModel.trim():null;
-  const model=saved&&(status.models||[]).find(item=>(item?.id||item?.model)===saved);
+  const model=saved && reasoningModel(status, saved);
+  if (saved?.startsWith('google-account::') && retiredAccountModel(status, saved)) {
+    const label = 'Antigravity is no longer available. Choose a different default model.';
+    return {id:saved, name:saved, label, available:false, availabilityReason:label};
+  }
   if(missingApiModelConnection(status,saved))return {id:null,name:'',label:'Default API connection removed',available:false,connectionRemoved:true};
   const rejected=unavailableAccountModel(status,saved);
   if (rejected) {
@@ -46,8 +50,9 @@ export function resolvedDefaultModel(status={}) {
 function effectiveOptions(status, raw) {
   const options = normalizeChatOptions(raw);
   const id = options.model === 'default' ? status.defaultModel : options.model;
-  const model = status.models?.find(row => row.id === id);
+  const model = reasoningModel(status, options.model);
   options.effort = resolveReasoningEffort(status, options.model, options.effort);
+  if (options.model !== 'default' && model?.reasoningAliases?.some(alias => alias.id === id)) options.model = model.id;
   if (model?.providerId === 'google-account' && model.supportsReasoningSelection === false) {
     options.serviceTier = 'default';
   }
@@ -56,7 +61,7 @@ function effectiveOptions(status, raw) {
 export function chatOptionChoices(status={},raw={}){
   const selected=effectiveOptions(status,raw);
   const defaultInfo=resolvedDefaultModel(status),localDefault=status.localDefaultModelStatus;
-  const isRetired=id=>/^(?:antigravity|qwen_code)::/.test(id||'') || (id?.startsWith('mistral-vibe::') && !status.providers?.some(p=>p.id==='mistral-vibe'));
+  const isRetired = id => retiredAccountModel(status, id);
   const models=[{id:'default',label:defaultInfo.label,disabled:defaultInfo.connectionRemoved===true||Boolean(defaultInfo.availabilityReason),
     ...(defaultInfo.availabilityReason&&{availabilityReason:defaultInfo.availabilityReason})}];
   for(const item of status.models||[]){
@@ -71,7 +76,7 @@ export function chatOptionChoices(status={},raw={}){
     const old=isRetired(selected.model),removed=missingApiModelConnection(status,selected.model);
     const rejected=unavailableAccountModel(status,selected.model);
     const removedLocal=(status.providers||[]).some(provider=>['llamacpp','ollama','lmstudio'].includes(provider.preset)&&selected.model.startsWith(provider.id+'::'));
-    const provider=selected.model.startsWith('antigravity::')?'Antigravity':selected.model.startsWith('qwen_code::')?'Qwen Code':selected.model.startsWith('mistral-vibe::')?'Mistral Vibe Code':'';
+    const provider=/^(?:antigravity|google-account)::/.test(selected.model)?'Antigravity':selected.model.startsWith('qwen_code::')?'Qwen Code':selected.model.startsWith('mistral-vibe::')?'Mistral Vibe Code':'';
     // A selected *historical* model is retained in the control for an exact
     // label, but is never offered as a new selectable model.
     models.push({id:selected.model,label:old
@@ -98,6 +103,7 @@ export function validateChatOptions(status={},raw={}){
   const selection=effectiveOptions(status,raw);
   if(selection.model===UNKNOWN_CHAT_MODEL)throw Error('This chat has no saved model evidence. Choose a model to continue.');
   const route=selection.model==='default'?status.defaultModel:selection.model;
+  if (retiredAccountModel(status, route)) throw Error('This model provider has been retired. Choose an available model to continue.');
   if(missingApiModelConnection(status,route))throw Error('The API connection was removed. Choose another model.');
   const rejected=unavailableAccountModel(status,route);
   if(rejected)throw Error(rejected.reason);

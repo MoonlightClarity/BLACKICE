@@ -80,13 +80,15 @@ test('engine model changes resume only within a provider and hand actual saved t
 
 test('MiniMax Chat resumes an unchanged model and hands saved history to a different native model', async t => {
   const models = ['m:minimax:MiniMax-M3:v:', 'm:minimax:MiniMax-M3.1-Flash:v:thinking'];
+  const thinkingVariant = models[0] + 'thinking';
   const provider = 'minimax-account';
   const ids = models.map(model => provider + '::' + model);
   const calls = [];
   const account = {
     name: 'MiniMax Code',
-    discover: async () => ({source: 'MiniMax Code', models: models.map(id => ({id, name: id}))}),
-    picker: catalog => catalog.models.map(({id}) => ({id: provider + '::' + id, model: provider + '::' + id, providerId: provider, available: true})),
+    discover: async () => ({source: 'MiniMax Code', models: [...models, thinkingVariant].map(id => ({id, name: id}))}),
+    picker: () => ids.map(id => ({id, model:id, providerId:provider, available:true,
+      ...(id === ids[0] && {reasoningAliases:[{id:provider + '::' + thinkingVariant, effort:'medium'}]})})),
     async run(options) {
       calls.push(options);
       const model = provider + '::' + options.model;
@@ -111,18 +113,25 @@ test('MiniMax Chat resumes an unchanged model and hands saved history to a diffe
   assert.equal(resumed.status, 'completed', resumed.error);
   assert.equal(resumed.modelHandoff, undefined);
   assert.equal(calls[1].threadId, original.nodes.agent.threadId);
-  const next = engine.continueRun(resumed.id, {nodeId: 'agent', message: 'Switch to the new model.', model: ids[1]}, {historyRuns: [original, resumed]});
+  const alias = engine.continueRun(resumed.id, {nodeId:'agent', message:'Use thinking in this session.', model:provider + '::' + thinkingVariant, effort:'medium'}, {historyRuns:[original, resumed]});
+  await engine.executions.get(alias.id);
+  const toggled = engine.getRun(alias.id);
+  assert.equal(toggled.status, 'completed', toggled.error);
+  assert.equal(toggled.modelHandoff, undefined);
+  assert.equal(calls[2].threadId, original.nodes.agent.threadId);
+  assert.equal(calls[2].effort, 'medium');
+  const next = engine.continueRun(toggled.id, {nodeId: 'agent', message: 'Switch to the new model.', model: ids[1]}, {historyRuns: [original, resumed, toggled]});
   await engine.executions.get(next.id);
   const changed = engine.getRun(next.id);
   assert.equal(changed.status, 'completed', changed.error);
   assert.equal(changed.taskId, original.taskId);
   assert.equal(changed.modelHandoff.reason, 'model-change');
   assert.equal(changed.modelHandoff.sourceThreadId, original.nodes.agent.threadId);
-  assert.equal(calls[2].threadId, undefined);
+  assert.equal(calls[3].threadId, undefined);
   assert.notEqual(changed.nodes.agent.threadId, original.nodes.agent.threadId);
-  assert.ok(calls[2].prompt.includes(task));
+  assert.ok(calls[3].prompt.includes(task));
   assert.equal(resumed.nodes.agent.output, 'Native fixture reply 2');
-  assert.ok(calls[2].prompt.includes(resumed.nodes.agent.output));
+  assert.ok(calls[3].prompt.includes(resumed.nodes.agent.output));
 });
 
 test('engine rejects a smaller model window before dispatch without losing the saved conversation', async t => {

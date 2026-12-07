@@ -834,7 +834,7 @@ test('duplicate settings delivery does not prevent a provider visibility respons
   assert.equal(f.$('[data-provider-restore="gateway"]').textContent,'Restore');
 });
 
-test('MiniMax Code loads its native catalog independently of Antigravity and saved API connections',async t=>{
+test('MiniMax Code loads its catalog and retired Antigravity has no account controls',async t=>{
   const catalog=[],refresh=deferred();
   const f=await fixture(t,{wrapped:true,hook:async(call,state)=>{
     if(call.route==='/api/status')return {codex:state.codex,providers:state.providers,subscriptionProviders:catalog};
@@ -848,10 +848,10 @@ test('MiniMax Code loads its native catalog independently of Antigravity and sav
   await f.click('#next-models-tab-accounts');
   const button=f.$('#next-provider-minimax-refresh'),agy=f.$('#next-provider-antigravity-refresh');
   assert.equal(button.textContent,'Refresh MiniMax Code models');
-  assert.match(agy.parentElement.parentElement.textContent,/This provider is experimental/);
+  assert.equal(agy,null);
   assert.equal(f.calls.some(call=>call.route==='/api/providers/minimax-account/models'),false);
   const action=f.click(button);
-  assert.equal(button.disabled,true);assert.equal(agy.disabled,false);
+  assert.equal(button.disabled,true);
   await f.click(button);refresh.resolve();await action;
   assert.equal(button.disabled,false);
   assert.match(button.parentElement.parentElement.textContent,/Models: MiniMax model/);
@@ -860,7 +860,6 @@ test('MiniMax Code loads its native catalog independently of Antigravity and sav
   f.panel.updateStatus({providers:[{id:'minimax-account',name:'Saved API'}],subscriptionProviders:catalog});
   assert.equal(button.disabled,true);assert.match(button.parentElement.parentElement.textContent,/saved API connection uses the ID minimax-account/);
   await f.click(button);assert.equal(f.changed,1);
-  assert.equal(agy.disabled,false);
 });
 
 test('MiniMax full permissions reflect the machine setting and persist only an explicit change',async t=>{

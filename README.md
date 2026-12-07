@@ -115,9 +115,9 @@ Follow the setup guide, copy the exact address BLACKICE displays, and verify a r
 | Direction | Antigravity | MiniMax Code |
 | --- | --- | --- |
 | Use BLACKICE tools in the external app | Open **Config → App connections → Antigravity**. Add its displayed `serverUrl` to your Antigravity MCP configuration and choose **Authenticate**. Match and approve the request in BLACKICE. Paste the separate code from the Google callback page into Antigravity. | Open **Config → App connections → MiniMax Code**. In MiniMax desktop, add a Streamable HTTP server using the displayed URL and scopes. Match and approve the request in BLACKICE, then let the browser return to MiniMax through its local callback. |
-| Use the account’s models inside BLACKICE | Sign in with the local `agy` CLI, then use **Config → Models → Accounts → Refresh Antigravity models**. | Sign in with the standalone `mcode` CLI, then use **Config → Models → Accounts → Refresh MiniMax Code models**. The desktop app’s bundled `mcode-tools` serves a separate purpose. |
+| Use the account’s models inside BLACKICE | Model provider retired. Existing conversations retain their original model attribution. | Sign in with the standalone `mcode` CLI, then use **Config → Models → Accounts → Refresh MiniMax Code models**. The desktop app’s bundled `mcode-tools` serves a separate purpose. |
 
-To check the incoming connection, ask the external app to call `blackice_direct_status` with a fresh nonce and confirm it returns the same value. To check the model account, select its model in a new BLACKICE chat and ask it to find `README.md` in your working folder. A model catalog can load even if the account has exhausted its usage quota.
+To check the incoming connection, ask the external app to call `blackice_direct_status` with a fresh nonce and confirm it returns the same value. To check the MiniMax account, select its model in a new BLACKICE chat and ask it to find `README.md` in your working folder. A model catalog can load even if the account has exhausted its usage quota.
 
 ## Connect GitHub CLI
 

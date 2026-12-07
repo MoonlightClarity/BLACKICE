@@ -64,9 +64,9 @@ async function rejectsBeforeNative(h, options) {
 }
 
 
-test('MiniMax and Antigravity reject unsupported protected modes before account discovery or dispatch', async t => {
+test('native accounts reject unsupported protected modes before account discovery or dispatch', async t => {
   const calls = [];
-  const routes = new Map(['minimax-account', 'google-account'].map(id => [id, {
+  const routes = new Map(['minimax-account', 'fixture-account'].map(id => [id, {
     name:id,
     discover:async () => { calls.push([id, 'discover']); return {source:id, models:[{id:'fixture'}]}; },
     picker:() => [], run:async () => { calls.push([id, 'run']); return {output:'ordinary account result'}; }

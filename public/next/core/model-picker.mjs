@@ -1,10 +1,9 @@
 import { browseModels, groupModels, modelIsDefaultPickerVisible, modelProvider } from '../../model-browser.mjs';
-import { readyDisabledProvider } from '../../provider-availability.mjs';
+import { readyDisabledProvider, retiredAccountModel, retiredAccountProvider } from '../../provider-availability.mjs';
 import { PROVIDER_PRESETS, getProviderPreset } from '../../provider-catalog.mjs';
 
 const PAGE=80;
 const accountModelRoutes=new Map([
-  ['google-account','/api/providers/gemini-account/models'],
   ['minimax-account','/api/providers/minimax-account/models'],
 ]);
 const idOf=model=>model?.value??model?.id??model?.model;
@@ -32,7 +31,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
   const wasHidden=select.hidden;select.hidden=true;
   let opened=false,destroyed=false,models=[],status={},selected=select.value,signature='',expanded=new Map(),hiddenExpanded=false,setupExpanded=false,limits=new Map(),activating=null,activationError='',openRevision=0,unavailable={};
   const providerOptions=()=>({providers:[...(status.providers||[]),...(status.subscriptionProviders||[])],defaultProviderId:'codex'});
-  const hiddenProviders=()=>Array.isArray(status.runtimeSettings?.hiddenModelProviders)?status.runtimeSettings.hiddenModelProviders:[];
+  const hiddenProviders=()=>Array.isArray(status.runtimeSettings?.hiddenModelProviders)?status.runtimeSettings.hiddenModelProviders.filter(id=>!retiredAccountProvider(status,id)):[];
   let pendingAction=false,actionMessage='',visibilityRevision=0;
   const visibilityKey=()=>JSON.stringify([...hiddenProviders()].sort());
   const providerLabel=id=>id==='codex'?'Codex':providerOptions().providers.find(p=>p.id===id)?.name||id;
@@ -177,7 +176,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     const scrollTop=results.scrollTop,scrollLeft=results.scrollLeft;
     // Preserve the exact historical selection in the trigger, but never list
     // a retired native CLI as a new model choice, even with a stale catalog.
-    const selectable=models.filter(model=>modelIsDefaultPickerVisible(model)&&!model.historical&&!/^(?:antigravity|qwen_code)::/.test(model.id));
+    const selectable=models.filter(model=>modelIsDefaultPickerVisible(model)&&!model.historical&&!retiredAccountModel(status,model.id));
     setChildren(results);const filter=options(),entries=browseModels(selectable.filter(model=>!model.alias),filter),allGroups=groupModels(entries,{...providerOptions(),mode:'connection'});
     // A Local shortcut keeps its concrete provider identity and all ordinary
     // visibility, availability, activation and removal checks.
@@ -219,7 +218,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     if(api){
       const shown=new Set(groups.map(group=>group.id)),withModels=new Set(allGroups.map(group=>group.id));
       for(const provider of [{id:'codex',name:'Codex'},...(status.subscriptionProviders||[]),...(status.providers||[])]){
-        if(shown.has(provider.id)||hiddenProviders().includes(provider.id)||!query.every(word=>(providerLabel(provider.id)+' '+provider.id).toLowerCase().includes(word)))continue;
+        if(retiredAccountProvider(status,provider.id)||shown.has(provider.id)||hiddenProviders().includes(provider.id)||!query.every(word=>(providerLabel(provider.id)+' '+provider.id).toLowerCase().includes(word)))continue;
         if(provider.id!=='codex'&&!canRefresh(provider.id)&&!withModels.has(provider.id))continue;
         shown.add(provider.id);const empty=create('div','next-model-picker-empty-provider');empty.append(create('span','',providerLabel(provider.id)),providerActions(provider.id));results.append(empty);
       }

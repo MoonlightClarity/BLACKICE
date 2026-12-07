@@ -1,3 +1,15 @@
+/** Historical subscription IDs can also belong to separately configured API connections. */
+export function retiredAccountProvider(status, id) {
+  return ['antigravity', 'qwen_code'].includes(id) ||
+    (['mistral-vibe', 'google-account'].includes(id) && !status?.providers?.some(provider => provider.id === id));
+}
+
+export function retiredAccountModel(status, modelId) {
+  if (typeof modelId !== 'string') return false;
+  const [provider, model] = modelId.split('::');
+  return Boolean(model) && retiredAccountProvider(status, provider);
+}
+
 /** Credential readiness is separate from the user's enabled/disabled choice. */
 export function providerCredentialsReady(provider) {
   if (typeof provider?.credentialsReady === 'boolean') return provider.credentialsReady;
@@ -5,7 +17,7 @@ export function providerCredentialsReady(provider) {
     || (provider?.headerNames || []).some(name => /^(authorization|api-key|x-api-key)$/i.test(name));
 }
 export function readyDisabledProvider(status, modelId) {
-  if (typeof modelId !== 'string' || /^(?:antigravity|qwen_code)::/.test(modelId)) return null;
+  if (typeof modelId !== 'string' || retiredAccountModel(status, modelId)) return null;
   const delimiter = modelId.indexOf('::');
   if (delimiter < 1) return null;
   const id = modelId.slice(0, delimiter), model = modelId.slice(delimiter + 2);
@@ -35,8 +47,8 @@ export function missingApiModelConnection(status, modelId) {
   if (delimiter < 1) return false;
   const id = modelId.slice(0, delimiter);
   // Ownership survives a cold or failed catalog refresh. Older hosts only list discovered accounts.
-  const nativeAccounts = Array.isArray(status.nativeAccountIds) ? status.nativeAccountIds : ['google-account'];
+  const nativeAccounts = Array.isArray(status.nativeAccountIds) ? status.nativeAccountIds : [];
   if (nativeAccounts.includes(id) || status.subscriptionProviders?.some(provider => provider.id === id)) return false;
-  if (['codex', 'mistral-vibe', 'antigravity', 'qwen_code'].includes(id)) return false;
+  if (id === 'codex' || retiredAccountModel(status, modelId)) return false;
   return !status.providers.some(provider => provider.id === id);
 }

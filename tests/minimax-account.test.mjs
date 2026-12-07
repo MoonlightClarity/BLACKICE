@@ -69,7 +69,7 @@ const permissionDecision = async (wire, id) => {
 test('MiniMax discovers native grouped choices without a prompt and removes its temporary workspace', async () => {
   const wire = peer();
   const catalog = await miniMaxCatalog({open:wire.open,readMetadata:fixtureMetadata});
-  assert.deepEqual(catalog, {source:'MiniMax Code', models:[{id:flash,name:'M3.1-Flash · thinking'}, {id:other,name:'M4'}]});
+  assert.deepEqual(catalog, {source:'MiniMax Code', models:[{id:flash,name:'M3.1-Flash · thinking',thinkingMode:'forced_on'}, {id:other,name:'M4',thinkingMode:'switchable'}]});
   assert.deepEqual(wire.calls.map(row => row.method), ['session/new']);
   assert.deepEqual(wire.calls[0].params.mcpServers, []);
   assert.equal(wire.closed, true);
@@ -100,7 +100,11 @@ test('MiniMax reconciles exact ACP choices with the active account thinking poli
   assert.deepEqual(catalog.models.map(row => row.id), [
     'm:minimax:Flash:v:thinking','m:minimax:M3:v:','m:minimax:M3:v:thinking','m:other%3Ateam:Flash:v:','m:minimax:Flash:u'
   ]);
-  assert.deepEqual(miniMaxPickerRows(catalog).map(row => row.id), catalog.models.map(row => route(row.id)));
+  const picker = miniMaxPickerRows(catalog);
+  assert.deepEqual(picker.map(row => row.id), [route('m:minimax:Flash:v:thinking'),route('m:minimax:M3:v:'),route('m:other%3Ateam:Flash:v:'),route('m:minimax:Flash:u')]);
+  assert.equal(picker[0].reasoningDefaultEnabled, true);
+  assert.equal(picker[1].supportsReasoningSelection, true);
+  assert.equal(picker[2].reasoningDefaultEnabled, false);
   const excluded = new Map(catalog.unavailableModels.map(row => [row.id,row.reason]));
   assert.match(excluded.get('m:minimax:Flash:v:'), /requires thinking/);
   assert.match(excluded.get('m:other%3Ateam:Flash:v:thinking'), /disables thinking/);
@@ -114,6 +118,99 @@ test('MiniMax reconciles exact ACP choices with the active account thinking poli
   const broken = peer();
   await assert.rejects(miniMaxCatalog({open:broken.open,readMetadata:async () => { throw Error('catalog offline'); }}), /catalog offline/);
   assert.equal(broken.closed, true); assert.equal(prompts(broken), 0);
+});
+
+test('M3 reasoning changes the acknowledged ACP choice in the same thread and streams answer chunks', async () => {
+  const standard = 'm:minimax:M3:v:', thinking = standard + 'thinking';
+  const models = [{value:standard,name:'M3'}, {value:thinking,name:'M3 · thinking'}];
+  const catalog = await miniMaxCatalog({open:peer({models}).open,
+    readMetadata:async () => [{providerId:'minimax',modelId:'M3',mode:'switchable'}]});
+  const row = miniMaxPickerRows(catalog)[0];
+  assert.equal(row.id, route(standard));
+  assert.equal(row.displayName, 'M3');
+  const changed = {...catalog,currentModel:thinking,models:[...catalog.models].reverse()};
+  assert.deepEqual(miniMaxPickerRows(changed), [row]);
+  assert.deepEqual(row.supportedReasoningEfforts, ['none','medium']);
+  assert.deepEqual(row.reasoningAliases, [{id:route(thinking),effort:'medium'}]);
+  const wire = peer({models}), events = [];
+  const run = (effort, threadId, model = standard) => runMiniMaxAgent({
+    model, effort, threadId, prompt:'fixture', onEvent:event => events.push(event)
+  }, {open:wire.open, catalog});
+  const start = await run('none');
+  const next = await run('medium', start.threadId);
+  assert.deepEqual(pick(wire, 'model'), [standard, thinking]);
+  assert.equal(next.threadId, start.threadId);
+  assert.equal(next.effort, 'medium');
+  assert.equal(next.model, route(standard));
+  const resumed = await run(undefined, next.threadId);
+  assert.equal(resumed.effort, 'medium');
+  assert.deepEqual(pick(wire, 'model'), [standard, thinking]);
+  const oldThread = await run('default', undefined, thinking);
+  assert.equal(oldThread.effort, 'medium');
+  assert.equal(miniMaxThread(oldThread.threadId).model, thinking);
+  const migrated = await run('none', oldThread.threadId, standard);
+  assert.equal(migrated.threadId, oldThread.threadId);
+  assert.deepEqual(pick(wire, 'model'), [standard, thinking, standard]);
+  assert.equal(prompts(wire), 5);
+  for (const message of events.filter(event => event.type === 'message')) {
+    const chunks = events.filter(event => event.type === 'delta' && event.itemId === message.itemId);
+    assert.equal(chunks.map(event => event.delta).join(''), message.text);
+    assert.equal(message.text, 'fixture response');
+  }
+  await assert.rejects(run('high', start.threadId), /Off and On/);
+  const failed = peer({models,rejectChange:'model'});
+  await assert.rejects(runMiniMaxAgent({model:standard,effort:'medium'}, {open:failed.open,catalog}), /did not confirm/);
+  assert.equal(prompts(failed), 0);
+  const fixed = await miniMaxCatalog({open:peer().open,readMetadata:fixtureMetadata});
+  await assert.rejects(runMiniMaxAgent({model:flash,effort:'none'}, {open:assert.fail,catalog:fixed}), /does not offer/);
+  await assert.rejects(run('medium', oldThread.threadId, other), /different model/);
+});
+
+test('MiniMax tool activity ends the interim message and only the final answer enters review', async () => {
+  const records = [];
+  const wire = peer({onPrompt:async (connection, {prompt}) => {
+    const instructions = prompt[0].text;
+    assert.match(instructions, /fixture\.read = mcp__blackice__blackice_fixture_read_[0-9a-f]{16}/);
+    assert.match(instructions, /MCP descriptor blackice_long_name_[a-z]+_[0-9a-f]{16} on blackice/);
+    const notify = update => connection.emit('notification', {method:'session/update',params:{sessionId,update}});
+    notify({sessionUpdate:'agent_thought_chunk',content:{type:'text',text:'private-thought'}});
+    notify({sessionUpdate:'agent_message_chunk',messageId:'before-tool',content:{type:'text',text:'Using fixture.'}});
+    notify({sessionUpdate:'tool_call',toolCallId:'fixture',kind:'read',title:'private tool argument'});
+    notify({sessionUpdate:'tool_call_update',toolCallId:'fixture',status:'completed',
+      content:[{type:'text',text:'private result'}]});
+  }});
+  const tool = {name:'read',parameters:{type:'object',properties:{}}};
+  const result = await runMiniMaxAgent({model:flash,prompt:'fixture',onEvent:event => records.push(event),onToolCall:assert.fail,
+    dynamicTools:[{type:'namespace',name:'fixture',tools:[tool]}, {...tool,name:'long_name_'+'a'.repeat(70)}],
+    onBeforeFinal:candidate => {
+      assert.equal(candidate.output, 'fixture response');
+      assert.equal(records.filter(event => event.type === 'message' && event.text === 'Using fixture.').length, 1);
+    }
+  }, {open:wire.open});
+  assert.equal(result.output,'fixture response');
+  const commentary = records.find(event => event.text === 'Using fixture.');
+  const final = records.find(event => event.phase === 'final_answer');
+  assert.equal(commentary.phase, 'commentary');
+  assert.notEqual(commentary.itemId, final.itemId);
+  assert.doesNotMatch(JSON.stringify(records), /private-thought|private tool argument|private result/);
+});
+
+test('MiniMax withholds unreviewed answer text and uses a separate item for each final candidate', async () => {
+  const ids = [], events = [];
+  const wire = peer();
+  const result = await runMiniMaxAgent({model:flash, prompt:'fixture', onEvent:event => events.push(event),
+    onBeforeFinal:candidate => {
+      ids.push(candidate.responseId);
+      assert.ok(!events.some(event => event.type === 'delta' || event.type === 'message'));
+      return ids.length === 1 ? {continue:true,prompt:'finish fixture'} : undefined;
+    }
+  }, {open:wire.open});
+  assert.equal(prompts(wire), 2);
+  assert.equal(new Set(ids).size, 2);
+  const answers = events.filter(event => event.type === 'message');
+  assert.equal(answers.length, 1);
+  assert.equal(answers[0].itemId, ids[1]);
+  assert.equal(answers[0].text, result.output);
 });
 
 test('MiniMax prompt requires acknowledged model and permission settings and binds permission requests to the active session', async () => {

@@ -46,7 +46,6 @@ test('models page exposes optional API settings and retains native retirement co
   const settings=await readFile(new URL('../public/next/workspaces/settings.mjs',import.meta.url),'utf8');
   const focus=await readFile(new URL('../public/next/workspaces/settings-subscriptions.mjs',import.meta.url),'utf8');
   const providers=await readFile(new URL('../public/next/workspaces/settings-providers.mjs',import.meta.url),'utf8');
-  const picker=await readFile(new URL('../public/next/core/model-picker.mjs',import.meta.url),'utf8');
   assert.doesNotMatch(settings,/status\.subscriptionFocus===true\s*\?/);
   assert.match(settings,/focus\.createSubscriptionModelSettings/);
   assert.match(focus,/advanced\.setAttribute\('aria-label','API connections'\)/);
@@ -54,5 +53,4 @@ test('models page exposes optional API settings and retains native retirement co
   assert.match(focus,/modelPanels\.get\('api'\)\.append\(advanced\)/);
   assert.match(providers,/<h2>API connections<\/h2>/);
   assert.match(providers,/id="next-provider-new"/);
-  assert.match(picker,/\!\/\^\(\?:antigravity\|qwen_code\)::\//);
 });

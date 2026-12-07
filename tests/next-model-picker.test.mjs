@@ -249,14 +249,19 @@ test('missing API credentials remain diagnosed without enabling a connection or 
 
 const vibeProvider=extra=>({id:'mistral-vibe',name:'Mistral Vibe Code',type:'subscription-cli',installed:true,authenticated:false,available:false,models:[],...extra});
 
-test('Google account rows select exact variants and stale Mistral setup is absent',async t=>{
-  const id='google-account::gemini-3.8-flash-';
-  const rows=['high','medium','low'].map(level=>model(id+level,{providerId:'google-account',displayName:'Gemini '+level,providerType:'subscription-cli',supportsReasoningSelection:false,fixedEffort:level}));
-  const account={id:'google-account',name:'Google account',type:'subscription-cli',available:true,models:rows};
-  const f=fixture(t,{models:rows,selected:rows[0].id,subscriptionProviders:[account,vibeProvider()],onSetupProvider:()=>assert.fail('Retired setup action.')});
-  for(const item of rows){await f.open();await f.query('Gemini');const row=f.rows().find(r=>r.dataset.modelValue===item.id);assert.ok(row);await row.dispatch('click',{},true);assert.equal(f.select.value,item.id);}
-  await f.open();await f.query('Mistral');
+test('cached Hydrogen variants never appear in the grouped picker or as a refreshable account',async t=>{
+  const rows=['low','medium','high','xhigh'].map(level=>model('google-account::gemini-4-hydrogen-'+level,
+    {providerType:'subscription-cli',displayName:'Gemini 4 Hydrogen ('+level+')'}));
+  const account={id:'google-account',name:'Antigravity',type:'subscription-cli',available:true,models:rows};
+  const f=fixture(t,{models:rows,selected:rows[0].id,subscriptionProviders:[account,vibeProvider()],
+    api:assert.fail,onSetupProvider:assert.fail});
+  await f.open();await f.query('Hydrogen');
+  assert.equal(f.rows().some(row=>row.dataset.modelValue.startsWith('google-account::')),false);
+  assert.equal(f.select.value,rows[0].id);
+  await f.query('');
+  assert.equal(f.panel().querySelector('[data-provider-id="google-account"]'),null);
   assert.equal(f.panel().querySelector('[data-model-setup-provider="mistral-vibe"]'),null);
+  assert.deepEqual(f.changes,[]);
 });
 
 test('a deleted API does not appear as a raw-ID group, default or historical model label', async t => {
@@ -372,7 +377,7 @@ test('provider fallback identity changes update grouping and an active provider-
   assert.equal(f.select.value,'default');assert.deepEqual(f.changes,[]);
 });
 
-test('native MiniMax Code, Antigravity, Codex and stored APIs refresh through their own catalog paths',async t=>{
+test('active native accounts and stored APIs refresh through their own catalog paths',async t=>{
   const calls=[];
   const subscriptionProviders=[{id:'minimax-account',name:'MiniMax Code'},{id:'google-account',name:'Antigravity'}];
   const f=fixture(t,{models:[model('google-account::gemini')],modelProviders:providers,subscriptionProviders,
@@ -381,12 +386,11 @@ test('native MiniMax Code, Antigravity, Codex and stored APIs refresh through th
   const refresh=id=>f.panel().querySelectorAll('[data-provider-action="refresh"]').find(node=>node.dataset.providerId===id);
   assert.equal(refresh('minimax-account').getAttribute('aria-label'),'Refresh MiniMax Code');
   await refresh('minimax-account').dispatch('click',{},true);
-  await refresh('google-account').dispatch('click',{},true);
+  assert.equal(refresh('google-account'),undefined);
   await refresh('codex').dispatch('click',{},true);
   await refresh('alpha').dispatch('click',{},true);
   assert.deepEqual(calls,[
     ['/api/providers/minimax-account/models','POST',{}],
-    ['/api/providers/gemini-account/models','POST',{}],
     ['/api/codex/models?refresh=true','GET',undefined,{deadlineMs:120000}],
     ['/api/providers/alpha/models','POST',{refresh:true,pruneUnlisted:true,limit:1},{deadlineMs:120000}],
   ]);

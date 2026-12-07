@@ -130,7 +130,8 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       lastCompaction:saved.lastCompaction,contextOrigin:saved.contextOrigin,target:saved.target,reason:saved.reason,
       busy:state.pending||state.managing,loading:state.loading,readonly:selectedBucket()!=='active'});
   }
-  const currentEffort=()=>effortSelections.read(root(),state.runs,runtimeStatus,state.options.model);
+  // A saved native variant can carry a reasoning choice even when the picker shows its family.
+  const currentEffort=()=>effortSelections.read(root(),state.runs,runtimeStatus,modelSelections.read(root(),state.runs).model);
   const currentServiceTier=()=>tierSelections.read(root(),state.runs,runtimeStatus,state.options.model);
   let modelChoices;
   const refreshChoices=(status=getStatus?.()||runtimeStatus)=>{

@@ -2,7 +2,7 @@ import { connectionDefaultModels } from '../../connection-models.mjs';
 import { createNativeWriteRecovery } from './native-write-recovery.mjs';
 import { createForceRestart } from './settings-restart.mjs';
 import { createGroupedModelPicker } from '../core/model-picker.mjs';
-import { enableProviderForModel } from '../../provider-availability.mjs';
+import { enableProviderForModel, retiredAccountProvider } from '../../provider-availability.mjs';
 import { createContextControls } from '../core/context-controls.mjs';
 import {chatTurnMode} from '../../chat-turn-defaults.mjs';
 import {getProviderPreset} from '../../provider-catalog.mjs';
@@ -209,7 +209,7 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     if(f.subscriptionStatus) {
       const c=status.codex||status;
       const native=[c.connected&&c.authenticated?'Codex: ready':'Codex: connect account',
-        ...(status.subscriptionProviders||[]).filter(provider=>provider.installed===true||provider.authenticated===true).map(provider=>(provider.name||provider.id)+': '+(provider.available===true?'ready':provider.installed!==true?'CLI not installed':provider.authenticated!==true?'sign in required':'refresh connection and models'))];
+        ...(status.subscriptionProviders||[]).filter(provider=>!retiredAccountProvider(status,provider.id)&&(provider.installed===true||provider.authenticated===true)).map(provider=>(provider.name||provider.id)+': '+(provider.available===true?'ready':provider.installed!==true?'CLI not installed':provider.authenticated!==true?'sign in required':'refresh connection and models'))];
       f.subscriptionStatus.textContent=native.join('  ·  ');
     }
     f.status.textContent='BLACKICE '+(status.version||'')+' · '+
