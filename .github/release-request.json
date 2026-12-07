@@ -1,16 +1,16 @@
 {
-    "format":  1,
-    "version":  "2.40.128",
-    "publish":  true,
-    "appFingerprint":  "908c4a4a4609c19d790cbbbc4e4e8e48470bdeaaee7a5ad4649ea8268f90849b",
-    "sourceTestReceipt":  "verification/windows-source-publication-2.40.128.json",
-    "lineageReview":  {
-                          "format":  1,
-                          "acknowledged":  true,
-                          "reviewedVersion":  "2.40.128",
-                          "reviewedAppFingerprint":  "908c4a4a4609c19d790cbbbc4e4e8e48470bdeaaee7a5ad4649ea8268f90849b",
-                          "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
-                          "reviewedOutcome":  "included",
-                          "note":  "Qualified Windows source 834dc110b195e6dd4935335cf7e6e79d5e52a159 includes v2.40.127, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. The canonical checkout retained its previously inventoried 65 modified and 24 untracked entries. The full Windows suite ran 1227 files with 12612 passes, 0 failures and 2 optional skips."
-                      }
+  "format": 1,
+  "version": "2.40.129",
+  "publish": true,
+  "appFingerprint": "6aaf25de34e7fcd1794ac59b936e6b7f4ae66539e9c48bac1cf345824e938b57",
+  "sourceTestReceipt": "verification/windows-source-publication-2.40.129.json",
+  "lineageReview": {
+    "format": 1,
+    "acknowledged": true,
+    "reviewedVersion": "2.40.129",
+    "reviewedAppFingerprint": "6aaf25de34e7fcd1794ac59b936e6b7f4ae66539e9c48bac1cf345824e938b57",
+    "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
+    "reviewedOutcome": "included",
+    "note": "Qualified Windows source fed736173890e55d24a5c94a49f5372e620d136e includes v2.40.128, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. The canonical checkout retained its previously inventoried 65 modified and 24 untracked entries. The combined Windows suite ran 1,227 files with 12,628 passes, zero failures and two optional skips. All 406 focused browser tests passed."
+  }
 }
