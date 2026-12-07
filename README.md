@@ -177,12 +177,6 @@ An `event-*.json` file records a fatal JavaScript error with its available stack
 | Current release changes and verification limits | [Release notes](RELEASE-NOTES.md) |
 | Bundled component attribution | [Third-party notices](THIRD-PARTY-NOTICES.md) |
 
-## Still in active development
-
-On long browsing tasks, agents can revisit a finished page or spend several turns on a control. Work continues on recognizing when a page is finished and making progress across sites.
-
 ## Status and license
-
-A finished model response does not prove that a real-world task succeeded. Check the saved file, destination, or action record when the outcome is uncertain, especially before repeating a submission. Stopping work does not undo actions that already completed.
 
 BLACKICE-authored code is licensed under [Apache-2.0](LICENSE). Third-party components retain their own licenses and notices.
