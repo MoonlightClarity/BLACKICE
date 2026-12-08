@@ -2683,3 +2683,48 @@ test('native discovered identities survive a whole Goal checkpoint without model
  assert.equal(saved.workItems[0].required,undefined);
  assert.equal(goals.view(rootId).observedTargetInventory,undefined,'full internal index is not duplicated in public Goal view');
 });
+
+test('Goal completion accepts sixteen exact URL dispositions in one report without aliasing or numeric key guessing',async t=>{
+ const urls=Array.from({length:16},(_,i)=>'https://records.example.test/record/'+(i+1));
+ const objective='Inspect every listed record.\nGroup A:\n'+urls.slice(0,8).join('\n')+'\nGroup B:\n'+urls.slice(8).join('\n');
+ const {engine,goals}=await fixture(t,async(options,n)=>{
+  const read=JSON.parse((await options.onToolCall({name:'relay_goal',arguments:{action:'read'}})).contentItems[0].text);
+  assert.equal(read.workLedger.requiredRemaining,16);
+  const done=await report(options,'complete',{workItems:urls.map((targetUrl,i)=>({targetUrl,status:i%2?'completed':'excluded',reason:i%2?'Verified fixture receipt.':'Observed exclusion.'}))});
+  assert.equal(done.result.success,true,JSON.stringify(done.result));
+  const state=JSON.parse(done.result.contentItems[0].text);
+  assert.equal(state.workLedger.requiredRemaining,0);
+  assert.equal(state.workLedger.total,16);
+  return output(n);
+ });
+ const root=engine.startRun({workflow:graph(),input:{task:objective,goal:{objective,maxTurns:1}}});
+ await waitFor(()=>goals.view(root.id)?.status==='completed','all sixteen exact URL dispositions accepted');
+ assert.equal(goals.raw(root.id).workItems.length,16);
+ assert.deepEqual(goals.raw(root.id).workItems.map(i=>i.status),urls.map((_,i)=>i%2?'completed':'excluded'));
+});
+
+test('a batch can persist Goal progress and immediately perform the next known read under the same admission',async t=>{
+ let file;
+ const {engine,goals,cwd}=await fixture(t,async(options,n)=>{
+  const invoke=(name,arguments_,callId)=>options.onToolCall({name,arguments:arguments_,callId});
+  const batch=await invoke('relay_batch',{steps:[
+   {id:'checkpoint',tool:'relay_goal',arguments:{action:'progress',summary:'Recorded first group.',evidence:'Observed a prior fixture state.',workItems:[{key:'next',status:'pending',required:true}]}},
+   {id:'next',tool:'relay_workspace',arguments:{action:'read',path:file}}
+  ]},'progress-and-read');
+  assert.equal(batch.success,true,JSON.stringify(batch));
+  const result=JSON.parse(batch.contentItems[0].text);
+  assert.equal(result.steps[0].data.workLedger.requiredRemaining,1);
+  assert.match(result.steps[1].data.content,/Next fixture data/);
+  const view=JSON.parse((await invoke('relay_goal',{action:'read'},'view-after-batch')).contentItems[0].text);
+  assert.equal(view.workLedger.requiredRemaining,1);
+  assert.equal(view.observedTargets.inspected,1);
+  const done=await report(options,'complete',{workItems:[{key:'next',status:'completed',reason:'Read the exact next fixture file.'}]});
+  assert.equal(done.result.success,true,JSON.stringify(done.result));
+  return output(n);
+ });
+ file=path.join(cwd,'next.txt');await writeFile(file,'Next fixture data');
+ const objective='Read the next fixture and report its contents.';
+ const root=engine.startRun({workflow:graph(),input:{task:objective,goal:{objective,maxTurns:1}}});
+ await waitFor(()=>goals.view(root.id)?.status==='completed','batch checkpoint and next operation settled');
+ assert.equal(goals.raw(root.id).workItems[0].status,'completed');
+});

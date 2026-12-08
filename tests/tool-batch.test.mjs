@@ -216,3 +216,22 @@ test('typed bindings cannot override literals or actions, reference future steps
   assert.equal(r.code,'BATCH_ARGUMENTS_INVALID');
  }
 });
+
+test('nonterminal Goal progress can be batched with next known operations but completion and wait remain standalone',async()=>{
+ const {GOAL_TOOL}=await import('../lib/conversation-goals.mjs');
+ const c=[GOAL_TOOL,catalog[0]],d=batchToolForCatalog(c);
+ const steps=[
+  {id:'checkpoint',tool:'relay_goal',arguments:{action:'progress',summary:'Observed the first group.',evidence:'Read the first source.'}},
+  step('next','relay_workspace','read','next.txt')
+ ];
+ const calls=[];
+ const result=await executeToolBatch({arguments:{steps}},{catalog:c,definition:d,dispatch:async call=>{calls.push(call);return ok({observed:true});}});
+ assert.equal(result.success,true,JSON.stringify(result));
+ assert.deepEqual(calls.map(c=>[c.name,c.arguments.action]),[['relay_goal','progress'],['relay_workspace','read']]);
+ const stopped=await executeToolBatch({arguments:{steps}},{catalog:c,definition:d,dispatch:async call=>{assert.equal(call.name,'relay_goal');return {success:false,code:'GOAL_CHANGED',contentItems:[]}}});
+ assert.deepEqual(decode(stopped).remaining,['next']);
+ for(const action of ['complete','wait','reconcile']){
+  const r=await executeToolBatch({arguments:{steps:[steps[1],{id:'control',tool:'relay_goal',arguments:{action}}]}},{catalog:c,definition:d,dispatch:()=>assert.fail('restricted action dispatched')});
+  assert.equal(r.batchValidation.reason,'restricted-action');
+ }
+});

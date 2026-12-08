@@ -523,13 +523,27 @@ test('the reviewed milestone schema preserves the .75 Goal catalog outside its e
   const historySentence='application_history checks exact ATS URLs in the designated read-only history file. ';
   assert.ok(historical.description.includes(historySentence));
   historical.description=historical.description.replace(historySentence,'');
+  // Reverse only the explicit post-.133 work-ledger additions, including
+  // cursors and the changed reporting contract. Preserve the historical hash
+  // assertions for every unrelated field.
+  delete historyFields.workItemsCursor;
+  delete historyFields.observedTargetsCursor;
+  const oldWorkItems=historyFields.workItems;
+  oldWorkItems.maxItems=12;
+  oldWorkItems.description='Optional changes to tracked work. Reuse a stable key for each distinct target. Queue useful alternatives and retain completed, excluded, deferred or uncertain dispositions. Reports do not verify an external outcome.';
+  oldWorkItems.items.required=['key'];
+  delete oldWorkItems.items.properties.required;
+  delete oldWorkItems.items.properties.key.description;
+  delete oldWorkItems.items.properties.reason.description;
+  oldWorkItems.items.properties.targetUrl.description='Exact public URL, when known. Use the same stable item key across reports.';
+  historical.description=historical.description.replace(' workItems records per-target dispositions; read and progress expose the current workLedger.','').replace(' and may include final workItems updates. Unresolved recorded required items prevent a completion claim; optional candidates do not.','.');
   const priorContract=createProviderExecutionContract({dynamicTools:[historical],planningContractVersion:1});
   assert.equal(priorContract.catalogHash,'6be57b50d3a5c1912b3466b2f36f9269eba5516a2466fa3d4c558fae65709c7e',
-    'Removing only the application history addition must reproduce the released .129 catalog.');
+    'Reversing the documented application-history and work-ledger additions must reproduce the released .129 catalog.');
 
   delete historical.inputSchema.properties.scopeRationale;
   delete historical.inputSchema.properties.criteriaEvidence;
-  assert.equal(GOAL_TOOL.inputSchema.properties.workItems.maxItems,12);
+  assert.equal(GOAL_TOOL.inputSchema.properties.workItems.maxItems,32);
   assert.equal(GOAL_TOOL.inputSchema.properties.workItemKey.type,'string');
   delete historical.inputSchema.properties.workItems;
   delete historical.inputSchema.properties.workItemKey;

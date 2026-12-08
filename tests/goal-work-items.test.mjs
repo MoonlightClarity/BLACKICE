@@ -16,7 +16,7 @@ test('work changes are exact, atomic and idempotent; held dispositions survive i
   assert.deepEqual(updateGoalWorkItems(data,[{key:'a',status:'completed'}],{...binding,runId:'later'}),data);
   assert.throws(()=>updateGoalWorkItems(data,[{key:'c',status:'active'},{key:'a',status:'pending'}],binding),/held disposition/);
   assert.equal(data[2].status,'pending');
-  assert.throws(()=>updateGoalWorkItems(data,[{key:'a',targetUrl:b}],binding),/different target/);
+  assert.throws(()=>updateGoalWorkItems(data,[{key:'a',targetUrl:b}],binding),/different items/);
   assert.throws(()=>updateGoalWorkItems(data,[{key:'a'},{key:'a'}],binding),/one disposition/);
   const later={...binding,generation:3,runId:'run-b',at:'2026-01-01T11:00:00Z'};
   const reopened=updateGoalWorkItems(data,[{key:'b',fromStatus:'deferred',status:'active',changeEvidence:'The new invitation arrived.',nextAction:'Review the invitation.'}],later);
@@ -249,7 +249,8 @@ test('an explicit finite address list is seeded before model reports, with origi
  const objective='Process every listed record. Apply the requested criteria and account for exclusions.\nGroup A:\nrecord-a: C:\\Records\\a.txt -> C:\\Receipts\\a.txt\nrecord-b: C:\\Records\\b.txt -> C:\\Receipts\\b.txt\nGroup B:\nhttps://example.test/records/3\nhttps://example.test/records/4';
  const entries=explicitGoalScope(objective);
  assert.equal(entries.length,4);
- assert.deepEqual(entries.map(e=>e.key),['record-a','record-b','owner-scope-6','owner-scope-7']);
+ assert.deepEqual(entries.slice(0,2).map(e=>e.key),['record-a','record-b']);
+ assert.ok(entries.slice(2).every(e=>/^owner-scope-[a-f0-9]{24}-\d+$/.test(e.key)));
  const current={...binding,objective};
  const data=seedExplicitGoalScope([],entries,current);
  assert.equal(goalWorkLedger(data,current).requiredRemaining,4);
@@ -257,7 +258,7 @@ test('an explicit finite address list is seeded before model reports, with origi
  const updated=updateGoalWorkItems(data,[{key:'record-a',status:'completed',reason:'Observed the exact receipt.'},{key:'record-b',status:'excluded',reason:'Source does not qualify.'}],current);
  assert.deepEqual(seedExplicitGoalScope(updated,entries,{...current,generation:2,runId:'resumed'}),updated);
  assert.equal(requiredGoalWorkRemaining(updated,current).length,2);
- assert.throws(()=>updateGoalWorkItems(updated,[{key:'owner-scope-6',required:false,changeEvidence:'Not needed'}],current),/owner-enumerated item/);
+ assert.throws(()=>updateGoalWorkItems(updated,[{key:entries[2].key,required:false,changeEvidence:'Not needed'}],current),/owner-enumerated item/);
  assert.equal(requiredGoalWorkRemaining(updated,{...current,nodeId:'other'}).length,2);
  assert.equal(goalWorkLedger(updated,{...current,nodeId:'other'}).requiredRemaining,2);
  const changed={...current,scope:'changed',generation:3,runId:'revised'};
@@ -283,4 +284,33 @@ test('ordinary references, ambiguous selection, examples, mixed prose, and priva
  const list=explicitGoalScope('Account for every listed resource.\n- https://example.test/a\n- https://example.test/b');
  assert.equal(list.length,2);
  assert.deepEqual(list.map(x=>x.sourceLine),[2,3]);
+});
+
+test('exact owner-listed URLs address existing items without guessing generated keys and preserve all sixteen results',async()=>{
+ const {explicitGoalScope,seedExplicitGoalScope,goalWorkLedger}=await import('../lib/goal-work-items.mjs');
+ const urls=Array.from({length:16},(_,i)=>'https://records.example.test/record/'+(i+1));
+ const objective='Inspect every listed record.\nGroup A:\n'+urls.slice(0,8).join('\n')+'\nGroup B:\n'+urls.slice(8).join('\n');
+ const current={...binding,objective};
+ const scope=explicitGoalScope(objective);
+ const seeded=seedExplicitGoalScope([],scope,current);
+ assert.equal(seeded.length,16);
+ assert.ok(scope.every(i=>/^owner-scope-[a-f0-9]{24}-\d+$/.test(i.key)));
+ const changes=urls.map((targetUrl,i)=>({targetUrl,status:i%2?'completed':'excluded',reason:i%2?'Verified receipt for '+(i+1):'Observed criterion exclusion for '+(i+1)}));
+ const next=updateGoalWorkItems(seeded,changes,current);
+ assert.equal(next.length,16);assert.equal(goalWorkLedger(next,current).requiredRemaining,0);
+ assert.deepEqual(next.map(row=>row.key),seeded.map(row=>row.key));
+ for(let i=0;i<16;i++)assert.equal(next[i].status,changes[i].status);
+ assert.throws(()=>updateGoalWorkItems(seeded,[{key:seeded[0].key,targetUrl:urls[1],status:'completed',reason:'Wrong mapping'}],current),/different items/);
+ assert.throws(()=>updateGoalWorkItems(seeded,[{key:'alias',targetUrl:urls[0],status:'completed',reason:'Alias'}],current),/owner-enumerated identity/);
+ assert.throws(()=>updateGoalWorkItems(seeded,[{targetUrl:'https://records.example.test/unknown',status:'pending'}],current),/matching exactly one/);
+ assert.throws(()=>updateGoalWorkItems(seeded,[changes[0],{...changes[0],key:seeded[0].key}],current),/one disposition per identity/);
+ assert.throws(()=>updateGoalWorkItems(next,[{targetUrl:urls[0],status:'completed',reason:'Receipt'}],current),/fromStatus and changeEvidence/);
+ const correction=updateGoalWorkItems(next,[{targetUrl:urls[0],status:'completed',fromStatus:'excluded',changeEvidence:'The exact target was corrected after checking the original source.',reason:'Observed receipt.'}],current);
+ assert.equal(correction[0].status,'completed');
+ assert.equal(correction[0].previousDisposition.status,'excluded');
+ assert.equal(seeded[0].status,'pending');
+ const duplicateScope=explicitGoalScope('Review every listed record.\nA: '+urls[0]+'\nB: '+urls[0]);
+ const ambiguous=seedExplicitGoalScope([],duplicateScope,current);
+ assert.throws(()=>updateGoalWorkItems(ambiguous,[{targetUrl:urls[0],status:'completed',reason:'Receipt'}],current),/matching exactly one/);
+ assert.equal(updateGoalWorkItems(ambiguous,[{key:'A',targetUrl:urls[0],status:'completed',reason:'Receipt'}],current)[0].status,'completed');
 });
