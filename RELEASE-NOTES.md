@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.138 - Guarded-close integration and complete-source test capacity (qualification candidate)
+
+- Correct the direct BLACKICE browser-action transport to accept an authorized document-bound tab close when both current page identity fields are present; incomplete pairs remain denied before dispatch. The underlying contained browser still refuses stale, pinned or uncertain targets. Align the published help text and reviewed connector catalog tests with this intentional behavior.
+- Increase the **test harness's finite per-file timeout** to accommodate the 255-case contained-browser driver file. This does not alter BLACKICE Goal deadlines or real user action time limits.
+- The preceding 2.40.137 source suite failed its old 120-second per-file cap and detected two stale direct-catalog contract assertions. The failed suite and tested 2.40.137 installer are preserved, not silently reclassified.
+- This distinct version must receive new strict source, installer, simulated end-to-end and isolated Windows installation evidence before public release.
+
 ## BLACKICE 2.40.137 - Reproducible source-bound Windows qualification candidate
 
 - Prepared from a fresh worktree with Git's LF checkout policy explicitly honored. The previous 2.40.136 candidate was source-integrated but its Windows working tree contained 20 extra CRLF bytes in 11 LF-enforced tracked files, including one executable runtime module; this prevented a strict Git byte-provenance receipt.

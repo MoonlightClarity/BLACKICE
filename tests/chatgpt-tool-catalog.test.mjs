@@ -140,8 +140,8 @@ const projectHistoricalBrowserContracts = (tools, canonicalTools) => withoutDesc
       // Review the identity split explicitly; historical snapshots stay unchanged.
       ...[
         { actions: ['take_ownership', 'transfer_ownership', 'debug_reset', 'stop',
-          'navigate', 'select', 'scroll', 'wait', 'interaction'], excluded: [] },
-        { actions: ['tab_mark', 'open', 'back', 'forward', 'reload', 'close',
+          'navigate', 'select', 'scroll', 'wait', 'close', 'interaction'], excluded: [] },
+        { actions: ['tab_mark', 'open', 'back', 'forward', 'reload',
           'folder_create', 'folder_rename', 'folder_close', 'tab_move', 'tab_select',
           'suspend', 'protection'], excluded: ['expectedUrl', 'expectedDocumentId'] },
       ].map(({ actions, excluded }) => ({
@@ -173,7 +173,7 @@ test('canonical direct action groups preserve page identity exclusions and bound
   const identityFree = [
     { action: 'tab_mark', tabId: 'one', inUse: true },
     { action: 'open', url: 'https://example.test/' },
-    ...['back', 'forward', 'reload', 'close'].map(action => ({ action, tabId: 'one' })),
+    ...['back', 'forward', 'reload'].map(action => ({ action, tabId: 'one' })),
     { action: 'folder_create', name: 'Reviewed folder' },
     { action: 'folder_rename', folderId: 'folder-one', name: 'Reviewed folder' },
     { action: 'folder_close', folderId: 'folder-one' },
@@ -188,6 +188,23 @@ test('canonical direct action groups preserve page identity exclusions and bound
     for (const fields of [{ expectedUrl: identity.expectedUrl }, { expectedDocumentId: identity.expectedDocumentId }, identity])
       assert.equal(validDirectArguments({ ...args, ...fields }, schema), false, input.action + ' rejects page identity');
   }
+  // Guarded close was added after the frozen catalog snapshot. A plain
+  // tab-ID close remains valid; paired observed URL/document identity is
+  // accepted and enforced before dispatch, including page-change rejection
+  // in the contained driver.
+  const plainClose = { ...common, action: 'close', tabId: 'one' };
+  const guardedClose = { ...plainClose, ...identity };
+  assert.equal(validDirectArguments(plainClose, schema), true, 'plain tab-ID close remains admitted');
+  assert.equal(validDirectArguments(guardedClose, schema), true, 'current document-bound close is exposed in the catalog');
+  assert.doesNotThrow(() => execution.validateAction('blackice_browser_action', plainClose));
+  assert.doesNotThrow(() => execution.validateAction('blackice_browser_action', guardedClose));
+  for (const partialIdentity of [{ expectedUrl: identity.expectedUrl }, { expectedDocumentId: identity.expectedDocumentId }]) {
+    assert.throws(() => execution.validateAction('blackice_browser_action', { ...plainClose, ...partialIdentity }),
+      { code: 'DIRECT_REQUEST_INVALID' }, 'guarded close requires both current document guards');
+  }
+  assert.throws(() => execution.validateAction('blackice_browser_action',
+    { ...guardedClose, tabId: undefined }), { code: 'DIRECT_REQUEST_INVALID' });
+
   const ownership = ['take_ownership', 'transfer_ownership'].map(action => ({
     ...common, action, tabId: 'one', ...identity,
   }));

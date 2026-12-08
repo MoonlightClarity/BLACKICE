@@ -25,8 +25,12 @@ console.log('Source fixture environment: '+JSON.stringify(temporaryEnvironment))
 await fs.writeFile(path.join(output,'inventory.json'),JSON.stringify({startedAt,appFingerprint:fingerprint,...before,testFiles:files},null,2));
 // Windows native compiler/process fixtures share runner resources. The matched
 // affected-file run passed 136/136 serially but timed out twice at four workers.
-// Keep all assertions and production deadlines; isolate file execution instead.
-const stream=run({files:files.map(f=>path.join(root,f)),concurrency:1,timeout:120000});
+// A single browser-contained-driver.test.mjs file now contains 255 top-level
+// tests; its cumulative execution can exceed the old 120-second per-file cap,
+// despite the previously timed-out individual scenario passing in isolation.
+// Preserve serial execution and a finite per-file 10-minute upper bound.
+// This test watchdog does NOT alter BLACKICE Goal or user deadline enforcement.
+const stream=run({files:files.map(f=>path.join(root,f)),concurrency:1,timeout:600000});
 let observedPasses=0;
 const active=new Map();
 stream.on('test:dequeue',event=>{if(event.nesting===0)active.set(event.name,Date.now());});
