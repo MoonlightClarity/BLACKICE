@@ -148,7 +148,10 @@ test('an automatic objective continues a live embedded form across sequential ed
   f.second.value='Complete';
   await f.observe('fill',{ref:f.second.ref,text:'Complete'});
   assert.equal(second.isStillAdmitted(),false);
-  assert.equal(review.beforeFinal({turnId:'done',output}),null,'A submit control alone gives no form review');
+  const submitCheckpoint=review.beforeFinal({turnId:'done',output});
+  assert.equal(submitCheckpoint?.isStillAdmitted(),true,'Final field edit is a checkpoint, not a reason to restart before submit');
+  assert.match(submitCheckpoint.prompt,/checkpoint, not a handoff/);
+  assert.equal(review.beforeFinal({turnId:'no-new-input',output}),null,'An unchanged form cannot cause unbounded retries');
 });
 
 test('embedded controls do not authorize input, bypass a handoff or imply ownership across frames', async()=>{
@@ -381,7 +384,7 @@ test('method and tab setup give an unqueued job search one concrete discovery op
     assert.equal(result.success,true);
     assert.equal(f.run.goalEvidence.at(-1).kind,'tool_executed_unverified');
     const review=controller.beforeFinal(final('operation-'+i));
-    assert.equal(Boolean(review?.isStillAdmitted()),i<2,'distinct operations can continue up to the existing ceiling');
+    assert.equal(Boolean(review?.isStillAdmitted()),true,'distinct operations remain on the automatic session beyond three continuations');
     assert.equal(controller.beforeFinal(final('same-operation-'+i)),null);
   }
   assert.deepEqual(executed,['fill','select','upload']);
@@ -420,14 +423,10 @@ test('an automatic objective can execute its concrete next step after a changed 
   const controller=f.bind();
   assert.equal(controller.beforeFinal(progress('unchanged')),null);
   f.run.goalEvidence.push(fresh);
-  for(const output of [
-    'I will continue watching for changes.',
-    'I will check the next source after the owner confirms.',
-    'The page says “I will inspect the next source.”',
-    'The source remains unfinished.',
-  ]) assert.equal(controller.beforeFinal({turnId:'passive',output}),null,output);
-  const change=controller.beforeFinal(progress('observed'));
+  assert.equal(controller.beforeFinal({turnId:'owner-handoff',output:'I will check the next source after the owner confirms.'}),null);
+  const change=controller.beforeFinal({turnId:'observed',output:'The source remains unfinished.'});
   assert.equal(change?.isStillAdmitted(),true);
+  assert.match(change.prompt,/checkpoint, not a handoff/);
   assert.equal(controller.beforeFinal(progress('same')),null);
   f.run.goalEvidence.push(observed('third'));
   assert.equal(controller.beforeFinal(progress('next'))?.continue,true);
@@ -765,4 +764,56 @@ test('a scroll rejected before tab selection only gets an inventory when native 
   assert.equal(f.bind().beforeFinal({turnId:'missing-input-flag'}),null);
   await f.fail(args,{...f.tabError,inputDispatched:false});
   assert.match(f.bind().beforeFinal({turnId:'no-input'})?.prompt||'',/"action":"tabs","browser":"relay"/);
+});
+
+
+test('automatic Goal keeps one native thread across eight status-only checkpoints, then honors completion',async()=>{
+  const f=fixture('objective');
+  f.run.goal.automatic=true;
+  f.run.goalDispatch={conversationId:'t',goalId:'g',generation:2,epoch:0};
+  const review=f.bind();
+  const starts=[],events=[];
+  const native={threadId:'one-live-session',turnId:'initial',pendingDirections:[],
+    toolController:new AbortController(),finalMessageEvents:[],usage:{},
+    completedReviewTurns:new Set(),messages:new Map(),contextPrompt:'Work through every requested item.',
+    turnOptions:{},onBeforeFinal:candidate=>review.beforeFinal(candidate)};
+  const runtime={_emitRun:(_state,event)=>events.push(event.type),
+    _finalOutput:state=>state.finalMessageEvents[0]?.text||'',
+    _flushPendingDirections:async()=>{},
+    _request:async(method,args)=>{starts.push([method,args.threadId]);return {turn:{id:'segment-'+starts.length}};},
+    _finish:()=>events.push('settled')};
+  for(let i=0;i<8;i++){
+    f.run.goalEvidence.push(observed('distinct-operation-'+i));
+    native.finalMessageEvents=[{type:'message',text:'Checked item '+i+'.'}];
+    await CodexRuntime.prototype._reviewFinal.call(runtime,native);
+    assert.equal(starts.length,i+1,'Status-only checkpoint '+i+' must not settle a running automatic Goal');
+    assert.equal(events.includes('settled'),false);
+  }
+  assert.deepEqual(starts,Array.from({length:8},()=>['turn/start','one-live-session']));
+  f.run.goalCompletion={goalId:f.goal.id,generation:f.goal.generation};
+  native.finalMessageEvents=[{type:'message',text:'All eight items completed.'}];
+  await CodexRuntime.prototype._reviewFinal.call(runtime,native);
+  assert.equal(starts.length,8);
+  assert.equal(events.at(-1),'settled');
+});
+
+test('automatic session yields on an unchanged checkpoint and honors live deadline and steering',()=>{
+  for(const control of ['stalled','deadline','steer','uncertain']){
+    const f=fixture('objective');f.run.goal.automatic=true;
+    f.run.goalDispatch={conversationId:'t',goalId:'g',generation:2,epoch:0};
+    const controller=f.bind();
+    f.run.goalEvidence.push(observed('new'));
+    const admitted=controller.beforeFinal({turnId:'first',output:'Inspected one item.'});
+    assert.ok(admitted?.isStillAdmitted(),control);
+    if(control==='stalled'){
+      assert.equal(controller.beforeFinal({turnId:'again',output:'Inspected one item.'}),null);
+    }else{
+      if(control==='deadline') f.goal.deadlineAt=new Date(f.now).toISOString();
+      if(control==='steer') f.goals.invalidate('t');
+      if(control==='uncertain') f.run.nodes.agent.nativeWriteUncertain=[{writeId:'unknown'}];
+      assert.equal(admitted.isStillAdmitted(),false,control);
+      f.run.goalEvidence.push(observed('another'));
+      assert.equal(controller.beforeFinal({turnId:'next',output:'Inspected another item.'}),null,control);
+    }
+  }
 });
