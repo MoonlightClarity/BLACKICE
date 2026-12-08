@@ -28,6 +28,12 @@ test('one model call performs multiple real dispatches, binds observed data, and
  assert.equal(new Set(calls.map(c=>c.callId)).size,3);
  assert.deepEqual(receipts.map(r=>r.id),calls.map(c=>c.callId));
 });
+test('batch instructions select short operational batches without forcing bulky Goal reports into nesting',()=>{
+  assert.match(spec.description,/Prefer small, clearly typed batches/);
+  assert.match(spec.description,/report it directly before the next operations batch/);
+  assert.match(spec.description,/Proactively execute known multi-step operations/);
+});
+
 test('serialized JSON step arrays are validated and run; unparseable or unsafe strings never dispatch',async()=>{
   const calls=[];
   const valid=[step('a','relay_workspace','read','fixture-a'),step('b','relay_workspace','read','fixture-b')];
