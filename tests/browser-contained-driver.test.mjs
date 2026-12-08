@@ -5817,3 +5817,20 @@ test('workspace deadline reports a known-tab navigation only after native dispat
     }
   });
 });
+
+test('document-bound agent cleanup cannot close a changed, pinned or uncertain page',async t=>{
+ const {driver}=await fixture(t);await driver.init();
+ const owner=taskOwner('temporary-inspect');
+ const p=await driver.perform({action:'open',url:'https://example.test/catalog'},{owner});
+ const tab=driver.tabs.get(p.tabId);
+ const request={action:'close',tabId:p.tabId,expectedUrl:p.url,expectedDocumentId:p.documentId};
+ await assert.rejects(driver.perform({...request,expectedDocumentId:'stale'},{owner}),{code:'BROWSER_CLEANUP_STALE_TARGET',actionDispatched:false});
+ assert.ok(driver.tabs.has(p.tabId));
+ tab.userPinned=true;
+ await assert.rejects(driver.perform(request,{owner}),{code:'BROWSER_CLEANUP_PROTECTED',actionDispatched:false});
+ tab.userPinned=false;tab.adoptionUncertainEffects=true;
+ await assert.rejects(driver.perform(request,{owner}),{code:'BROWSER_CLEANUP_PROTECTED',actionDispatched:false});
+ tab.adoptionUncertainEffects=false;
+ await driver.perform(request,{owner});
+ assert.ok(!driver.tabs.has(p.tabId));
+});

@@ -233,3 +233,93 @@ test('native button combobox is an option field, and a failed hydration read can
   const failed=await inspectBrowserPage({tabId:'tab'},{browserCall:async()=>++n===1?native(shell):{success:false,code:'NATIVE_LOST'}});
   assert.equal(failed.code,'NATIVE_LOST');assert.equal(n,2);assert.equal(JSON.parse(failed.contentItems[0].text).nextCall.tabId,'tab');
 });
+
+test('a freshly opened page recovers one changed document on the same tab without another navigation',async()=>{
+ const calls=[];
+ const next={...page,documentId:'tab:5',url:'https://example.test/redirected',frames:[{...frame,text:'New document evidence'}]};
+ const r=await inspectBrowserPage({url:page.url},{browserCall:async a=>{
+  calls.push(a);
+  if(a.action==='tabs')return native({tabs:[]});
+  if(a.action==='open')return native(page);
+  if(a.expectedDocumentId)return failure('BROWSER_READ_TARGET_CHANGED');
+  assert.equal(a.tabId,page.tabId);assert.equal(a.url,undefined);
+  return native(next);
+ }});
+ assert.equal(r.success,true,JSON.stringify(r));
+ assert.deepEqual(calls.map(a=>a.action),['tabs','open','snapshot','snapshot']);
+ assert.equal(body(r).url,next.url);assert.equal(body(r).documentId,next.documentId);
+ assert.equal(body(r).inspectionRecovery[0].code,'BROWSER_READ_TARGET_CHANGED');
+ assert.ok(body(r).records.some(row=>row.text==='New document evidence'));
+});
+test('newly opened hydration can recover a replaced document once but never read another tab',async()=>{
+ const next={...readyForm,documentId:'tab:5'};
+ for(const other of [false,true]){
+  let reads=0,opens=0;
+  const r=await inspectBrowserPage({url:page.url},{browserCall:async a=>{
+   if(a.action==='tabs')return native({tabs:[]});
+   if(a.action==='open'){opens++;return native(shell);}
+   reads++;
+   if(reads===1)return native(shell);
+   if(reads===2)return failure('BROWSER_READ_TARGET_CHANGED');
+   return native(other?{...next,tabId:'other'}:next);
+  }});
+  assert.equal(opens,1);assert.equal(reads,3);assert.equal(r.success,!other);
+  if(!other){assert.equal(body(r).documentId,next.documentId);assert.equal(body(r).inspectionRecovery[0].stage,'hydration');}
+ }
+});
+test('fresh-open recovery is bounded and never replaces an explicit old-document assertion',async()=>{
+ for(const explicit of [false,true]){
+  const calls=[];
+  const args=explicit?{tabId:page.tabId,expectedUrl:page.url,expectedDocumentId:page.documentId}:{url:page.url};
+  const result=await inspectBrowserPage(args,{browserCall:async a=>{
+   calls.push(a);
+   if(a.action==='tabs')return native({tabs:[]});
+   if(a.action==='open')return native(page);
+   return failure('BROWSER_READ_TARGET_CHANGED');
+  }});
+  assert.equal(result.code,'BROWSER_READ_TARGET_CHANGED');
+  assert.equal(calls.length,explicit?1:4);
+  assert.equal(calls.filter(a=>a.action==='open').length,explicit?0:1);
+ }
+});
+const temporaryPage={...page,pageCleanup:{closeCall:{action:'close',browser:'relay',tabId:page.tabId}},frames:[{...frame,elements:[{tag:'a',role:'link',name:'Observed destination',href:'https://example.test/item',ref:'live-link'}]}]};
+test('temporary URL inspection returns observed evidence and verifies release of only its newly opened tab',async()=>{
+ const calls=[];
+ const result=await inspectBrowserPage({url:page.url,temporary:true},{browserCall:async a=>{
+  calls.push(a);
+  if(a.action==='tabs')return native({tabs:[]});
+  if(a.action==='close'){
+   assert.deepEqual(a,{action:'close',browser:'relay',tabId:page.tabId,expectedUrl:page.url,expectedDocumentId:page.documentId,observationReceipt:page.observationReceipt});
+   return native({closeReceipt:{tabId:page.tabId,verifiedAbsent:true}});
+  }
+  return native(temporaryPage);
+ }});
+ const view=body(result);
+ assert.equal(result.success,true);
+ assert.deepEqual(calls.map(a=>a.action),['tabs','open','snapshot','close']);
+ assert.equal(view.retention.state,'closed');assert.equal(view.tabId,undefined);assert.equal(view.formCall,undefined);
+ assert.ok(view.records.some(row=>row.href==='https://example.test/item'));
+ assert.doesNotMatch(JSON.stringify(view.records),/live-link/);
+});
+test('temporary inspection retains prior tabs, forms, partial capture and missing native cleanup proof',async()=>{
+ for(const kind of ['prior','form','partial','missing']){
+  const calls=[];
+  const result=await inspectBrowserPage({url:page.url,temporary:true},{browserCall:async a=>{
+   calls.push(a);
+   if(a.action==='tabs')return native({tabs:kind==='prior'?[identity]:[]});
+   assert.notEqual(a.action,'close');
+   if(kind==='form')return native({...temporaryPage,frames:readyForm.frames});
+   if(kind==='partial')return native({...temporaryPage,frames:[{...frame,truncated:true}]});
+   return native(kind==='missing'?page:temporaryPage);
+  }});
+  assert.equal(result.success,true,kind);assert.equal(body(result).retention.state,'kept',kind);
+  if(kind==='prior')assert.ok(!calls.some(a=>a.action==='open'));
+ }
+});
+test('temporary inspection exposes unverified cleanup separately from its preserved observations',async()=>{
+ const r=await inspectBrowserPage({url:page.url,temporary:true},{browserCall:async a=>
+   a.action==='tabs'?native({tabs:[]}):a.action==='close'?failure('BROWSER_CLEANUP_STALE_TARGET'):native(temporaryPage)});
+ assert.equal(r.success,false);assert.equal(r.code,'BROWSER_CLEANUP_STALE_TARGET');
+ assert.equal(body(r).retention.state,'close-unconfirmed');
+ assert.ok(body(r).records.some(row=>row.href==='https://example.test/item'));
+});

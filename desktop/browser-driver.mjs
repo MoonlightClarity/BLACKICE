@@ -3663,7 +3663,23 @@ export class ElectronBrowserDriver extends EventEmitter {
     else this.activeTab = tab.id;
     if (args.action === 'tab_select') { this.persist(); this.emit('changed'); return this.savedStatus(); }
     if (source === 'user' && tab.owner && ['navigate', 'click', 'fill', 'type', 'select', 'press', 'scroll', 'upload', 'interaction', 'back', 'forward', 'reload'].includes(args.action)) tab.userPinned = true;
-    if (args.action === 'close') { if (recoveryInput) await recoveryInput({ signal, prepared: true }); if(source!=='user'||protectInUse)assertTabNotInUse(tab); this.closeTab(tab); return this.savedStatus(); }
+    if (args.action === 'close') {
+      if (recoveryInput) await recoveryInput({ signal, prepared: true });
+      if(source!=='user'||protectInUse)assertTabNotInUse(tab);
+      if(source==='agent'&&(args.expectedUrl!==undefined||args.expectedDocumentId!==undefined)){
+        // A compound inspection releases only its exact just-observed document.
+        // The check and close are synchronous: a new document or user interaction
+        // cannot be retired by a stale cleanup intent.
+        if(!args.expectedUrl||!args.expectedDocumentId||this.tabURL(tab)!==args.expectedUrl||inputDocumentId(tab)!==args.expectedDocumentId)
+          throw Object.assign(capacityError('The requested close target changed document identity.','BROWSER_CLEANUP_STALE_TARGET'),{actionDispatched:false,inputDispatched:false});
+        const reason=this.cleanupRuntimeReason(tab) ||
+          (tab.adoptionUncertainEffects||tab.inheritedEffects?.uncertain||tab.externalHandoff||tab.humanSurface||
+            [...this.tabs.values()].some(child=>child.parentTabId===tab.id)?'This page has protected or dependent work.':null);
+        if(reason)throw Object.assign(capacityError(reason,'BROWSER_CLEANUP_PROTECTED'),{actionDispatched:false,inputDispatched:false});
+        cancel(signal);
+      }
+      this.closeTab(tab);return this.savedStatus();
+    }
     if (args.action === 'navigate') browserURL(args.url);
     const cancelledAuthentication = ['navigate', 'reload', 'back', 'forward'].includes(args.action) && this.cancelAuthentication(tab);
     if (cancelledAuthentication) tab.window?.webContents.stop?.();
