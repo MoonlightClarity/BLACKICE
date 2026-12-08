@@ -28,6 +28,22 @@ test('one model call performs multiple real dispatches, binds observed data, and
  assert.equal(new Set(calls.map(c=>c.callId)).size,3);
  assert.deepEqual(receipts.map(r=>r.id),calls.map(c=>c.callId));
 });
+test('serialized JSON step arrays are validated and run; unparseable or unsafe strings never dispatch',async()=>{
+  const calls=[];
+  const valid=[step('a','relay_workspace','read','fixture-a'),step('b','relay_workspace','read','fixture-b')];
+  const dispatch=async call=>{calls.push(call);return ok({target:call.arguments.target});};
+  const invokeSerialized=steps=>executeToolBatch({name:'relay_batch',arguments:{steps}},{catalog,definition:spec,dispatch});
+  const accepted=await invokeSerialized(JSON.stringify(valid));
+  assert.equal(accepted.success,true,JSON.stringify(accepted));
+  assert.deepEqual(calls.map(c=>c.arguments.target),['fixture-a','fixture-b']);
+  for(const steps of ['not json','{}','"hello"',JSON.stringify([step('a','relay_workspace','read','fixture'),step('a','relay_workspace','read','again')]),'x'.repeat(120000)]){
+    const before=calls.length;
+    const result=await invokeSerialized(steps);
+    assert.equal(result.success,false);
+    assert.equal(calls.length,before,'preflight must never dispatch a malformed serialized array');
+  }
+});
+
 test('not attached tools and duplicate IDs are rejected before dispatch',async()=>{
  for(const steps of [
   [step('a','relay_workspace','read','x'),step('b','relay_credentials','read','x')],
