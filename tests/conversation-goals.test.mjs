@@ -2574,3 +2574,63 @@ test('completion rejects known unresolved required work, persists final changes 
  assert.equal(rows.filter(i=>i.required&&i.status==='completed').length,2);
  assert.equal(conversations.states[root.id].goal.status,'completed');
 });
+
+test('owner-enumerated scope survives an empty agent ledger and blocks omitted-target completion before any work',async t=>{
+ const objective='Process every listed record, reporting exclusions or observed results.\nA: https://records.example.test/items/a\nB: https://records.example.test/items/b\nC: https://records.example.test/items/c';
+ const {engine,goals,conversations}=await fixture(t,async(options,n)=>{
+  const read=async()=>JSON.parse((await options.onToolCall({name:'relay_goal',arguments:{action:'read'}})).contentItems[0].text);
+  const initial=await read();
+  assert.equal(initial.workLedger.total,3);
+  assert.equal(initial.workLedger.requiredRemaining,n===1?3:1);
+  assert.match(options.developerInstructions,/already seeded as required accounting identities/);
+  if(n===1){
+   const empty=await report(options,'complete');
+   assert.equal(empty.result.code,'GOAL_REQUIRED_WORK_REMAINS');
+   assert.equal(JSON.parse(empty.result.contentItems[0].text).workLedger.requiredRemaining,3);
+   const partial=await report(options,'complete',{workItems:[
+    {key:'A',status:'completed',reason:'A destination receipt observed.'},
+    {key:'B',status:'excluded',reason:'B does not meet owner conditions.'}
+   ]});
+   assert.equal(partial.result.code,'GOAL_REQUIRED_WORK_REMAINS');
+   assert.equal(JSON.parse(partial.result.contentItems[0].text).workLedger.items[0].key,'C');
+  }else{
+   const done=await report(options,'complete',{workItems:[{key:'C',status:'completed',reason:'C destination receipt observed.'}]});
+   assert.equal(done.result.success,true,JSON.stringify(done.result));
+  }
+  return output(n);
+ });
+ const root=engine.startRun({workflow:graph(),input:{task:objective,goal:{objective,maxTurns:2}}});
+ await waitFor(()=>goals.view(root.id)?.status==='completed','seeded scope fully accounted for');
+ const rows=conversations.states[root.id].goal.workItems;
+ assert.deepEqual(rows.map(i=>[i.key,i.status]),[['A','completed'],['B','excluded'],['C','completed']]);
+ assert.ok(rows.every(i=>i.ownerScope?.source==='owner-explicit-list'));
+});
+
+for(const mode of ['objective','manual'])test('owner scope is rebuilt for a revised objective or completion mode without carrying stale pending targets ('+mode+')',async t=>{
+ const original='Process every listed record.\nA: https://records.example.test/a\nB: https://records.example.test/b';
+ const revised='Process every listed record.\nC: https://records.example.test/c\nD: https://records.example.test/d';
+ const {engine,goals}=await fixture(t,async(options,n)=>{
+  const read=await options.onToolCall({name:'relay_goal',arguments:{action:'read'}});
+  const view=JSON.parse(read.contentItems[0].text);
+  if(n===1){
+   if(mode==='objective'){
+    assert.equal(view.workLedger.requiredRemaining,2);
+    const result=await report(options,'progress',{workItems:[{key:'A',status:'completed',reason:'Observed the requested result for A.'}]});
+    assert.equal(result.result.success,true);
+   }else assert.equal(view.workLedger,undefined);
+  }else{
+   const keys=mode==='objective'?['C','D']:['A','B'];
+   assert.equal(view.workLedger.requiredRemaining,2);
+   assert.deepEqual(view.workLedger.items.map(i=>i.key),keys);
+   const result=await report(options,'complete',{workItems:keys.map(key=>({key,status:'completed',reason:'Observed requested result for '+key+'.'}))});
+   assert.equal(result.result.success,true,JSON.stringify(result.result));
+  }
+  return output(n);
+ });
+ const root=engine.startRun({workflow:graph(),input:{task:original,goal:{objective:original,completionMode:mode,maxTurns:1}}});
+ await waitFor(()=>goals.view(root.id)?.status==='budget_exhausted','first finite work period settled');
+ await goals.control(root.id,{action:'update',...(mode==='objective'?{objective:revised}:{completionMode:'objective'})});
+ await goals.control(root.id,{action:'resume'});
+ await waitFor(()=>goals.view(root.id)?.status==='completed','owner-revised scope completed');
+ if(mode==='objective')assert.equal(goals.raw(root.id).workItems.find(i=>i.key==='A').status,'completed','historical old outcome preserved');
+});

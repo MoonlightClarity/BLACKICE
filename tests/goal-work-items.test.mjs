@@ -243,3 +243,44 @@ test('a shared concrete checkpoint supplies completion reasons without duplicati
  assert.equal(data[0].status,'pending');
  assert.equal(updateGoalWorkItems(data,[{key:'a',status:'completed',changeEvidence:'Actual result for A'}],binding)[0].reasonBasis,'item-change-evidence');
 });
+
+test('an explicit finite address list is seeded before model reports, with original labels and group boundaries',async()=>{
+ const {explicitGoalScope,seedExplicitGoalScope,goalWorkLedger,requiredGoalWorkRemaining}=await import('../lib/goal-work-items.mjs');
+ const objective='Process every listed record. Apply the requested criteria and account for exclusions.\nGroup A:\nrecord-a: C:\\Records\\a.txt -> C:\\Receipts\\a.txt\nrecord-b: C:\\Records\\b.txt -> C:\\Receipts\\b.txt\nGroup B:\nhttps://example.test/records/3\nhttps://example.test/records/4';
+ const entries=explicitGoalScope(objective);
+ assert.equal(entries.length,4);
+ assert.deepEqual(entries.map(e=>e.key),['record-a','record-b','owner-scope-6','owner-scope-7']);
+ const current={...binding,objective};
+ const data=seedExplicitGoalScope([],entries,current);
+ assert.equal(goalWorkLedger(data,current).requiredRemaining,4);
+ assert.ok(data.every(i=>i.required&&i.status==='pending'&&i.ownerScope.source==='owner-explicit-list'));
+ const updated=updateGoalWorkItems(data,[{key:'record-a',status:'completed',reason:'Observed the exact receipt.'},{key:'record-b',status:'excluded',reason:'Source does not qualify.'}],current);
+ assert.deepEqual(seedExplicitGoalScope(updated,entries,{...current,generation:2,runId:'resumed'}),updated);
+ assert.equal(requiredGoalWorkRemaining(updated,current).length,2);
+ assert.throws(()=>updateGoalWorkItems(updated,[{key:'owner-scope-6',required:false,changeEvidence:'Not needed'}],current),/owner-enumerated item/);
+ assert.equal(requiredGoalWorkRemaining(updated,{...current,nodeId:'other'}).length,2);
+ assert.equal(goalWorkLedger(updated,{...current,nodeId:'other'}).requiredRemaining,2);
+ const changed={...current,scope:'changed',generation:3,runId:'revised'};
+ const reseeded=seedExplicitGoalScope(updated,entries,changed);
+ assert.equal(goalWorkLedger(reseeded,changed).requiredRemaining,4);
+ assert.equal(goalWorkLedger(reseeded,changed).items[0].previousDisposition.status,'completed');
+});
+test('ordinary references, ambiguous selection, examples, mixed prose, and private destinations do not seed obligations',async()=>{
+ const {explicitGoalScope}=await import('../lib/goal-work-items.mjs');
+ for(const objective of [
+  'Find good candidates. Consider these sources:\nhttps://example.test/a\nhttps://example.test/b',
+  'Choose one of the following sources:\nhttps://example.test/a\nhttps://example.test/b',
+  'Do not process every listed record.\nhttps://example.test/a\nhttps://example.test/b',
+  'Inspect all following examples:\nhttps://example.test/a\nhttps://example.test/b',
+  'Process all listed files.\nC:\\Records\\a.txt\nC:\\Records\\b.txt\nOnly use the newer file.',
+  'Process all listed records.\nhttps://example.test/a?token=private\nhttps://example.test/b',
+  'Compare https://example.test/a with https://example.test/b.',
+  'Process all listed records.\\nhttps://example.test/a\\nhttps://example.test/b',
+  'Read all listed records.\nhttps://example.test/a',
+  'Review all listed issues.\nSuggested sources:\nhttps://example.test/a\nhttps://example.test/b',
+  'Review every listed record.\nhttps://example.test/a\nhttps://example.test/b\nOptional alternatives:\nhttps://example.test/c'
+ ])assert.deepEqual(explicitGoalScope(objective),[],objective);
+ const list=explicitGoalScope('Account for every listed resource.\n- https://example.test/a\n- https://example.test/b');
+ assert.equal(list.length,2);
+ assert.deepEqual(list.map(x=>x.sourceLine),[2,3]);
+});
