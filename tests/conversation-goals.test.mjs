@@ -2703,6 +2703,38 @@ test('Goal completion accepts sixteen exact URL dispositions in one report witho
  assert.deepEqual(goals.raw(root.id).workItems.map(i=>i.status),urls.map((_,i)=>i%2?'completed':'excluded'));
 });
 
+test('owner-counted Goal rejects early completion across turns and retains distinct progress',async t=>{
+ const objective='Apply to 3 relevant roles';
+ const urls=['https://roles.example.test/one','https://roles.example.test/two','https://roles.example.test/three'];
+ const {engine,goals}=await fixture(t,async(options,n)=>{
+  const read=async()=>JSON.parse((await options.onToolCall({name:'relay_goal',arguments:{action:'read'}})).contentItems[0].text);
+  const state=await read();
+  assert.equal(state.outcomeCount.requested,3);
+  assert.equal(state.outcomeCount.reported,n===1?0:1);
+  if(n===1){
+   const attempt=await report(options,'complete',{workItems:[{key:'one',status:'completed',targetUrl:urls[0],reason:'First simulated receipt was recorded.'}]});
+   assert.equal(attempt.result.success,false,JSON.stringify(attempt.result));
+   assert.equal(attempt.result.code,'GOAL_REQUESTED_OUTCOMES_REMAIN');
+   const data=JSON.parse(attempt.result.contentItems[0].text);
+   assert.equal(data.outcomeCount.remaining,2);
+   assert.equal((await read()).outcomeCount.reported,1);
+   assert.equal(goals.view(state.goal.conversationId)?.status,'active');
+  }else{
+   const attempt=await report(options,'complete',{workItems:[
+    {key:'two',status:'completed',targetUrl:urls[1],reason:'Second simulated receipt was recorded.'},
+    {key:'three',status:'completed',targetUrl:urls[2],reason:'Third simulated receipt was recorded.'}
+   ]});
+   assert.equal(attempt.result.success,true,JSON.stringify(attempt.result));
+  }
+  return output(n);
+ });
+ const root=engine.startRun({workflow:graph(),input:{task:objective,goal:{objective,maxTurns:3}}});
+ await waitFor(()=>goals.view(root.id)?.status==='completed','three owner-requested outcomes completed across two turns');
+ const rows=goals.raw(root.id).workItems;
+ assert.equal(rows.length,3);
+ assert.equal(rows.filter(item=>item.status==='completed').length,3);
+});
+
 test('a batch can persist Goal progress and immediately perform the next known read under the same admission',async t=>{
  let file;
  const {engine,goals,cwd}=await fixture(t,async(options,n)=>{

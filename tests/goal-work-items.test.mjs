@@ -1,12 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {updateGoalWorkItems,readGoalWorkItem,goalWorkSelection,workItemsForTarget,nextWorkAssignment,selectionForAssignment,collectionObjective} from '../lib/goal-work-items.mjs';
+import {updateGoalWorkItems,readGoalWorkItem,goalWorkSelection,workItemsForTarget,nextWorkAssignment,selectionForAssignment,collectionObjective,requestedGoalOutcomeCount,reportedGoalOutcomeCount} from '../lib/goal-work-items.mjs';
 
 const binding={goalId:'goal',nodeId:'worker',scope:'scope',objective:'Process records',generation:1,at:'2026-01-01T10:00:00Z',runId:'run-a'};
 const a='https://example.test/items/1', b='https://example.test/items/2';
 const updates=(...rows)=>updateGoalWorkItems([],rows,binding);
 const branchFor=target=>({source:'host-observed-branch-recovery',authority:'none',target,turns:3,attempts:4,methods:['fill'],
   obstacle:{code:'REPEATED_REFUSAL',requiresReconciliation:false},firstRunId:'prior',lastRunId:'run-a',lastAt:binding.at,stateDigest:'opaque-digest'});
+
+test('explicit counted outcomes are recognized conservatively and completed target reports are distinct',()=>{
+  for(const [objective,expected] of [
+    ['Apply to 10 roles',10],
+    ['Apply to 10 fully remote roles paying at least $80k',10],
+    ['Process all 20 records',20],
+    ['Submit at least 5 forms',5],
+    ['Read 6 pages',6],
+    ['Create exactly 3 files',3],
+    ['Complete three stages',null],
+    ['Check eight stages',null],
+    ['Run 5 checkpoints',null],
+    ['Apply to ten roles',10],
+    ['Select one of 10 roles',null],
+    ['Inspect a single form containing five fields',null],
+    ['Fill 20 fields in this form',null],
+    ['Review this record with 20 fields',null],
+    ['Inspect REQ-101',null],
+    ['Set a threshold to 80 dollars',null]
+  ]) assert.equal(requestedGoalOutcomeCount(objective),expected,objective);
+  const rows=updates(
+    {key:'one',status:'completed',targetUrl:a,reason:'Verified first target.'},
+    {key:'alias',status:'completed',targetUrl:a,reason:'Same destination again.'},
+    {key:'two',status:'completed',targetUrl:b,reason:'Verified second target.'},
+    {key:'third',status:'pending'}
+  );
+  assert.equal(reportedGoalOutcomeCount(rows,binding),2);
+  assert.equal(reportedGoalOutcomeCount(rows,{...binding,scope:'different'}),0);
+});
 
 test('counted and qualified plural goals keep distinct targets actionable without broadening fixed IDs',()=>{
   const rows=updates({key:'a',status:'active',targetUrl:a},{key:'b',status:'pending',targetUrl:b});
