@@ -2,6 +2,14 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.136 - Integrated Goal, batching and guarded QA lifecycle (qualification candidate)
+
+- The counted Goal, distinct URL work-item accounting, inspected-page handling and `relay_batch` tool registration are bound to this single packaged application fingerprint.
+- The native desktop acceptance workflow uses a disposable QA profile, an external crash watchdog and independently verified restoration of the installed normal desktop. A successful fictional two-submission Goal was observed on the prior 2.40.135 candidate, with no external employer applications.
+- Read-only Goal status resilience, detached normal-app restoration, native process/window safeguards and completed-controller watchdog cleanup received dedicated regression tests.
+- Known remaining throughput concern: the successful QA run had `relay_batch` attached but did not call it; completion took 306 seconds. End-to-end execution is demonstrated but batching optimization is unproven.
+- This unsigned candidate must not be installed or published without build-bound 2.40.136 acceptance evidence, installed-integrity, backup/restore and diagnostics-redaction release gates.
+
 ## BLACKICE 2.40.135 - Unique URL Goal recovery and safer short batches (qualification candidate)
 
 - An agent may report a previously unrecorded, unique public job URL using its exact URL without guessing a stable key. The host derives an identity and preserves stricter handling for duplicate URLs and explicit owner-enumerated targets.
