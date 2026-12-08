@@ -817,3 +817,55 @@ test('automatic session yields on an unchanged checkpoint and honors live deadli
     }
   }
 });
+
+test('Goal read and initial instructions carry the authoritative remaining host deadline',()=>{
+ const f=fixture('manual');
+ let now=f.now, mono=1000;
+ f.goals.now=()=>now;f.goals.monotonicNow=()=>mono;
+ f.goal.deadlineAt=f.run.goal.deadlineAt=new Date(now+120000).toISOString();
+ f.goals.deadlineMonotonic.set('t',{deadlineAt:f.goal.deadlineAt,due:121000});
+ const expect={source:'host-clock',nowUtc:new Date(now).toISOString(),deadlineAt:f.goal.deadlineAt,state:'open',remainingMs:120000};
+ assert.deepEqual(f.goals.modelDeadlineClock(f.run),expect);
+ assert.deepEqual(f.goals.modelRead(f.run,'agent').deadlineClock,expect);
+ assert.deepEqual(JSON.parse(f.goals.instructions(f.run).split('PERSISTENT CONVERSATION GOAL\n')[1].split('\n')[0]).deadlineClock,expect);
+ now-=30000;mono+=60000;
+ const rolledBack=f.goals.modelDeadlineClock(f.run);
+ assert.equal(rolledBack.state,'open');assert.equal(rolledBack.remainingMs,60000);
+ assert.equal(f.goals.deadlinePassed('t'),false);
+ mono=121000;
+ assert.equal(f.goals.deadlinePassed('t'),true);
+ assert.equal(f.goals.modelRead(f.run,'agent').deadlineClock.state,'expired');
+ assert.equal(f.goals.modelRead(f.run,'agent').deadlineClock.remainingMs,0);
+ f.goal.deadlineAt=null;
+ assert.equal(f.goals.modelDeadlineClock(f.run),null);
+ assert.equal(f.goals.modelRead(f.run,'agent').deadlineClock,undefined);
+});
+test('one contradicted deadline final stays on the same automatic provider session even without operational evidence',()=>{
+ for(const variant of ['manual','objective']){
+  const f=fixture(variant);f.run.goal.automatic=true;
+  f.run.goalDispatch={conversationId:'t',goalId:'g',generation:2,epoch:0};
+  f.goal.deadlineAt=f.run.goal.deadlineAt=new Date(f.now+120000).toISOString();
+  const controller=f.bind();
+  const decision=controller.beforeFinal({turnId:'false-expiry',output:'The saved Goal remains active, but its configured deadline has passed. No new application was submitted.'});
+  assert.ok(decision?.continue);assert.ok(decision.isStillAdmitted());
+  assert.match(decision.prompt,/"remainingMs":120000/);assert.match(decision.prompt,/incorrectly treated the deadline as elapsed/);
+  assert.equal(controller.beforeFinal({turnId:'same-claim',output:'The deadline has passed.'}),null);
+  f.goal.deadlineAt=new Date(f.now).toISOString();
+  assert.equal(decision.isStillAdmitted(),false);
+  assert.equal(controller.beforeFinal({turnId:'actual-expiry',output:'The deadline expired.'}),null);
+ }
+});
+test('deadline correction honors owner handoff, explicit negation, stale binding, and real cancellation',()=>{
+ for(const kind of ['handoff','negated','steered','cancelled','uncertain']){
+  const f=fixture('manual');f.run.goal.automatic=true;
+  f.run.goalDispatch={conversationId:'t',goalId:'g',generation:2,epoch:0};
+  f.goal.deadlineAt=f.run.goal.deadlineAt=new Date(f.now+120000).toISOString();
+  const controller=f.bind();
+  if(kind==='steered')f.goals.invalidate('t');
+  if(kind==='cancelled')f.run.abortController.abort();
+  if(kind==='uncertain')f.run.nodes.agent.nativeWriteUncertain=[{writeId:'uncertain'}];
+  const text=kind==='handoff'?'The deadline has passed. I need you to provide the missing document.':
+   kind==='negated'?'The deadline has not passed.':'The deadline has passed.';
+  assert.equal(controller.beforeFinal({turnId:'candidate',output:text}),null,kind);
+ }
+});
