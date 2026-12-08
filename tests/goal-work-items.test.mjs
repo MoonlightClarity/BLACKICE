@@ -184,3 +184,62 @@ test('a confirmed stall below a directory assignment releases it without crediti
   assert.equal(narrow.decision,'change-method-on-current-target');
   assert.equal(narrow.earlierStalls,undefined);
 });
+
+test('required work is distinct from optional leads and does not disappear at a checkpoint',async()=>{
+ const {goalWorkLedger,requiredGoalWorkRemaining}=await import('../lib/goal-work-items.mjs');
+ const original=updates(
+  {key:'a',required:true,status:'pending',targetUrl:a},
+  {key:'b',required:true,status:'active',targetUrl:b},
+  {key:'c',required:true,status:'deferred',reason:'Waiting for the destination'},
+  {key:'d',required:true,status:'uncertain',reason:'Receipt unavailable'},
+  {key:'e',required:true,status:'excluded',reason:'Outside the requested scope'},
+  {key:'f',required:true,status:'completed',reason:'Receipt confirmed'},
+  {key:'alternative',status:'pending',reason:'Optional approach'});
+ const next=updateGoalWorkItems(original,[{key:'a',status:'completed',reason:'Confirmed result'}],{...binding,runId:'later'});
+ assert.deepEqual(requiredGoalWorkRemaining(next,binding).map(i=>i.key),['b','c','d']);
+ assert.deepEqual(goalWorkLedger(next,binding).items.slice(0,3).map(i=>i.key),['b','c','d']);
+ assert.equal(goalWorkLedger(next,binding).requiredRemaining,3);
+ assert.equal(requiredGoalWorkRemaining(next,{...binding,scope:'changed'}).length,0);
+ assert.equal(requiredGoalWorkRemaining(next,{...binding,nodeId:'peer'}).length,0);
+ assert.throws(()=>updateGoalWorkItems(next,[{key:'b',required:false}],binding),/changeEvidence/);
+ const corrected=updateGoalWorkItems(next,[{key:'b',required:false,changeEvidence:'This is a duplicate optional method, not another requested deliverable.'}],binding);
+ assert.equal(requiredGoalWorkRemaining(corrected,binding).length,2);
+ assert.equal(readGoalWorkItem(corrected,'b',binding).required,false);
+});
+test('work ledger pagination retains all item identities, rejects changed cursors and scopes',async()=>{
+ const {goalWorkLedger}=await import('../lib/goal-work-items.mjs');
+ let data=[];
+ for(let group=0;group<4;group++){
+  const changes=Array.from({length:10},(_,i)=>({key:'item-'+(group*10+i),required:true,status:'pending',label:'Item '+(group*10+i)}));
+  data=updateGoalWorkItems(data,changes,binding);
+ }
+ let page=goalWorkLedger(data,binding);
+ assert.equal(page.total,40);assert.equal(page.requiredRemaining,40);
+ const cursor=page.nextCursor, keys=[];
+ for(;;){keys.push(...page.items.map(i=>i.key));if(!page.nextCursor)break;page=goalWorkLedger(data,binding,{after:page.nextCursor});}
+ assert.equal(keys.length,40);assert.equal(new Set(keys).size,40);
+ const changed=updateGoalWorkItems(data,[{key:'item-1',status:'completed',reason:'Verified'}],binding);
+ assert.throws(()=>goalWorkLedger(changed,binding,{after:cursor}),{code:'GOAL_WORK_LEDGER_CHANGED'});
+ assert.throws(()=>goalWorkLedger(data,{...binding,scope:'new'},{after:cursor}),{code:'GOAL_WORK_LEDGER_CHANGED'});
+ assert.equal(goalWorkLedger(changed,binding).requiredRemaining,39);
+});
+
+test('a shared concrete checkpoint supplies completion reasons without duplicating evidence',async()=>{
+ const {goalWorkLedger}=await import('../lib/goal-work-items.mjs');
+ const data=updates({key:'a',status:'pending',required:true},{key:'b',status:'pending',required:true});
+ const changes=[{key:'a',status:'completed'},{key:'b',status:'completed'}];
+ assert.throws(()=>updateGoalWorkItems(data,changes,binding),/workItems\[0\]\.reason is required/);
+ const evidence='Read-back verification: A and B match the requested receipts.\nBoth source files were checked.';
+ const next=updateGoalWorkItems(data,changes,binding,{checkpointEvidence:evidence});
+ assert.equal(goalWorkLedger(next,binding).requiredRemaining,0);
+ assert.ok(next.every(i=>i.status==='completed'&&i.reasonBasis==='checkpoint-evidence'));
+ assert.ok(next.every(i=>i.reason.includes('Read-back verification: A and B')));
+ assert.deepEqual(updateGoalWorkItems(next,changes,binding),next);
+ const corrected=updateGoalWorkItems(next,[{key:'a',status:'completed',reason:'Exact receipt for A.'}],binding);
+ assert.equal(corrected[0].reasonBasis,undefined);
+ for(const status of ['excluded','deferred','uncertain']){
+  assert.throws(()=>updateGoalWorkItems(data,[{key:'a',status}],binding,{checkpointEvidence:evidence}),/workItems\[0\]\.reason is required/);
+ }
+ assert.equal(data[0].status,'pending');
+ assert.equal(updateGoalWorkItems(data,[{key:'a',status:'completed',changeEvidence:'Actual result for A'}],binding)[0].reasonBasis,'item-change-evidence');
+});
