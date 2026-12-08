@@ -119,7 +119,7 @@ for(const type of ['openai','anthropic','compatible'])test(`${type}: the engine 
     return [wire.name,{description:wire.description,schema:type==='anthropic'?wire.input_schema:wire.parameters}];
   }));
   for(const name of definitions.keys())assert.ok(firstInstructions.includes(name+': '),'missing adapter guidance for '+name);
-  assert.deepEqual(new Set(definitions.get('relay_batch').schema.properties.steps.items.properties.tool.enum),new Set(['relay_workspace','relay_context_page','relay_find_files']));
+  assert.deepEqual(new Set(definitions.get('relay_batch').schema.properties.steps.items.properties.tool.enum),new Set(['relay_workspace','relay_context_page','relay_find_files','relay_agents','relay_skills']));
   assert.match(definitions.get('relay_context_page').description,/Retrieve omitted text from an EXTERNAL CONTEXT RECORD/);
   assert.match(definitions.get('relay_find_files').schema.properties.query.description,/FILENAME or PATH substring/);
   assert.match(definitions.get('relay_find_files').schema.properties.path.description,/does not read the contents/);

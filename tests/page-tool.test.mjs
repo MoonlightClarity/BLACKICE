@@ -224,3 +224,37 @@ test('read-only page inspection does not advertise a form mutation template',asy
  const result=await executePageTool({name:'relay_page',arguments:{action:'inspect',tabId}},READ_ONLY_PAGE_TOOL,{browserCall:async()=>({success:true,contentItems:[{type:'inputText',text:JSON.stringify({tabId,url,documentId,frames:[{frame:'main',url,elements:[{tag:'input',type:'text',ref:'name',name:'Name'}]}]})}]})});
  assert.equal(result.success,true);assert.equal(decoded(result).formCall,undefined);
 });
+
+test('a batched skill read records a load only after exact outer result delivery',async t=>{
+ const {done}=await runPageTask(t,{goal:true,async runProvider(options){
+  const call={name:'relay_batch',callId:'batch-skills',arguments:{steps:[
+    {id:'goal',tool:'relay_goal',arguments:{action:'read'}},
+    {id:'skill',tool:'relay_skills',arguments:{action:'read',id:'library-pdf-evidence'}},
+  ]}};
+  const result=await options.onToolCall(call);
+  assert.equal(result.success,true,JSON.stringify(result));
+  const body=decoded(result);
+  assert.equal(body.steps[1].data.entry.id,'library-pdf-evidence');
+  assert.ok(body.steps[1].data.entry.content.length>100);
+  // Delivery of a different or partial body must not consume the pending proof.
+  options.onToolResultDelivered({call,result:{...result,contentItems:[{type:'inputText',text:'not the full batch'}]}});
+  options.onToolResultDelivered({call,result});
+ }});
+ const loaded=done.skillLoadReceipts.filter(s=>s.type==='skill_loaded');
+ assert.equal(loaded.length,1);
+ assert.equal(loaded[0].skillId,'library-pdf-evidence');
+ const audit=done.nodes.agent.instructionAudit.sections.find(s=>s.role==='tool'&&s.source.endsWith('library-pdf-evidence'));
+ assert.equal(audit.status,'delivered');
+});
+
+test('an executed but undelivered batched skill read never records a skill load',async t=>{
+ const {done}=await runPageTask(t,{async runProvider(options){
+  const call={name:'relay_batch',callId:'undelivered-skill',arguments:{steps:[
+    {id:'skill',tool:'relay_skills',arguments:{action:'read',id:'library-pdf-evidence'}},
+  ]}};
+  const result=await options.onToolCall(call);
+  assert.equal(result.success,true);
+  const body=decoded(result);assert.equal(body.steps[0].data.entry.id,'library-pdf-evidence');
+ }});
+ assert.ok(!(done.skillLoadReceipts||[]).some(s=>s.type==='skill_loaded'));
+});

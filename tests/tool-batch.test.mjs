@@ -101,3 +101,67 @@ test('image payloads are delivered to the model when a visual decision interrupt
  assert.equal(calls.length,1);assert.deepEqual(r.contentItems[1],image);
  assert.deepEqual(decode(r).remaining,['b']);
 });
+
+test('the reproduced goal, agent list, and browser inventory request is admitted as one batch',async()=>{
+ const {GOAL_TOOL}=await import('../lib/conversation-goals.mjs');
+ const {NATIVE_AGENT_TOOL}=await import('../lib/native-agent-control.mjs');
+ const {BROWSER_TOOL}=await import('../lib/browser.mjs');
+ const {OPERATIONAL_EFFECT_TOOL}=await import('../lib/operational-receipts.mjs');
+ const c=[GOAL_TOOL,NATIVE_AGENT_TOOL,BROWSER_TOOL,OPERATIONAL_EFFECT_TOOL],d=batchToolForCatalog(c);
+ const steps=[
+  {id:'goal',tool:'relay_goal',arguments:{action:'read'}},
+  {id:'queue',tool:'relay_agents',arguments:{action:'list',scope:'all'}},
+  {id:'tabs',tool:'relay_browser',arguments:{action:'tabs',browser:'relay'}},
+  {id:'effects',tool:'relay_effects',arguments:{action:'list'}}
+ ];
+ const calls=[];
+ const result=await executeToolBatch({arguments:{steps}},{catalog:c,definition:d,dispatch:async call=>{calls.push(call);return ok({observed:true});}});
+ assert.equal(result.success,true,JSON.stringify(result));
+ assert.deepEqual(calls.map(c=>c.name),steps.map(s=>s.tool));
+ assert.equal(decode(result).remaining.length,0);
+ for(const [tool,action] of [['relay_agents','start'],['relay_agents','goal'],['relay_effects','reconcile'],['relay_goal','complete']]){
+  const before=calls.length;
+  const bad=await executeToolBatch({arguments:{steps:[steps[0],{id:'bad',tool,arguments:{action}}]}},{catalog:c,definition:d,dispatch:async call=>{calls.push(call);return ok({});}});
+  assert.equal(bad.actionDispatched,false);
+  assert.equal(bad.batchValidation.reason,'restricted-action');
+  assert.equal(bad.batchValidation.index,1);
+  assert.equal(calls.length,before);
+ }
+});
+test('batch failures identify the rejected step and do not echo unknown keys or private argument values',async()=>{
+ const {GOAL_TOOL}=await import('../lib/conversation-goals.mjs');
+ const {toolResultEvent}=await import('../lib/tool-outcomes.mjs');
+ const c=[...catalog.filter(t=>t.name!=='relay_goal'),GOAL_TOOL],d=batchToolForCatalog(c);
+ const cases=[
+  [{id:'one',tool:'relay_credentials',arguments:{action:'read'}},'unavailable-tool'],
+  [{id:'one',tool:'relay_goal',arguments:{action:'application_history',urls:'PRIVATE_URLS',PRIVATE_KEY:'PRIVATE_VALUE'}},'child-schema'],
+  [{id:'1',tool:'relay_goal',arguments:{action:'read'}},'invalid-id'],
+  [{id:'one',tool:'relay_goal',args:{action:'read'}},'invalid-arguments']
+ ];
+ for(const [s,reason] of cases){
+  const call={name:'relay_batch',arguments:{steps:[step('write','relay_workspace','write','x'),s]}};
+  const bad=await executeToolBatch(call,{catalog:c,definition:d,dispatch:()=>assert.fail('Preflight rejection dispatched a child')});
+  assert.equal(bad.actionDispatched,false);assert.equal(bad.batchValidation.index,1);
+  assert.equal(bad.batchValidation.reason,reason);
+  const event=toolResultEvent(call,bad);
+  assert.equal(event.evidence.batchValidation.reason,reason);
+  assert.equal(event.evidence.batchValidation.index,1);
+  assert.doesNotMatch(JSON.stringify([bad,event]),/PRIVATE_/);
+  if(reason==='child-schema'){
+   assert.deepEqual(bad.batchValidation.invalidFields,['urls']);
+   assert.equal(bad.batchValidation.unknownCount,1);
+  }
+ }
+});
+
+test('batch skill reads require full content and never permit skill changes',async()=>{
+ const {skillsToolForTurn}=await import('../lib/retrieval-tools.mjs');
+ const c=[skillsToolForTurn(true)],d=batchToolForCatalog(c);
+ for(const [s,reason] of [
+  [{id:'a',tool:'relay_skills',arguments:{action:'read',id:'library-pdf-evidence'},pick:['/entry/id']},'skill-read-pick'],
+  [{id:'a',tool:'relay_skills',arguments:{action:'create',content:'# A'}},'restricted-action']
+ ]){
+  const bad=await executeToolBatch({arguments:{steps:[s]}},{catalog:c,definition:d,dispatch:()=>assert.fail('Unexpected dispatch')});
+  assert.equal(bad.actionDispatched,false);assert.equal(bad.batchValidation.reason,reason);
+ }
+});

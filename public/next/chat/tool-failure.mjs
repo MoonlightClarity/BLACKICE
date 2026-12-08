@@ -15,7 +15,7 @@ const argumentNames = ['action', 'browser', 'tabId', 'url', 'expectedUrl', 'expe
   'ref', 'chooserId', 'interactionId', 'decision', 'paths', 'query', 'path', 'cwd', 'command', 'script', 'oldText',
   'expectedHash', 'expectedRevision', 'reference', 'needle', 'offset', 'startOffset', 'maxBytes', 'limit', 'origin',
   'requestId', 'revision', 'credentialId', 'length', 'usernameRef', 'confirmationRef', 'passwordRef', 'submitRef', 'intent',
-  'text', 'value', 'key', 'modifiers', 'view', 'operation', 'observationMode', 'x', 'y', 'milestone', 'fields', 'option', 'checked'];
+  'text', 'value', 'key', 'modifiers', 'view', 'operation', 'observationMode', 'x', 'y', 'milestone', 'fields', 'option', 'checked', 'steps'];
 const fieldTypes = ['string', 'array', 'object', 'number', 'boolean', 'null', 'undefined'];
 const invalidNames = new Set([...argumentNames, 'password', 'username', 'label', 'operation', 'loginOrigin']);
 const typeOf = value => value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
@@ -131,6 +131,18 @@ export function projectFailureEvidence(input) {
   for (const key of counts) if (Number.isSafeInteger(input[key]) && input[key] >= 0) safe[key] = input[key];
   const types = argumentNames.filter(name => fieldTypes.includes(input.argumentTypes?.[name]));
   if (types.length) safe.argumentTypes = Object.fromEntries(types.map(name => [name, input.argumentTypes[name]]));
+  const batch=input.batchValidation;
+  if(batch&&['wrapper','step'].includes(batch.stage)&&['invalid-json','invalid-wrapper','invalid-step','invalid-id','duplicate-id','unavailable-tool','invalid-arguments','unexpected-step-property','invalid-pick','invalid-action','restricted-action','child-schema','invalid-binding','schema-mismatch','skill-read-pick'].includes(batch.reason)){
+    const safeBatch={stage:batch.stage,reason:batch.reason};
+    if(Number.isSafeInteger(batch.index)&&batch.index>=0&&batch.index<16)safeBatch.index=batch.index;
+    if(['relay_workspace','relay_find_files','relay_browser','relay_page','relay_context_page','relay_files','relay_goal','relay_agents','relay_effects','relay_skills'].includes(batch.tool))safeBatch.tool=batch.tool;
+    if(Number.isSafeInteger(batch.unknownCount)&&batch.unknownCount>=0)safeBatch.unknownCount=Math.min(batch.unknownCount,4096);
+    for(const key of ['missing','invalidFields'])if(Array.isArray(batch[key])){
+      const fields=[...new Set(batch[key].filter(k=>argumentNames.includes(k)||['urls','workItemKey','scope','runId','operationId','steps','pick','id','tool','arguments'].includes(k)))].slice(0,32);
+      if(fields.length)safeBatch[key]=fields;
+    }
+    safe.batchValidation=safeBatch;
+  }
   if (Array.isArray(input.pageArgumentProblems)) {
     const fields=['arguments','action','tabId','expectedUrl','expectedDocumentId','url','start','inspectionRevision','submitRef','fields','ref','text','option','checked','paths'];
     const reasons=['expected-object','unsupported-action','missing','invalid-type-or-length','unexpected-property','tab-or-url-required','expected-array','too-many-fields','empty-without-submit','expected-field-object','missing-or-invalid-ref','duplicate-or-submit-ref','exactly-one-answer-key','not-in-attached-schema'];
