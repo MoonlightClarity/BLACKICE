@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.134 - Proactive batch execution and counted Goal completion (qualification candidate)
+
+- The general-purpose batch tool is attached to ordinary Chat and Goal agents. It can execute predetermined operations together, bind earlier observed results to later inputs, and stop on an uncertain or failed effect rather than blindly replaying it.
+- A bounded JSON-encoded step array from a tool provider is normalized and then checked against the same full batch schema. Malformed or non-array text is rejected before any child action.
+- Goals recognize explicit numerical multi-target objectives and do not accept completion until the requested number of distinct results has been recorded. Recorded work remains a claim; external effects still require verification.
+- Browser capacity recovery protects active forms while permitting suspended untouched inspection pages. This candidate remains subject to end-to-end qualification before any public release.
+
 ## BLACKICE 2.40.133 - Read and finish application forms
 
 - Page inspection waits briefly when a site says it is still fetching a form or listing. It returns the controls as soon as they appear and identifies a persistent loading screen when the wait expires.
