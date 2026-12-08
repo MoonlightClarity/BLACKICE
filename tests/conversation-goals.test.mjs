@@ -2634,3 +2634,52 @@ for(const mode of ['objective','manual'])test('owner scope is rebuilt for a revi
  await waitFor(()=>goals.view(root.id)?.status==='completed','owner-revised scope completed');
  if(mode==='objective')assert.equal(goals.raw(root.id).workItems.find(i=>i.key==='A').status,'completed','historical old outcome preserved');
 });
+
+test('native discovered identities survive a whole Goal checkpoint without model-authored work items',async t=>{
+ const objective='Find relevant fixture files, read a useful example, and report the observed result.';
+ let targetPaths,rootId,firstKeys;
+ const {engine,goals,conversations,cwd}=await fixture(t,async(options,n)=>{
+  const invoke=(name,arguments_,callId)=>options.onToolCall({name,arguments:arguments_,callId});
+  let readNumber=0;
+  const read=async()=>JSON.parse((await invoke('relay_goal',{action:'read'},'goal-read-'+n+'-'+(++readNumber))).contentItems[0].text);
+  if(n===1){
+   const discovery=await invoke('relay_workspace',{action:'list',path:cwd},'list-fixture');
+   assert.equal(discovery.success,true);
+   const list=await read();
+   assert.equal(list.observedTargets.total,3);
+   assert.equal(list.observedTargets.withoutWorkReport,3);
+   assert.equal(list.workLedger,undefined);
+   assert.ok(options.dynamicTools.some(tool=>tool.name==='relay_batch'));
+   const batch=await invoke('relay_batch',{steps:targetPaths.slice(0,2).map((p,i)=>({id:'read'+i,tool:'relay_workspace',arguments:{action:'read',path:p}}))},'batch-reads');
+   assert.equal(batch.success,true,JSON.stringify(batch));
+   const state=await read();
+   assert.equal(state.observedTargets.inspected,2);
+   assert.equal(state.observedTargets.total,3);
+   firstKeys=state.observedTargets.items.map(i=>i.key).sort();
+   assert.equal((await report(options,'progress',{nextAction:'Report the observed fixture result.'})).result.success,true);
+  }else{
+   const state=await read();
+   assert.equal(state.observedTargets.total,3);
+   assert.equal(state.observedTargets.inspected,2);
+   assert.deepEqual(state.observedTargets.items.map(i=>i.key).sort(),firstKeys);
+   assert.match(options.prompt,/"source":"host-observed-targets"/);
+   assert.equal(state.workLedger,undefined,'observations are not automatically required work');
+   const chosen=state.observedTargets.items.find(i=>i.address===targetPaths[0]);
+   const complete=await report(options,'complete',{workItems:[{key:chosen.key,status:'completed',reason:'The selected example was read.'}]});
+   assert.equal(complete.result.success,true,JSON.stringify(complete.result));
+  }
+  return output(n);
+ });
+ targetPaths=['a.txt','b.txt','c.txt'].map(f=>path.join(cwd,f));
+ await Promise.all(targetPaths.map((p,i)=>writeFile(p,'Fixture '+i)));
+ const root=engine.startRun({workflow:graph(),input:{task:objective,goal:{objective,maxTurns:2}}});
+ rootId=root.id;
+ try{await waitFor(()=>goals.view(root.id)?.status==='completed','dynamic observations retained across turn settlement');}
+ catch(error){console.error(JSON.stringify({goal:goals.view(root.id),runs:[...engine.runs.values()].map(r=>({id:r.id,status:r.status,error:r.error,nodes:Object.values(r.nodes||{}).map(n=>({status:n.status,error:n.error})),observed:r.goalObservedTargets?.items?.length}))}));throw error;}
+ const saved=conversations.states[root.id].goal;
+ assert.equal(saved.observedTargetInventory.items.length,3);
+ assert.deepEqual(saved.observedTargetInventory.items.map(i=>i.key).sort(),firstKeys);
+ assert.equal(saved.workItems.length,1);
+ assert.equal(saved.workItems[0].required,undefined);
+ assert.equal(goals.view(rootId).observedTargetInventory,undefined,'full internal index is not duplicated in public Goal view');
+});
