@@ -31,8 +31,18 @@ Before any shutdown, the runner:
    QA window is a test failure.
 7. Executes two fictional applications on a loopback-only ATS fixture. The
    authoritative receipts come from the fixture server, not model assertions.
-8. Stops the exact QA process, then launches the normal installation once and
-   verifies the restored local session and visible workspace.
+8. Stops the exact QA process, then launches the normal installation once in a
+   **detached, unreferenced process group**, allowing it to survive termination
+   of the disposable QA controller. Restoration confirms the authenticated
+   local session and visible workspace rather than counting a spawn receipt.
+
+During Goal polling, transient QA local-service failures are retried only for
+read-only Goal and run-status GETs, with renewed native process-identity checks.
+A repeated POST of the original Goal or any application is prohibited. Native
+probe failures during restoration also receive bounded read-only retries;
+no additional normal-app launch is permitted. A brief overlap of Electron
+startup and workspace windows under **one verified normal PID** may be observed
+for up to 90 seconds, but is never counted as restored or complete.
 
 The watchdog is a separate OS process and survives termination of the runner.
 It checks the runner's native process identity, requires a *durable*

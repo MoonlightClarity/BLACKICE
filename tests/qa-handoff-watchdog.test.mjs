@@ -57,6 +57,17 @@ test('orphaned headless QA is shut down; never start default BLACKICE while QA e
  assert.equal(planWatchdogRecovery(args(snap([qa],[win(qa)]))).action,'blocked');
 });
 
+test('normal startup may briefly expose two windows only under one normal PID',()=>{
+ const initial=Date.parse(normal.startedAt);
+ const two=[win(normal),{pid:normal.pid,title:'Startup indicator'}];
+ const safe=planWatchdogRecovery(args(snap([normal],two),{nowMs:initial+20000}));
+ assert.deepEqual(safe,{action:'monitor',reason:'normal-startup-window-overlap'});
+ const expired=planWatchdogRecovery(args(snap([normal],two),{nowMs:initial+92000}));
+ assert.equal(expired.action,'blocked');
+ const foreign=planWatchdogRecovery(args(snap([normal],[win(normal),{pid:qa.pid,title:'Foreign QA'}]),{nowMs:initial+20000}));
+ assert.equal(foreign.action,'blocked');
+});
+
 test('no duplicate normal launch even after a crash between claim and spawn',()=>{
  assert.equal(planWatchdogRecovery(args(snap())).action,'launch-normal-once');
  assert.equal(planWatchdogRecovery(args(snap(),{normalLaunchClaimed:true})).action,'monitor');

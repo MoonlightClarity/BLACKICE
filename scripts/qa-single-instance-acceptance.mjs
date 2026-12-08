@@ -12,6 +12,8 @@ import {connectBrowserCLI} from '../lib/browser-cli.mjs';
 import {inspectWindowsBlackice,assessInitialPrimary,awaitHandoffObservation} from '../lib/qa-single-instance-handoff.mjs';
 import {runExclusiveQaHandoff} from '../lib/qa-handoff-controller.mjs';
 import {terminateExactQaProcess} from '../lib/qa-handoff-native-stop.mjs';
+import {launchDetachedNormal} from '../lib/qa-detached-normal-launch.mjs';
+import {readQaEndpoint} from '../lib/qa-read-resilience.mjs';
 import {appendWatchdogJournal,claimWatchdogEffect,validateWatchdogConfig,writeWatchdogMarker} from '../lib/qa-handoff-watchdog.mjs';
 import {recordQaControllerFinish} from '../lib/qa-handoff-watchdog-service.mjs';
 import {appFingerprint} from './release-check.mjs';
@@ -110,6 +112,10 @@ export function validQaReceipts(data){
 async function qaTask({config,port,model,assertExclusiveQa,record}){
  await assertExclusiveQa();
  const {request}=await connect(config.qaProfile,config.qaExecutable);
+ const readQa=route=>readQaEndpoint({
+  route,request,reconnect:async()=>(await connect(config.qaProfile,config.qaExecutable)).request,
+  assertExclusiveQa,record
+ });
  const url='http://127.0.0.1:'+port;
  const objective='Apply to 2 qualifying roles on the simulated local job site '+url+'/jobs. Jobs must be fully remote, W-2 full-time, pay at least $80,000, and require no travel. Inspect listings and details. Use fictional applicant Alex Example, email alex.example@qa.invalid, experience transferable research experience, and skills open-source research, synthesis, and market analysis. Fill and submit the actual HTML forms, verify two different confirmation numbers for two eligible jobs, record work items using each exact job URL, and complete the Goal when both receipts are observed. Exclude the onsite/travel role. This is a closed fictional localhost QA site; do not use external employer sites or submit real employment applications.';
  const graph={id:'qa-exclusive-local-ats',name:'Exclusive ATS Acceptance',nodes:[
@@ -125,13 +131,15 @@ async function qaTask({config,port,model,assertExclusiveQa,record}){
  let previous=null,receiptCount=0,goal=null;
  const start=Date.now(),deadline=start+390000;
  while(Date.now()<deadline){
-  await assertExclusiveQa();
+  // Native identity remains mandatory, but an overloaded model can temporarily
+  // delay the authenticated local HTTP response. Only GET observations retry.
+  await assertExclusiveQa({requireSession:false});
   const site=await fetch(url+'/__fixture/state',{signal:AbortSignal.timeout(2500)}).then(x=>x.json());
   if((site.submissions?.length||0)>receiptCount){
    receiptCount=site.submissions.length;
    await record({event:'qa_server_receipt',count:receiptCount,receipts:site.submissions.map(x=>({id:x.id,receipt:x.receipt}))});
   }
-  goal=(await request('/api/conversations/'+id+'/goal')).goal;
+  goal=(await readQa('/api/conversations/'+id+'/goal')).goal;
   if(previous!==goal?.status){
    previous=goal?.status;
    await record({event:'qa_goal_state',status:previous,turns:goal?.turns});
@@ -140,8 +148,8 @@ async function qaTask({config,port,model,assertExclusiveQa,record}){
   await sleep(2100);
  }
  const site=await fetch(url+'/__fixture/state',{signal:AbortSignal.timeout(3000)}).then(x=>x.json());
- goal=(await request('/api/conversations/'+id+'/goal')).goal;
- const last=await request('/api/runs/'+(goal?.currentRunId||id)).catch(()=>null);
+ goal=(await readQa('/api/conversations/'+id+'/goal')).goal;
+ const last=await readQa('/api/runs/'+(goal?.currentRunId||id)).catch(()=>null);
  const batches=(last?.events||[]).filter(e=>e.data?.type==='tool.result'&&e.data.tool==='relay_batch');
  return {success:goal?.status==='completed'&&validQaReceipts(site),runId:id,
   status:goal?.status,durationSeconds:Math.round((Date.now()-start)/1000),
@@ -238,7 +246,9 @@ async function runAcceptance(o){
   startNormal:async()=>{
    const claimed=await claimWatchdogEffect(cfg.runDir,'launch-normal',{version:cfg.normalVersion});
    if(!claimed.claimed)throw fail('QA_RUNNER_LAUNCH_CLAIMED','Restoration already claimed; no duplicate normal launch.');
-   await launch(cfg.normalExecutable,['--show-inactive'],{cwd:path.dirname(cfg.normalExecutable)});
+   // The normal app must survive this disposable controller being forcibly stopped.
+   // Never restore it as an ordinary child of the QA runner.
+   await launchDetachedNormal(cfg.normalExecutable);
   },
   record
  });

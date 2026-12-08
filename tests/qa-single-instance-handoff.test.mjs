@@ -68,6 +68,9 @@ test('restoration attaches to a recovering normal app rather than launching anot
   assert.equal(assessNormalRestoration(restoreArgs(snapshot([process],[]))).state,'waiting');
   assert.equal(assessNormalRestoration(restoreArgs(snapshot())).state,'restored');
   assert.equal(assessNormalRestoration(restoreArgs(snapshot([process],[window,{pid:process.pid,title:'QA duplicate'}]))).reason,'multiple-visible-windows');
+  assert.equal(assessNormalRestoration(restoreArgs(snapshot([process],[window,{...window,title:'Startup indicator'}]),{normalStartupAgeMs:3000})).state,'waiting');
+  assert.equal(assessNormalRestoration(restoreArgs(snapshot([process],[window,{...window,title:'Startup indicator'}]),{normalStartupAgeMs:91000})).state,'unsafe');
+  assert.equal(assessNormalRestoration(restoreArgs(snapshot([process],[window,{pid:qa.pid,title:'Unknown'}]),{normalStartupAgeMs:3000})).state,'unsafe');
 });
 
 test('a simulated slow startup does not turn a waiting primary into a duplicate process launch',async()=>{

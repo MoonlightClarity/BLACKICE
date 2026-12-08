@@ -13,7 +13,7 @@ const runtime=p=>({pid:p.pid,startedAt:p.startedAt,executable:p.executable,versi
 const window=p=>({pid:p.pid,title:'BLACKICE — Workspace'});
 
 function scenario(options={}){
- let status='normal',time=0,polls=0,startQaCalls=0,startNormalCalls=0,quitCalls=0,stopQaCalls=0,qaReadyChecks=0;
+ let status='normal',time=0,polls=0,startQaCalls=0,startNormalCalls=0,quitCalls=0,stopQaCalls=0,qaReadyChecks=0,restoreProbeFailures=0,afterStopProbeFailures=0;
  const records=[];
  let restoring=false,realNormal=first,quitElapsed=0;
  const snapshot=()=>{
@@ -31,7 +31,17 @@ function scenario(options={}){
   counts:()=>({startQaCalls,startNormalCalls,quitCalls,stopQaCalls,polls,time,status}),
   config:{
    normalExecutable,normalProfile,normalVersion:'2.40.133',qaExecutable,qaProfile,qaVersion:'2.40.135',
-   inspect:async()=>snapshot(),
+   inspect:async()=>{
+    if(status==='empty'&&stopQaCalls>0&&afterStopProbeFailures<(options.afterStopProbeFailures||0)){
+      afterStopProbeFailures++;
+      throw Object.assign(new Error('Transient QA stop native inspection failure'),{code:'QA_HANDOFF_INSPECTION_UNAVAILABLE'});
+    }
+    if((status==='restoring'||status==='restored')&&restoreProbeFailures<(options.restoreProbeFailures||0)){
+      restoreProbeFailures++;
+      throw Object.assign(new Error('Transient Win32 process observation failure'),{code:'QA_HANDOFF_INSPECTION_UNAVAILABLE'});
+    }
+    return snapshot();
+   },
    readNormalRuntime:async()=>status==='restored'?runtime(replacement):runtime(first), // deliberately stale during exit
    readQaRuntime:async()=>status==='qa'?runtime(qa):null,
    normalReady:async()=>status==='normal'||status==='quit-pending'||status==='restored',
@@ -104,6 +114,31 @@ test('a vetoed quit runs no QA and reattaches to the already-running normal wind
  assert.equal(x.counts().startNormalCalls,0);
 });
 
+test('transient native inspection after QA shutdown retries without a second stop or restoration launch',async()=>{
+ const x=scenario({afterStopProbeFailures:3});
+ const result=await runExclusiveQaHandoff(x.config);
+ assert.equal(result.success,true,JSON.stringify(result));
+ assert.equal(x.counts().stopQaCalls,1);
+ assert.equal(x.counts().startNormalCalls,1);
+ assert.equal(x.records.filter(row=>row.event==='qa_stop_probe_retry').length,1);
+});
+
+test('transient native restoration probes retry without launching a duplicate normal app',async()=>{
+ const x=scenario({restoreProbeFailures:3});
+ const result=await runExclusiveQaHandoff(x.config);
+ assert.equal(result.success,true,JSON.stringify(result));
+ assert.equal(x.counts().startNormalCalls,1);
+ assert.equal(x.records.filter(r=>r.event==='normal_restore_probe_retry').length,3);
+});
+
+test('persistently unavailable native restoration probes fail closed without another normal launch',async()=>{
+ const x=scenario({restoreProbeFailures:15});
+ const result=await runExclusiveQaHandoff(x.config);
+ assert.equal(result.success,false);
+ assert.equal(result.cleanupError.code,'QA_HANDOFF_RESTORE_PROBE_UNAVAILABLE');
+ assert.equal(x.counts().startNormalCalls,1);
+});
+
 test('slow normal startup is observed without opening repeated windows or processes',async()=>{
  const x=scenario({restoreReadyAt:120000,restoreBudgetMs:260000});
  const result=await runExclusiveQaHandoff(x.config);
@@ -136,7 +171,7 @@ test('if the disposable app cannot be stopped, never launch the normal app on to
  const x=scenario({qaStopVeto:true});
  const result=await runExclusiveQaHandoff(x.config);
  assert.equal(result.success,false);
- assert.equal(result.cleanupError.code,'QA_HANDOFF_QA_STILL_RUNNING');
+ assert.equal(result.cleanupError.code,'QA_HANDOFF_OBSERVATION_TIMEOUT','a still-running QA process must fail closed without restoring the normal app');
  assert.equal(x.counts().startNormalCalls,0);
  assert.equal(result.normalRestored,false);
 });
