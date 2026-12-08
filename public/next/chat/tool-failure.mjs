@@ -15,7 +15,7 @@ const argumentNames = ['action', 'browser', 'tabId', 'url', 'expectedUrl', 'expe
   'ref', 'chooserId', 'interactionId', 'decision', 'paths', 'query', 'path', 'cwd', 'command', 'script', 'oldText',
   'expectedHash', 'expectedRevision', 'reference', 'needle', 'offset', 'startOffset', 'maxBytes', 'limit', 'origin',
   'requestId', 'revision', 'credentialId', 'length', 'usernameRef', 'confirmationRef', 'passwordRef', 'submitRef', 'intent',
-  'text', 'value', 'key', 'modifiers', 'view', 'operation', 'observationMode', 'x', 'y', 'milestone'];
+  'text', 'value', 'key', 'modifiers', 'view', 'operation', 'observationMode', 'x', 'y', 'milestone', 'fields', 'option', 'checked'];
 const fieldTypes = ['string', 'array', 'object', 'number', 'boolean', 'null', 'undefined'];
 const invalidNames = new Set([...argumentNames, 'password', 'username', 'label', 'operation', 'loginOrigin']);
 const typeOf = value => value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
@@ -131,6 +131,12 @@ export function projectFailureEvidence(input) {
   for (const key of counts) if (Number.isSafeInteger(input[key]) && input[key] >= 0) safe[key] = input[key];
   const types = argumentNames.filter(name => fieldTypes.includes(input.argumentTypes?.[name]));
   if (types.length) safe.argumentTypes = Object.fromEntries(types.map(name => [name, input.argumentTypes[name]]));
+  if (Array.isArray(input.pageArgumentProblems)) {
+    const fields=['arguments','action','tabId','expectedUrl','expectedDocumentId','url','start','inspectionRevision','submitRef','fields','ref','text','option','checked','paths'];
+    const reasons=['expected-object','unsupported-action','missing','invalid-type-or-length','unexpected-property','tab-or-url-required','expected-array','too-many-fields','empty-without-submit','expected-field-object','missing-or-invalid-ref','duplicate-or-submit-ref','exactly-one-answer-key','not-in-attached-schema'];
+    const rows=input.pageArgumentProblems.slice(0,12).filter(row=>fields.includes(row?.field)&&reasons.includes(row?.reason)).map(row=>({field:row.field,reason:row.reason,...(Number.isInteger(row.index)&&row.index>=0&&row.index<50?{index:row.index}:{})}));
+    if(rows.length)safe.pageArgumentProblems=rows;
+  }
   if (Array.isArray(input.invalidFields)) {
     const invalid = [...new Set(input.invalidFields.slice(0, 64).filter(name => invalidNames.has(name)))].sort();
     if (invalid.length) safe.invalidFields = invalid;

@@ -192,3 +192,35 @@ test('ordinary engine dispatch corrects missing receipt metadata in one provider
  assert.deepEqual(repaired[1].browserRecovery.recoveredCallIds,[repaired[0].callId]);
  assert.ok(repaired.every(r=>r.parentCallId==='input-parent'));
 });
+
+test('page inspection supplies an exact form-call skeleton and no guessed answer or submit ref',async t=>{
+ const {actions,values}=await runPageTask(t,{async runProvider(options){
+  const inspected=await options.onToolCall({name:'relay_page',arguments:{action:'inspect',tabId}});
+  const view=decoded(inspected);
+  assert.deepEqual(view.formCall,{action:'form',tabId,expectedUrl:url,expectedDocumentId:documentId,fields:[]});
+  assert.match(view.formCallGuide,/exactly one answer key/);
+  const fields=view.records.filter(r=>r.kind==='field').map(r=>({ref:r.ref,text:r.ref==='name'?'Alex':'Boston'}));
+  const result=await options.onToolCall({name:'relay_page',arguments:{...view.formCall,fields}});
+  assert.equal(result.success,true);
+ }});
+ assert.deepEqual(actions,['snapshot','snapshot','fill','fill']);
+ assert.deepEqual(values,{name:'Alex',city:'Boston'});
+});
+test('malformed form arguments return bounded field diagnostics before any browser operation',async()=>{
+ const invalid={...args,fields:[{ref:'name',text:'PRIVATE_VALUE',option:'PRIVATE_OPTION'},{ref:'city',checked:'PRIVATE_TYPE'},{ref:'other',unexpected:'PRIVATE_OTHER'}]};
+ const result=await executePageTool({name:'relay_page',arguments:invalid},PAGE_TOOL,{browserCall:()=>assert.fail('Invalid arguments dispatched')});
+ assert.equal(result.code,'PAGE_ARGUMENTS_INVALID');assert.equal(result.actionDispatched,false);
+ assert.ok(result.pageArgumentProblems.some(r=>r.index===0&&r.reason==='exactly-one-answer-key'));
+ assert.ok(result.pageArgumentProblems.some(r=>r.index===1&&r.field==='checked'&&r.reason==='invalid-type-or-length'));
+ assert.ok(result.pageArgumentProblems.some(r=>r.index===2&&r.reason==='unexpected-property'));
+ assert.doesNotMatch(JSON.stringify(result),/PRIVATE_|other|city|name"/);
+ const {toolResultEvent}=await import('../lib/tool-outcomes.mjs');
+ const ev=toolResultEvent({name:'relay_page',arguments:invalid},result);
+ assert.deepEqual(ev.evidence.pageArgumentProblems,result.pageArgumentProblems);
+ assert.equal(ev.evidence.argumentTypes.fields,'array');
+ assert.doesNotMatch(JSON.stringify(ev),/PRIVATE_/);
+});
+test('read-only page inspection does not advertise a form mutation template',async()=>{
+ const result=await executePageTool({name:'relay_page',arguments:{action:'inspect',tabId}},READ_ONLY_PAGE_TOOL,{browserCall:async()=>({success:true,contentItems:[{type:'inputText',text:JSON.stringify({tabId,url,documentId,frames:[{frame:'main',url,elements:[{tag:'input',type:'text',ref:'name',name:'Name'}]}]})}]})});
+ assert.equal(result.success,true);assert.equal(decoded(result).formCall,undefined);
+});
