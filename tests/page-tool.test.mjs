@@ -25,6 +25,7 @@ async function runPageTask(t,{runProvider,goal=false,disableBrowser=false,disabl
   let runId, providerTurns = 0;
   const actions = [], events = [];
   const values = {name:'',city:''};
+  let focused;
   const tab = () => ({tabId,url,documentId,browser:'relay',purpose:'task',
     owner:{runId,taskId:runId,nodeId:'agent'}});
   const browser = {
@@ -33,9 +34,13 @@ async function runPageTask(t,{runProvider,goal=false,disableBrowser=false,disabl
       assert.equal(operation.tabId,tabId);
       actions.push(operation.action);
       if (operation.action === 'fill') values[operation.ref] = operation.text;
+      else if(operation.action==='click'){focused=operation.ref;assert.ok(Object.hasOwn(values,focused));}
+      else if(operation.action==='type'){assert.ok(focused);values[focused]=operation.text;}
       else assert.equal(operation.action,'snapshot');
-      return {tabId,url,documentId,...(operation.action === 'fill' ? {actionDispatched:true,inputDispatched:true,receipt:{filled:true}} : {}),
-        frames:[{frame:'main',url,text:'Observed form content. '.repeat(3500),elements:
+      return {tabId,url,documentId,...(operation.action === 'fill' ? {actionDispatched:true,inputDispatched:true,receipt:{filled:true}} :
+        operation.action==='click'?{actionDispatched:true,inputDispatched:true,receipt:{clicked:true}}:
+        operation.action==='type'?{actionDispatched:true,inputDispatched:true,receipt:{typed:true,characters:operation.text.length}}:{}),
+        frames:[{frame:'main',url,observation:'content-observed',text:'Observed form content. '.repeat(3500),elements:
           Object.entries(values).map(([ref,value])=>({ref,tag:'input',role:'textbox',type:'text',name:ref,value}))}]};
     },
   };
@@ -54,7 +59,7 @@ async function runPageTask(t,{runProvider,goal=false,disableBrowser=false,disabl
   t.after(async()=>{if(goals) await goals.close();await engine.close();if(archive) await archive.close();await rm(root,{recursive:true,force:true});});
   for (const toolName of [disableBrowser && 'relay_browser',disablePage && 'relay_page'].filter(Boolean))
     await engine.toolDescriptions.save({name:toolName,action:'disable',expectedRevision:engine.toolDescriptions.revision},engine.nativeToolDefinitions());
-  engine.on('event',event=>{if(event.data?.source === PAGE_TOOL.name) events.push(event.data);});
+  engine.on('event',event=>{if([PAGE_TOOL.name,'automatic-browser-recovery'].includes(event.data?.source)) events.push(event.data);});
   const task = 'Inspect and complete the registration form.';
   const workflow = createMissionWorkflow({id:'mission_chat_page_test',task,model,cwd,planningMode:'off'});
   const started = engine.startRun({workflow,input:goal ? {task,goal:{objective:task,maxTurns:1}} : task});
@@ -166,4 +171,24 @@ test('batch cannot access an owner-disabled page adapter',async t=>{
   const result=await options.onToolCall({name:'relay_batch',arguments:{steps:[{id:'x',tool:'relay_page',arguments:{action:'inspect',tabId}}]}});
   assert.equal(result.success,false);
  }});
+});
+
+
+test('ordinary engine dispatch corrects missing receipt metadata in one provider invocation and preserves both child attempts',async t=>{
+ const {actions,values,events}=await runPageTask(t,{goal:true,async runProvider(options){
+  const clicked=await options.onToolCall({name:'relay_browser',callId:'select-field',arguments:{action:'click',browser:'relay',tabId,ref:'name'}});
+  assert.equal(clicked.success,true,JSON.stringify(clicked));
+  const result=await options.onToolCall({name:'relay_browser',callId:'input-parent',arguments:{action:'type',browser:'relay',tabId,expectedUrl:url,expectedDocumentId:documentId,text:'Verified'}});
+  assert.equal(result.success,true,JSON.stringify(result));
+  assert.equal(result.automaticRecovery.code,'BROWSER_REOBSERVE_REQUIRED');
+ }});
+ assert.deepEqual(actions,['click','type']);
+ assert.equal(values.name,'Verified');
+ const repaired=events.filter(e=>e.source==='automatic-browser-recovery');
+ assert.equal(repaired.length,2);
+ assert.equal(repaired[0].success,false);
+ assert.equal(repaired[0].actionDispatched,false);
+ assert.equal(repaired[1].success,true);
+ assert.deepEqual(repaired[1].browserRecovery.recoveredCallIds,[repaired[0].callId]);
+ assert.ok(repaired.every(r=>r.parentCallId==='input-parent'));
 });

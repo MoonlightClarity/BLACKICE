@@ -259,3 +259,46 @@ test('editable combobox reports typed text independently of selected suggestions
   assert.equal(field.optionSelection,'unverified');
   assert.equal(f.calls.some(([action])=>action==='click'),false);
 });
+
+test('a native no-input focus refusal reobserves and fills the same requested field once, without another model call',async t=>{
+ const calls=[],page={tabId:args.tabId,url:args.expectedUrl,documentId:args.expectedDocumentId};
+ let value='',ref='name',attempts=0;
+ const browserCall=async a=>{
+  calls.push(a.action);
+  if(a.action==='fill'&&++attempts===1){
+   ref='name-fresh';
+   const code='BROWSER_INPUT_FOCUS_CHANGED';
+   return {success:false,code,inputDispatched:false,contentItems:[{type:'inputText',text:JSON.stringify({code,inputDispatched:false,keyboardStage:'pre-key-input',error:'Focus lost'})}]};
+  }
+  if(a.action==='fill'){assert.equal(a.ref,ref);value=a.text;}
+  return {success:true,contentItems:[{type:'inputText',text:JSON.stringify({...page,
+   frames:[{frame:'main',url:page.url,elements:[unit(ref,'Name','input','text','textbox',{value})]}],
+   ...(a.action==='fill'?{actionDispatched:true,inputDispatched:true,receipt:{filled:true}}:{})})}]};
+ };
+ const result=await executeBrowserForm({...args,fields:[{ref:'name',text:'Requested'}]},{browserCall});
+ assert.equal(result.success,true,JSON.stringify(result));
+ assert.deepEqual(calls,['snapshot','fill','snapshot','fill']);
+ assert.equal(value,'Requested');assert.equal(unpack(result).fields[0].status,'verified');
+ assert.deepEqual(unpack(result).recoveries,[{ref:'name',code:'BROWSER_INPUT_FOCUS_CHANGED',state:'retry-returned'}]);
+});
+test('automatic form retry never replays uncertain input, changed documents, or an ambiguous replacement',async()=>{
+ for(const variant of ['unknown','changed','ambiguous','second-refusal']){
+  const calls=[];let reads=0;
+  const browserCall=async a=>{
+   calls.push(a.action);
+   if(a.action==='fill'){
+    const code='BROWSER_INPUT_FOCUS_CHANGED',inputDispatched=variant==='unknown'?undefined:false;
+    return {success:false,code,inputDispatched,contentItems:[{type:'inputText',text:JSON.stringify({code,inputDispatched,keyboardStage:'pre-key-input',error:'Focus lost'})}]};
+   }
+   reads++;
+   const fields=reads===1?[unit('name','Name','input','text','textbox',{value:''})]:
+    [unit('fresh','Name','input','text','textbox',{value:''}),...(variant==='ambiguous'?[unit('duplicate','Name','input','text','textbox',{value:''})]:[])];
+   return {success:true,contentItems:[{type:'inputText',text:JSON.stringify({tabId:args.tabId,url:args.expectedUrl,
+    documentId:reads>1&&variant==='changed'?'another-document':args.expectedDocumentId,frames:[{frame:'main',url:args.expectedUrl,elements:fields}]})}]};
+  };
+  const result=await executeBrowserForm({...args,fields:[{ref:'name',text:'Requested'}]},{browserCall});
+  assert.equal(result.success,false,variant);
+  assert.equal(calls.filter(a=>a==='fill').length,variant==='second-refusal'?2:1,variant);
+  if(variant==='unknown')assert.equal(unpack(result).status,'unknown-effect');
+ }
+});
