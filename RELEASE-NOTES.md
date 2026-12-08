@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.135 - Unique URL Goal recovery and safer short batches (qualification candidate)
+
+- An agent may report a previously unrecorded, unique public job URL using its exact URL without guessing a stable key. The host derives an identity and preserves stricter handling for duplicate URLs and explicit owner-enumerated targets.
+- Counted Goals recognize qualifying roles specified with location or website qualifiers and retain independent completed results even when the initial progress checkpoint was missing.
+- Complex Goal progress reports are kept separate from operational batches to reduce malformed nested tool arguments. The model may still fail to produce valid JSON; the host rejects malformed batches before dispatch.
+- Local validation candidate only. Production upgrade and public release require verified end-to-end execution and release gates.
+
 ## BLACKICE 2.40.134 - Proactive batch execution and counted Goal completion (qualification candidate)
 
 - The general-purpose batch tool is attached to ordinary Chat and Goal agents. It can execute predetermined operations together, bind earlier observed results to later inputs, and stop on an uncertain or failed effect rather than blindly replaying it.
