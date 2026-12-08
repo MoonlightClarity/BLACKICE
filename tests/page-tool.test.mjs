@@ -139,3 +139,31 @@ test('page catalog accepts empty field lists only with an explicit final submit 
   assert.equal(validDirectArguments({...args,fields:[]},PAGE_TOOL.inputSchema),false);
   assert.equal(validDirectArguments(args,PAGE_TOOL.inputSchema),true);
 });
+
+
+test('engine batch executes a dependent native page form using current observed bindings and guarded child receipts',async t=>{
+ const {actions,values,goalEvidence}=await runPageTask(t,{goal:true,async runProvider(options){
+  assert.ok(options.dynamicTools.some(item=>item.name==='relay_batch'));
+  const result=await options.onToolCall({name:'relay_batch',callId:'batch-root',arguments:{steps:[
+    {id:'read',tool:'relay_page',arguments:{action:'inspect',tabId},pick:['/tabId','/url','/documentId']},
+    {id:'form',tool:'relay_page',arguments:{action:'form',
+      tabId:{$from:'read',pointer:'/tabId'},expectedUrl:{$from:'read',pointer:'/url'},expectedDocumentId:{$from:'read',pointer:'/documentId'},fields:args.fields}}
+  ]}});
+  assert.equal(result.success,true,JSON.stringify(result));
+  const body=decoded(result);
+  assert.deepEqual(body.steps.map(row=>row.success),[true,true]);
+  assert.deepEqual(body.steps[1].data.fields.map(field=>field.status),['verified','verified']);
+ }});
+ assert.deepEqual(actions,['snapshot','snapshot','fill','fill']);
+ assert.deepEqual(values,{name:'Alex',city:'Boston'});
+ assert.deepEqual(goalEvidence.filter(row=>row.tool==='relay_browser').map(row=>row.action),actions);
+});
+
+test('batch cannot access an owner-disabled page adapter',async t=>{
+ await runPageTask(t,{disablePage:true,async runProvider(options){
+  const batch=options.dynamicTools.find(t=>t.name==='relay_batch');
+  assert.ok(batch);assert.ok(!batch.inputSchema.properties.steps.items.properties.tool.enum.includes('relay_page'));
+  const result=await options.onToolCall({name:'relay_batch',arguments:{steps:[{id:'x',tool:'relay_page',arguments:{action:'inspect',tabId}}]}});
+  assert.equal(result.success,false);
+ }});
+});
