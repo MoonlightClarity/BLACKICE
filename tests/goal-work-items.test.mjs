@@ -20,6 +20,10 @@ test('explicit counted outcomes are recognized conservatively and completed targ
     ['Check eight stages',null],
     ['Run 5 checkpoints',null],
     ['Apply to ten roles',10],
+    ['Apply to 2 qualifying roles on the local fixture',2],
+    ['Apply to 2 roles on a company website',2],
+    ['Read 6 pages in the report',6],
+    ['Fill 20 fields within one form',null],
     ['Select one of 10 roles',null],
     ['Inspect a single form containing five fields',null],
     ['Fill 20 fields in this form',null],
@@ -55,6 +59,21 @@ test('counted and qualified plural goals keep distinct targets actionable withou
     'Review this record with 20 fields','Inspect https://example.test/items/1',
     'Select one of 10 roles','Inspect a single form containing five fields'
   ]) assert.equal(collectionObjective(objective),false,objective);
+});
+
+test('new distinct URL targets can be reported without guessed keys when prior checkpoint was lost',()=>{
+  const completed=updateGoalWorkItems([],[
+    {targetUrl:a,status:'completed',reason:'Verified simulated receipt for first destination.'},
+    {targetUrl:b,status:'completed',reason:'Verified simulated receipt for second destination.'}
+  ],binding);
+  assert.equal(completed.length,2);
+  assert.ok(completed.every(item=>/^url-[a-f0-9]{40}$/.test(item.key)));
+  assert.notEqual(completed[0].key,completed[1].key);
+  assert.equal(reportedGoalOutcomeCount(completed,binding),2);
+  const repeated=updateGoalWorkItems(completed,[{targetUrl:a,status:'completed'}],binding);
+  assert.deepEqual(repeated,completed,'exact URL readdressing is idempotent');
+  assert.throws(()=>updateGoalWorkItems([],[{targetUrl:a,status:'pending'},{targetUrl:a,status:'completed',reason:'duplicate'}],binding),/one disposition/);
+  assert.throws(()=>updateGoalWorkItems(completed,[{targetUrl:'https://example.test/?token=private',status:'completed',reason:'unsafe'}],binding),/public targetUrl/);
 });
 
 test('work changes are exact, atomic and idempotent; held dispositions survive independent reporting',()=>{

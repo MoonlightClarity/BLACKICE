@@ -2703,6 +2703,36 @@ test('Goal completion accepts sixteen exact URL dispositions in one report witho
  assert.deepEqual(goals.raw(root.id).workItems.map(i=>i.status),urls.map((_,i)=>i%2?'completed':'excluded'));
 });
 
+test('a lost initial checkpoint does not prevent completing distinct URL outcomes with verified report identities',async t=>{
+ const objective='Apply to 2 qualifying roles on the local fixture';
+ const urls=['https://jobs.example.test/eligible-alpha','https://jobs.example.test/eligible-beta'];
+ const {engine,goals}=await fixture(t,async options=>{
+   const before=JSON.parse((await options.onToolCall({name:'relay_goal',arguments:{action:'read'}})).contentItems[0].text);
+   assert.equal(before.outcomeCount.requested,2);
+   assert.equal(before.outcomeCount.reported,0);
+   assert.equal(before.workLedger,undefined,'no previous checkpoint was persisted');
+   const result=await report(options,'complete',{workItems:urls.map((targetUrl,i)=>({
+     targetUrl,status:'completed',reason:'The simulated destination displayed independent receipt '+(i+1)+'.'
+   }))});
+   assert.equal(result.result.success,true,JSON.stringify(result.result));
+   return output(1);
+ });
+ const root=engine.startRun({workflow:graph(),input:{task:objective,goal:{objective,maxTurns:1}}});
+ try {
+  await waitFor(()=>goals.view(root.id)?.status==='completed','completed two unique URL outcomes');
+ } catch(error) {
+  console.error('URL_COMPLETION_DIAGNOSTIC',JSON.stringify({
+    goal:goals.view(root.id),run:{status:engine.getRun(root.id).status,error:engine.getRun(root.id).error,
+      nodes:Object.values(engine.getRun(root.id).nodes||{}).map(x=>({status:x.status,error:x.error}))}
+  }));
+  throw error;
+ }
+ const items=goals.raw(root.id).workItems;
+ assert.equal(items.length,2);
+ assert.ok(items.every(x=>/^url-[a-f0-9]{40}$/.test(x.key)&&x.status==='completed'));
+ assert.equal(new Set(items.map(x=>x.target.urlKey)).size,2);
+});
+
 test('owner-counted Goal rejects early completion across turns and retains distinct progress',async t=>{
  const objective='Apply to 3 relevant roles';
  const urls=['https://roles.example.test/one','https://roles.example.test/two','https://roles.example.test/three'];
