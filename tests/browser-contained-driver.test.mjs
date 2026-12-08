@@ -5834,3 +5834,77 @@ test('document-bound agent cleanup cannot close a changed, pinned or uncertain p
  await driver.perform(request,{owner});
  assert.ok(!driver.tabs.has(p.tabId));
 });
+
+function nativeHtmlCapacityTree(url,kind='plain'){
+ let id=0;
+ const node=(nodeType,localName,children=[],attributes=[])=>({nodeId:++id,backendNodeId:id,nodeType,nodeName:localName.toUpperCase(),localName,nodeValue:'',...(nodeType===1?{attributes}:{}),childNodeCount:children.length,children});
+ const text=node(3,'#text');text.nodeValue='Fixture record';
+ const main=node(1,'main',[text]);
+ const body=node(1,'body',[main]);
+ const html=node(1,'html',[node(1,'head'),body]);
+ const root=node(9,'#document',[html]);root.documentURL=url;
+ if(kind==='form'){body.children.push(node(1,'form',[node(1,'input')]));body.childNodeCount++;}
+ if(kind==='closed-shadow'){main.shadowRoots=[{...node(11,'#document-fragment',[node(1,'textarea')]),shadowRootType:'closed'}];}
+ if(kind==='editable')main.attributes=['contenteditable','true'];
+ if(kind==='partial')body.childNodeCount++;
+ if(kind==='wrong-url')root.documentURL='https://example.test/different';
+ return {root};
+}
+test('native read-only HTML capacity reclaims inspected tabs, preserves forms, and requires fresh refs after wake',async t=>{
+ const {driver}=await fixture(t,{limits:{maxLiveTabs:2},command:(method,params,window)=>{
+  if(method==='DOM.getDocument'){assert.deepEqual(params,{depth:-1,pierce:true});return nativeHtmlCapacityTree(window.url,window.url.includes('/apply')?'form':'plain');}
+  return capacityFrameCommand(method,params,window);
+ }});
+ await driver.init();const owner=taskOwner('html-capacity');
+ const first=await driver.perform({action:'open',url:'https://catalog.example/record/1'},{owner});
+ const tab=driver.tabs.get(first.tabId),oldWindow=tab.window;
+ capacityDataProof(tab,{type:'text/html'});
+ await driver.perform({action:'snapshot',view:'structure',tabId:tab.id},{owner});
+ assert.equal(tab.capacityReadOnlyOpen.inspectedHtml,true);
+ const form=await driver.perform({action:'open',url:'https://catalog.example/apply'},{owner});
+ const formTab=driver.tabs.get(form.tabId),formWindow=formTab.window;
+ capacityDataProof(formTab,{type:'text/html'});
+ await driver.perform({action:'snapshot',view:'structure',tabId:formTab.id},{owner});
+ const third=await driver.perform({action:'open',url:'https://catalog.example/record/2'},{owner});
+ assert.equal(third.capacityReclamation.tabId,tab.id);
+ assert.equal(third.capacityReclamation.reason,'idle-inspected-read-only-html-renderer');
+ assert.equal(third.capacityReclamation.documentState,'reload-on-wake');
+ assert.equal(tab.window,null);assert.ok(oldWindow.isDestroyed());
+ assert.equal(tab.pendingURL,first.url);assert.equal(driver.tabs.size,3);
+ assert.equal(formTab.window,formWindow);
+ const other=driver.tabs.get(third.tabId);
+ capacityDataProof(other,{type:'text/html'});
+ await driver.perform({action:'snapshot',view:'structure',tabId:other.id},{owner});
+ const resumed=await driver.perform({action:'snapshot',view:'structure',tabId:tab.id},{owner});
+ assert.equal(resumed.tabId,first.tabId);assert.equal(resumed.url,first.url);
+ assert.notEqual(resumed.documentId,first.documentId);
+ assert.equal(resumed.capacityReclamation.tabId,other.id);
+ assert.equal(driver.status().capacity.live,2);assert.equal(driver.tabs.size,3);
+ assert.equal(formTab.window,formWindow);
+});
+for(const kind of ['form','closed-shadow','editable','partial','wrong-url','pinned','changed-document','input-attempt']){
+ test('automatic HTML renderer reclamation preserves '+kind,async t=>{
+  let currentTab;
+  const {driver}=await fixture(t,{limits:{maxLiveTabs:1},command:(method,params,window)=>{
+   if(method==='DOM.getDocument'){
+    if(kind==='changed-document')currentTab.revision++;
+    return nativeHtmlCapacityTree(window.url,kind);
+   }
+   return capacityFrameCommand(method,params,window);
+  }});
+  await driver.init();const owner=taskOwner('html-protect');
+  const p=await driver.perform({action:'open',url:'https://catalog.example/record'},{owner});
+  currentTab=driver.tabs.get(p.tabId);const original=currentTab.window;
+  capacityDataProof(currentTab,{type:'text/html'});
+  await driver.perform({action:'snapshot',view:'structure',tabId:currentTab.id},{owner});
+  assert.equal(currentTab.capacityReadOnlyOpen.inspectedHtml,true);
+  if(kind==='pinned')currentTab.userPinned=true;
+  if(kind==='input-attempt'){
+   await assert.rejects(driver.perform({action:'click',tabId:currentTab.id,ref:'missing-ref'},{owner}));
+   assert.equal(currentTab.capacityReadOnlyOpen,null);
+  }
+  await assert.rejects(driver.perform({action:'open',url:'https://catalog.example/other'},{owner}),{code:'BROWSER_LIVE_LIMIT',actionDispatched:false});
+  assert.equal(currentTab.window,original);assert.ok(!original.isDestroyed());
+  assert.equal(driver.tabs.size,1);
+ });
+}

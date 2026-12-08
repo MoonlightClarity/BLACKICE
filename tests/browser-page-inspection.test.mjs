@@ -346,3 +346,14 @@ test('complete page exposes stable exact label bindings, not ambiguous or privat
  const truncated=await inspectBrowserPage({tabId:'tab'},{browserCall:async()=>native({...page,frames:[{...frame,truncated:true,elements:links}]})});
  assert.equal(body(truncated).linkTargets,undefined);
 });
+
+test('compound inspection preserves automatic renderer suspension receipts from its internal open',async()=>{
+ const reclaim={tabId:'older',url:'https://example.test/old',documentId:'older:1',retainedDocumentId:'older:2',suspended:true,reason:'idle-inspected-read-only-html-renderer'};
+ const r=await inspectBrowserPage({url:page.url},{browserCall:async a=>{
+  if(a.action==='tabs')return native({tabs:[]});
+  if(a.action==='open')return native({...page,capacityReclamation:reclaim});
+  return native(page);
+ }});
+ assert.equal(r.success,true);
+ assert.deepEqual(body(r).capacityReclamations,[reclaim]);
+});

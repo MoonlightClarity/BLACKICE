@@ -87,6 +87,45 @@ function inspectReloadableDataDocument() {
     return {eligible:true,type};
   } catch { return {eligible:false}; }
 }
+// Chromium's pierced DOM tree includes closed shadow roots, unlike page JS.
+// Require a complete current native tree before reclaiming untouched HTML.
+function inspectNativeReadOnlyHtml(tree,url) {
+  const root=tree?.root;
+  if(root?.nodeType!==9||root.documentURL!==url||!Array.isArray(root.children))return false;
+  const stack=[root],seen=new Set();
+  let scanned=0,body=false;
+  const editingTags=new Set(['form','input','textarea','select','iframe','frame','object','embed','portal','webview']);
+  const editingRoles=new Set(['textbox','combobox','searchbox','spinbutton','slider','checkbox','radio','switch','listbox']);
+  while(stack.length){
+    const node=stack.pop();
+    if(!node||typeof node!=='object'||!Number.isInteger(node.nodeType)||!Number.isInteger(node.nodeId)||node.nodeId<=0||seen.has(node.nodeId)||++scanned>30000)return false;
+    seen.add(node.nodeId);
+    if(node.contentDocument||node.importedDocument)return false;
+    if(node.nodeType===1){
+      if(typeof node.localName!=='string'||!node.localName||!Array.isArray(node.attributes)||node.attributes.length%2)return false;
+      const tag=node.localName.toLowerCase(),attrs=new Map();
+      for(let i=0;i<node.attributes.length;i+=2){
+        if(typeof node.attributes[i]!=='string'||typeof node.attributes[i+1]!=='string')return false;
+        attrs.set(node.attributes[i].toLowerCase(),node.attributes[i+1]);
+      }
+      if(tag==='body')body=true;
+      if(editingTags.has(tag)||attrs.has('contenteditable')&&attrs.get('contenteditable').toLowerCase()!=='false'||
+        (attrs.get('role')||'').toLowerCase().split(/\s+/).some(role=>editingRoles.has(role))||
+        (attrs.get('aria-multiline')||'').toLowerCase()==='true')return false;
+    }
+    const children=node.children||[];
+    if(!Array.isArray(children)||node.childNodeCount!==undefined&&
+      (!Number.isSafeInteger(node.childNodeCount)||node.childNodeCount!==children.length))return false;
+    for(const key of ['shadowRoots','pseudoElements']){
+      if(node[key]!==undefined&&!Array.isArray(node[key]))return false;
+      if(node[key])for(const child of node[key])stack.push(child);
+    }
+    if(node.templateContent)stack.push(node.templateContent);
+    for(const child of children)stack.push(child);
+    if(stack.length+scanned>30000)return false;
+  }
+  return body;
+}
 const externalProtocol = value => !['http:', 'https:', 'file:', 'about:', 'chrome:', 'chrome-extension:', 'data:', 'blob:', 'javascript:'].includes(new URL(value).protocol);
 const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_.:-]{1,200}$/.test(value);
 const ownerRecord = owner => owner ? { taskId: owner.taskId, runId: owner.runId, nodeId: owner.nodeId, ...(owner.conversationId ? { conversationId: owner.conversationId } : {}) } : null;
@@ -1300,9 +1339,8 @@ export class ElectronBrowserDriver extends EventEmitter {
     const live = this.liveTabs().filter(item => item.purpose !== 'chat-mode');
     if (live.length >= this.maxLiveTabs) throw capacityError(`The browser has ${this.maxLiveTabs} live pages. Suspend a page in the browser workspace, or wait for another task to finish. Existing pages were preserved.`, 'BROWSER_LIVE_LIMIT');
   }
-  // The live renderer budget is a cache, not a limit on distinct observed
-  // data resources. Reclaim only a same-worker, untouched data document.
-  // This is deliberately narrower than declaring a dynamic page "finished."
+  // The live renderer budget is a cache, not a limit on observed resources.
+  // Reclaim same-worker untouched documents only with fresh native proof.
   capacityCandidate(tab, owner, excluded) {
     if (!owner || !tab?.capacityReadOnlyOpen || !sameWorkerOwner(tab.owner, owner)
       || excluded.has(tab.id) || tab.parentTabId || [...this.tabs.values()].some(child => child.parentTabId === tab.id)
@@ -1335,17 +1373,28 @@ export class ElectronBrowserDriver extends EventEmitter {
         const tree = await bounded(wc.debugger.sendCommand('Page.getFrameTree'), signal, Math.max(1, Math.min(600,deadline-Date.now())));
         cancel(signal);
         const frame = tree?.frameTree?.frame;
-        if (!current() || !frame?.loaderId || frame.url !== url || !reloadableDataTypes.has(frame.mimeType)
-          || tree.frameTree.childFrames?.length) continue;
-        const probe = await bounded(wc.executeJavaScript('(' + inspectReloadableDataDocument.toString() + ')()'), signal, Math.max(1,Math.min(600,deadline-Date.now())));
-        cancel(signal);
-        if (!current() || probe?.eligible !== true || !reloadableDataTypes.has(probe.type)) continue;
-        // Do not suspend based on an old check: all state/ownership checks
-        // are repeated after asynchronous reads, with no intervening await.
-        const result = await this.suspendAtPosition(tab, { automatic:true, current, signal });
+        if (!current() || !frame?.loaderId || frame.url !== url || tree.frameTree.childFrames?.length) continue;
+        const dataType=reloadableDataTypes.has(frame.mimeType);
+        const html=frame.mimeType==='text/html'&&tab.capacityReadOnlyOpen.inspectedHtml===true;
+        if(!dataType&&!html)continue;
+        if(dataType){
+          const probe = await bounded(wc.executeJavaScript('(' + inspectReloadableDataDocument.toString() + ')()'), signal, Math.max(1,Math.min(600,deadline-Date.now())));
+          cancel(signal);
+          if (!current() || probe?.eligible !== true || !reloadableDataTypes.has(probe.type)) continue;
+        }
+        // Verify HTML after recording reading position; no intervening
+        // asynchronous work between fresh proof and the suspension.
+        const verify=html?async()=>{
+          if(!current()||Date.now()>=deadline||!wc.debugger.isAttached())return false;
+          const dom=await bounded(wc.debugger.sendCommand('DOM.getDocument',{depth:-1,pierce:true}),signal,Math.max(1,Math.min(900,deadline-Date.now())));
+          cancel(signal);
+          return current()&&inspectNativeReadOnlyHtml(dom,url);
+        }:undefined;
+        const result = await this.suspendAtPosition(tab, { automatic:true, current, signal, verify });
         if (!result.suspended || tab.window) continue;
         await this.savedStatus();
-        return {tabId:tab.id,url,documentId,retainedDocumentId:inputDocumentId(tab),suspended:true,reason:'idle-read-only-data-renderer'};
+        return {tabId:tab.id,url,documentId,retainedDocumentId:inputDocumentId(tab),suspended:true,
+          reason:html?'idle-inspected-read-only-html-renderer':'idle-read-only-data-renderer',documentState:'reload-on-wake',formValues:'not-saved'};
       } catch (cause) {
         cancel(signal);
         if (this.persistenceError) throw cause;
@@ -1717,7 +1766,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     }, 0);
     this.persist(); this.emit('changed');
   }
-  async suspendAtPosition(tab, { automatic = false, current, signal } = {}) {
+  async suspendAtPosition(tab, { automatic = false, current, signal, verify } = {}) {
     const window = tab.window, url = this.tabURL(tab), revision = tab.revision;
     let position;
     if (window && !tab.pendingInteraction && !tab.suspendedWork.size && !tab.authenticationChallenge) {
@@ -1727,6 +1776,12 @@ export class ElectronBrowserDriver extends EventEmitter {
     }
     if (tab.window !== window || tab.revision !== revision || this.tabURL(tab) !== url || current && !current())
       return { suspended:false, reason:'The page changed while recording its reading position.' };
+    if(verify){
+      if(!await verify())return {suspended:false,reason:'The current native document is not verified read-only.'};
+      cancel(signal);
+      if(tab.window!==window||tab.revision!==revision||this.tabURL(tab)!==url||current&&!current())
+        return {suspended:false,reason:'The verified document changed before suspension.'};
+    }
     return this.suspendTab(tab, {automatic, position});
   }
   suspendTab(tab, { automatic = false, position } = {}) {
@@ -4258,7 +4313,14 @@ export class ElectronBrowserDriver extends EventEmitter {
       && !result.navigationUnsettled && !result.pendingInteraction && !result.frameErrors?.length
       && result.frames?.length === 1 && result.frames[0].readyState === 'complete'
       && result.documentId === inputDocumentId(tab) && result.url === this.tabURL(tab)) {
-      tab.capacityReadOnlyOpen = {documentId:result.documentId,url:result.url};
+      const previous=tab.capacityReadOnlyOpen,frame=result.frames[0];
+      const inspectedHtml=args.action==='snapshot'&&args.view==='structure'&&
+        !result.protectedContent&&!result.externalHandoff&&!result.frameCoverage&&
+        !frame.truncated&&!frame.structure?.truncated&&!frame.textPage?.unavailable&&frame.textPage?.nextAfter==null&&
+        Array.isArray(frame.elements)&&!frame.elements.some(el=>
+          ['input','textarea','select','form'].includes(el?.tag)||el?.editable===true||el?.role==='textbox');
+      tab.capacityReadOnlyOpen = {documentId:result.documentId,url:result.url,
+        ...((inspectedHtml||previous?.inspectedHtml&&previous.documentId===result.documentId)?{inspectedHtml:true}:{})};
     }
     const editOutcome = fieldEdit && !result.protectedContent
       ? browserFieldEditOutcome(args.action, fieldEdit.expected, fieldEdit.observed, receipt) : {};
