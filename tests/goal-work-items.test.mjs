@@ -1,12 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {updateGoalWorkItems,readGoalWorkItem,goalWorkSelection,workItemsForTarget,nextWorkAssignment,selectionForAssignment} from '../lib/goal-work-items.mjs';
+import {updateGoalWorkItems,readGoalWorkItem,goalWorkSelection,workItemsForTarget,nextWorkAssignment,selectionForAssignment,collectionObjective} from '../lib/goal-work-items.mjs';
 
 const binding={goalId:'goal',nodeId:'worker',scope:'scope',objective:'Process records',generation:1,at:'2026-01-01T10:00:00Z',runId:'run-a'};
 const a='https://example.test/items/1', b='https://example.test/items/2';
 const updates=(...rows)=>updateGoalWorkItems([],rows,binding);
 const branchFor=target=>({source:'host-observed-branch-recovery',authority:'none',target,turns:3,attempts:4,methods:['fill'],
   obstacle:{code:'REPEATED_REFUSAL',requiresReconciliation:false},firstRunId:'prior',lastRunId:'run-a',lastAt:binding.at,stateDigest:'opaque-digest'});
+
+test('counted and qualified plural goals keep distinct targets actionable without broadening fixed IDs',()=>{
+  const rows=updates({key:'a',status:'active',targetUrl:a},{key:'b',status:'pending',targetUrl:b});
+  const obstacle=branchFor(rows[0].target);
+  for(const objective of [
+    'Apply to 10 roles','Apply to suitable roles','Process all 20 records','Read 6 pages',
+    'Inspect multiple pages','Review five new documents','Review the eligible records',
+    'Apply to 10 fully remote roles paying at least $80k',
+    'Apply to 10 remote jobs in the US','Apply to 10 W-2 remote roles',
+    'Review 100 records and classify each'
+  ]) {
+    assert.equal(collectionObjective(objective),true,objective);
+    assert.equal(goalWorkSelection(rows,{...binding,objective},obstacle).nextItem.key,'b',objective);
+  }
+  for(const objective of [
+    'Review REQ-101','Monitor only this specific record until it changes',
+    'Review this record with 20 fields','Inspect https://example.test/items/1',
+    'Select one of 10 roles','Inspect a single form containing five fields'
+  ]) assert.equal(collectionObjective(objective),false,objective);
+});
 
 test('work changes are exact, atomic and idempotent; held dispositions survive independent reporting',()=>{
   const data=updates({key:'a',status:'completed',targetUrl:a,reason:'The destination displayed its receipt.'},
