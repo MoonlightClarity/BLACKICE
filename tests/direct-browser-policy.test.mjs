@@ -94,7 +94,7 @@ test('compact discovery retains complete fields while canonical browser admissio
   assert.equal(action.inputSchema.properties.observationReceipt.maxLength, 80);
   assert.equal(action.inputSchema.properties.expectedUrl.maxLength, 20000);
   assert.equal(read.inputSchema.properties.limit.maximum, 256);
-  assert.match(action.description, /Back, forward, reload and close.*omit expectedUrl and expectedDocumentId/);
+  assert.match(action.description, /Back, forward and reload.*omit expectedUrl and expectedDocumentId/); assert.match(action.description, /Close uses tabId and can optionally include both the current expectedUrl and expectedDocumentId/);
   const invalid = [
     ['blackice_browser_action', {action:'back',tabId:'one',expectedUrl:'https://example.test/',expectedDocumentId:'one:1'}],
     ['blackice_browser_action', {action:'fill',tabId:'one',ref:'name-field',text:'First',value:'Second'}],

@@ -61,7 +61,7 @@ test('later API requests preserve acceptance only for the same exact tool catalo
 
 test('the exact active goal objective is an explicit exception without capturing ordinary task or history',()=>{
  const goal={id:'audit-goal',status:'active',objective:'ACTIVE_GOAL_OBJECTIVE',turns:0,maxTurns:3};
- const contract=ConversationGoals.prototype.instructions.call({forRun:()=>goal},{goal:{id:goal.id}});
+ const contract=ConversationGoals.prototype.instructions.call({forRun:()=>goal,modelDeadlineClock:()=>null},{goal:{id:goal.id}});
  assert.match(contract,/ACTIVE_GOAL_OBJECTIVE/);
  const audit=createInstructionAudit({developerInstructions:contract,prompt:'ORDINARY_USER_TASK\nPRIVATE_HISTORY',sections:[{
    id:'goal',title:'Active goal contract',source:'lib/conversation-goals.mjs',role:'developer',text:contract,

@@ -108,3 +108,18 @@ test('recovered opt-in Chromium fixtures have exact skip reasons and required ho
   assert.match(workflow,/# skipped 0/);
   assert.match(workflow,/if \(\$code -ne 0\).*browser stress validation failed/);
 });
+test('rendered navigation native skip is unexecuted locally and mandatory on disposable release Windows', async () => {
+  const name='navigation returns late-rendered evidence on the same document and bounds the empty-page wait';
+  const reason='Set RELAY_LIVE_BROWSER_QA=1 for the native browser fixture.';
+  const row={name,reason,assertionsRan:false};
+  assert.deepEqual(classifySourceSkips([row]),{capability:[],unexpectedSkips:[]});
+  for(const changed of [{...row,reason:'unknown'},{...row,name:name+' altered'},{...row,assertionsRan:true}])
+    assert.deepEqual(classifySourceSkips([changed]).unexpectedSkips,[changed]);
+  const workflow=await fs.readFile(new URL('../.github/workflows/verify-windows-release.yml',import.meta.url),'utf8');
+  assert.match(workflow,/Verify native browser opt-in fixtures on disposable Windows/);
+  assert.match(workflow,/RELAY_LIVE_BROWSER_QA: '1'/);
+  for(const file of ['browser-engine-stress.integration.test.mjs','browser-native-lifecycle-stress.integration.test.mjs',
+    'browser-stabilization.integration.test.mjs','browser-rendered-navigation.integration.test.mjs']) assert.ok(workflow.includes(file),file);
+  assert.match(workflow,/# pass 4/);
+  assert.match(workflow,/# skipped 0/);
+});

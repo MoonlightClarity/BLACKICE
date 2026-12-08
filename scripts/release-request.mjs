@@ -46,6 +46,7 @@ const optionalWindowsSourceTests = new Set([
   'isolated native browser recovers same-control drift and preserves input/observation boundaries across action types',
   'real Electron uses one existing BLACKICE Browser workspace for independent conversation-owned Chromium tabs',
   'real Electron adopts an existing headless Chromium page once into the native BLACKICE host without losing its document',
+  'navigation returns late-rendered evidence on the same document and bounds the empty-page wait',
   // These disposable Electron input fixtures explicitly opt in through RELAY_LIVE_BROWSER_QA.
   'live contained input updates application state and delivers editing keys without OS focus',
   'offscreen contained input updates application state and delivers editing keys without OS focus',
@@ -81,6 +82,8 @@ const nativeBrowserStressSkipReasons = new Map([
     'Set RELAY_LIVE_BROWSER_QA=1 for isolated Electron-native validation.'],
   ['real Electron adopts an existing headless Chromium page once into the native BLACKICE host without losing its document',
     'Set RELAY_LIVE_BROWSER_QA=1 for isolated real Electron QA.'],
+  ['navigation returns late-rendered evidence on the same document and bounds the empty-page wait',
+    'Set RELAY_LIVE_BROWSER_QA=1 for the native browser fixture.'],
 ]);
 // These skips report unexecuted containment assertions, not successful checks.
 const fileSymlinkCapabilityTests = new Map([

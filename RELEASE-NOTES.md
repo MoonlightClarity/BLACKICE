@@ -2,6 +2,14 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.139 - Canonical fixture and native browser qualification (qualification candidate)
+
+- The 2.40.138 complete canonical Windows source run finished with 12,811 passing tests, nine failing tests and one unapproved opt-in skip. Preserve that failed receipt; it does not qualify this candidate.
+- Correct test expectations for the guarded-close transport and the newly attached relay_batch tool. Restore the deadline-clock method on the narrow instruction-audit fixture.
+- Give local Compatible-provider continuation fixtures enough simulated context to avoid mistaking an automatic context-compaction request for a scripted model action. This changes test capacity, not BLACKICE's production context policy or effect guards.
+- An isolated real Chromium rendered-navigation fixture passed locally, as did three native Chromium stress tests. Its opt-in skip is allowed only with the exact disclosed reason and is mandatory on disposable Windows during release verification, where all four native fixtures must actually execute with zero skips.
+- Source, installer-extracted module identity, full canonical source tests, disposable installed-runtime integrity, normal-profile backup and restore, and post-install version verification are required independently for this exact candidate. No prior version's receipt is inherited. This is not a verified or published release.
+
 ## BLACKICE 2.40.138 - Guarded-close integration and complete-source test capacity (qualification candidate)
 
 - Correct the direct BLACKICE browser-action transport to accept an authorized document-bound tab close when both current page identity fields are present; incomplete pairs remain denied before dispatch. The underlying contained browser still refuses stale, pinned or uncertain targets. Align the published help text and reviewed connector catalog tests with this intentional behavior.

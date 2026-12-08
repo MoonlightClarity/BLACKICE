@@ -80,7 +80,7 @@ async function fixture(t, { responses, files = {} } = {}) {
   await runtime.saveProvider({
     id: 'fixture', type: 'compatible',
     baseUrl: 'http://127.0.0.1:' + server.address().port + '/v1',
-    models: [{ id: 'fixture', contextWindowTokens: 65536, maxOutputTokens: 4096 }],
+    models: [{ id: 'fixture', contextWindowTokens: 262144, maxOutputTokens: 4096 }],
   }, { preserveDefault: true });
   identity = await new IdentityStore({ dataDir }).init();
   engine = await new HarnessEngine({

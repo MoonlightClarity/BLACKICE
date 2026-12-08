@@ -77,7 +77,7 @@ test('real compatible adapter continues after settled tools, then accepts the ob
   runtime=new ProviderRuntime({codex:new NoLiveNative(),dataDir:cwd,modelLimitResolver:{enrich:async(_config,model)=>model}});
   await runtime.store.init();
   await runtime.saveProvider({id:'fixture',type:'compatible',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',
-    models:[{id:'fixture',contextWindowTokens:65536,maxOutputTokens:4096}]},{preserveDefault:true});
+    models:[{id:'fixture',contextWindowTokens:262144,maxOutputTokens:4096}]},{preserveDefault:true});
   const dataDir=path.join(cwd,'engine');identity=await new IdentityStore({dataDir}).init();
   engine=await new HarnessEngine({runtime,dataDir,defaultCwd:cwd,identity,browser:{
     status:()=>({available:true,contained:true,tabs:opened?[{tabId:'fixture-tab',owner:tabOwner,url:'https://fixture.invalid/form'}]:[]}),
@@ -253,7 +253,7 @@ test('real compatible continuations preserve temporal scope for new exports and 
   runtime=new ProviderRuntime({codex:new NoLiveNative(),dataDir:cwd,modelLimitResolver:{enrich:async(_config,model)=>model}});
   await runtime.store.init();
   await runtime.saveProvider({id:'fixture',type:'compatible',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',
-   models:[{id:'fixture',contextWindowTokens:65536,maxOutputTokens:4096}]},{preserveDefault:true});
+   models:[{id:'fixture',contextWindowTokens:262144,maxOutputTokens:4096}]},{preserveDefault:true});
   const dataDir=path.join(cwd,'engine');identity=await new IdentityStore({dataDir}).init();
   engine=await new HarnessEngine({runtime,dataDir,defaultCwd:cwd,identity,browser:{
    status:()=>({available:true,contained:true,tabs:opened?[{tabId:'export-tab',owner:tabOwner,url:'https://fixture.invalid/exports'}]:[]}),
@@ -310,7 +310,7 @@ test('actual Compatible stalled export preserves the unfinished worker report wi
  t.after(async()=>{await engine?.close();await runtime?.close();await identity?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await removeFixture(cwd);});
  runtime=new ProviderRuntime({codex:new NoLiveNative(),dataDir:cwd,modelLimitResolver:{enrich:async(_config,model)=>model}});
  await runtime.store.init();await runtime.saveProvider({id:'fixture',type:'compatible',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',
-  models:[{id:'fixture',contextWindowTokens:65536,maxOutputTokens:4096}]},{preserveDefault:true});
+  models:[{id:'fixture',contextWindowTokens:262144,maxOutputTokens:4096}]},{preserveDefault:true});
  const actualRun=runtime.runAgent.bind(runtime);runtime.runAgent=options=>{runtimeCalls.push(options);return actualRun(options);};
  const dataDir=path.join(cwd,'engine');identity=await new IdentityStore({dataDir}).init();
  engine=await new HarnessEngine({runtime,dataDir,defaultCwd:cwd,identity,browser:{
