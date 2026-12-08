@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.137 - Reproducible source-bound Windows qualification candidate
+
+- Prepared from a fresh worktree with Git's LF checkout policy explicitly honored. The previous 2.40.136 candidate was source-integrated but its Windows working tree contained 20 extra CRLF bytes in 11 LF-enforced tracked files, including one executable runtime module; this prevented a strict Git byte-provenance receipt.
+- The 2.40.137 build must bind its source inventory, installer-extracted payload, and complete Windows source suite to one exact Git commit and fingerprint. Preserve earlier 2.40.136 installer and simulated acceptance evidence for comparison; do not reuse that evidence as release qualification for 2.40.137.
+- The actual Windows installer and its runtime/tool integration require independent verification, and any install/uninstall validation must run on a disposable Windows VM. Do not install over the user's normal profile.
+- The prior successful fictional ATS Goal made two distinct local submissions; real `relay_batch` adoption and throughput remain unproven. Public release remains blocked pending complete source, installer, profile and installed-integrity evidence.
+
 ## BLACKICE 2.40.136 - Integrated Goal, batching and guarded QA lifecycle (qualification candidate)
 
 - The counted Goal, distinct URL work-item accounting, inspected-page handling and `relay_batch` tool registration are bound to this single packaged application fingerprint.
