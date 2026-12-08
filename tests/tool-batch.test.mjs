@@ -165,3 +165,54 @@ test('batch skill reads require full content and never permit skill changes',asy
   assert.equal(bad.actionDispatched,false);assert.equal(bad.batchValidation.reason,reason);
  }
 });
+
+test('stable label binding follows the actual prior URL and stops before a missing label',async()=>{
+ const {PAGE_TOOL}=await import('../lib/page-tool.mjs');
+ const c=[PAGE_TOOL],d=batchToolForCatalog(c);
+ const calls=[];
+ const steps=[
+  {id:'a',tool:'relay_page',arguments:{action:'inspect',url:'https://example.test/first',temporary:true}},
+  {id:'b',tool:'relay_page',arguments:{action:'inspect',url:{$from:'a',pointer:'/linkTargets/Next section'},temporary:true}},
+  {id:'c',tool:'relay_page',arguments:{action:'inspect',url:{$from:'b',pointer:'/linkTargets/Next section'},temporary:true}}
+ ];
+ const result=await executeToolBatch({arguments:{steps}},{catalog:c,definition:d,dispatch:async call=>{
+  calls.push(call.arguments.url);
+  return ok(calls.length===1?{linkTargets:{'Next section':'https://example.test/actual-destination'}}:{});
+ }});
+ assert.deepEqual(calls,['https://example.test/first','https://example.test/actual-destination']);
+ assert.equal(result.success,false);assert.equal(result.code,'BATCH_RESULT_UNAVAILABLE');
+ assert.deepEqual(decode(result).remaining,['c']);
+});
+
+test('typed top-level bindings omit unknown literals and dispatch the exact prior observed value',async()=>{
+ const {PAGE_TOOL}=await import('../lib/page-tool.mjs');
+ const c=[PAGE_TOOL],d=batchToolForCatalog(c);
+ const first={id:'a',tool:'relay_page',arguments:{action:'inspect',url:'https://example.test/start',temporary:true}};
+ const next={id:'b',tool:'relay_page',arguments:{action:'inspect',temporary:true},bindings:[{argument:'url',from:'a',pointer:'/linkTargets/Next section'}]};
+ const calls=[];
+ const result=await executeToolBatch({arguments:{steps:[first,next]}},{catalog:c,definition:d,dispatch:async call=>{
+  calls.push(call.arguments);
+  return ok({linkTargets:{'Next section':'https://example.test/actual'}});
+ }});
+ assert.equal(result.success,true,JSON.stringify(result));
+ assert.deepEqual(calls,[first.arguments,{action:'inspect',temporary:true,url:'https://example.test/actual'}]);
+ assert.equal(d.inputSchema.properties.steps.items.properties.bindings.items.required.length,3);
+});
+test('typed bindings cannot override literals or actions, reference future steps, or bind unsafe keys',async()=>{
+ const {PAGE_TOOL}=await import('../lib/page-tool.mjs');
+ const c=[PAGE_TOOL],d=batchToolForCatalog(c);
+ const first={id:'a',tool:'relay_page',arguments:{action:'inspect',url:'https://example.test/start'}};
+ const base={argument:'url',from:'a',pointer:'/url'};
+ for(const invalid of [
+  {arguments:{action:'inspect',url:'https://example.test/literal'},bindings:[base]},
+  {arguments:{action:'inspect'},bindings:[{...base,argument:'action'}]},
+  {arguments:{action:'inspect'},bindings:[{...base,from:'b'}]},
+  {arguments:{action:'inspect'},bindings:[{...base,argument:'constructor'}]},
+  {arguments:{action:'inspect'},bindings:[{...base,argument:'unrecognized'}]},
+  {arguments:{action:'inspect'},bindings:[base,base]}
+ ]){
+  const r=await executeToolBatch({arguments:{steps:[first,{id:'b',tool:'relay_page',...invalid}]}},{catalog:c,definition:d,dispatch:()=>assert.fail('invalid batch dispatched')});
+  assert.equal(r.actionDispatched,false);
+  assert.equal(r.code,'BATCH_ARGUMENTS_INVALID');
+ }
+});

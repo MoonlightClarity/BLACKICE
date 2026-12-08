@@ -323,3 +323,26 @@ test('temporary inspection exposes unverified cleanup separately from its preser
  assert.equal(body(r).retention.state,'close-unconfirmed');
  assert.ok(body(r).records.some(row=>row.href==='https://example.test/item'));
 });
+
+test('complete page exposes stable exact label bindings, not ambiguous or private destinations',async()=>{
+ const links=[
+  {tag:'a',name:'Next section',ref:'next',href:'https://example.test/next'},
+  {tag:'a',name:'Duplicate',ref:'one',href:'https://example.test/a'},
+  {tag:'a',name:'Duplicate',ref:'two',href:'https://example.test/b'},
+  {tag:'a',name:'Private',ref:'private',href:'https://example.test/login?token=secret'},
+  {tag:'a',name:'Mixed',ref:'mix-a',href:'https://example.test/public'},
+  {tag:'a',name:'Mixed',ref:'mix-b',href:'https://example.test/login?token=private'},
+  {tag:'a',name:'__proto__',ref:'bad',href:'https://example.test/bad'},
+  {tag:'a',name:'Next',ref:'generic',href:'https://example.test/generic'}
+ ];
+ const result=await inspectBrowserPage({tabId:'tab'},{browserCall:async()=>native({...page,frames:[{...frame,elements:links}]})});
+ const targets=body(result).linkTargets;
+ assert.deepEqual(targets,{'Next section':'https://example.test/next',Next:'https://example.test/generic'});
+ assert.doesNotMatch(JSON.stringify(targets),/secret|private|__proto__/i);
+ for(const issue of [{frameCoverage:{skippedByTimeLimit:1}},{frameErrors:[{frame:'x',error:'unavailable'}]}]){
+  const incomplete=await inspectBrowserPage({tabId:'tab'},{browserCall:async()=>native({...page,...issue,frames:[{...frame,elements:links}]})});
+  assert.equal(body(incomplete).linkTargets,undefined);
+ }
+ const truncated=await inspectBrowserPage({tabId:'tab'},{browserCall:async()=>native({...page,frames:[{...frame,truncated:true,elements:links}]})});
+ assert.equal(body(truncated).linkTargets,undefined);
+});

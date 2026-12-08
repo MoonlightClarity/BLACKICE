@@ -401,3 +401,17 @@ test('retired registry catalog refreshes a stopped native session once without d
  assert.equal(three.status,'completed',three.error);assert.equal(three.nodes.agent.threadId,two.nodes.agent.threadId);assert.equal(three.modelHandoff,undefined);
  assert.equal(calls.length,0);assert.deepEqual((await wire()).filter(x=>['thread/start','thread/resume'].includes(x.method)).map(x=>x.method),['thread/start','thread/start','thread/resume']);
 });
+
+test('proactive routing tells the model to bind predictable results before the first scalar call, only when attached and not owner-overridden',async()=>{
+ const {batchToolForCatalog}=await import('../lib/tool-batch.mjs');
+ const {PAGE_TOOL}=await import('../lib/page-tool.mjs');
+ const batch=batchToolForCatalog([PAGE_TOOL,BROWSER_TOOL]);
+ const text=capabilityGuidance([PAGE_TOOL,BROWSER_TOOL,batch],{planningMode:'off'});
+ assert.match(text,/PROACTIVE TOOL EXECUTION/);
+ assert.match(text,/one relay_batch starting with the first step/);
+ assert.match(text,/\/linkTargets\/EXACT LABEL/);
+ assert.match(text,/omit the unknown argument from arguments/);
+ assert.match(batch.description,/\/linkTargets\/Next section/);
+ assert.doesNotMatch(capabilityGuidance([PAGE_TOOL,BROWSER_TOOL],{planningMode:'off'}),/PROACTIVE TOOL EXECUTION/);
+ assert.doesNotMatch(capabilityGuidance([PAGE_TOOL,BROWSER_TOOL,batch],{planningMode:'off',editedDescriptions:['relay_batch']}),/PROACTIVE TOOL EXECUTION/);
+});
