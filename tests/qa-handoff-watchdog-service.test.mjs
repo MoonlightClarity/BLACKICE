@@ -65,6 +65,37 @@ test('an already healthy normal workspace is recognized without creating another
  assert.equal(r.state,'recovered');
  assert.equal(f.counts().launch,0);
 });
+test('completed controller is reverified and watchdog exits without reopening BLACKICE or waiting for HTTP',async t=>{
+ const f=await fixture(t,{initial:'normal',ownerAliveUntil:100});
+ await appendWatchdogJournal(f.config.runDir,{
+   event:'normal_restored',pid:normal.pid,startedAt:normal.startedAt
+ });
+ await recordQaControllerFinish({config:f.config,state:'success',normalRestored:true});
+ let readinessCalled=0;
+ const result=await runQaWatchdogService({...f.options,
+   normalReady:async()=>{readinessCalled++;throw Error('Slow HTTP session must not hold completed recovery.');}
+ });
+ assert.equal(result.state,'recovered',JSON.stringify(result));
+ assert.equal(result.reason,'controller-finished-and-normal-native-identity-reverified');
+ assert.equal(readinessCalled,0);
+ assert.equal(f.counts().launch,0);
+ assert.equal(f.counts().quit,0);
+ assert.equal(result.lostController,false);
+ assert.equal(JSON.parse(await fs.readFile(path.join(f.config.runDir,'watchdog-result.json'),'utf8')).state,'recovered');
+});
+test('forged completed controller with mismatched process creation time never claims recovery or launches',async t=>{
+ const f=await fixture(t,{initial:'normal',ownerAliveUntil:100});
+ await appendWatchdogJournal(f.config.runDir,{
+   event:'normal_restored',pid:normal.pid,startedAt:'2026-12-08T12:00:00Z'
+ });
+ await recordQaControllerFinish({config:f.config,state:'success',normalRestored:true});
+ const result=await runQaWatchdogService(f.options);
+ assert.equal(result.state,'blocked');
+ assert.equal(result.reason,'completed-controller-normal-identity-not-verified');
+ assert.equal(f.counts().launch,0);
+ assert.equal(f.counts().quit,0);
+});
+
 test('a second primary process fails closed with no stop, launch, or forced termination',async t=>{
  const f=await fixture(t,{initial:'duplicate'});
  const r=await runQaWatchdogService(f.options);
