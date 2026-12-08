@@ -115,8 +115,15 @@ test('rendered navigation native skip is unexecuted locally and mandatory on dis
   assert.deepEqual(classifySourceSkips([row]),{capability:[],unexpectedSkips:[]});
   for(const changed of [{...row,reason:'unknown'},{...row,name:name+' altered'},{...row,assertionsRan:true}])
     assert.deepEqual(classifySourceSkips([changed]).unexpectedSkips,[changed]);
-  const workflow=await fs.readFile(new URL('../.github/workflows/verify-windows-release.yml',import.meta.url),'utf8');
+  const verifier=await fs.readFile(new URL('../.github/workflows/verify-windows-release.yml',import.meta.url),'utf8');
+  assert.match(verifier,/uses: \.\/\.github\/workflows\/verify-native-browser\.yml/);
+  assert.match(verifier,/needs: native_browser/);
+  assert.ok(verifier.includes('source_commit: ${{ inputs.expected_source_commit }}'),'source-bound native prerequisite');
+  assert.doesNotMatch(verifier,/npm (ci|run)/,'dedicated installer verifier never builds');
+  const workflow=await fs.readFile(new URL('../.github/workflows/verify-native-browser.yml',import.meta.url),'utf8');
   assert.match(workflow,/Verify native browser opt-in fixtures on disposable Windows/);
+  assert.match(workflow,/npm ci --no-audit --no-fund/,'fixture setup belongs only to isolated native runner');
+  assert.match(workflow,/Native checkout differs from the exact calling workflow source/);
   assert.match(workflow,/RELAY_LIVE_BROWSER_QA: '1'/);
   for(const file of ['browser-engine-stress.integration.test.mjs','browser-native-lifecycle-stress.integration.test.mjs',
     'browser-stabilization.integration.test.mjs','browser-rendered-navigation.integration.test.mjs']) assert.ok(workflow.includes(file),file);

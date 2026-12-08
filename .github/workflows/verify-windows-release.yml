@@ -40,7 +40,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  native_browser:
+    uses: ./.github/workflows/verify-native-browser.yml
+    with:
+      source_commit: ${{ inputs.expected_source_commit }}
+
   installer:
+    needs: native_browser
     runs-on: windows-2022
     timeout-minutes: 25
     defaults:
@@ -120,30 +126,6 @@ jobs:
           }
           $binding=@{format=1;product='BLACKICE';releaseId=$release.databaseId;tag=$release.tagName;draftAtDownload=$release.isDraft;sourceCommit=$env:EXPECTED_SOURCE_COMMIT;workflowCommit=$env:GITHUB_SHA;appFingerprint=$env:EXPECTED_FINGERPRINT;artifactSha256=$hash;artifactBytes=(Get-Item $setup).Length;sourceTestReceipt=$env:SOURCE_TEST_RECEIPT;diagnosticOnly=($env:DIAGNOSTIC_ONLY -eq 'true');githubRunId=$env:GITHUB_RUN_ID;githubRunAttempt=$env:GITHUB_RUN_ATTEMPT}
           $binding | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $env:BLACKICE_EVIDENCE 'blackice-github-validation.json') -Encoding utf8NoBOM
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24.22.2'
-
-      - name: Verify native browser opt-in fixtures on disposable Windows
-        env:
-          RELAY_LIVE_BROWSER_QA: '1'
-        run: |
-          $ErrorActionPreference='Stop'
-          Push-Location $env:BLACKICE_SOURCE
-          try {
-            npm ci --no-audit --no-fund
-            if ($LASTEXITCODE -ne 0) { throw 'Locked native-fixture dependencies failed to install.' }
-            $tap=Join-Path $env:RUNNER_TEMP 'blackice-native-browser-opt-in.tap'
-            node --test --test-concurrency=1 --test-reporter=tap tests/browser-engine-stress.integration.test.mjs tests/browser-native-lifecycle-stress.integration.test.mjs tests/browser-stabilization.integration.test.mjs tests/browser-rendered-navigation.integration.test.mjs > $tap 2>&1
-            $code=$LASTEXITCODE
-            Get-Content -LiteralPath $tap -Tail 90
-            if ($code -ne 0) { throw 'Mandatory native Chromium opt-in validation failed.' }
-            $output=Get-Content -LiteralPath $tap -Raw
-            foreach ($line in @('# tests 4','# pass 4','# fail 0','# skipped 0')) {
-              if ($output -notmatch ('(?m)^'+[regex]::Escape($line)+'\s*$')) { throw 'Mandatory native fixture inventory is incomplete.' }
-            }
-          } finally { Pop-Location }
 
       - name: Exercise installation, isolated native runtime, and uninstallation
         run: |

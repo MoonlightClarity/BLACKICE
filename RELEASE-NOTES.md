@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.140 - Separate native fixture verifier from installer validation (qualification candidate)
+
+- Preserve the exact 2.40.139 full-suite failure evidence, which caught dependency installation inside the dedicated installer verifier. Do not count the 2.40.139 suite as passing.
+- Move opt-in native Chromium QA into its own reusable GitHub-hosted Windows workflow. That job checks out the exact caller source commit, installs locked fixture dependencies with read-only source permissions, runs the four native tests, requires all pass with zero skips, and retains its TAP result.
+- The dedicated Windows NSIS verifier now depends on the successful native fixture job but never runs npm install/build or substitutes a new installer. It continues to fetch the exact draft asset IDs with pinned hashes and exercises real NSIS installation, shortcuts, runtime integrity, and uninstallation.
+- All earlier guarded-close, continuation test-capacity, batch catalog, profile-backup, and diagnostics fixes are retained.
+- Full build-bound source-suite receipt, fresh clean Windows installer verification, and normal-profile-safe installed-version/runtime checks remain mandatory. This candidate is not installed, public, or release-qualified.
 ## BLACKICE 2.40.139 - Canonical fixture and native browser qualification (qualification candidate)
 
 - The 2.40.138 complete canonical Windows source run finished with 12,811 passing tests, nine failing tests and one unapproved opt-in skip. Preserve that failed receipt; it does not qualify this candidate.
