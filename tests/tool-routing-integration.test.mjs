@@ -415,3 +415,18 @@ test('proactive routing tells the model to bind predictable results before the f
  assert.doesNotMatch(capabilityGuidance([PAGE_TOOL,BROWSER_TOOL],{planningMode:'off'}),/PROACTIVE TOOL EXECUTION/);
  assert.doesNotMatch(capabilityGuidance([PAGE_TOOL,BROWSER_TOOL,batch],{planningMode:'off',editedDescriptions:['relay_batch']}),/PROACTIVE TOOL EXECUTION/);
 });
+
+test('known writes and mechanical verification are proactively batched only when their capabilities are attached',async()=>{
+ const {batchToolForCatalog}=await import('../lib/tool-batch.mjs');
+ const batch=batchToolForCatalog([WORKSPACE_TOOL]);
+ const full=capabilityGuidance([WORKSPACE_TOOL,batch],{planningMode:'off'});
+ assert.match(full,/put the write and those dependent checks together in the FIRST relay_batch/);
+ assert.match(batch.description,/Known file creation plus read-back and metadata verification is ONE batch/);
+ assert.doesNotMatch(capabilityGuidance([WORKSPACE_TOOL],{planningMode:'off'}),/put the write and those dependent checks/);
+ assert.doesNotMatch(capabilityGuidance([WORKSPACE_TOOL,batch],{planningMode:'off',editedDescriptions:['relay_batch']}),/put the write and those dependent checks/);
+ const restricted=structuredClone(WORKSPACE_TOOL);
+ restricted.inputSchema.properties.action.enum=['read','stat'];
+ const readBatch=batchToolForCatalog([restricted]);
+ assert.doesNotMatch(readBatch.description,/Known file creation plus read-back/);
+ assert.doesNotMatch(capabilityGuidance([restricted,readBatch],{planningMode:'off'}),/put the write and those dependent checks/);
+});
