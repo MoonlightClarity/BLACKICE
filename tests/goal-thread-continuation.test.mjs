@@ -869,3 +869,22 @@ test('deadline correction honors owner handoff, explicit negation, stale binding
   assert.equal(controller.beforeFinal({turnId:'candidate',output:text}),null,kind);
  }
 });
+
+test('automatic Goal continuations retain the whole ready group and select batching only when attached',()=>{
+ for(const attached of [true,false]){
+  const f=fixture('objective');
+  f.run.goal.automatic=true;
+  f.run.goalDispatch={conversationId:'t',goalId:'g',generation:2,epoch:0};
+  f.run.nodes.agent.toolNames=attached?['relay_batch','relay_workspace']:['relay_workspace'];
+  f.run.goalEvidence.push(observed('new-group'));
+  const decision=f.bind().beforeFinal({turnId:'group-checkpoint',output:'Inspected the current group.'});
+  assert.ok(decision?.isStillAdmitted());
+  assert.match(decision.prompt,/whole current ready group/);
+  assert.match(decision.prompt,/preserve every outstanding target/);
+  if(attached)assert.match(decision.prompt,/group the already determined operations in relay_batch/);
+  else assert.doesNotMatch(decision.prompt,/group the already determined operations in relay_batch/);
+  const guidance=f.goals.instructions(f.run);
+  assert.match(guidance,/finite set the owner asks you to process completely/);
+  assert.match(guidance,/For open-ended discovery, retain useful candidates without inventing exhaustive coverage/);
+ }
+});

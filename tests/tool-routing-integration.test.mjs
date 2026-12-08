@@ -430,3 +430,15 @@ test('known writes and mechanical verification are proactively batched only when
  assert.doesNotMatch(readBatch.description,/Known file creation plus read-back/);
  assert.doesNotMatch(capabilityGuidance([restricted,readBatch],{planningMode:'off'}),/put the write and those dependent checks/);
 });
+
+test('page batch guidance advances all selected forms together without changing single-form capability',async()=>{
+ const {batchToolForCatalog}=await import('../lib/tool-batch.mjs');
+ const {PAGE_TOOL,READ_ONLY_PAGE_TOOL}=await import('../lib/page-tool.mjs');
+ const attached=[PAGE_TOOL,BROWSER_TOOL,batchToolForCatalog([PAGE_TOOL,BROWSER_TOOL])];
+ const text=capabilityGuidance(attached,{planningMode:'off'});
+ assert.match(text,/Inspect all selected form destinations together/);
+ assert.match(text,/batch the separate complete form calls for every ready target/);
+ assert.doesNotMatch(capabilityGuidance([PAGE_TOOL,BROWSER_TOOL],{planningMode:'off'}),/Inspect all selected form destinations together/);
+ assert.doesNotMatch(capabilityGuidance(attached,{planningMode:'off',editedDescriptions:['relay_batch']}),/Inspect all selected form destinations together/);
+ assert.doesNotMatch(capabilityGuidance([READ_ONLY_PAGE_TOOL,BROWSER_TOOL,batchToolForCatalog([READ_ONLY_PAGE_TOOL,BROWSER_TOOL])],{planningMode:'off'}),/Inspect all selected form destinations together/);
+});
