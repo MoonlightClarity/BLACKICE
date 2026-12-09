@@ -1,16 +1,16 @@
 {
-  "format": 1,
-  "version": "2.40.133",
-  "publish": true,
-  "appFingerprint": "6a7b4885fc48daf726f534de7812e3701d99a910d53e7f75ecf8456314a47c7d",
-  "sourceTestReceipt": "verification/windows-source-publication-2.40.133.json",
-  "lineageReview": {
-    "format": 1,
-    "acknowledged": true,
-    "reviewedVersion": "2.40.133",
-    "reviewedAppFingerprint": "6a7b4885fc48daf726f534de7812e3701d99a910d53e7f75ecf8456314a47c7d",
-    "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
-    "reviewedOutcome": "included",
-    "note": "Qualified 387ce181e49312df74d3d9757f80241988e58ae7 includes v2.40.132, accepted-development 15d9927ae98d03f992bb0bf6dd68179a12c9629a, and canonical HEAD 74372062000ac3cff1e9139991a3611cd4e21c2c. Public main 33687dcdf4543956e57f2d7f1c4a6eedd2f95987 is included. The previously reviewed 89 canonical worktree entries are still present with matching byte hashes. Source suite exercised 1232 files with 12695 passes, 0 failures and 2 optional skips."
-  }
+    "version":  "2.40.143",
+    "lineageReview":  {
+                          "acknowledged":  true,
+                          "reviewedOutcome":  "included",
+                          "note":  "Qualified 530c7597 includes published main f0dec0e0 and accepted development 15d9927a. 12837 source tests passed. Hosted run 48295214632 and local recovery passed for the exact installer. Unpushed experimental work is not claimed included.",
+                          "reviewedVersion":  "2.40.143",
+                          "reviewedAppFingerprint":  "6091642afa6ca009282565bbe627b54b8993a9528bbd03680897d5db52fad1de",
+                          "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
+                          "format":  1
+                      },
+    "publish":  true,
+    "sourceTestReceipt":  "verification/windows-2.40.143.json",
+    "appFingerprint":  "6091642afa6ca009282565bbe627b54b8993a9528bbd03680897d5db52fad1de",
+    "format":  1
 }
