@@ -20,6 +20,19 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci
+      - name: Provide ripgrep for required document discovery tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command rg -ErrorAction SilentlyContinue)) {
+            choco install ripgrep --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'ripgrep installation failed.' }
+            $bin = Join-Path $env:ProgramData 'chocolatey\bin'
+            $env:PATH = "$bin;$env:PATH"
+            "$bin" >> $env:GITHUB_PATH
+          }
+          rg --version
+          if ($LASTEXITCODE -ne 0) { throw 'ripgrep verification failed.' }
       - run: node --test tests/windows-upgrade-preflight.test.mjs
       - run: node scripts/source-suite-receipt.mjs source-suite-evidence
       - uses: actions/upload-artifact@v7
