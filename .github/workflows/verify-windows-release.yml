@@ -28,9 +28,19 @@ on:
         required: true
         type: string
       source_test_receipt:
-        description: Tracked verification/NAME.json source-test receipt for this version and fingerprint
-        required: true
+        description: Tracked source-test receipt; required for full qualification
+        required: false
+        default: ''
         type: string
+      upgrade_probe_only:
+        description: Exercise actual existing-install upgrade and rollback only; no publication qualification
+        type: boolean
+        default: false
+      upgrade_baseline_version:
+        description: Published prior version (defaults to latest published release)
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -41,12 +51,14 @@ concurrency:
 
 jobs:
   native_browser:
+    if: ${{ !inputs.upgrade_probe_only }}
     uses: ./.github/workflows/verify-native-browser.yml
     with:
       source_commit: ${{ inputs.expected_source_commit }}
 
   installer:
     needs: native_browser
+    if: ${{ always() && (inputs.upgrade_probe_only || needs.native_browser.result == 'success') }}
     runs-on: windows-2022
     timeout-minutes: 25
     defaults:
@@ -54,6 +66,8 @@ jobs:
         shell: pwsh
     env:
       DIAGNOSTIC_ONLY: ${{ inputs.diagnostic_only }}
+      UPGRADE_PROBE_ONLY: ${{ inputs.upgrade_probe_only }}
+      UPGRADE_BASELINE_VERSION: ${{ inputs.upgrade_baseline_version }}
       RELEASE_ID: ${{ inputs.release_id }}
       RELEASE_TAG: ${{ inputs.tag }}
       EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
@@ -69,7 +83,9 @@ jobs:
               $env:EXPECTED_SHA256 -cnotmatch '^[a-f0-9]{64}$' -or
               $env:EXPECTED_FINGERPRINT -cnotmatch '^[a-f0-9]{64}$' -or
               $env:EXPECTED_SOURCE_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or
-              $env:SOURCE_TEST_RECEIPT -cnotmatch '^verification/[A-Za-z0-9][A-Za-z0-9._-]*\.json$') { throw 'Invalid validation input.' }
+              ($env:UPGRADE_PROBE_ONLY -ne 'true' -and $env:SOURCE_TEST_RECEIPT -cnotmatch '^verification/[A-Za-z0-9][A-Za-z0-9._-]*\.json$') -or
+              ($env:UPGRADE_BASELINE_VERSION -and $env:UPGRADE_BASELINE_VERSION -cnotmatch '^\d+\.\d+\.\d+$')) { throw 'Invalid validation input.' }
+          if ($env:UPGRADE_PROBE_ONLY -eq 'true' -and $env:DIAGNOSTIC_ONLY -eq 'true') { throw 'Choose only one diagnostic mode.' }
           if ($env:GITHUB_SHA -cne $env:EXPECTED_SOURCE_COMMIT) { throw 'Dispatch ref must identify the approved workflow commit.' }
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_SERVER_URL -ne 'https://github.com') { throw 'Fresh GitHub-hosted runner required.' }
           $source=Join-Path $env:GITHUB_WORKSPACE 'validation-source'
@@ -128,12 +144,14 @@ jobs:
           $binding | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $env:BLACKICE_EVIDENCE 'blackice-github-validation.json') -Encoding utf8NoBOM
 
       - name: Download pinned production source reference from native prerequisite
+        if: ${{ !inputs.upgrade_probe_only }}
         uses: actions/download-artifact@v4
         with:
           name: blackice-locked-production-source
           path: ${{ runner.temp }}/blackice-locked-production-source
 
       - name: Restore exact locked production dependency bytes without installing
+        if: ${{ !inputs.upgrade_probe_only }}
         run: |
           $ErrorActionPreference='Stop'
           $reference=Join-Path $env:RUNNER_TEMP 'blackice-locked-production-source'
@@ -144,6 +162,9 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           # No GH_TOKEN is passed to the installer or application checks.
+          $extra=@{}
+          if($env:SOURCE_TEST_RECEIPT){$extra.SourceTestReceipt=$env:SOURCE_TEST_RECEIPT}
+          if($env:UPGRADE_BASELINE_VERSION){$extra.UpgradeBaselineVersion=$env:UPGRADE_BASELINE_VERSION}
           & (Join-Path $env:BLACKICE_SOURCE 'scripts/verify-windows-release.ps1') `
             -SourceRoot $env:BLACKICE_SOURCE `
             -Distribution $env:BLACKICE_DISTRIBUTION `
@@ -152,11 +173,22 @@ jobs:
             -ExpectedSha256 $env:EXPECTED_SHA256 `
             -ExpectedFingerprint $env:EXPECTED_FINGERPRINT `
             -ExpectedSourceCommit $env:EXPECTED_SOURCE_COMMIT `
-            -SourceTestReceipt $env:SOURCE_TEST_RECEIPT `
-            -DiagnosticOnly:($env:DIAGNOSTIC_ONLY -eq 'true')
+            -DiagnosticOnly:($env:DIAGNOSTIC_ONLY -eq 'true') `
+            -UpgradeProbeOnly:($env:UPGRADE_PROBE_ONLY -eq 'true') @extra
+
+      - name: Retain isolated existing-upgrade diagnostic evidence
+        if: ${{ always() && inputs.upgrade_probe_only && env.BLACKICE_EVIDENCE != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: blackice-existing-upgrade-probe
+          path: |
+            ${{ env.BLACKICE_EVIDENCE }}/blackice-existing-upgrade-validation.json
+            ${{ env.BLACKICE_EVIDENCE }}/blackice-windows-install-validation.json
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Attach only sanitized verification evidence to the same draft
-        if: ${{ always() && env.BLACKICE_EVIDENCE != '' }}
+        if: ${{ always() && !inputs.upgrade_probe_only && env.BLACKICE_EVIDENCE != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

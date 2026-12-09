@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.143 - Windows installer recovery
+
+- Reject malformed drive-relative installation destinations before removing an existing application. Use native Windows paths for NSIS `/D=` arguments and verify the installed executable, package and uninstaller.
+- Use installation-scoped process detection for install and uninstall, retire detached helpers after normal desktop shutdown, and keep unrelated installations untouched.
+- Preserve verified application files and Windows registration in a separate rollback snapshot for controlled upgrades. Recover from completed failed installer runs without requiring the old installer to execute again.
+- Retain the 2.40.142 evidence: its normal Windows upgrade failed and it remains unpublished.
 ## BLACKICE 2.40.142 - Complete credential shutdown without losing admitted background cancellation (qualification candidate)
 
 - Preserve the 2.40.141 canonical Windows full-suite failed receipt: a browser-credentials HTTP test failed on server shutdown after an admitted background mirror reconciliation attempted a credential read while the vault was closing. Its standalone test passed; the failure was timing-dependent and is not excused or inherited as a passing receipt.

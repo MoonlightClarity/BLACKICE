@@ -9,8 +9,10 @@ param(
   [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{64}$')][string]$ExpectedSha256,
   [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{64}$')][string]$ExpectedFingerprint,
   [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$ExpectedSourceCommit,
-  [Parameter(Mandatory)][ValidatePattern('^verification/[A-Za-z0-9][A-Za-z0-9._-]*\.json$')][string]$SourceTestReceipt,
-  [switch]$DiagnosticOnly
+  [ValidatePattern('^verification/[A-Za-z0-9][A-Za-z0-9._-]*\.json$')][string]$SourceTestReceipt,
+  [switch]$DiagnosticOnly,
+  [switch]$UpgradeProbeOnly,
+  [ValidatePattern('^\d+\.\d+\.\d+$')][string]$UpgradeBaselineVersion
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -177,6 +179,8 @@ function Invoke-Node([string[]]$Arguments) {
 }
 Assert ($IsWindows -and $env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted') 'This verifier requires a fresh GitHub-hosted Windows runner.'
 Assert ($env:GITHUB_SHA -eq $ExpectedSourceCommit) 'Workflow commit differs from the approved source commit.'
+Assert (!$UpgradeProbeOnly -or !$DiagnosticOnly) 'Upgrade probe and failed-source diagnostic modes are separate.'
+Assert ($UpgradeProbeOnly -or $SourceTestReceipt) 'Full validation requires a source-test receipt.'
 $SourceRoot = [IO.Path]::GetFullPath($SourceRoot)
 $Distribution = [IO.Path]::GetFullPath($Distribution)
 $EvidenceDirectory = [IO.Path]::GetFullPath($EvidenceDirectory)
@@ -237,6 +241,20 @@ try {
   New-Item -ItemType Directory -Path $work,$profile | Out-Null
   [IO.File]::WriteAllText($sentinel,'Disposable BLACKICE validation sentinel ' + [guid]::NewGuid().ToString())
   $sentinelHash=(Get-FileHash $sentinel -Algorithm SHA256).Hash.ToLowerInvariant()
+  $stage='existing-installation-upgrade'
+  $probeArgs=@((Join-Path $SourceRoot 'scripts\verify-windows-upgrade.mjs'),$setup,$version,$ExpectedSha256,$ExpectedFingerprint,$EvidenceDirectory,$sentinel)
+  if($UpgradeBaselineVersion){$probeArgs+=$UpgradeBaselineVersion}
+  Push-Location $SourceRoot
+  try {
+    & $script:Node @probeArgs
+    Assert ($LASTEXITCODE -eq 0) 'Existing installation upgrade/rollback verification failed.'
+  } finally { Pop-Location }
+  $upgrade=Get-Content -Raw -LiteralPath (Join-Path $EvidenceDirectory 'blackice-existing-upgrade-validation.json') | ConvertFrom-Json -AsHashtable
+  Assert ($upgrade.passed -eq $true -and $upgrade.artifactSha256 -ceq $ExpectedSha256 -and $upgrade.appFingerprint -ceq $ExpectedFingerprint -and $upgrade.sourceCommit -ceq $ExpectedSourceCommit) 'Existing upgrade evidence mismatch.'
+  $report.existingUpgrade=$upgrade
+  if($UpgradeProbeOnly){
+    $mainPassed=$true; $cleanupPassed=$true
+  }else{
   $stage='install'; $started=$true
   # NSIS requires /D= to be the last argument, without quotation marks.
   $report.install=Invoke-Setup $setup "/S /currentuser /D=$install"
@@ -341,6 +359,7 @@ await save('blackice-runtime-integrity.json',{format:1,product:'BLACKICE',...pro
   Assert ($runtime.shutdown.forcedTerminationUsed -eq $false -and $runtime.shutdown.nativeQuitVerified -eq $true -and $runtime.shutdown.ownedProcessesExited -eq $true) 'Native shutdown was not clean.'
   Assert (@(Get-OwnedProcesses).Count -eq 0) 'Disposable native app still running.'
   $mainPassed=$true
+  }
 } catch {
   $report.failures+=@{stage=$stage;exceptionType=$_.Exception.GetType().Name;code='validation-failed';check=$_.Exception.Data['validationCheck'];scriptLineNumber=$_.InvocationInfo.ScriptLineNumber;scriptLineNumbers=@([regex]::Matches($_.ScriptStackTrace,': line (\d+)') | ForEach-Object {[int]$_.Groups[1].Value})}
   Write-Warning "BLACKICE validation failed at stage: $stage."
@@ -374,6 +393,9 @@ await save('blackice-runtime-integrity.json',{format:1,product:'BLACKICE',...pro
       Write-Warning 'BLACKICE cleanup verification failed.'
     }
   }
+  if($UpgradeProbeOnly -and $cleanupPassed){
+    $cleanup.attempted=$true; $cleanup.passed=$true; $cleanup.profileSentinelPreserved=$true
+  }
   $report.cleanup=$cleanup
   $report.passed=$mainPassed -and $cleanupPassed
   Save-Json $report (Join-Path $EvidenceDirectory 'blackice-windows-install-validation.json')
@@ -385,6 +407,7 @@ await save('blackice-runtime-integrity.json',{format:1,product:'BLACKICE',...pro
   }
 }
 Assert $report.passed 'Windows installation/runtime/uninstallation validation failed; no passing release receipt generated.'
+if ($UpgradeProbeOnly) { return }
 $integrity=Get-Content -Raw (Join-Path $EvidenceDirectory 'blackice-runtime-integrity.json') | ConvertFrom-Json -AsHashtable
 $prior=Get-Content -Raw (Join-Path $EvidenceDirectory 'blackice-source-test-provenance.json') | ConvertFrom-Json -AsHashtable
 if ($DiagnosticOnly) {

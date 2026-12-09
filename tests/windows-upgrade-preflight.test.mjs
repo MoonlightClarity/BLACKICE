@@ -18,9 +18,13 @@ test('NSIS upgrade hook handles existing installs but does not change ordinary d
     fs.readFile(new URL('../scripts/release-signing.mjs', import.meta.url), 'utf8'),
   ]);
   assert.match(nsh, /!macro customInit/);
-  assert.match(nsh, /IfFileExists.*BLACKICE\.exe/);
+  assert.match(nsh, /!macro customCheckAppRunning/);
+  assert.match(nsh, /!macro customUnInit/);
+  assert.match(nsh, /!macro customInstall/);
+  assert.match(nsh, /-VerifyVersion/);
   assert.match(nsh, /nsExec::ExecToStack/);
-  assert.match(nsh, /Abort/);
+  assert.match(nsh, /SetErrorLevel 1/);
+  assert.match(nsh, /Quit/);
   assert.match(powershell, /--quit/);
   assert.match(powershell, /remote-availability-worker/);
   assert.match(powershell, /!\(Is-BlackiceExitObserver \$p\)/);
@@ -36,7 +40,7 @@ test('NSIS upgrade hook handles existing installs but does not change ordinary d
 test('native in-place upgrade releases abandoned helper processes, without stopping another installation',
   { skip: !windowsOnly, timeout: 30000 }, async t => {
     const home = await fs.mkdtemp(path.join(os.tmpdir(), 'blackice-upgrade-process-'));
-    const installRoot = path.join(home, 'Programs', 'BLACKICE');
+    const installRoot = path.join(home, 'custom install', 'BLACKICE');
     await fs.mkdir(installRoot, { recursive: true });
     const exe = path.join(installRoot, 'BLACKICE.exe');
     await fs.copyFile(process.execPath, exe);
@@ -94,4 +98,34 @@ test('native in-place upgrade releases abandoned helper processes, without stopp
     assert.equal(unrelated.exitCode, null, 'different installation was untouched');
     assert.equal(unrelated.signalCode, null, 'different installation was not signaled');
     assert.equal(await fs.readFile(script, 'utf8'), 'setInterval(() => {}, 1000);\n');
+  });
+
+
+test('installer path and success checks reject malformed or incomplete destinations before accepting them',
+  { skip: !windowsOnly, timeout: 30000 }, async t => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), 'blackice-install-root-'));
+    t.after(() => fs.rm(home, { recursive: true, force: true }));
+    const root = path.join(home, 'custom install');
+    const run = (installRoot, ...args) => spawnSync('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', fileURLToPath(helper), '-InstallRoot', installRoot, ...args,
+    ], { encoding: 'utf8', windowsHide: true, timeout: 10000 });
+    const stripped = root.replace(/[\\\/]/g, '');
+    for (const bad of [stripped, root.replace(/\\/g, '/'), path.parse(root).root]) {
+      const result = run(bad, '-ValidateOnly');
+      assert.equal(result.status, 1, JSON.stringify({ bad, stderr: result.stderr }));
+      assert.match(result.stderr, /BLACKICE_INVALID_INSTALL_ROOT/);
+    }
+    assert.equal(run(root, '-ValidateOnly').status, 0);
+    const missing = run(root, '-VerifyVersion', '2.40.142');
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /BLACKICE_INSTALL_INCOMPLETE/);
+    await fs.mkdir(path.join(root, 'resources', 'app'), { recursive: true });
+    await fs.copyFile(process.execPath, path.join(root, 'BLACKICE.exe'));
+    await fs.writeFile(path.join(root, 'Uninstall BLACKICE.exe'), 'fixture');
+    await fs.writeFile(path.join(root, 'resources', 'app', 'package.json'),
+      JSON.stringify({ version: '0.0.0' }));
+    const wrong = run(root, '-VerifyVersion', '2.40.142');
+    assert.equal(wrong.status, 1);
+    assert.match(wrong.stderr, /BLACKICE_INSTALL_VERSION_MISMATCH/);
   });

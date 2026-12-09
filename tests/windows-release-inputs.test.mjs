@@ -400,3 +400,24 @@ test('diagnostic hosted mode returns before generating release readiness; defaul
   assert.match(workflow,/diagnostic_only:[\s\S]*?default: false/);
   assert.match(workflow,/blackice-installer-diagnostic\.json/);
 });
+
+test('actual prior-release upgrade and independent rollback are part of Windows installer verification', async () => {
+  const verifier = await fs.readFile(new URL('../scripts/verify-windows-release.ps1', import.meta.url), 'utf8');
+  const probe = await fs.readFile(new URL('../scripts/verify-windows-upgrade.mjs', import.meta.url), 'utf8');
+  const workflow = await fs.readFile(new URL('../.github/workflows/verify-windows-release.yml', import.meta.url), 'utf8');
+  assert.match(verifier, /verify-windows-upgrade\.mjs/);
+  assert.match(verifier, /Existing installation upgrade\/rollback verification failed/);
+  assert.match(verifier, /if \(\$UpgradeProbeOnly\) \{ return \}/);
+  assert.match(verifier, /\$UpgradeProbeOnly -or \$SourceTestReceipt/);
+  assert.match(probe, /RUNNER_ENVIRONMENT,'github-hosted'/);
+  assert.match(probe, /await invokeWindowsSetup\(oldSetup,root\)/);
+  assert.match(probe, /await hash\(oldSetup\),old\.artifact\.sha256/);
+  assert.match(probe, /executeWindowsUpgrade\(\{installRoot:root/);
+  assert.match(probe, /FIXTURE_POST_INSTALL_VERIFICATION_FAILURE/);
+  assert.match(probe, /malformedDestinationRejectedWithoutUninstall/);
+  assert.match(probe, /runningBaselineUpgrade/);
+  assert.match(probe, /upgradedRuntimeStarted/);
+  assert.match(probe, /uninstalledWithoutProfileLoss/);
+  assert.match(workflow, /upgrade_probe_only:[\s\S]*?default: false/);
+  assert.match(workflow, /!inputs\.upgrade_probe_only && env\.BLACKICE_EVIDENCE/);
+});

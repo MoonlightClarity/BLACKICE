@@ -1,7 +1,7 @@
 # Runs from the new NSIS installer, before modifying an existing installation.
 # Normal desktop shutdown intentionally retains remote access. Updating does not.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$InstallRoot)
+param([Parameter(Mandatory)][string]$InstallRoot, [switch]$ValidateOnly, [string]$VerifyVersion)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 
@@ -27,10 +27,28 @@ public static class BlackiceUpgradeLongPath {
 '@
 
 try {
+  # NSIS sanitizes forward slashes in $INSTDIR into a drive-relative path.
+  # Reject that representation before touching an existing installation.
+  if ($InstallRoot -notmatch '^[A-Za-z]:\\[^\\]' -or $InstallRoot.Contains('/')) {
+    throw 'BLACKICE_INVALID_INSTALL_ROOT: use a drive-absolute Windows path.'
+  }
   $root=[IO.Path]::GetFullPath($InstallRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)
-  $expected=[IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'Programs\BLACKICE')).TrimEnd([IO.Path]::DirectorySeparatorChar)
-  if ($root -ine $expected) { throw 'Only the existing per-user BLACKICE installation can be updated.' }
+  if ($root.Length -le 3) { throw 'BLACKICE_INVALID_INSTALL_ROOT: drive root.' }
+  if ($ValidateOnly) { exit 0 }
   $exe=Join-Path $root 'BLACKICE.exe'
+  if ($VerifyVersion) {
+    $package=Join-Path $root 'resources\app\package.json'
+    $uninstaller=Join-Path $root 'Uninstall BLACKICE.exe'
+    if (!(Test-Path -LiteralPath $exe -PathType Leaf) -or !(Test-Path -LiteralPath $package -PathType Leaf) -or !(Test-Path -LiteralPath $uninstaller -PathType Leaf)) {
+      throw 'BLACKICE_INSTALL_INCOMPLETE: expected executable, package and uninstaller.'
+    }
+    $actual=(Get-Content -LiteralPath $package -Raw | ConvertFrom-Json).version
+    $binary=(Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+    if ($actual -cne $VerifyVersion -or $binary -notmatch ('^'+[regex]::Escape($VerifyVersion)+'(?:\.0)?$')) {
+      throw 'BLACKICE_INSTALL_VERSION_MISMATCH.'
+    }
+    exit 0
+  }
   if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { exit 0 }
   $expectedExe=[BlackiceUpgradeLongPath]::Expand($exe)
   function Get-BlackiceProcesses {
@@ -89,6 +107,6 @@ try {
   } while ((Get-Date) -lt $deadline)
   throw 'Old BLACKICE helper processes did not release the installation.'
 } catch {
-  [Console]::Error.WriteLine('BLACKICE_UPDATE_PROCESS_EXIT_FAILED')
+  [Console]::Error.WriteLine('BLACKICE_INSTALL_CHECK_FAILED: ' + $_.Exception.Message)
   exit 1
 }
