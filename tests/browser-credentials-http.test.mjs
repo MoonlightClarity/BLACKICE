@@ -206,7 +206,7 @@ test('a pending mirror reconciliation is cancelled cleanly when its server close
   release();
   await assert.doesNotReject(closing,'Cancellation of an admitted mirror refresh must not fail server shutdown');
 });
-test('unexpected mirror reconciliation errors still fail shutdown',async t=>{
+test('optional password-copy reconciliation failures remain visible without blocking shutdown',async t=>{
   const f=await fixture(t);
   const mirror=f.app.browserCredentialMirror;
   const originalClose=f.app.conversations.close.bind(f.app.conversations);
@@ -239,8 +239,28 @@ test('unexpected mirror reconciliation errors still fail shutdown',async t=>{
   await bounded(conversationsClosed,'Shutdown never reached its mutation drain');
   await new Promise(resolve=>setTimeout(resolve,120));
   release();
-  await assert.rejects(closing,{code:'CREDENTIAL_STORAGE'});
-  // The original close completed all cleanup and deliberately returned the
-  // unrelated failure. Avoid repeating that expected failure in t.after.
-  f.app.close=async()=>{};
+  await assert.doesNotReject(closing);
+  assert.equal(mirror.lastError?.code,'CREDENTIAL_MIRROR_REFRESH_FAILED',
+    'Optional mirror failures are reported in its own state instead of failing the entire server');
+});
+test('the saved-login panel survives optional password-copy and destination discovery failure',async t=>{
+  const f=await fixture(t);
+  const saved=await f.post('/save',{
+    origin:'https://example.test',username:'quality-of-life',
+    password:'synthetic-fixture-not-real',expectedRevision:0,requestId:'save-before-copy-error'
+  });
+  assert.equal(saved.status,200);
+  await saved.json();
+  f.app.browserCredentialMirror.status=async()=>{throw Error('synthetic password-copy status failure')};
+  f.app.browserCredentialDestinations.status=async()=>{throw Error('synthetic destination discovery failure')};
+  const response=await f.request();
+  assert.equal(response.status,200,'Unrelated convenience subsystem failure must not break the saved-login screen');
+  const body=await response.json();
+  assert.equal(body.vault.available,true);
+  assert.equal(body.vault.entries.length,1);
+  assert.equal(body.vault.entries[0].username,'quality-of-life');
+  assert.equal(body.mirror.available,false);
+  assert.equal(body.mirror.lastError.code,'CREDENTIAL_MIRROR_UNAVAILABLE');
+  assert.deepEqual(body.destinations,[]);
+  assert.equal((await f.request('/api/status')).status,200);
 });

@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { BrowserWorkspace, BROWSER_ACTIONS } from '../lib/browser.mjs';
-import { BROWSER_CREDENTIAL_TOOL, createBrowserCredentialToolHandler, createDirectBrowserCredentialTools } from '../lib/browser-credential-tools.mjs';
+import { BROWSER_CREDENTIAL_TOOL, BROWSER_CREDENTIAL_INSTRUCTIONS, createBrowserCredentialToolHandler, createDirectBrowserCredentialTools } from '../lib/browser-credential-tools.mjs';
 import { DirectExecutionAPI } from '../lib/direct-execution-api.mjs';
 import {observeGoalToolOutcome} from '../lib/goal-recovery-policy.mjs';
 
@@ -247,4 +247,11 @@ test('authentication refusal retains its typed cause while preserving existing s
   assert.equal(receipt(result).credentialCause,'form-changed');
   assert.equal(result.credentialField,'submit');
   assert.doesNotMatch(JSON.stringify(result),/PRIVATE_|OwnedFixtureOnly/);
+});
+
+test('vault instructions preserve optional normal browser work when storage is unavailable',()=>{
+  assert.match(BROWSER_CREDENTIAL_INSTRUCTIONS,/optional conveniences, not permission or authority gates/);
+  assert.match(BROWSER_CREDENTIAL_INSTRUCTIONS,/ordinary browser controls remain available/);
+  assert.match(BROWSER_CREDENTIAL_INSTRUCTIONS,/user-authorized task using credentials the user provides/);
+  assert.match(BROWSER_CREDENTIAL_INSTRUCTIONS,/Do not invent passwords/);
 });

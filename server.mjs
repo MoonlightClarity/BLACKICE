@@ -260,6 +260,9 @@ export async function createHarnessServer(options = {}) {
   const session = randomBytes(32).toString('hex');
   const clients = new Set();
   const fileMutations = new Set();
+  // Optional password-copy refreshes are not task/file mutations. A failed
+  // background mirror queue must not govern the agent or desktop lifecycle.
+  const credentialCopyRefreshes = new Set();
   const connectorStartupResponses = new Set();
   const connectorSetupResponses = new Set();
   let connectorStartupEnabling = null;
@@ -450,17 +453,21 @@ export async function createHarnessServer(options = {}) {
   const credentialsChanged = () => {
     sendEvent({ type: 'browser-credentials.updated', data: credentialPresence(), at: new Date().toISOString() });
     if (browserCredentialMirror && !connectorClosing()) {
-      // The vault may close while an admitted background mirror refresh is
-      // still queued. That expected CREDENTIAL_CLOSED cancellation must not
-      // turn a clean desktop shutdown into a failed stop receipt. All other
-      // failures remain observable through fileMutations.
+      // Background password-copy queue maintenance is a convenience feature.
+      // It is not an authority gate for browser work or core shutdown. The
+      // vault may reject a late read when shutdown starts, which is expected.
       const pending = Promise.resolve().then(() => connectorClosing() ? undefined : browserCredentialMirror.reconcile())
         .catch(error => {
           if (connectorClosing() && error?.code === 'CREDENTIAL_CLOSED') return;
-          throw error;
+          browserCredentialMirror.lastError = {
+            code: 'CREDENTIAL_MIRROR_REFRESH_FAILED',
+            message: 'The optional browser password-copy queue needs attention. Check its status to retry.'
+          };
+          void diagnostics.recordError('credentials','copy_queue_refresh_failed',
+            new Error('Optional browser password-copy queue refresh failed.')).catch(() => {});
         });
-      fileMutations.add(pending);
-      pending.catch(() => {}).finally(() => fileMutations.delete(pending));
+      credentialCopyRefreshes.add(pending);
+      pending.finally(() => credentialCopyRefreshes.delete(pending));
     }
   };
   browserCredentials = options.browserCredentials || await new BrowserCredentialVault({ dataDir: path.resolve(dataDir), ...options.credentialStorage, isClosing: connectorClosing, onChange: credentialsChanged }).init();
@@ -1005,7 +1012,29 @@ export async function createHarnessServer(options = {}) {
         if (req.headers['x-blackice-remote'] === '1') return json(res, 403, { error: 'Manage saved passwords from BLACKICE on this computer.' });
         if (new URL(req.url, `http://${host}`).search) return json(res, 400, { error: 'Password-manager actions do not accept URL parameters.' });
         if (pathname === '/api/browser-credentials' && req.method === 'GET') {
-          return json(res, 200, { vault: await browserCredentials.status(), mirror: await browserCredentialMirror.status(), destinations: await browserCredentialDestinations.status(), localManagement: true });
+          // Saved-login management must remain usable if optional browser-copy
+          // queue state or the destination-browser discovery is unavailable.
+          const vault = await browserCredentials.status();
+          let mirror;
+          try { mirror = await browserCredentialMirror.status(); }
+          catch {
+            mirror = {
+              available: false, healthy: false, revision: null,
+              settings: { enabled: false, destination: 'chrome' }, entries: [], batches: [],
+              lastError: { code: 'CREDENTIAL_MIRROR_UNAVAILABLE', message: 'Optional browser password copying is unavailable. Saved logins are unaffected.' },
+              capabilities: { configure: false, queue: false, beginImport: false }
+            };
+            void diagnostics.recordError('credentials','copy_queue_status_failed',
+              new Error('Optional browser password-copy status failed.')).catch(() => {});
+          }
+          let destinations;
+          try { destinations = await browserCredentialDestinations.status(); }
+          catch {
+            destinations = [];
+            void diagnostics.recordError('credentials','copy_destinations_failed',
+              new Error('Optional browser password-copy destination lookup failed.')).catch(() => {});
+          }
+          return json(res, 200, { vault, mirror, destinations, localManagement: true });
         }
         res.setHeader('Cache-Control', 'no-store');
         const credentialActions = {
@@ -1697,6 +1726,9 @@ export async function createHarnessServer(options = {}) {
         await cleanup(() => applicationWorkspace.close());
         await cleanup(() => conversations.close());
         await cleanup(() => Promise.all([...fileMutations]));
+        // Await optional copy refreshes for orderly disposal without making a
+        // failed sync a failure of BLACKICE's core shutdown.
+        await Promise.allSettled([...credentialCopyRefreshes]);
         await cleanup(() => planningOrganization.close());
         await cleanup(() => responseCycle?.close?.());
         await cleanup(() => planningBrowser.close());

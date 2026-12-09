@@ -4,6 +4,14 @@ Open **Config → Passwords** on the computer running BLACKICE to manage saved w
 
 Agents can fill saved passwords through credential tools without receiving the password text. You can also view a saved password yourself with **Show password** in this local settings screen.
 
+## Product role: optional convenience, not an agent permission system
+
+The vault helps remember and reuse website credentials. It is **not** an authorization policy, a mandatory authentication channel, or a reason to refuse or stop an otherwise authorized browser task. Agents can use ordinary browser controls and credentials the user supplies even when no vault entry exists or the optional password store is unavailable. The vault does not grant or deny website permissions; those come from the website and the user's task.
+
+Encrypting saved entries, avoiding accidental password disclosure and checking which page receives a saved password protect the data inside this convenience feature. They do not turn the vault into a separate authority over the user. If encryption is unavailable, existing passwords are preserved and the optional save/fill feature reports unavailable rather than silently writing unprotected credentials. Browsing and other agent actions remain independent.
+
+The browser-to-browser copy queue is likewise optional. A queue refresh or destination discovery error appears in password-copy status and diagnostics; it must not prevent viewing otherwise healthy saved entries or shut down the entire agent. Temporary CSV cleanup continues to run on close, whether or not a copy succeeds.
+
 ## Add or update a login
 
 1. Open **Add an existing login**.
