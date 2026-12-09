@@ -166,3 +166,81 @@ test('local human reveal is non-cacheable and rejects remote callers',async t=>{
  assert.equal((await f.request(local+'/reveal',{method:'POST',body,headers:{Origin:'https://other.test'}})).status,403);
  assert.equal((await f.post('/reveal',{...body,revision:999})).status,409);
 });
+
+test('a pending mirror reconciliation is cancelled cleanly when its server closes',async t=>{
+  const f=await fixture(t);
+  const mirror=f.app.browserCredentialMirror;
+  assert.ok(mirror);
+  let signalStarted,release;
+  const started=new Promise(resolve=>{signalStarted=resolve;});
+  const pending=new Promise(resolve=>{release=resolve;});
+  const original=mirror.reconcile.bind(mirror);
+  mirror.reconcile=async()=>{
+    signalStarted();
+    await pending;
+    return original();
+  };
+  let signalConversationsClosed;
+  const conversationsClosed=new Promise(resolve=>{signalConversationsClosed=resolve;});
+  const ordinaryConversationClose=f.app.conversations.close.bind(f.app.conversations);
+  f.app.conversations.close=async()=>{
+    try{return await ordinaryConversationClose();}
+    finally{signalConversationsClosed();}
+  };
+  const saved=await f.post('/save',{
+    origin:'https://example.test',username:'synthetic-shutdown',
+    password:'synthetic-no-real-user-secret',expectedRevision:0,requestId:'shutdown-reconcile'
+  });
+  assert.equal(saved.status,200);
+  await saved.json();
+  const bounded=async (promise,message)=>{
+    let timer;
+    try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),8000);})]);}
+    finally{clearTimeout(timer);}
+  };
+  await bounded(started,'Fixture did not schedule credential reconciliation');
+  const closing=f.app.close();
+  assert.equal(f.app.browserCredentials.store.isClosing(),true,'A shutdown is actually in progress');
+  await bounded(conversationsClosed,'Server did not reach its credential-mutation drain');
+  await new Promise(resolve=>setTimeout(resolve,120));
+  release();
+  await assert.doesNotReject(closing,'Cancellation of an admitted mirror refresh must not fail server shutdown');
+});
+test('unexpected mirror reconciliation errors still fail shutdown',async t=>{
+  const f=await fixture(t);
+  const mirror=f.app.browserCredentialMirror;
+  const originalClose=f.app.conversations.close.bind(f.app.conversations);
+  let started,release,reached;
+  const entered=new Promise(resolve=>{started=resolve;});
+  const hold=new Promise(resolve=>{release=resolve;});
+  const conversationsClosed=new Promise(resolve=>{reached=resolve;});
+  mirror.reconcile=async()=>{
+    started();
+    await hold;
+    throw Object.assign(Error('Synthetic storage failure'),{code:'CREDENTIAL_STORAGE'});
+  };
+  f.app.conversations.close=async()=>{
+    try{return await originalClose();}
+    finally{reached();}
+  };
+  const saved=await f.post('/save',{
+    origin:'https://example.test',username:'synthetic-other-failure',
+    password:'synthetic-not-a-real-secret',expectedRevision:0,requestId:'other-reconcile-error'
+  });
+  assert.equal(saved.status,200);
+  await saved.json();
+  const bounded=async (promise,message)=>{
+    let timer;
+    try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(message)),8000);})]);}
+    finally{clearTimeout(timer);}
+  };
+  await bounded(entered,'No mirror refresh was scheduled');
+  const closing=f.app.close();
+  await bounded(conversationsClosed,'Shutdown never reached its mutation drain');
+  await new Promise(resolve=>setTimeout(resolve,120));
+  release();
+  await assert.rejects(closing,{code:'CREDENTIAL_STORAGE'});
+  // The original close completed all cleanup and deliberately returned the
+  // unrelated failure. Avoid repeating that expected failure in t.after.
+  f.app.close=async()=>{};
+});

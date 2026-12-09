@@ -450,7 +450,15 @@ export async function createHarnessServer(options = {}) {
   const credentialsChanged = () => {
     sendEvent({ type: 'browser-credentials.updated', data: credentialPresence(), at: new Date().toISOString() });
     if (browserCredentialMirror && !connectorClosing()) {
-      const pending = Promise.resolve().then(() => browserCredentialMirror.reconcile());
+      // The vault may close while an admitted background mirror refresh is
+      // still queued. That expected CREDENTIAL_CLOSED cancellation must not
+      // turn a clean desktop shutdown into a failed stop receipt. All other
+      // failures remain observable through fileMutations.
+      const pending = Promise.resolve().then(() => connectorClosing() ? undefined : browserCredentialMirror.reconcile())
+        .catch(error => {
+          if (connectorClosing() && error?.code === 'CREDENTIAL_CLOSED') return;
+          throw error;
+        });
       fileMutations.add(pending);
       pending.catch(() => {}).finally(() => fileMutations.delete(pending));
     }

@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.142 - Complete credential shutdown without losing admitted background cancellation (qualification candidate)
+
+- Preserve the 2.40.141 canonical Windows full-suite failed receipt: a browser-credentials HTTP test failed on server shutdown after an admitted background mirror reconciliation attempted a credential read while the vault was closing. Its standalone test passed; the failure was timing-dependent and is not excused or inherited as a passing receipt.
+- Test the exact failure deterministically: hold real credential mirror reconciliation until the server reaches the file-mutation drain during shutdown. Verify the original 2.40.141 source fails with CREDENTIAL_CLOSED, then confirm the corrected source completes shutdown cleanly.
+- Only an expected CREDENTIAL_CLOSED from background mirror reconciliation during an actual shutdown is treated as a cancelled refresh. No credential access is admitted after shutdown begins; unrelated failures continue to propagate, and no credential file, key or profile is changed to conceal the error.
+- Preserve the source-locked production dependency handoff from 2.40.141 and all previous Goal, batching, browser recovery, and native-runtime changes. The full source suite, actual NSIS installer, and independent Windows installation/runtime verification must be repeated for this new version. The prior version remains unqualified.
 ## BLACKICE 2.40.141 - Preserve exact production dependency comparison on clean Windows (qualification candidate)
 
 - Preserve the 2.40.140 clean-Windows failed installer receipt. NSIS installed, registered and uninstalled correctly, and all four native-browser fixtures passed; the installed-file integrity stage failed because its clean source checkout lacked the locked production node_modules input used by a strict byte-for-byte verifier.
