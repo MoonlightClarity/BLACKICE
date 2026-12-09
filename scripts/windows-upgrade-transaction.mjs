@@ -100,9 +100,12 @@ export async function rollbackWindowsUpgrade(tx,{stop,verifyOld,restoreRegistrat
  let moved=false;
  try{await fs.rename(root,failed);moved=true;}catch(e){if(e.code!=='ENOENT')throw e;}
  try{await fs.rename(stage,root);}catch(e){if(moved)await fs.rename(failed,root);throw e;}
- await verifyOld(root);
  if(!equal(original,await inventory(root)))throw fail('UPGRADE_RESTORE_MISMATCH','Restored application bytes did not match.');
+ // The old verifier may also require the old Windows registration and links.
+ // Validate the restored tree before importing registration, then validate the
+ // entire restored installation only after both state components are restored.
  await restoreRegistration(JSON.parse(await fs.readFile(path.join(directory,'registration.json'),'utf8')),directory);
+ await verifyOld(root);
  receipt.stage='rolled-back';receipt.failedPayload=moved?failed:null;receipt.restoredAt=new Date().toISOString();
  await save(journal,receipt);
  return {restored:true,failedPayload:receipt.failedPayload,directory};
@@ -126,7 +129,11 @@ export async function executeWindowsUpgrade({installRoot,stop,verifyOld,captureR
    error.backupDirectory=tx.directory;throw error;
   }
   try{error.rollback=await rollbackWindowsUpgrade(tx,{stop,verifyOld,restoreRegistration});}
-  catch(cause){error.rollback={restored:false,directory:tx.directory,error:String(cause.message||cause)};}
+  catch(cause){
+   error.rollback={restored:false,directory:tx.directory,error:String(cause.message||cause),code:cause.code||null};
+   tx.receipt.stage='rollback-failed';tx.receipt.rollbackError=error.rollback.error;
+   await save(tx.journal,tx.receipt).catch(()=>{});
+  }
   throw error;
  }
 }

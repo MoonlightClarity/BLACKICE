@@ -20,6 +20,7 @@ async function fixture(t){
  const opts={installRoot:root,stop:async()=>{stops++;},verifyOld:async p=>{
   assert.equal(await fs.readFile(path.join(p,'BLACKICE.exe'),'utf8'),'old executable');
   assert.equal(await fs.readFile(path.join(p,'resources','app','package.json'),'utf8'),'old package');
+  assert.deepEqual(registration,{version:'old'},'The old application verification must observe restored registration.');
  },captureRegistration:async()=>({...registration}),restoreRegistration:async data=>{registration=data;},
  install:async()=>{await fs.rm(root,{recursive:true});await fs.mkdir(root);await fs.writeFile(path.join(root,'BLACKICE.exe'),'new executable');registration={version:'new'};},
  verifyNew:async p=>{assert.equal(await fs.readFile(path.join(p,'resources','app','package.json'),'utf8'),'new package');}};

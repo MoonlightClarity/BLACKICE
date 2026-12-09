@@ -133,8 +133,10 @@ try{
  const injected='FIXTURE_POST_INSTALL_VERIFICATION_FAILURE';
  let error=null;
  try{await executeWindowsUpgrade({installRoot:root,stop,verifyOld,install:()=>invokeWindowsSetup(setup,root),verifyNew:async()=>{await verifyNew();throw Object.assign(Error(injected),{code:injected});}});}catch(e){error=e;}
+ report.rollbackDiagnostic={injectedFailureObserved:error?.code===injected,restored:error?.rollback?.restored===true,
+   rollbackCode:error?.rollback?.code??null,rollbackError:error?.rollback?.error?String(error.rollback.error).slice(0,500):null};
  assert.equal(error?.code,injected,'Expected deliberate failure after actual new installer completed');
- assert.equal(error?.rollback?.restored,true,'Rollback did not restore application and registry');
+ assert.equal(error?.rollback?.restored,true,'Rollback did not restore application and registry: '+(error?.rollback?.error||'no rollback detail'));
  await verifyOld();report.checks.realInstallerFailureRollback=true;
  report.stage='running-baseline';
  await launchReady(old.version);report.checks.baselineRuntimeStarted=true;
