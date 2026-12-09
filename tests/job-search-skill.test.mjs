@@ -324,3 +324,21 @@ test('exact application requests expose relevant owner metadata without changing
  for(const unrelated of ['Summarize this document.','Explain how to apply to these jobs.'])
    assert.equal(discoverTaskSkills(unrelated,[skill]).automatic.length,0,unrelated);
 });
+
+test('job-search batch only vetoes clear occupational mismatch and retains qualification gaps',async()=>{
+ const {content}=await createSkillsCatalog().detail({id});
+ const early=content.indexOf('Before opening a posting tab, run only a **cheap, high-confidence occupational mismatch veto**');
+ const batch=content.indexOf('For remote-only work, first triage a bounded result batch');
+ assert.ok(early>=0 && early<batch,'narrow veto is applied cheaply within the result batch');
+ for(const line of [
+  'Default to keeping the candidate',
+  'user has explicitly said they do not practice',
+  'Do not infer missing ability from resume silence',
+  'A title alone, including Security Engineer or Staff Technical Account Manager, is not conclusive',
+  'If a visible card is ambiguous, keep it for a short posting check',
+  'This check must not open a new tab, add per-role scoring, or interrupt batching',
+  'Never treat an unmet qualification, title mismatch, degree, certification, preferred tool, missing resume evidence, years of experience, or seniority as an exclusion',
+  'Several such gaps do not add up to an insurmountable gap',
+  'if that distinction is uncertain, keep the opening and apply'
+ ]) assert.ok(content.includes(line),`Missing anti-over-screening safeguard: ${line}`);
+});

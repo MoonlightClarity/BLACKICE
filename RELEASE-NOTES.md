@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.144 - Conservative job-search occupational triage
+
+- Keep high-throughput result batching, but avoid opening obvious specialist engineering roles that fundamentally require hands-on occupations the applicant explicitly does not practice.
+- Never exclude ordinary stretch roles for unmet years, seniority, education, certifications, tools, resume omissions, or combinations of those gaps. Technical-sounding titles alone are not a veto; uncertain roles stay eligible.
+- Add a focused source regression and run an isolated 12-scenario synthetic Chat-mode evaluation before publication.
+
 ## BLACKICE 2.40.143 - Windows installer recovery
 
 - Reject malformed drive-relative installation destinations before removing an existing application. Use native Windows paths for NSIS `/D=` arguments and verify the installed executable, package and uninstaller.
