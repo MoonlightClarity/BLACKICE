@@ -1,16 +1,16 @@
 {
-    "version":  "2.40.143",
+    "version":  "2.40.144",
     "lineageReview":  {
                           "acknowledged":  true,
                           "reviewedOutcome":  "included",
-                          "note":  "Qualified 530c7597 includes published main f0dec0e0 and accepted development 15d9927a. 12837 source tests passed. Hosted run 48295214632 and local recovery passed for the exact installer. Unpushed experimental work is not claimed included.",
-                          "reviewedVersion":  "2.40.143",
-                          "reviewedAppFingerprint":  "6091642afa6ca009282565bbe627b54b8993a9528bbd03680897d5db52fad1de",
+                          "note":  "Qualified source candidate af06167b contains accepted development 15d9927a, narrow job-search occupational triage and Windows source-suite runner corrections. Unmerged experimental work is not claimed included.",
+                          "reviewedVersion":  "2.40.144",
+                          "reviewedAppFingerprint":  "3a6cec117fee356f14b2522276ab423a91f9d210220ebef01d64c102395745bf",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "format":  1
                       },
     "publish":  true,
-    "sourceTestReceipt":  "verification/windows-2.40.143.json",
-    "appFingerprint":  "6091642afa6ca009282565bbe627b54b8993a9528bbd03680897d5db52fad1de",
+    "sourceTestReceipt":  "verification/windows-2.40.144.json",
+    "appFingerprint":  "3a6cec117fee356f14b2522276ab423a91f9d210220ebef01d64c102395745bf",
     "format":  1
 }
