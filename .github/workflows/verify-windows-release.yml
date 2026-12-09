@@ -127,6 +127,19 @@ jobs:
           $binding=@{format=1;product='BLACKICE';releaseId=$release.databaseId;tag=$release.tagName;draftAtDownload=$release.isDraft;sourceCommit=$env:EXPECTED_SOURCE_COMMIT;workflowCommit=$env:GITHUB_SHA;appFingerprint=$env:EXPECTED_FINGERPRINT;artifactSha256=$hash;artifactBytes=(Get-Item $setup).Length;sourceTestReceipt=$env:SOURCE_TEST_RECEIPT;diagnosticOnly=($env:DIAGNOSTIC_ONLY -eq 'true');githubRunId=$env:GITHUB_RUN_ID;githubRunAttempt=$env:GITHUB_RUN_ATTEMPT}
           $binding | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $env:BLACKICE_EVIDENCE 'blackice-github-validation.json') -Encoding utf8NoBOM
 
+      - name: Download pinned production source reference from native prerequisite
+        uses: actions/download-artifact@v4
+        with:
+          name: blackice-locked-production-source
+          path: ${{ runner.temp }}/blackice-locked-production-source
+
+      - name: Restore exact locked production dependency bytes without installing
+        run: |
+          $ErrorActionPreference='Stop'
+          $reference=Join-Path $env:RUNNER_TEMP 'blackice-locked-production-source'
+          node (Join-Path $env:BLACKICE_SOURCE 'scripts/locked-production-dependencies.mjs') restore $env:BLACKICE_SOURCE $reference $env:EXPECTED_SOURCE_COMMIT
+          if ($LASTEXITCODE -ne 0) { throw 'Locked production dependency provenance or byte restoration failed.' }
+          if (@(git -C $env:BLACKICE_SOURCE status --porcelain).Count) { throw 'Restoring locked production dependency bytes altered tracked source.' }
       - name: Exercise installation, isolated native runtime, and uninstallation
         run: |
           $ErrorActionPreference='Stop'

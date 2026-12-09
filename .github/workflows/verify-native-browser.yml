@@ -62,6 +62,22 @@ jobs:
             if ($output -notmatch ('(?m)^'+[regex]::Escape($line)+'\s*$')) { throw 'Mandatory native fixture inventory is incomplete.' }
           }
 
+      - name: Stage exact locked production dependency source reference
+        run: |
+          $ErrorActionPreference='Stop'
+          $reference=Join-Path $env:RUNNER_TEMP 'blackice-locked-production-source'
+          node scripts/locked-production-dependencies.mjs stage $PWD.Path $reference '${{ inputs.source_commit }}'
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to stage a source-pinned locked production dependency reference.' }
+          if (@(git status --porcelain).Count) { throw 'Native fixture preparation changed tracked source files.' }
+
+      - name: Preserve the locked production source reference
+        uses: actions/upload-artifact@v4
+        with:
+          name: blackice-locked-production-source
+          path: ${{ runner.temp }}/blackice-locked-production-source/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
       - name: Preserve native fixture result
         if: ${{ always() }}
         uses: actions/upload-artifact@v4

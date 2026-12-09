@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.141 - Preserve exact production dependency comparison on clean Windows (qualification candidate)
+
+- Preserve the 2.40.140 clean-Windows failed installer receipt. NSIS installed, registered and uninstalled correctly, and all four native-browser fixtures passed; the installed-file integrity stage failed because its clean source checkout lacked the locked production node_modules input used by a strict byte-for-byte verifier.
+- During the separate GitHub-hosted native-browser fixture job, stage only locked production dependencies from npm ci into a source-commit/lockfile-bound, SHA-256 inventoried file reference. The installer verifier's dependent job downloads and restores that small artifact into its fresh source checkout, rejecting unexpected files, changed bytes, wrong commits and lockfiles. It never runs npm or builds anything.
+- Retain the unchanged installed-file verification function: each packaged production dependency is still compared to its original exact source bytes, including package metadata normalization. An isolated clean-checkout reproduction successfully verified all 1,110 packaged application files after restoring the 162 production reference files, while the same checkout without the reference failed as reported by the hosted runner.
+- Keep all other 2.40.140 batching, Goal, guarded browser, and profile preservation fixes. This new version requires a wholly new source test receipt, installer artifact fingerprint and independent Windows qualification. No prior source/installer receipt qualifies this release.
 ## BLACKICE 2.40.140 - Separate native fixture verifier from installer validation (qualification candidate)
 
 - Preserve the exact 2.40.139 full-suite failure evidence, which caught dependency installation inside the dedicated installer verifier. Do not count the 2.40.139 suite as passing.
