@@ -115,6 +115,11 @@ jobs:
           $setup="Blackice-$env:RELEASE_VERSION-Setup.exe"
           gh release download $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --dir $env:BLACKICE_DISTRIBUTION --pattern $setup --pattern blackice-public-release.json --pattern SHA256SUMS.txt
           if ($LASTEXITCODE -ne 0) { throw 'Draft is incomplete or download failed; inspect its assets before recovery.' }
+          # The immutable Setup.exe is reused, but the clean Git checkout lacks
+          # ignored node_modules. The installed-integrity verifier requires the
+          # locked production source bytes for its per-file comparison.
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Draft source dependency restoration failed.' }
 
       - name: Verify candidate bytes and write exact checksums
         env:

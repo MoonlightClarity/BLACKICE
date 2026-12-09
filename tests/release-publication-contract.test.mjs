@@ -50,3 +50,14 @@ test('release documentation and developer instructions preserve the user-directe
   assert.match(agentInstructions, /release-request\.json` \*\*automatically starts\*\*/);
   assert.match(agentInstructions, /Do \*\*not\*\* remove or narrow the automatic trigger/);
 });
+test('reusing an exact draft restores its locked source dependencies before installed integrity verification', () => {
+  const start = workflow.indexOf('      - name: Recover the same complete draft candidate');
+  const end = workflow.indexOf('      - name: Verify candidate bytes and write exact checksums', start);
+  assert.ok(start > 0 && end > start, 'Reuse and verification steps must exist');
+  const recovery = workflow.slice(start, end);
+  assert.match(recovery, /if: steps\.draft\.outputs\.reuse == 'true'/);
+  assert.match(recovery, /npm ci --no-audit --no-fund/);
+  assert.match(recovery, /Draft source dependency restoration failed/);
+  const integrity = readFileSync(new URL('../scripts/verify-windows-release.ps1', import.meta.url), 'utf8');
+  assert.match(integrity, /sourceBytes:await fs\.readFile\(path\.join\(src,p\)\)/);
+});
