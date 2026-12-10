@@ -2,6 +2,14 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.151 - Crash-resilient Windows upgrade and desktop restart
+
+- Stage a source-bound upgrade controller and its independent recovery helper outside the BLACKICE installation before requesting shutdown. The bootstrap registers an on-demand elevated controller task without a recurrence or delayed installer rerun.
+- Wait for the actual NSIS Setup.exe process with a finite deadline, not its entire descendant process tree. Never interpret installer completion or a matching package version as proof the desktop has restarted.
+- Keep a separate, scheduled, one-shot recovery task until a matching installed executable hash, runtime files, saved profile, and authenticated window-mode desktop status are verified. A controller crash cannot consume or replay an uncertain installer action; a verified running desktop is not launched again.
+- Preserve existing user profiles and paused Goals. On errors before any installer starts, restore the previous verified executable when possible. Leave failed installation evidence and unsettled transitions observable instead of silently treating them as success.
+- Add disposable Windows regression coverage for context-safe recovery, wrong hashes and versions, authenticated desktop readiness, normal upgrade, controller termination during installation, and scheduled bootstrap completion. This change is source-only pending qualification; installed BLACKICE 2.40.150 remains unchanged.
+
 ## BLACKICE 2.40.150 - Automatic model-derived context budgeting
 
 - Simplify standard Chat and Runtime context settings: calculate input allowance, answer reserve, headroom, recent-history retention and compaction thresholds automatically from the selected model's supported context capacity. Hide manual token-allocation fields in standard Chat and remove them from new Runtime defaults.

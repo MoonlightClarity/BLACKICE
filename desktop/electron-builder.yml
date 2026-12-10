@@ -29,6 +29,11 @@ files:
   - scripts/browser-cli.mjs
   - scripts/chatgpt-cli.mjs
   - scripts/repair-shortcuts.ps1
+  # The upgrade launcher must be present before application shutdown; it
+  # stages both the controller and watchdog outside the installation tree.
+  - scripts/windows-upgrade-bootstrap.ps1
+  - scripts/windows-upgrade-controller.ps1
+  - scripts/windows-upgrade-recovery.ps1
   - CHATGPT-CONNECTOR.md
   - RELEASE-NOTES.md
   - desktop/**/*.mjs
