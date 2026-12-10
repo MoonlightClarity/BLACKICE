@@ -1,16 +1,16 @@
 {
-    "version":  "2.40.147",
-    "lineageReview":  {
-                          "acknowledged":  true,
-                          "reviewedOutcome":  "included",
-                          "note":  "Candidate b68f14af includes the accepted development tip 15d9927a and prior published 2.40.146, with context-summary retries and visible diagnostics; unrelated experimental changes were not added.",
-                          "reviewedVersion":  "2.40.147",
-                          "reviewedAppFingerprint":  "1796aa9051c6b33ee4f9ca0077cb32f08e524111aa576c5e1085a1d8d2c76f3c",
-                          "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
-                          "format":  1
-                      },
+    "format":  1,
+    "version":  "2.40.151",
     "publish":  true,
-    "sourceTestReceipt":  "verification/windows-2.40.147.json",
-    "appFingerprint":  "1796aa9051c6b33ee4f9ca0077cb32f08e524111aa576c5e1085a1d8d2c76f3c",
-    "format":  1
+    "appFingerprint":  "c9c42dd86227623fd0ebcd0097c41f733c7579fc6be3ece21dd3578fb6f088b0",
+    "sourceTestReceipt":  "verification/windows-2.40.151.json",
+    "lineageReview":  {
+                          "format":  1,
+                          "acknowledged":  true,
+                          "reviewedVersion":  "2.40.151",
+                          "reviewedAppFingerprint":  "c9c42dd86227623fd0ebcd0097c41f733c7579fc6be3ece21dd3578fb6f088b0",
+                          "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
+                          "reviewedOutcome":  "included",
+                          "note":  "The candidate contains the remote accepted-development tip 15d9927a, the published 2.40.147 main tip b5b561c6, and the 2.40.151 Windows source receipt. Uncommitted canonical browser, chat, UI and test work is outside this qualified release and remains preserved."
+                      }
 }
