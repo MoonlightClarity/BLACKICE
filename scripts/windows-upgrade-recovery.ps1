@@ -34,15 +34,19 @@ function Installed-Candidate($session) {
   $uninstall=Join-Path $session.installRoot 'Uninstall BLACKICE.exe'
   if (!(Test-Path -LiteralPath $exe -PathType Leaf) -or !(Test-Path -LiteralPath $package -PathType Leaf) -or
       !(Test-Path -LiteralPath $uninstall -PathType Leaf)) { return @{ready=$false;reason='candidate-files-incomplete'} }
+  $stage='installed-version'
   try {
     $current=(Get-Content -LiteralPath $package -Raw -Encoding UTF8 | ConvertFrom-Json).version
     if ($current -cne $session.expectedVersion) { return @{ready=$false;reason='installed-version-differs'} }
+    $stage='executable-version'
     $binary=(Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
     if ($binary -cnotmatch ('^'+[regex]::Escape($session.expectedVersion)+'(?:\.0)?$')) {
       return @{ready=$false;reason='executable-version-differs'}
     }
+    $stage='executable-hash'
     $hash=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($hash -cne $session.expectedExecutableSha256) { return @{ready=$false;reason='executable-hash-differs'} }
+    $stage='runtime-manifest'
     if ($session.runtimeManifestSha256) {
       $runtimeRoot=Join-Path $session.installRoot 'resources\llama.cpp'
       $runtime=Join-Path $runtimeRoot 'manifest.json'
@@ -52,11 +56,13 @@ function Installed-Candidate($session) {
       }
       # Production runtime manifests bind the shipped DLL/executable bytes.
       # Verify every listed file as well as the manifest before relaunching.
+      $stage='runtime-record'
       $runtimeRecord=Get-Content -LiteralPath $runtime -Raw -Encoding UTF8|ConvertFrom-Json
       if ($runtimeRecord.PSObject.Properties['files'] -and @($runtimeRecord.files).Count -gt 0) {
         $items=@($runtimeRecord.files)
         if ($items.Count -gt 200) { return @{ready=$false;reason='runtime-inventory-unbounded'} }
         $seen=@{}
+        $stage='runtime-file-inventory'
         foreach($entry in $items) {
           $relative=[string]$entry.path
           if ($relative -notmatch '^(?:LICENSE|(?:cpu|vulkan|patches)/[A-Za-z0-9][A-Za-z0-9._-]*)$' -or
@@ -72,11 +78,16 @@ function Installed-Candidate($session) {
         }
       }
     }
+    $stage='profile-state'
     if (!(Test-Path -LiteralPath (Join-Path $session.profileRoot 'data\conversation-state.json') -PathType Leaf)) {
       return @{ready=$false;reason='profile-state-missing'}
     }
     return @{ready=$true;reason='verified-candidate';exe=$exe}
-  } catch { return @{ready=$false;reason='installed-read-error'} }
+  } catch {
+    # Do not disclose exception messages or private paths in diagnostics.
+    # Stage and exception type allow platform-specific failures to be reproduced.
+    return @{ready=$false;reason='installed-read-error';stage=$stage;errorClass=$_.Exception.GetType().Name}
+  }
 }
 function Main-Processes([string]$exe) {
   $rows=@(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
@@ -154,6 +165,8 @@ if ($Mode -eq 'Inspect') {
   $ready=if($main.Count){Ready-Desktop $session}else{$false}
   $report=Report $session 'inspected' $observed.reason $false
   $report.candidateVerified=$observed.ready
+  if($observed.ContainsKey('stage')){$report.readStage=$observed.stage}
+  if($observed.ContainsKey('errorClass')){$report.errorClass=$observed.errorClass}
   $report.runningMainCount=$main.Count
   $report.desktopReady=$ready
   $report | ConvertTo-Json -Depth 6 -Compress

@@ -126,6 +126,17 @@ test('recovery refuses mismatched candidates and launches only a verified dispos
   await fs.writeFile(nativeFile, nativeBytes);
   assert.equal(json(run('Inspect', validState).out).candidateVerified, true);
 
+  const savedRuntime=await fs.readFile(runtime);
+  const invalidManifest=Buffer.from('{not-valid-json');
+  await fs.writeFile(runtime, invalidManifest);
+  const invalidStatePath=path.join(temp, 'invalid-runtime-record.json');
+  await fs.writeFile(invalidStatePath, JSON.stringify({...base,sessionId:randomUUID(),runtimeManifestSha256:sha(invalidManifest)}));
+  const invalidRecord=json(run('Inspect', invalidStatePath).out);
+  assert.equal(invalidRecord.reason, 'installed-read-error');
+  assert.equal(invalidRecord.readStage, 'runtime-record');
+  assert.match(invalidRecord.errorClass, /^[A-Za-z]+Exception$/);
+  await fs.writeFile(runtime, savedRuntime);
+
   const wrongHashState = path.join(temp, 'wrong-hash.json');
   const wrong = { ...session({ dir: temp, install: app, profile, exeHash: '0'.repeat(64), runtimeHash }), recoveryDeadlineAt: new Date(Date.now() + 1500).toISOString() };
   await fs.writeFile(wrongHashState, JSON.stringify(wrong));
