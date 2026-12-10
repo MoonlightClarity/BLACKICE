@@ -1,16 +1,16 @@
 {
-  "version": "2.40.145",
-  "lineageReview": {
-    "acknowledged": true,
-    "reviewedOutcome": "included",
-    "note": "Source candidate 548b7974 includes accepted development 15d9927a and published 2.40.144, then fixes bound-history progress churn and ATS recovery. Unmerged experiments are not included.",
-    "reviewedVersion": "2.40.145",
-    "reviewedAppFingerprint": "92080a7d4f7a298a33a8d84e063ba76ea3ab628f954ca98dea29ac6d6e4b8055",
-    "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
-    "format": 1
-  },
-  "publish": true,
-  "sourceTestReceipt": "verification/windows-2.40.145.json",
-  "appFingerprint": "92080a7d4f7a298a33a8d84e063ba76ea3ab628f954ca98dea29ac6d6e4b8055",
-  "format": 1
+    "version":  "2.40.146",
+    "lineageReview":  {
+                          "acknowledged":  true,
+                          "reviewedOutcome":  "included",
+                          "note":  "Source candidate caa96c9f includes accepted development 15d9927a and the published 2.40.145 lineage; changes restore rolling unknown-capacity context compaction and explicit protocol failure evidence. Unmerged experiments remain separate.",
+                          "reviewedVersion":  "2.40.146",
+                          "reviewedAppFingerprint":  "d73178666c858d88ee47f5cb5a9cab0107bd393c9e461b865553a4ff53b4fcdc",
+                          "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
+                          "format":  1
+                      },
+    "publish":  true,
+    "sourceTestReceipt":  "verification/windows-2.40.146.json",
+    "appFingerprint":  "d73178666c858d88ee47f5cb5a9cab0107bd393c9e461b865553a4ff53b4fcdc",
+    "format":  1
 }
