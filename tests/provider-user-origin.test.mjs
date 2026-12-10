@@ -330,8 +330,8 @@ for (const mode of ['incomplete', 'oversized', 'nonreducing']) test(mode + ' sum
   const saved = await f.runtime.readThread(first.threadId);
   assert.deepEqual(tuple(saved), tuple(before));
   assert.deepEqual(saved.transcript, before.transcript);
-  assert.equal(f.counters.summaries, 1);
-  assert.equal(saved.totalUsage.totalTokens, before.totalUsage.totalTokens + 25);
+  assert.ok(mode === 'incomplete' ? f.counters.summaries > 1 && f.counters.summaries <= 4 : f.counters.summaries === 1);
+  assert.equal(saved.totalUsage.totalTokens, before.totalUsage.totalTokens + 25 * f.counters.summaries);
 });
 
 for (const mode of ['valid', 'nonreducing', 'throwing']) test('post-summary cancellation wins before checkpoint persistence: ' + mode, async t => {

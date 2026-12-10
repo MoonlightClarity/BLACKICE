@@ -116,11 +116,18 @@ function answer(type, text, { call = false, incomplete = false } = {}) {
   if (type === 'anthropic') return { content: call ? [{ type: 'tool_use', id: 'call-a', name: 'observe', input: {} }] : [{ type: 'text', text }], stop_reason: incomplete ? 'max_tokens' : call ? 'tool_use' : 'end_turn', usage: { input_tokens: 20, output_tokens: 5 } };
   return { choices: [{ message: call ? { role: 'assistant', content: null, tool_calls: [{ id: 'call-a', type: 'function', function: { name: 'observe', arguments: '{}' } }] } : { role: 'assistant', content: text }, finish_reason: incomplete ? 'length' : call ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 20, completion_tokens: 5, total_tokens: 25 } };
 }
-async function harness(t, type, { failSummary = false, normalResponse, unknownWindow = false } = {}) {
-  const dataDir = await mkdtemp(path.join(tmpdir(), 'relay-context-test-')), requests = []; let normalCalls = 0;
+async function harness(t, type, { failSummary = false, normalResponse, unknownWindow = false, summaryTruncations = 0, emptySummary = false } = {}) {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'relay-context-test-')), requests = []; let normalCalls = 0, summaryCalls = 0;
   const server = createServer(async (request, response) => {
     if (request.method === 'GET' && new URL(request.url, 'http://fixture').pathname.endsWith('/models')) return send(response, { data: [] });
-    let raw = ''; for await (const chunk of request) raw += chunk; const body = JSON.parse(raw); requests.push(body); const summary = JSON.stringify(body).includes('Create a concise continuity checkpoint'); if(!summary)normalCalls++; send(response, !summary && normalResponse ? normalResponse(normalCalls, body) : answer(type, summary ? 'Objective kept. The workspace was observed; continue verification.' : normalCalls === 1 ? '' : 'Verified workspace.', { call: !summary && normalCalls === 1, incomplete: summary && failSummary }));
+    let raw = ''; for await (const chunk of request) raw += chunk; const body = JSON.parse(raw); requests.push(body); const summary = JSON.stringify(body).includes('Create a concise continuity checkpoint'); if (!summary) normalCalls++;
+    const summaryAttempt = summary ? ++summaryCalls : 0, truncated = summary && (failSummary || summaryAttempt <= summaryTruncations);
+    const reply = !summary && normalResponse ? normalResponse(normalCalls, body) :
+      answer(type, summary ? (emptySummary ? '' : 'Objective kept. The workspace was observed; continue verification.') : normalCalls === 1 ? '' : 'Verified workspace.',
+        { call: !summary && normalCalls === 1, incomplete: truncated });
+    if (summary && truncated && summaryTruncations && summaryAttempt <= summaryTruncations && type === 'compatible')
+      reply.usage = { prompt_tokens: 35, completion_tokens: body.max_tokens, total_tokens: 35 + body.max_tokens, completion_tokens_details: { reasoning_tokens: body.max_tokens } };
+    send(response, reply);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
   const runtime = await new ProviderRuntime({ modelLimitResolver: protocolModelLimitResolver, codex: new FakeCodex(), dataDir }).init();
@@ -171,6 +178,68 @@ test('long compatible conversation with unresolved context proactively compacts 
   assertPairs(saved.messages); assertPairs(saved.transcript);
 });
 
+test('unknown-capacity reasoning summary can finish after one bounded output-length retry without replaying tools', async t => {
+  const { runtime, dataDir, requests } = await harness(t, 'compatible', { unknownWindow: true, summaryTruncations: 1 });
+  let actions = 0;
+  const first = await runtime.runAgent({ cwd:dataDir, model:'context::selected-model', prompt:'Observe evidence once.',
+    context:{preset:'model', autoCompact:true, keepRecentTokens:256}, dynamicTools:[observe],
+    onToolCall:async()=>{actions++;return{success:true,contentItems:[{type:'inputText',text:'Observed '+ 'records '.repeat(13000)}]};} });
+  assert.equal(actions,1);
+  const next = await runtime.runAgent({cwd:dataDir, model:'context::selected-model',threadId:first.threadId,
+    prompt:'Continue from saved evidence.', dynamicTools:[observe], onToolCall:async()=>{throw Error('Never replay completed tools.');}});
+  assert.equal(next.output,'Verified workspace.');
+  assert.equal(next.context.compactionCount,1);
+  assert.equal(next.context.modelWindowTokens,null);
+  assert.equal(next.context.compactionTriggerSource,'rolling-history');
+  assert.equal(actions,1);
+  const summaries=requests.filter(body=>JSON.stringify(body).includes('Create a concise continuity checkpoint'));
+  assert.ok(summaries.length>=2);
+  assert.deepEqual(summaries.slice(0,2).map(body=>body.max_tokens),[4096,8192]);
+  assert.ok(summaries.slice(2).every(body=>body.max_tokens===4096));
+  assert.ok(summaries.every(body=>!body.tools));
+  const saved=await runtime.readThread(first.threadId);
+  assert.match(JSON.stringify(saved.messages),/RELAY CONTEXT CHECKPOINT/);
+  assert.match(JSON.stringify(saved.transcript),/Observed/);
+});
+
+test('unknown-capacity summary failures retain exact bounded output diagnostics and original history', async t => {
+  const { runtime, dataDir, requests } = await harness(t,'compatible',{unknownWindow:true,failSummary:true});
+  const first = await runtime.runAgent({cwd:dataDir, model:'context::selected-model', prompt:'Collect evidence.',
+    context:{preset:'model',autoCompact:true,keepRecentTokens:256}, dynamicTools:[observe],
+    onToolCall:async()=>({success:true,contentItems:[{type:'inputText',text:'Saved '+ 'evidence '.repeat(13000)}]})});
+  const before=await runtime.readThread(first.threadId);
+  await assert.rejects(runtime.compactThread(first.threadId),cause=>{
+    assert.equal(cause.code,'CONTEXT_SUMMARY_FAILED');
+    assert.match(cause.message,/part 1\/\d+ truncated \(finish_reason=length\)/);
+    assert.match(cause.message,/max_tokens=32768, attempts=4/);
+    assert.match(cause.message,/output maximum is unreported/);
+    return true;
+  });
+  const after=await runtime.readThread(first.threadId);
+  assert.deepEqual(after.messages,before.messages);
+  assert.deepEqual(after.transcript,before.transcript);
+  assert.equal(after.compactions.length,0);
+  const summaries=requests.filter(body=>JSON.stringify(body).includes('Create a concise continuity checkpoint'));
+  assert.deepEqual(summaries.map(body=>body.max_tokens),[4096,8192,16384,32768]);
+  assert.ok(summaries.every(body=>!body.tools));
+});
+
+test('empty successful summary response reports no-final-text rather than claiming compression', async t => {
+  const {runtime,dataDir} = await harness(t,'compatible',{emptySummary:true});
+  const first=await runtime.runAgent({cwd:dataDir,model:'context::selected-model',prompt:'Collect once.',
+    dynamicTools:[observe],onToolCall:async()=>({success:true,contentItems:[{type:'inputText',text:'Saved '+ 'text '.repeat(650)}]})});
+  const before=await runtime.readThread(first.threadId);
+  await assert.rejects(runtime.compactThread(first.threadId),cause=>{
+    assert.equal(cause.code,'CONTEXT_SUMMARY_FAILED');
+    assert.match(cause.message,/returned no final text/);
+    assert.match(cause.message,/attempts=1/);
+    return true;
+  });
+  const after=await runtime.readThread(first.threadId);
+  assert.deepEqual(after.messages,before.messages);
+  assert.equal(after.compactions.length,0);
+});
+
 test('automatic compaction triggers at the configured budget and failed summaries keep every original message', async t => {
   const successful = await harness(t, 'compatible');
   const initial = await successful.runtime.runAgent({ cwd: successful.dataDir, model: 'context::selected-model', prompt: 'Observe ALPHA.', context: { ...options, autoCompact: true, compactAtTokens: 1000 }, dynamicTools: [observe], onToolCall: async () => ({ success: true, contentItems: [{ type: 'inputText', text: 'evidence '.repeat(600) }] }) });
@@ -179,8 +248,14 @@ test('automatic compaction triggers at the configured budget and failed summarie
   const failed = await harness(t, 'compatible', { failSummary: true });
   const first = await failed.runtime.runAgent({ cwd: failed.dataDir, model: 'context::selected-model', prompt: 'Observe BETA.', context: options, dynamicTools: [observe], onToolCall: async () => ({ success: true, contentItems: [{ type: 'inputText', text: 'evidence '.repeat(600) }] }) });
   const file = path.join(failed.dataDir, 'provider-threads', first.threadId + '.json'), before = JSON.parse(await readFile(file, 'utf8'));
-  await assert.rejects(failed.runtime.compactThread(first.threadId), { code: 'CONTEXT_SUMMARY_FAILED' });
-  const after = JSON.parse(await readFile(file, 'utf8')); assert.deepEqual(after.messages, before.messages); assert.deepEqual(after.transcript, before.transcript); assert.equal(after.compactions.length, 0); assert.equal(after.totalUsage.totalTokens, before.totalUsage.totalTokens + 25);
+  await assert.rejects(failed.runtime.compactThread(first.threadId), cause => {
+    assert.equal(cause.code, 'CONTEXT_SUMMARY_FAILED');
+    assert.match(cause.message, /summary part 1\/\d+ truncated \(finish_reason=length\)/);
+    assert.match(cause.message, /attempts=\d+/);
+    return true;
+  });
+  const failedSummaryRequests = failed.requests.filter(body => JSON.stringify(body).includes('Create a concise continuity checkpoint'));
+  const after = JSON.parse(await readFile(file, 'utf8')); assert.deepEqual(after.messages, before.messages); assert.deepEqual(after.transcript, before.transcript); assert.equal(after.compactions.length, 0); assert.equal(after.totalUsage.totalTokens, before.totalUsage.totalTokens + 25 * failedSummaryRequests.length);
 });
 
 function assertIsolatedContextConfig(config, expected = {}) {
@@ -297,7 +372,8 @@ for(const type of ['openai','anthropic','compatible'])test(`${type}: oversized s
 test('a failed automatic saved-history summary keeps originals and never executes a task action',async t=>{
   const {runtime,dataDir,requests}=await harness(t,'compatible',{failSummary:true}),source='Keep every original byte. '.repeat(3000);let actions=0;
   await assert.rejects(runtime.runAgent({cwd:dataDir,model:'context::selected-model',prompt:'Task must not start after failed compression.',context:{...options,autoCompact:true},continuity:{text:source,transcriptPath:path.join(dataDir,'original.txt')},dynamicTools:[observe],onToolCall:async()=>{actions++;return{success:true};}}),{code:'CONTEXT_SUMMARY_FAILED'});
-  assert.equal(actions,0);assert.equal(requests.length,1);const {readdir}=await import('node:fs/promises'),files=await readdir(path.join(dataDir,'provider-threads'));assert.equal(files.length,1);const record=JSON.parse(await readFile(path.join(dataDir,'provider-threads',files[0]),'utf8'));assert.equal(record.transcript[0].content,source);assert.deepEqual(record.messages,[]);assert.deepEqual(record.compactions,[]);
+  assert.equal(actions,0);assert.ok(requests.length>=1&&requests.length<=4);
+  assert.ok(requests.every(body=>!body.tools?.length));const {readdir}=await import('node:fs/promises'),files=await readdir(path.join(dataDir,'provider-threads'));assert.equal(files.length,1);const record=JSON.parse(await readFile(path.join(dataDir,'provider-threads',files[0]),'utf8'));assert.equal(record.transcript[0].content,source);assert.deepEqual(record.messages,[]);assert.deepEqual(record.compactions,[]);
 });
 
 test('automatic continuity rejects before any paid summary when the current request leaves no useful checkpoint space',async t=>{

@@ -618,7 +618,7 @@ test('Chat meter renders beside the composer, updates from live context events a
   f.emit({type:'agent.event',runId:'a',nodeId:'agent',data:{type:'context',context:{compactionState:'running',estimatedInputTokens:38100,inputBudgetTokens:801000}}});
   assert.equal(compression.hidden,false);assert.equal(compression.textContent,'Compressing context');
   f.emit({type:'agent.event',runId:'a',nodeId:'agent',data:{type:'context',context:{compactionState:'failed',compactionReason:'Fixture could not compress safely.',estimatedInputTokens:38100,inputBudgetTokens:801000}}});
-  assert.equal(compression.hidden,false);assert.equal(compression.textContent,'Context compression failed');
+  assert.equal(compression.hidden,false);assert.equal(compression.textContent,'Context compression failed: Fixture could not compress safely.');
   assert.equal(compression.title,'Fixture could not compress safely.');assert.equal(compression.dataset.error,'true');
   await f.open('b');assert.equal(usage.textContent,'Context: 7,700 tokens measured');
   assert.equal(compression.hidden,true);

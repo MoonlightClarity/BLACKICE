@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.147 - Explain and recover compatible-model summary failures
+
+- Fix context compression against reasoning models whose provider does not supply an output maximum: a bounded retry increases the finite summary-generation allowance only after a confirmed length stop. Summary text limits, verified model limits, configured output limits, normal conversation output policy and the original transcript remain intact.
+- Classify the exact failed summary part and distinguish provider truncation, unexpected tool calls, and empty final text. Report bounded generation attempts and observed output/reasoning usage without leaking the transcript or assuming provider metadata.
+- Show the stored failure reason directly beside the Chat composer, including on touch devices, instead of hiding it in a hover tooltip. Keep the stopped user Goal paused and do not replay completed application actions.
+
 ## BLACKICE 2.40.146 - Rolling context compaction for compatible providers
 
 - Fix long DeepSeek/compatible provider Goal runs: when the exact hosted model capacity is unresolved, automatic compaction now uses a bounded rolling-history maintenance trigger instead of an infinite trigger that could never fire. The provider window remains unknown; the maintenance threshold is not advertised as a verified provider context limit.

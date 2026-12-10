@@ -294,11 +294,11 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
         f.gauge.setAttribute('value',String(Math.min(reading.used,reading.limit)));
       }
       const compression=snapshot.loading?null:current.compactionState;
-      const compressionFeedback=compression==='running'?'Compressing context':compression==='failed'?'Context compression failed':'';
+      const reason=typeof current.compactionReason==='string'?current.compactionReason:'';
+      const compressionFeedback=compression==='running'?'Compressing context':compression==='failed'?'Context compression failed'+(reason?': '+reason:''):'';
       if(f.meterCompression.textContent!==compressionFeedback)f.meterCompression.textContent=compressionFeedback;
       f.meterCompression.hidden=!compressionFeedback;
       f.meterCompression.dataset.error=String(compression==='failed');
-      const reason=typeof current.compactionReason==='string'?current.compactionReason:'';
       f.meterCompression.title=compressionFeedback?reason:'';
       if(compression==='failed'||compression==='skipped')parts.push((compression==='failed'?'Automatic compression failed':'Automatic compression skipped')+(reason?': '+reason:'.'));
       if(positive(current.nativeConfiguredWindowTokens))parts.push('Saved configured window: '+tokens(current.nativeConfiguredWindowTokens));
