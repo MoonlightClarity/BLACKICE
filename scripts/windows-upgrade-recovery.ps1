@@ -9,6 +9,16 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
+function File-Sha256([string]$file) {
+  # Use the built-in cryptographic implementation rather than the optional
+  # PowerShell Get-FileHash command (not reliably present on hosted Windows).
+  $algorithm=[Security.Cryptography.SHA256]::Create()
+  try {
+    $stream=[IO.File]::OpenRead($file)
+    try { return ([BitConverter]::ToString($algorithm.ComputeHash($stream))).Replace('-','').ToLowerInvariant() }
+    finally { $stream.Dispose() }
+  } finally { $algorithm.Dispose() }
+}
 
 function Valid-Sha([string]$value) { return $value -cmatch '^[a-f0-9]{64}$' }
 function Full-Local([string]$value) {
@@ -44,14 +54,14 @@ function Installed-Candidate($session) {
       return @{ready=$false;reason='executable-version-differs'}
     }
     $stage='executable-hash'
-    $hash=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+    $hash=(File-Sha256 $exe)
     if ($hash -cne $session.expectedExecutableSha256) { return @{ready=$false;reason='executable-hash-differs'} }
     $stage='runtime-manifest'
     if ($session.runtimeManifestSha256) {
       $runtimeRoot=Join-Path $session.installRoot 'resources\llama.cpp'
       $runtime=Join-Path $runtimeRoot 'manifest.json'
       if (!(Test-Path -LiteralPath $runtime -PathType Leaf)) { return @{ready=$false;reason='runtime-manifest-missing'} }
-      if ((Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant() -cne $session.runtimeManifestSha256) {
+      if ((File-Sha256 $runtime) -cne $session.runtimeManifestSha256) {
         return @{ready=$false;reason='runtime-manifest-differs'}
       }
       # Production runtime manifests bind the shipped DLL/executable bytes.
@@ -72,7 +82,7 @@ function Installed-Candidate($session) {
           $seen[$relative.ToLowerInvariant()]=$true
           $target=Join-Path $runtimeRoot ($relative.Replace('/',[char]92))
           if (!(Test-Path -LiteralPath $target -PathType Leaf) -or (Get-Item -LiteralPath $target).Length -ne [long]$entry.size -or
-              (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256) {
+              (File-Sha256 $target) -cne $entry.sha256) {
             return @{ready=$false;reason='runtime-file-mismatch'}
           }
         }

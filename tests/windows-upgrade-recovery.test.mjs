@@ -69,7 +69,12 @@ test('Windows upgrade scripts parse, package the safe bootstrap, and never wait 
   assert.match(runner, /\$setupProcess\.WaitForExit\(\$SetupTimeoutSeconds\*1000\)/);
   assert.doesNotMatch(runner, /Start-Process[^\n]*-Wait/);
   assert.match(runner, /\$recovery\.WaitForExit\(1260000\)/);
-  assert.match(watchdog, /Get-FileHash/);
+  for (const source of [launcher, runner, watchdog]) {
+    assert.match(source, /function File-Sha256/);
+    assert.match(source, /\[Security\.Cryptography\.SHA256\]::Create\(\)/);
+    assert.doesNotMatch(source, /^[^#\r\n]*\bGet-FileHash\b/m,
+      'Hash checks cannot depend on PowerShell module command discovery.');
+  }
   assert.match(watchdog, /ValidateSet\('Inspect','Recover'\)/);
 });
 

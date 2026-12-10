@@ -14,6 +14,16 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
+function File-Sha256([string]$file) {
+  # Use the built-in cryptographic implementation rather than the optional
+  # PowerShell Get-FileHash command (not reliably present on hosted Windows).
+  $algorithm=[Security.Cryptography.SHA256]::Create()
+  try {
+    $stream=[IO.File]::OpenRead($file)
+    try { return ([BitConverter]::ToString($algorithm.ComputeHash($stream))).Replace('-','').ToLowerInvariant() }
+    finally { $stream.Dispose() }
+  } finally { $algorithm.Dispose() }
+}
 function Require-Local([string]$p) {
   if(!$p -or $p -cnotmatch '^[A-Za-z]:\\[^\\]' -or $p.Contains('/') -or $p -match '["\r\n]'){throw 'UPGRADE_BOOTSTRAP_LOCAL_PATH_REQUIRED'}
   return [IO.Path]::GetFullPath($p).TrimEnd([char]92)
@@ -50,7 +60,7 @@ if(!(Test-Path -LiteralPath $setup -PathType Leaf) -or !(Test-Path -LiteralPath 
 $manifest=Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8|ConvertFrom-Json
 if($manifest.format -ne 1 -or $manifest.product -cne 'BLACKICE' -or $manifest.version -notmatch '^\d+\.\d+\.\d+$' -or
    $manifest.version -ceq $PreviousVersion -or $manifest.artifact.name -cne [IO.Path]::GetFileName($setup) -or
-   $manifest.artifact.sha256 -cne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant() -or
+   $manifest.artifact.sha256 -cne (File-Sha256 $setup) -or
    [long]$manifest.artifact.size -ne (Get-Item $setup).Length){
   throw 'UPGRADE_BOOTSTRAP_ASSET_MISMATCH'
 }
@@ -80,7 +90,7 @@ try {
   $externalRecovery=Join-Path $stage 'windows-upgrade-recovery.ps1'
   foreach($pair in @(@($controller,$externalController),@($recovery,$externalRecovery))){
     Copy-Item -LiteralPath $pair[0] -Destination $pair[1] -ErrorAction Stop
-    if((Get-FileHash $pair[0] -Algorithm SHA256).Hash -ne (Get-FileHash $pair[1] -Algorithm SHA256).Hash){
+    if((File-Sha256 $pair[0]) -ne (File-Sha256 $pair[1])){
       throw 'UPGRADE_BOOTSTRAP_COPY_MISMATCH'
     }
   }

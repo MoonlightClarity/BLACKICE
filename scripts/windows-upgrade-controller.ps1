@@ -17,6 +17,16 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
+function File-Sha256([string]$file) {
+  # Use the built-in cryptographic implementation rather than the optional
+  # PowerShell Get-FileHash command (not reliably present on hosted Windows).
+  $algorithm=[Security.Cryptography.SHA256]::Create()
+  try {
+    $stream=[IO.File]::OpenRead($file)
+    try { return ([BitConverter]::ToString($algorithm.ComputeHash($stream))).Replace('-','').ToLowerInvariant() }
+    finally { $stream.Dispose() }
+  } finally { $algorithm.Dispose() }
+}
 function Require-Local([string]$p) {
   if (!$p -or $p -cnotmatch '^[A-Za-z]:\\[^\\]' -or $p.Contains('/')) { throw 'UPGRADE_LOCAL_PATH_REQUIRED' }
   return [IO.Path]::GetFullPath($p).TrimEnd([char]92)
@@ -101,10 +111,10 @@ $manifest=Get-Content -LiteralPath $manifestFile -Raw -Encoding UTF8|ConvertFrom
 $version=[string]$manifest.version
 if($manifest.format -ne 1 -or $manifest.product -cne 'BLACKICE' -or $version -notmatch '^\d+\.\d+\.\d+$' -or
    $version -ceq $PreviousVersion -or $manifest.artifact.name -cne [IO.Path]::GetFileName($setup) -or
-   $manifest.artifact.sha256 -cne (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant() -or
+   $manifest.artifact.sha256 -cne (File-Sha256 $setup) -or
    [long]$manifest.artifact.size -ne (Get-Item $setup).Length) { throw 'UPGRADE_SETUP_MANIFEST_INVALID' }
 if((Current-Version) -cne $PreviousVersion){throw 'UPGRADE_PREVIOUS_VERSION_CHANGED'}
-$previousExecutableSha256=(Get-FileHash -LiteralPath (Join-Path $install 'BLACKICE.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+$previousExecutableSha256=(File-Sha256 (Join-Path $install 'BLACKICE.exe'))
 if(-not ((whoami /groups) -match 'S-1-16-12288')){throw 'UPGRADE_ELEVATED_CONTEXT_REQUIRED'}
 $recoverySource=Join-Path $PSScriptRoot 'windows-upgrade-recovery.ps1'
 if(!(Test-Path -LiteralPath $recoverySource -PathType Leaf)){throw 'UPGRADE_RECOVERY_SCRIPT_MISSING'}
@@ -115,7 +125,7 @@ $stateFile=Join-Path $directory 'upgrade-session.json'
 $watchdog=Join-Path $directory 'windows-upgrade-recovery.ps1'
 $taskName='BLACKICE-Upgrade-Recover-'+$sessionId
 Copy-Item -LiteralPath $recoverySource -Destination $watchdog -ErrorAction Stop
-if((Get-FileHash $recoverySource -Algorithm SHA256).Hash -ne (Get-FileHash $watchdog -Algorithm SHA256).Hash){
+if((File-Sha256 $recoverySource) -ne (File-Sha256 $watchdog)){
   throw 'UPGRADE_WATCHDOG_COPY_INVALID'
 }
 $session=[ordered]@{
@@ -188,7 +198,7 @@ try {
     $session.phase='aborted'
     try {
       $oldExe=Join-Path $install 'BLACKICE.exe'
-      $oldHash=(Get-FileHash -LiteralPath $oldExe -Algorithm SHA256).Hash.ToLowerInvariant()
+      $oldHash=(File-Sha256 $oldExe)
       if((Current-Version) -ceq $PreviousVersion -and $oldHash -ceq $session.previousExecutableSha256) {
         $present=@(Owned-Processes|Where-Object{$_.CommandLine -notmatch '--type=' -and $_.CommandLine -notmatch '\.mjs'})
         if(!$present.Count) {
