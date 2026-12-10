@@ -34,7 +34,7 @@ class NoExternalModel extends EventEmitter {
 }
 
 // The server supplies deterministic answers; real adapters still validate and execute tools.
-async function setup(t,{profile=BENCHMARK_AGENT_TOOLS_PROFILE,steps,ownerMethod=false,ordinary=false,noOutline=false}={}){
+async function setup(t,{profile=BENCHMARK_AGENT_TOOLS_PROFILE,steps,ownerMethod=false,ordinary=false,noOutline=false,wallBudgetMs=30000}={}){
  const cleanup=[],f=benchmarkFixture({after:fn=>cleanup.push(fn)});
  const requests=[],executed=new Map(),delivered=new Map(),openings=[],denied=[],deadlineSnapshots=[],reviews=[];
  const immutableBefore=readHashes(f),canaryBefore=fs.readFileSync(f.canary);
@@ -139,7 +139,7 @@ async function setup(t,{profile=BENCHMARK_AGENT_TOOLS_PROFILE,steps,ownerMethod=
  const started=engine.startRun({workflow,requestId:'code-block-'+randomUUID(),input:{
   task:ordinary?'Implement JavaScript in src/index.cjs and verify syntax only. Use Modular Development and record exactly that limited check.':'Implement directorySmoke in src/index.cjs. Read METHOD.md and TASK.md, use Modular Development, save the source, and pass node test-public.cjs.',
   cwd:f.workspace,planningMode:'off',directoryMode:'off',directoryActions:'on',chatPlanning:profile===BENCHMARK_AGENT_TOOLS_PROFILE?'on':'off',
-  pastChats:'off',directoryDiagnostics:'maximal',...(ordinary?{}:{benchmark:{...f.request,profile},benchmarkBudget:{wallMs:30000}}),
+  pastChats:'off',directoryDiagnostics:'maximal',...(ordinary?{}:{benchmark:{...f.request,profile},benchmarkBudget:{wallMs:wallBudgetMs}}),
  }});
  runId=started.id;
  const admittedDeadline=structuredClone(engine.getRun(runId).benchmarkDeadline);
@@ -174,18 +174,22 @@ async function setup(t,{profile=BENCHMARK_AGENT_TOOLS_PROFILE,steps,ownerMethod=
  assert.deepEqual(readHashes(f),immutableBefore);
  assert.deepEqual(fs.readFileSync(f.canary),canaryBefore);
  assert.deepEqual(run.benchmarkDeadline,admittedDeadline);
- if(!ordinary)assert.equal(Date.parse(admittedDeadline.deadlineAt)-Date.parse(run.createdAt),30000);
+ if(!ordinary)assert.equal(Date.parse(admittedDeadline.deadlineAt)-Date.parse(run.createdAt),wallBudgetMs);
  for(const row of deadlineSnapshots)assert.deepEqual(row.value,admittedDeadline,'Planning or execution must not restart the admitted wall clock');
  if(skillStateBefore)assert.deepEqual(await readOwnerSkillState(engine.dataDir),skillStateBefore,'Reasoning must preserve every persisted owner skill record and its mutation generation');
  const ledger=(await engine.actionDirectories.get(runId,'Fixture')).read();
  return{f,run,runtime,engine,requests,executed,delivered,openings,denied,deadlineSnapshots,reviews,ledger,method,get,value,names};
 }
 
-test('v2 Planning and effective skills compose with exact code save, honest checks, guarded repair and Directory receipts',{timeout:40000},async t=>{
+// This real tool-and-provider integration can exceed a 30-second synthetic
+// benchmark budget when the Windows qualification runner is fully occupied.
+ // Preserve the exact deadline-invariance and effect assertions; enlarge only
+ // this fixture's admitted clock, not BLACKICE's runtime deadline behavior.
+test('v2 Planning and effective skills compose with exact code save, honest checks, guarded repair and Directory receipts',{timeout:90000},async t=>{
  const unicode='caf\u00e9 e\u0301 \u03bb \u{1f680} \u{1f469}\u200d\u{1f4bb}';
  const wrong='// '+unicode+'\nmodule.exports = { directorySmoke: value => "wrong:" + value };\n';
  const correct='// '+unicode+'\nmodule.exports = { directorySmoke: value => "ok:" + value };\n';
- const f=await setup(t,{ownerMethod:true,steps:({f,get,value})=>[
+ const f=await setup(t,{ownerMethod:true,wallBudgetMs:60000,steps:({f,get,value})=>[
   ()=>workspace('method',{action:'read',path:'METHOD.md'}),
   ()=>workspace('task',{action:'read',path:'TASK.md'}),
   ()=>workspace('initial',{action:'read',path:'src/index.cjs'}),

@@ -14,8 +14,8 @@ import {goalSourceObservations} from '../lib/goal-source-observations.mjs';
 import {boundGoalMethodObjective} from '../lib/chat-intent-inference.mjs';
 
 const deferred = () => { let resolve; const promise = new Promise(done => {resolve = done;}); return {promise, resolve}; };
-const waitFor = async (fn, message = 'condition') => {
-  const deadline = Date.now() + 7000;
+const waitFor = async (fn, message = 'condition', timeoutMs = 7000) => {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) { const value = await fn(); if (value) return value; await new Promise(done => setTimeout(done, 5)); }
   assert.fail('Timed out: ' + message);
 };
@@ -140,7 +140,10 @@ test('Mission Goal Extended context reaches initial and successor providers and 
   const first=engine.startRun({workflow:createMissionWorkflow({
     task:objective,id:'mission_chat_context',model:'test-model',context:{preset:'extended'},planningMode:'off'
   }),input:{task:objective,goal:{objective,maxTurns:2,applicationHistoryFile}}});
-  await waitFor(async()=>(await goals.get(first.id))?.status==='completed','Extended context Goal completion');
+  // Windows source qualification runs the whole inventory on shared runner
+  // resources. A slow scheduler must not turn eventual Goal completion into
+  // an unrelated 7-second fixture timeout; completion assertions stay exact.
+  await waitFor(async()=>(await goals.get(first.id))?.status==='completed','Extended context Goal completion',20000);
   const family=await conversations.family(first.id);
   assert.equal(runtime.calls.length,2);assert.equal(family.runs.length,2);
   for(const run of family.runs){
