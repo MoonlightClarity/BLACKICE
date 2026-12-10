@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.148 - User-controlled context for unknown-capacity API models
+
+- Expose the existing context-window controls directly in Chat when an API provider does not report a verified model context capacity; keep the compact meter-only layout for known-capacity native models.
+- Let the user set a per-conversation custom working window on an unverified compatible model, or return to the automatic rolling-history fallback (about 192k estimated tokens). A custom setting governs BLACKICE's estimated budget and compaction timing; it does not claim that the endpoint has verified or can actually accept that capacity.
+- Preserve existing conversation context drafts across chat switches and send the selected custom window unchanged on the next ordinary Chat turn. Do not rewrite provider metadata, mutate a running Goal, or trigger an immediate compression just by editing a future context preference.
+- Cover the actual Chat submit path, fallback restoration, per-chat draft persistence, and known-model UI regressions.
+
 ## BLACKICE 2.40.147 - Explain and recover compatible-model summary failures
 
 - Fix context compression against reasoning models whose provider does not supply an output maximum: a bounded retry increases the finite summary-generation allowance only after a confirmed length stop. Summary text limits, verified model limits, configured output limits, normal conversation output policy and the original transcript remain intact.
