@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.145 - Job-search Goal progress and ATS recovery
+
+- Correct misleading application-history recovery: unsupported ATS URLs are explicitly identified as unrecognized, not a prior submission or proof that checking the same unchanged URL again will help. Keep confirmed and uncertain prior submissions protected.
+- When the Goal has an application-history file bound, do not credit redundant filesystem searches for that file as useful Goal progress; preserve scan receipts without prompting another pointless continuation.
+- Tell continuing job-search turns to reuse the bound history, already-read skills and the verified resume, and to release only safely finished task-owned browser pages before the 32-live-page ceiling blocks new applications.
+- Add targeted regressions for unsupported ATS identity and bound-history cursor churn. Full Windows source, native-browser and installer qualification is required for this new version before publication.
+
 ## BLACKICE 2.40.144 - Conservative job-search occupational triage
 
 - Keep high-throughput result batching, but avoid opening obvious specialist engineering roles that fundamentally require hands-on occupations the applicant explicitly does not practice.
