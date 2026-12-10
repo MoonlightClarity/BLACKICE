@@ -13,6 +13,9 @@ test('current context snapshots honor explicit native capacity and unknown-capac
   assert.equal(snapshot.effectiveWindowTokens,null);
   assert.equal(snapshot.windowSource,'unresolved');
   assert.ok(snapshot.estimatedInputTokens<snapshot.inputBudgetTokens,'unknown long-context models have no invented 128K ceiling');
-  assert.equal(snapshot.compactAtTokens,Infinity);
+  assert.equal(snapshot.inputBudgetTokens,Infinity,'unknown capacity is never replaced by a fabricated admission ceiling');
+  assert.equal(snapshot.compactAtTokens,192000,'bounded rolling maintenance avoids unlimited history growth');
+  assert.equal(snapshot.compactionTriggerSource,'rolling-history');
+  assert.equal(snapshot.remainingTokens,null,'the remaining capacity remains unknown');
   assert.equal(normalizeContextOptions({preset:'custom',windowTokens:8000000}).windowTokens,8000000);
 });
