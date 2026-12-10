@@ -206,9 +206,10 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
   ].join('');
   const $=suffix=>mount.querySelector('#'+id+'-'+suffix);
   const f={meter:$('meter'),gauge:$('gauge'),usage:$('usage'),meterBudget:$('meter-budget'),meterCompression:$('meter-compression'),budgetControls:$('budget-controls'),apiOptions:$('api-options'),autoRow:$('auto-row'),nativeReset:$('native-reset'),heading:$('heading'),toggle:$('toggle'),body:$('body'),summary:$('summary'),stop:$('stop'),preset:$('preset'),window:$('window'),windowLabel:$('window-label'),capacity:$('capacity'),budgetNote:$('budget-note'),auto:$('auto'),autoLabel:$('auto-label'),autoHelp:$('auto-help'),triggerLabel:$('trigger-label'),triggerHelp:$('trigger-help'),recentLabel:$('recent-label'),trigger:$('trigger'),recent:$('recent'),advanced:$('advanced'),reserve:$('reserve'),headroom:$('headroom'),saved:$('saved'),warnings:$('warnings'),feedback:$('feedback'),result:$('result')};
-  // Chat selects capacity in the model picker. Keep draft state and the usage
-  // meter, but remove the separate settings controls from the mounted UI.
-  if(meterOnly&&!defaults){f.heading.remove();f.body.remove();}
+  // Most Chat models use the picker or their native context manager. When
+  // an API endpoint has no verified context capacity, expose the existing
+  // custom-window editor instead of trapping the user at the 192k fallback.
+  if(meterOnly&&!defaults){f.heading.hidden=true;f.body.hidden=true;}
   let base=contextOptions(),info=contextModelInfo(),snapshot={},dirty=false,revision=0,owner=null,destroyed=false,expanded=false;
   const drafts=new Map();
   const draftFields=['window','trigger','recent','reserve','headroom'];
@@ -243,9 +244,12 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
     }
     return contextOptions(value);
   };
+  const canEditUnverifiedWindow=()=>!info.native&&!info.automaticOnly&&
+    (!info.defaultWindow||!['provider-reported','runtime-reported'].includes(info.source)||draft().preset==='custom');
   function draw(){
     if(destroyed)return;
     const value=draft(),preview=contextBudgetPreview(value,info),target=snapshot.target,operation=compaction?.state(target?.key),busy=snapshot.busy===true||snapshot.loading===true,automatic=info.automaticOnly===true,unsupported=automatic&&unsupportedNativeContext(value);
+    const editUnverifiedWindow=meterOnly&&!defaults&&canEditUnverifiedWindow();
     for(const option of f.preset.children){
       if(option.value==='model')option.textContent='Model default'+(info.defaultWindow?' — '+tokens(info.defaultWindow)+' tokens':'');
       if(option.value==='extended'){option.textContent='Long context'+(info.maxWindow?' — '+tokens(info.maxWindow)+' tokens supported':' — maximum unavailable');option.disabled=!info.maxWindow;}
@@ -262,6 +266,8 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
     if(value.preset==='extended'&&!info.maxWindow)notes.push(info.defaultWindow?'The maximum is unavailable. This route will use its known default capacity.':'Resolve this model’s capacity before choosing Long context.');
     if(preview.estimated)notes.push('Estimated usable context: '+tokens(preview.usable)+' tokens after the runtime’s '+info.percent+'% allowance. Actual runtime usage can report a different window.');
     if(value.preset==='900k')notes.push('900k is a saved budget request for the same model, capped by this route’s capacity. Long context follows each model’s own maximum.');
+    if(editUnverifiedWindow&&value.preset==='model'&&!info.defaultWindow)notes.push('Provider capacity is unknown. Model default uses a rolling compression fallback near 192,000 estimated tokens, not a verified context limit. Choose Custom to set your own working window.');
+    if(editUnverifiedWindow&&value.preset==='custom')notes.push('This is your working context setting for the next response, not a provider-confirmed maximum. The endpoint still enforces its actual capacity.');
     if(snapshot.contextOrigin==='legacy')notes.push('This older conversation did not record its context settings. Model default is selected for the next response.');
     if(snapshot.contextOrigin==='recorded')notes.push('The budget choice was recovered from this conversation’s recorded runtime context.');
     const inputBudget=contextInputBudget(value,info);
@@ -321,14 +327,15 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
       f.feedback.textContent=operation?.message||'';f.feedback.dataset.error=String(operation?.error===true);
     }
     f.result.hidden=!operation?.message;
-    f.heading.hidden=meterOnly&&!defaults;f.body.hidden=meterOnly&&!defaults||!expanded;
-    f.toggle.textContent=!defaults&&expanded?'Close context settings':'Context settings';
+    f.heading.hidden=meterOnly&&!defaults&&!editUnverifiedWindow;
+    f.body.hidden=meterOnly&&!defaults&&!editUnverifiedWindow||!expanded;
+    f.toggle.textContent=!defaults&&expanded?'Close context settings':editUnverifiedWindow?'Set context window':'Context settings';
     f.toggle.setAttribute('aria-expanded',String(expanded));
     mount.dataset.expanded=String(expanded);mount.hidden=false;
   }
   function load(value){base=contextOptions(automaticCompaction?{...value,autoCompact:true}:value);f.preset.value=base.preset;f.window.value=base.preset==='custom'?String(base.windowTokens??''):'';f.auto.checked=base.autoCompact;f.trigger.value=String(base.compactAtTokens??'');f.recent.value=String(base.keepRecentTokens??'');f.reserve.value=String(base.outputReserveTokens??'');f.headroom.value=String(base.headroomTokens??'');f.advanced.open=base.outputReserveTokens!==undefined||base.headroomTokens!==undefined;dirty=false;revision++;draw();}
   function changed(){dirty=true;revision++;draw();persistDrafts();onChange(draft(),revision);}
-  function setExpanded(value,{focus=false}={}){expanded=Boolean(value)&&(!meterOnly||defaults);draw();if(focus&&expanded)(info.automaticOnly?(f.nativeReset.hidden?f.toggle:f.nativeReset):f.preset).focus();if(!expanded&&!defaults)onClose();}
+  function setExpanded(value,{focus=false}={}){expanded=Boolean(value)&&(!meterOnly||defaults||canEditUnverifiedWindow());draw();if(focus&&expanded)(info.automaticOnly?(f.nativeReset.hidden?f.toggle:f.nativeReset):f.preset).focus();if(!expanded&&!defaults)onClose();}
   f.toggle.addEventListener('click',()=>setExpanded(!expanded));
   f.nativeReset.addEventListener('click',()=>{if(destroyed||!info.automaticOnly||f.nativeReset.hidden||f.nativeReset.disabled)return;load({});changed();});
   for(const input of [f.preset,f.auto])input.addEventListener('change',changed);
@@ -363,7 +370,7 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
       drafts.delete(key);persistDrafts();return true;
     },
     reconcile(value){if(!dirty)load(value);},
-    update(value={}){snapshot={...snapshot,...value};info=contextModelInfo(snapshot.status||{},snapshot.model||'default');draw();},
+    update(value={}){snapshot={...snapshot,...value};info=contextModelInfo(snapshot.status||{},snapshot.model||'default');if(meterOnly&&!defaults&&!canEditUnverifiedWindow())expanded=false;draw();},
     open(){setExpanded(true,{focus:true});},
     close(){setExpanded(false);},
     compress(){

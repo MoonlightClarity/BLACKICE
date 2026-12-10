@@ -3,6 +3,7 @@ import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {RuntimeSettingsStore} from '../lib/runtime-settings.mjs';
+import {contextSnapshot} from '../lib/context.mjs';
 
 import assert from 'node:assert/strict';
 import {planningDOM} from './fixture-planning-dom.mjs';
@@ -39,13 +40,58 @@ const vibeInfo=()=>({...info(),subscriptionProviders:[{id:'mistral-vibe',type:'s
   available:true,contextWindowTokens:202144,contextWindowSource:'runtime-reported',
 }]});
 
+test('unknown-capacity API model exposes a per-chat working context and keeps the 192k fallback optional',async t=>{
+  let savedDrafts={};
+  const f=controls(t,{meterOnly:true,automaticCompaction:true,draftStorage:{
+    read:()=>savedDrafts,write:value=>{savedDrafts=value;},
+  }});
+  const id='api-fixture::deepseek-v4.1-flash';
+  f.control.select('first-chat',{preset:'model',autoCompact:true});
+  const status={...info(),models:[...info().models,{id,model:'deepseek-v4.1-flash',displayName:'DeepSeek V4.1 Flash',
+    providerId:'api-fixture',providerType:'compatible',available:true,contextWindowSource:'unknown'}]};
+  f.control.update({status,model:id});
+  assert.equal(f.$('#fixture-context-heading').hidden,false);
+  assert.equal(f.$('#fixture-context-toggle').textContent,'Set context window');
+  assert.equal(f.$('#fixture-context-body').hidden,true);
+  const fallback=contextSnapshot({options:f.control.read()});
+  assert.equal(fallback.effectiveWindowTokens,null);
+  assert.equal(fallback.compactAtTokens,192000);
+  assert.equal(fallback.compactionTriggerSource,'rolling-history');
+  f.control.open();
+  assert.equal(f.$('#fixture-context-body').hidden,false);
+  assert.match(f.$('#fixture-context-budget-note').textContent,/192,000.*not a verified context limit/);
+  const preset=f.$('#fixture-context-preset');
+  preset.value='custom';await preset.dispatch('change');
+  await f.input('#fixture-context-window','1048576');
+  const request=f.control.read();
+  assert.deepEqual(request,{preset:'custom',windowTokens:1048576,autoCompact:true});
+  const manual=contextSnapshot({options:request});
+  assert.equal(manual.requestedWindowTokens,1048576);
+  assert.equal(manual.modelWindowTokens,null,'No provider-reported capacity was invented');
+  assert.equal(manual.windowSource,'user-configured');
+  assert.equal(manual.compactionTriggerSource,'model-window');
+  assert.ok(manual.compactAtTokens>192000,'The fallback must not override the explicit working window');
+  assert.match(f.$('#fixture-context-budget-note').textContent,/not a provider-confirmed maximum/);
+  assert.equal(savedDrafts['first-chat'].preset,'custom');
+  f.control.select('another-chat',{preset:'model',autoCompact:true});
+  f.control.select('first-chat',{preset:'model',autoCompact:true});
+  assert.deepEqual(f.control.read(),request,'The user-chosen budget survives switching away from this conversation');
+  preset.value='model';await preset.dispatch('change');
+  assert.equal(contextSnapshot({options:f.control.read()}).compactAtTokens,192000,'Clearing the custom window restores the fallback');
+  f.control.close();
+  assert.equal(f.$('#fixture-context-body').hidden,true);
+  f.control.selectPreset('model');
+  f.control.update({status:info(),model:'gpt-6-luna'});
+  assert.equal(f.$('#fixture-context-heading').hidden,true,'Known-capacity native model retains compact meter-only UI');
+});
+
 test('meter-only context keeps saved budgets until an explicit named model choice',t=>{
   let stored={};
   const f=controls(t,{meterOnly:true,automaticCompaction:true,draftStorage:{read:()=>stored,write:value=>{stored=value;}}});
   const saved={preset:'custom',windowTokens:640000,autoCompact:true,compactAtTokens:560000,headroomTokens:2048};
   f.control.select('saved-chat',saved);
   f.control.open();
-  assert.equal(f.$('#fixture-context-toggle'),null);assert.equal(f.$('#fixture-context-body'),null);
+  assert.equal(f.$('#fixture-context-heading').hidden,true);assert.equal(f.$('#fixture-context-body').hidden,true);
   assert.ok(f.$('#fixture-context-meter'));assert.equal(f.mount.dataset.expanded,'false');
   assert.deepEqual(f.control.value,saved);assert.deepEqual(f.control.read(),saved);
   f.control.update({contextStatus:{actualInputTokens:24000,nativeObservedWindowTokens:608000}});
@@ -566,11 +612,40 @@ test('Chat removes the manual command palette and sends former commands as ordin
   assert.equal(f.calls.some(call=>call.route.endsWith('/compact')),false);
 });
 
+test('Chat submits a user-chosen context window for unknown API models without changing provider metadata',async t=>{
+  const f=await chatFixture(t,{continueResponse:({families})=>families.get('b').runs[0]});
+  const id='api-fixture::deepseek-v4.1-flash';
+  f.status.models.push({id,model:'deepseek-v4.1-flash',displayName:'DeepSeek V4.1 Flash',
+    providerType:'compatible',providerId:'api-fixture',contextWindowSource:'unknown',available:true});
+  f.status.providers=[{id:'api-fixture',configured:true,type:'compatible'}];
+  f.workspace.updateStatus(f.status);
+  await f.open('b');
+  const menu=f.$('#next-chat-model');
+  assert.ok(menu.children.some(option=>option.value===id),'The real API model appears in Chat');
+  menu.value=id;await menu.dispatch('change');
+  assert.equal(f.$('#next-chat-context-heading').hidden,false);
+  await f.click('#next-chat-context-toggle');
+  assert.equal(f.$('#next-chat-context-body').hidden,false);
+  const preset=f.$('#next-chat-context-preset');
+  preset.value='custom';await preset.dispatch('change');
+  await f.input('#next-chat-context-window','1048576');
+  await f.input('#next-chat-input','Continue with my chosen context window');
+  await f.$('#next-chat-form').dispatch('submit');
+  await until(()=>f.calls.some(call=>call.route==='/api/runs/b/continue'));
+  const request=f.calls.find(call=>call.route==='/api/runs/b/continue').body;
+  assert.equal(request.model,id,'The UI variant does not invent a provider model identifier');
+  assert.deepEqual(request.context,{preset:'custom',windowTokens:1048576,autoCompact:true});
+  assert.equal(f.status.models.find(model=>model.id===id).contextWindowTokens,undefined,
+    'Choosing a window never alters or invents provider-reported metadata');
+  assert.ok(!f.calls.some(call=>call.route.endsWith('/compact')),
+    'Changing the next-turn window does not compress or modify a live thread');
+});
+
 test('Chat upgrades saved disabled compaction for the next response while preserving budget and old run',async t=>{
   const f=await chatFixture(t,{continueResponse:({families})=>families.get('b').runs[0]});await f.open('b');
   const old=structuredClone(f.families.get('b'));
-  assert.equal(f.$('#next-chat-context-auto'),null);
-  assert.equal(f.$('#next-chat-context-toggle'),null);
+  assert.equal(f.$('#next-chat-context-body').hidden,true);
+  assert.equal(f.$('#next-chat-context-heading').hidden,true);
   assert.match(selectedChatModelLabel(f),/Saved context/);
   await f.input('#next-chat-input','Continue normally');await f.$('#next-chat-form').dispatch('submit');
   await until(()=>f.calls.some(call=>call.route.endsWith('/continue')));
@@ -608,7 +683,7 @@ test('Chat meter renders beside the composer, updates from live context events a
   await f.open('a');
   const meter=f.$('#next-chat-context-meter'),usage=f.$('#next-chat-context-usage'),budget=f.$('#next-chat-context-meter-budget');
   assert.equal(meter.closest('.next-chat-composer-area'),f.$('#next-chat-form').parentElement);
-  assert.equal(f.$('#next-chat-context-body'),null);
+  assert.equal(f.$('#next-chat-context-body').hidden,true);
   assert.equal(usage.textContent,'Context: 12,000 tokens last reported');
   f.emit({type:'agent.event',runId:'a',nodeId:'agent',data:{type:'context',context:{estimatedInputTokens:38100,inputBudgetTokens:801000}}});
   assert.equal(usage.textContent,'Context: 38,100 tokens estimated');assert.equal(budget.textContent,'801,000-token input budget');
@@ -811,7 +886,8 @@ test('Chat exposes normal and Long Context model choices without a separate sett
   }});
   await f.open('b');
   const old=f.families.get('b').runs[0],before=structuredClone(old),defaults=structuredClone(f.status.runtimeSettings.defaultContext);
-  for(const id of ['heading','toggle','body','preset'])assert.equal(f.$('#next-chat-context-'+id),null);
+  assert.equal(f.$('#next-chat-context-heading').hidden,true);
+  assert.equal(f.$('#next-chat-context-body').hidden,true);
   assert.ok(f.$('#next-chat-context-meter'),'Usage remains visible beside the composer.');
   const model=f.$('#next-chat-model');
   assert.ok(model.children.some(option=>option.value==='gpt-6-luna'));
