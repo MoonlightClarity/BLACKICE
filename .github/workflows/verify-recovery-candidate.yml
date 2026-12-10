@@ -3,10 +3,16 @@ on:
   push:
     branches: [codex/recovery-startup-2.39.96, fix/windows-upgrade-detached-helpers-1125]
   workflow_dispatch:
+    inputs:
+      focused_only:
+        description: Run only the Windows release-input and upgrade-recovery regression tests
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   source:
+    if: ${{ !inputs.focused_only }}
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -41,3 +47,18 @@ jobs:
           name: source-suite-evidence
           path: source-suite-evidence
           if-no-files-found: error
+
+  focused:
+    if: ${{ inputs.focused_only }}
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.2'
+      - run: npm ci
+      - name: Diagnose exact Windows packaging and recovery fixtures
+        run: node --test --test-concurrency=1 tests/windows-release-inputs.test.mjs tests/windows-upgrade-recovery.test.mjs

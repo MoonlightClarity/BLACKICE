@@ -115,7 +115,7 @@ test('recovery refuses mismatched candidates and launches only a verified dispos
   assert.equal(before.code, 0, before.err);
   const observed = json(before.out);
   assert.equal(observed.status, 'inspected');
-  assert.equal(observed.candidateVerified, true);
+  assert.equal(observed.candidateVerified, true, JSON.stringify(observed));
   assert.equal(observed.runningMainCount, 0);
   assert.equal(observed.desktopReady, false);
   assert.equal(await fs.readFile(path.join(profile, 'data/conversation-state.json'), 'utf8'), '{"sentinel":"preserved"}');
