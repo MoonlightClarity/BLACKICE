@@ -2,6 +2,14 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.149 - Stable dynamic-form identities and verified browser recovery
+
+- Expose underlying HTML field identifiers alongside labels in browser snapshots, including labeled inputs. Dynamic forms with repeated "Country", "State", and address labels can now be distinguished without relying on an unstable label or opaque node ref.
+- Preserve uniquely identified form-field targets across framework remounts and accessible-name changes. Retry a stale fill once only when both the native adapter and observed result explicitly confirm no input was dispatched; never replay uncertain effects or cross-wire ambiguous fields.
+- Report native form-validation errors that persist after text is visibly filled, and require real native submit semantics for form batch submissions rather than accepting any ordinary button.
+- Keep automatic rolling-history compaction for unresolved model capacity explicitly identified as an unverified maintenance threshold. The earlier custom-context and auto-compaction controls remain available; the current DeepSeek capacity and the causal impact of repeated compaction remain unverified.
+- Add regressions for repeated names, remounts, no-dispatch retries, invalid autocompletes, ordinary buttons, and existing browser/context behavior.
+
 ## BLACKICE 2.40.148 - User-controlled context for unknown-capacity API models
 
 - Expose the existing context-window controls directly in Chat when an API provider does not report a verified model context capacity; keep the compact meter-only layout for known-capacity native models.

@@ -1,6 +1,6 @@
 // Injected into the observed frame. Nearby text is a description of the DOM
 // layout and is kept separate from accessible names and browser validation.
-export function browserFieldContext(el) {
+export function browserFieldContext(el, accessibleName = '') {
   if (!['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)
       || ['hidden', 'submit', 'reset', 'button', 'image'].includes(el.type)) return;
   const context = {};
@@ -8,6 +8,10 @@ export function browserFieldContext(el) {
     const value = el.getAttribute(attribute);
     if (value && value.length <= 200) context[key] = value;
   }
+
+  // Named controls need their stable DOM identity even when their accessible
+  // label is present. Avoid the expensive caption walk for those controls.
+  if (accessibleName) return Object.keys(context).length ? context : undefined;
 
   // Allow a small tree of plain, rendered caption text. Never read another
   // field's value, select options, an interactive subtree, or hidden prose.

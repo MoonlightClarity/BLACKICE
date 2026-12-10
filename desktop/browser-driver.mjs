@@ -576,7 +576,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
         const value = 'value' in el ? String(el.value) : editor ? el.textContent : undefined;
         const supportsMaxLength = el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' && ['text','search','tel','url','email','password'].includes(el.type);
         const maxLength = supportsMaxLength && Number.isSafeInteger(el.maxLength) && el.maxLength >= 0 ? el.maxLength : undefined;
-        const fieldContext = !label ? observeFieldContext?.(el) : undefined;
+        const fieldContext = observeFieldContext?.(el, label);
         const matches = !query || `${label} ${value ?? ''}`.toLowerCase().includes(needle)
           || (fieldContext && Object.values(fieldContext).some(part => part.toLowerCase().includes(needle)))
           || (typeof el.type === 'string' && el.type.toLowerCase().includes(needle)) || (scrollable && /scroll|region/.test(needle));

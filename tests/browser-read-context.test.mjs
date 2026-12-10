@@ -487,7 +487,9 @@ test('field context omits ambiguous, hidden and interactive captions and preserv
   for (const id of ['a','b','hidden','interactive','wrong-for','overlong','shadow-child']) {
     assert.deepEqual(controls.find(item=>item.fieldContext?.domId===id).fieldContext,{domId:id});
   }
-  assert.equal(controls.find(item=>item.name==='Native label').fieldContext,undefined);
+  // Native DOM identity must remain visible even when the input has a label:
+  // dynamic forms may change the accessible label as values are entered.
+  assert.deepEqual(controls.find(item=>item.name==='Native label').fieldContext,{domId:'native'});
   assert.deepEqual(controls.filter(item=>item.name==='Explicit label').map(item=>[item.required,item.fieldContext]), [[true,undefined]]);
   assert.ok(!controls.some(item=>item.fieldContext?.precedingText));
 });
