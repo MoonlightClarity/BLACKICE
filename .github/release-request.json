@@ -1,16 +1,16 @@
 {
-    "version":  "2.40.146",
+    "version":  "2.40.147",
     "lineageReview":  {
                           "acknowledged":  true,
                           "reviewedOutcome":  "included",
-                          "note":  "Source candidate caa96c9f includes accepted development 15d9927a and the published 2.40.145 lineage; changes restore rolling unknown-capacity context compaction and explicit protocol failure evidence. Unmerged experiments remain separate.",
-                          "reviewedVersion":  "2.40.146",
-                          "reviewedAppFingerprint":  "d73178666c858d88ee47f5cb5a9cab0107bd393c9e461b865553a4ff53b4fcdc",
+                          "note":  "Candidate b68f14af includes the accepted development tip 15d9927a and prior published 2.40.146, with context-summary retries and visible diagnostics; unrelated experimental changes were not added.",
+                          "reviewedVersion":  "2.40.147",
+                          "reviewedAppFingerprint":  "1796aa9051c6b33ee4f9ca0077cb32f08e524111aa576c5e1085a1d8d2c76f3c",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "format":  1
                       },
     "publish":  true,
-    "sourceTestReceipt":  "verification/windows-2.40.146.json",
-    "appFingerprint":  "d73178666c858d88ee47f5cb5a9cab0107bd393c9e461b865553a4ff53b4fcdc",
+    "sourceTestReceipt":  "verification/windows-2.40.147.json",
+    "appFingerprint":  "1796aa9051c6b33ee4f9ca0077cb32f08e524111aa576c5e1085a1d8d2c76f3c",
     "format":  1
 }
