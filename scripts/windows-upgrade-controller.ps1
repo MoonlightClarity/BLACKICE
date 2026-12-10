@@ -27,6 +27,33 @@ function File-Sha256([string]$file) {
     finally { $stream.Dispose() }
   } finally { $algorithm.Dispose() }
 }
+# Normalize existing Win32 short (8.3) and long paths before identity checks.
+# Matching only raw strings can miss a running installer or duplicate a desktop.
+Add-Type -TypeDefinition @"
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class BlackiceUpgradeRecoveryLongPath {
+  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+  private static extern uint GetLongPathNameW(string input,StringBuilder output,uint capacity);
+  public static string Expand(string input) {
+    var absolute=System.IO.Path.GetFullPath(input);
+    var buffer=new StringBuilder(32768);
+    uint length=GetLongPathNameW(absolute,buffer,(uint)buffer.Capacity);
+    if(length==0 || length>=buffer.Capacity) throw new InvalidOperationException("Cannot resolve executable identity.");
+    return buffer.ToString().TrimEnd('\\');
+  }
+}
+"@ -ErrorAction Stop
+function Same-InstalledPath([string]$a,[string]$b) {
+  if (!$a -or !$b) { return $false }
+  try {
+    $left=[BlackiceUpgradeRecoveryLongPath]::Expand($a)
+    $right=[BlackiceUpgradeRecoveryLongPath]::Expand($b)
+    return [string]::Equals($left,$right,[StringComparison]::OrdinalIgnoreCase)
+  } catch { return $false }
+}
+
 function Require-Local([string]$p) {
   if (!$p -or $p -cnotmatch '^[A-Za-z]:\\[^\\]' -or $p.Contains('/')) { throw 'UPGRADE_LOCAL_PATH_REQUIRED' }
   return [IO.Path]::GetFullPath($p).TrimEnd([char]92)
@@ -50,7 +77,7 @@ function Current-Version {
 }
 function Owned-Processes {
   $all=@(Get-CimInstance Win32_Process -ErrorAction Stop)
-  return @($all|Where-Object { $_.ExecutablePath -and $_.ExecutablePath -ieq (Join-Path $install 'BLACKICE.exe') })
+  return @($all|Where-Object { $_.ExecutablePath -and (Same-InstalledPath $_.ExecutablePath (Join-Path $install 'BLACKICE.exe')) })
 }
 function Stop-Owned {
   $exe=Join-Path $install 'BLACKICE.exe'

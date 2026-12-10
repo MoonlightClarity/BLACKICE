@@ -20,6 +20,33 @@ function File-Sha256([string]$file) {
   } finally { $algorithm.Dispose() }
 }
 
+# Normalize existing Win32 short (8.3) and long paths before identity checks.
+# Matching only raw strings can miss a running installer or duplicate a desktop.
+Add-Type -TypeDefinition @"
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class BlackiceUpgradeRecoveryLongPath {
+  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+  private static extern uint GetLongPathNameW(string input,StringBuilder output,uint capacity);
+  public static string Expand(string input) {
+    var absolute=System.IO.Path.GetFullPath(input);
+    var buffer=new StringBuilder(32768);
+    uint length=GetLongPathNameW(absolute,buffer,(uint)buffer.Capacity);
+    if(length==0 || length>=buffer.Capacity) throw new InvalidOperationException("Cannot resolve executable identity.");
+    return buffer.ToString().TrimEnd('\\');
+  }
+}
+"@ -ErrorAction Stop
+function Same-InstalledPath([string]$a,[string]$b) {
+  if (!$a -or !$b) { return $false }
+  try {
+    $left=[BlackiceUpgradeRecoveryLongPath]::Expand($a)
+    $right=[BlackiceUpgradeRecoveryLongPath]::Expand($b)
+    return [string]::Equals($left,$right,[StringComparison]::OrdinalIgnoreCase)
+  } catch { return $false }
+}
+
 function Valid-Sha([string]$value) { return $value -cmatch '^[a-f0-9]{64}$' }
 function Full-Local([string]$value) {
   if (!$value -or $value -cnotmatch '^[A-Za-z]:\\[^\\]' -or $value.Contains('/')) { throw 'UPGRADE_RECOVERY_INVALID_LOCAL_PATH' }
@@ -101,7 +128,7 @@ function Installed-Candidate($session) {
 }
 function Main-Processes([string]$exe) {
   $rows=@(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
-    $_.ExecutablePath -and $_.ExecutablePath -ieq $exe -and
+    $_.ExecutablePath -and (Same-InstalledPath $_.ExecutablePath $exe) -and
     $_.CommandLine -notmatch '--type=' -and $_.CommandLine -notmatch '\.mjs'
   })
   return @($rows)
@@ -109,7 +136,7 @@ function Main-Processes([string]$exe) {
 function Installer-Active($session) {
   $processes=@(Get-CimInstance Win32_Process -ErrorAction Stop)
   foreach($p in $processes) {
-    if ($p.ExecutablePath -and $p.ExecutablePath -ieq $session.setupPath) { return $true }
+    if ($p.ExecutablePath -and (Same-InstalledPath $p.ExecutablePath $session.setupPath)) { return $true }
     if ($session.setupPid -and $p.ProcessId -eq [int]$session.setupPid) {
       $created=$p.CreationDate
       if ($created -and ([datetime]$created).ToUniversalTime() -ge [datetime]$session.startedAt) { return $true }
@@ -123,7 +150,7 @@ function Ready-Desktop($session) {
   try {
     $runtime=Read-Record $marker
     $exe=Join-Path $session.installRoot 'BLACKICE.exe'
-    if (!$runtime.pid -or $runtime.executable -ine $exe -or $runtime.lifecycle.mode -ne 'window') { return $false }
+    if (!$runtime.pid -or !(Same-InstalledPath $runtime.executable $exe) -or $runtime.lifecycle.mode -ne 'window') { return $false }
     $main=@(Main-Processes $exe)
     if (@($main|Where-Object ProcessId -eq $runtime.pid).Count -eq 0) { return $false }
     $uri=[uri]$runtime.url

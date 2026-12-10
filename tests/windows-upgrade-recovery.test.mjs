@@ -76,6 +76,12 @@ test('Windows upgrade scripts parse, package the safe bootstrap, and never wait 
       'Hash checks cannot depend on PowerShell module command discovery.');
   }
   assert.match(watchdog, /ValidateSet\('Inspect','Recover'\)/);
+  for (const source of [runner, watchdog]) {
+    assert.match(source, /GetLongPathNameW/);
+    assert.match(source, /function Same-InstalledPath/);
+    assert.match(source, /Same-InstalledPath \$_\.ExecutablePath/);
+  }
+  assert.match(watchdog, /Same-InstalledPath \$runtime\.executable \$exe/);
 });
 
 test('recovery refuses mismatched candidates and launches only a verified disposable desktop', { timeout: 120000 }, async t => {
@@ -167,7 +173,9 @@ test('recovery refuses mismatched candidates and launches only a verified dispos
   assert.equal(json(recovered.out).reason, 'verified-desktop-mode-and-authenticated-status');
   const marker = json(await fs.readFile(path.join(profile, 'desktop-runtime.json'), 'utf8'));
   assert.ok(Number.isInteger(marker.pid) && marker.pid > 0);
-  assert.equal(path.resolve(marker.executable).toLowerCase(), path.resolve(exe).toLowerCase());
+  // Windows may return an 8.3 alias (RUNNER~1) for the same executable.
+  // Compare the filesystem-resolved identities instead of raw path spellings.
+  assert.equal((await fs.realpath(marker.executable)).toLowerCase(), (await fs.realpath(exe)).toLowerCase());
   const second = run('Recover', validState);
   assert.equal(second.code, 0, second.err);
   assert.equal(json(second.out).status, 'recovered');
