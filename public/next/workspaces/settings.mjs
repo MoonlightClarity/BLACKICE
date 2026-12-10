@@ -97,7 +97,7 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     if(destroyed||!active)return null;
     drawStatus(fresh);return fresh;
   }});
-  const contextDefaults=createContextControls({mount:$('next-runtime-context'),id:'next-runtime-context',scope:'defaults'});
+  const contextDefaults=createContextControls({mount:$('next-runtime-context'),id:'next-runtime-context',scope:'defaults',calculatedOnly:true});
   const refreshModelPicker=()=>{const selected=f.model.value||status.defaultModelSelection||'default';modelPicker.update({models:connectionDefaultModels({...status,defaultModelSelection:selected}),status:{...status,runtimeSettings},selected});contextDefaults.update({status,model:selected});};
   function updateRuntimeSettings(value){
     if(!value||typeof value!=='object'||Array.isArray(value))return;

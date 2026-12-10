@@ -75,17 +75,24 @@ function contextInputBudget(options,info){
 // The provider's last reported input is not necessarily the current live context.
 function composerContextReading(current,options,info,savedInfo,loading){
   if(loading)return {usage:'Loading context',budget:'',used:null,limit:null};
+  // A saved run's context budget cannot be attributed to a newly selected
+  // provider, model, or native Long Context variant before it has run.
+  const changedModel=Boolean(info.id&&savedInfo.id&&info.id!==savedInfo.id);
+  const changedPreset=Boolean(current.preset&&options.preset&&current.preset!==options.preset);
+  if(changedModel)current={};
+  const budgetStatus=changedPreset?{}:current;
   const measured=count(current.measuredInputTokens),estimate=count(current.estimatedInputTokens),reported=count(current.actualInputTokens);
   const observed=estimate!==null&&current.remainingIsEstimate===false;
   const used=measured??estimate??reported;
   const usage=used===null?'Context not reported':'Context: '+used.toLocaleString('en-US')+' tokens '+(measured!==null?'measured':observed?'reported':estimate!==null?'estimated':'last reported');
-  const catalogOnly=savedInfo.automaticOnly&&savedInfo.source==='account-catalog';
-  const inputBudget=catalogOnly?null:positive(current.inputBudgetTokens);
-  const usable=catalogOnly?null:positive(current.nativeObservedWindowTokens)||positive(current.effectiveWindowTokens);
+  const readingInfo=changedModel?info:savedInfo;
+  const catalogOnly=readingInfo.automaticOnly&&readingInfo.source==='account-catalog';
+  const inputBudget=catalogOnly?null:positive(budgetStatus.inputBudgetTokens);
+  const usable=catalogOnly?null:positive(budgetStatus.nativeObservedWindowTokens)||positive(budgetStatus.effectiveWindowTokens);
   if(inputBudget)return {usage,budget:tokens(inputBudget)+'-token input budget',used,limit:inputBudget,reported};
   if(usable)return {usage,budget:tokens(usable)+(current.nativeWindowBasis==='metadata-percent'?'-token estimated usable window':current.windowSource==='working-budget'?'-token working window':'-token usable window'),used,limit:usable,reported};
   if(catalogOnly)return {usage,budget:positive(savedInfo.defaultWindow)?tokens(savedInfo.defaultWindow)+'-token catalog limit':'',used,limit:null,reported};
-  const nextBudget=used===null?positive(contextInputBudget(options,info)):null;
+  const nextBudget=changedPreset||used===null?positive(contextInputBudget(options,info)):null;
   if(nextBudget)return {usage,budget:tokens(nextBudget)+'-token estimated input budget',used,limit:null,reported};
   return {usage,budget:'',used,limit:null,reported};
 }
@@ -177,11 +184,13 @@ export function createContextCompaction({api,onChange=()=>{},onComplete=()=>{}})
   };
 }
 
-export function createContextControls({mount,id='next-context',scope='chat',automaticCompaction=false,meterOnly=false,api,draftStorage,onChange=()=>{},onOperationChange=()=>{},onComplete=()=>{},onClose=()=>{}}){
+export function createContextControls({mount,id='next-context',scope='chat',automaticCompaction=false,meterOnly=false,calculatedOnly=false,api,draftStorage,onChange=()=>{},onOperationChange=()=>{},onComplete=()=>{},onClose=()=>{}}){
   const defaults=scope==='defaults';
   mount.classList.add('next-context-controls');
   mount.dataset.scope=scope;
+  mount.dataset.contextMode=calculatedOnly?'model-derived':'editable';
   mount.innerHTML=[
+    calculatedOnly&&defaults?'<p class="next-help">Context budgets and automatic compression follow the selected model’s capacity. No token settings are needed.</p>':'',
     defaults?'':'<div class="next-context-meter" id="'+id+'-meter"><meter id="'+id+'-gauge" min="0" max="1" value="0" aria-hidden="true" hidden></meter><span id="'+id+'-usage"></span><span id="'+id+'-meter-budget"></span><span id="'+id+'-meter-compression" class="next-context-meter-compression" role="status" hidden></span></div>',
     '<div class="next-context-heading" id="'+id+'-heading"><button type="button" id="'+id+'-toggle" aria-expanded="false" aria-controls="'+id+'-body">Context settings</button>',
     '<span id="'+id+'-summary" class="next-help"></span>',
@@ -236,6 +245,9 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
   };
   const compaction=api&&!defaults?createContextCompaction({api,onChange:target=>{draw();onOperationChange(target);},onComplete}):null;
   const draft=()=>{
+    // Standard Chat and Runtime Settings never inherit obsolete manual token
+    // overrides. Named native Long Context choices remain model-derived.
+    if(calculatedOnly)return {preset:f.preset.value==='extended'?'extended':'model',windowTokens:null,autoCompact:true};
     const value={...base,preset:f.preset.value,windowTokens:f.preset.value==='custom'?(f.window.value.trim()?Number(f.window.value):null):null,autoCompact:automaticCompaction||f.auto.checked};
     for(const [element,key]of [[f.trigger,'compactAtTokens'],[f.recent,'keepRecentTokens'],[f.reserve,'outputReserveTokens'],[f.headroom,'headroomTokens']]){
       const text=element.value.trim();
@@ -266,7 +278,7 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
     if(value.preset==='extended'&&!info.maxWindow)notes.push(info.defaultWindow?'The maximum is unavailable. This route will use its known default capacity.':'Resolve this model’s capacity before choosing Long context.');
     if(preview.estimated)notes.push('Estimated usable context: '+tokens(preview.usable)+' tokens after the runtime’s '+info.percent+'% allowance. Actual runtime usage can report a different window.');
     if(value.preset==='900k')notes.push('900k is a saved budget request for the same model, capped by this route’s capacity. Long context follows each model’s own maximum.');
-    if(editUnverifiedWindow&&value.preset==='model'&&!info.defaultWindow)notes.push('Provider capacity is unknown. Model default uses a rolling compression fallback near 192,000 estimated tokens, not a verified context limit. Choose Custom to set your own working window.');
+    if(editUnverifiedWindow&&value.preset==='model'&&!info.defaultWindow)notes.push('Provider capacity is unknown. No guessed compaction threshold is used; a confirmed context rejection can trigger a bounded recovery. Custom is an unverified working budget.');
     if(editUnverifiedWindow&&value.preset==='custom')notes.push('This is your working context setting for the next response, not a provider-confirmed maximum. The endpoint still enforces its actual capacity.');
     if(snapshot.contextOrigin==='legacy')notes.push('This older conversation did not record its context settings. Model default is selected for the next response.');
     if(snapshot.contextOrigin==='recorded')notes.push('The budget choice was recovered from this conversation’s recorded runtime context.');
@@ -292,7 +304,8 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
       const reading=composerContextReading(current,value,info,savedInfo,snapshot.loading===true);
       if(f.usage.textContent!==reading.usage)f.usage.textContent=reading.usage;
       if(f.meterBudget.textContent!==reading.budget)f.meterBudget.textContent=reading.budget;
-      f.meterBudget.hidden=!reading.budget;
+      if(calculatedOnly&&!reading.budget&&info.source==='unknown')f.meterBudget.textContent='Model context capacity unavailable';
+      f.meterBudget.hidden=!(reading.budget||calculatedOnly&&info.source==='unknown');
       f.meter.title=reading.reported==null?'':'Last reported input: '+reading.reported.toLocaleString('en-US')+' tokens';
       f.gauge.hidden=reading.used===null||reading.limit===null;
       if(!f.gauge.hidden){
@@ -327,15 +340,17 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
       f.feedback.textContent=operation?.message||'';f.feedback.dataset.error=String(operation?.error===true);
     }
     f.result.hidden=!operation?.message;
-    f.heading.hidden=meterOnly&&!defaults&&!editUnverifiedWindow;
-    f.body.hidden=meterOnly&&!defaults&&!editUnverifiedWindow||!expanded;
+    f.heading.hidden=calculatedOnly||meterOnly&&!defaults&&!editUnverifiedWindow;
+    f.body.hidden=calculatedOnly||meterOnly&&!defaults&&!editUnverifiedWindow||!expanded;
+    f.toggle.disabled=calculatedOnly;
+    if(calculatedOnly)for(const input of [f.preset,f.window,f.auto,f.trigger,f.recent,f.reserve,f.headroom])input.disabled=true;
     f.toggle.textContent=!defaults&&expanded?'Close context settings':editUnverifiedWindow?'Set context window':'Context settings';
     f.toggle.setAttribute('aria-expanded',String(expanded));
     mount.dataset.expanded=String(expanded);mount.hidden=false;
   }
-  function load(value){base=contextOptions(automaticCompaction?{...value,autoCompact:true}:value);f.preset.value=base.preset;f.window.value=base.preset==='custom'?String(base.windowTokens??''):'';f.auto.checked=base.autoCompact;f.trigger.value=String(base.compactAtTokens??'');f.recent.value=String(base.keepRecentTokens??'');f.reserve.value=String(base.outputReserveTokens??'');f.headroom.value=String(base.headroomTokens??'');f.advanced.open=base.outputReserveTokens!==undefined||base.headroomTokens!==undefined;dirty=false;revision++;draw();}
+  function load(value){base=contextOptions(calculatedOnly?{preset:!defaults&&value?.preset==='extended'?'extended':'model',autoCompact:true}:automaticCompaction?{...value,autoCompact:true}:value);f.preset.value=base.preset;f.window.value=base.preset==='custom'?String(base.windowTokens??''):'';f.auto.checked=base.autoCompact;f.trigger.value=String(base.compactAtTokens??'');f.recent.value=String(base.keepRecentTokens??'');f.reserve.value=String(base.outputReserveTokens??'');f.headroom.value=String(base.headroomTokens??'');f.advanced.open=base.outputReserveTokens!==undefined||base.headroomTokens!==undefined;dirty=false;revision++;draw();}
   function changed(){dirty=true;revision++;draw();persistDrafts();onChange(draft(),revision);}
-  function setExpanded(value,{focus=false}={}){expanded=Boolean(value)&&(!meterOnly||defaults||canEditUnverifiedWindow());draw();if(focus&&expanded)(info.automaticOnly?(f.nativeReset.hidden?f.toggle:f.nativeReset):f.preset).focus();if(!expanded&&!defaults)onClose();}
+  function setExpanded(value,{focus=false}={}){expanded=!calculatedOnly&&Boolean(value)&&(!meterOnly||defaults||canEditUnverifiedWindow());draw();if(focus&&expanded)(info.automaticOnly?(f.nativeReset.hidden?f.toggle:f.nativeReset):f.preset).focus();if(!expanded&&!defaults)onClose();}
   f.toggle.addEventListener('click',()=>setExpanded(!expanded));
   f.nativeReset.addEventListener('click',()=>{if(destroyed||!info.automaticOnly||f.nativeReset.hidden||f.nativeReset.disabled)return;load({});changed();});
   for(const input of [f.preset,f.auto])input.addEventListener('change',changed);

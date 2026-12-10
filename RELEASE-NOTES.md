@@ -2,6 +2,14 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.150 - Automatic model-derived context budgeting
+
+- Simplify standard Chat and Runtime context settings: calculate input allowance, answer reserve, headroom, recent-history retention and compaction thresholds automatically from the selected model's supported context capacity. Hide manual token-allocation fields in standard Chat and remove them from new Runtime defaults.
+- Do not treat an unknown API model's capacity as an arbitrary 192k-token context window. Leave its capacity explicitly unknown, retain full history, and recover only after an actual context-limit rejection, with one bounded attempt and no replay of completed tools.
+- If an endpoint explicitly supplies its numeric context limit in a rejection, retain that reported capacity and recalculate the next request's budget. Otherwise, attempt one guarded saved-history checkpoint and retry only after it meaningfully reduces the request.
+- Keep model identity and saved usage separate so switching to an unknown-capacity model never displays the prior model's context ceiling. Preserve existing paused Goals, provider transcripts and historical settings without rewriting prior runs.
+- Add regression cases for context recovery, no duplicate tool dispatch, model-derived Chat settings, native long-context variants and automatic Runtime settings. This next-version source change is separate from installed 2.40.149 and its source-bound release qualification.
+
 ## BLACKICE 2.40.149 - Stable dynamic-form identities and verified browser recovery
 
 - Expose underlying HTML field identifiers alongside labels in browser snapshots, including labeled inputs. Dynamic forms with repeated "Country", "State", and address labels can now be distinguished without relying on an unstable label or opaque node ref.

@@ -34,13 +34,42 @@ function controls(t,options={}){
 }
 
 
+test('standard Chat calculates context instead of exposing manual token fields or inheriting legacy overrides',t=>{
+  const f=controls(t,{meterOnly:true,automaticCompaction:true,calculatedOnly:true});
+  const unknown='api-fixture::unreported-model';
+  f.control.select('saved-chat',{preset:'custom',windowTokens:999999,autoCompact:false,compactAtTokens:700000,keepRecentTokens:1000,outputReserveTokens:4096,headroomTokens:512});
+  f.control.update({status:{...info(),models:[...info().models,{id:unknown,providerType:'compatible',contextWindowSource:'unknown'}]},model:unknown});
+  assert.equal(f.mount.dataset.contextMode,'model-derived');
+  assert.equal(f.$('#fixture-context-heading').hidden,true);
+  assert.equal(f.$('#fixture-context-body').hidden,true);
+  assert.equal(f.$('#fixture-context-toggle').disabled,true);
+  for(const key of ['preset','window','auto','trigger','recent','reserve','headroom'])
+    assert.equal(f.$('#fixture-context-'+key).disabled,true,key);
+  assert.deepEqual(f.control.read(),{preset:'model',windowTokens:null,autoCompact:true});
+  assert.equal(f.$('#fixture-context-meter-budget').textContent,'Model context capacity unavailable');
+  f.control.open();assert.equal(f.$('#fixture-context-body').hidden,true);
+  f.control.update({status:info(),model:'gpt-6-luna'});
+  assert.equal(f.control.selectPreset('extended'),true);
+  assert.deepEqual(f.control.read(),{preset:'extended',windowTokens:null,autoCompact:true});
+  assert.equal(f.$('#fixture-context-body').hidden,true);
+});
+
+test('Runtime defaults save only model-derived context and explicitly clear obsolete token overrides',t=>{
+  const f=controls(t,{scope:'defaults',calculatedOnly:true});
+  f.control.select('runtime',{preset:'900k',autoCompact:false,compactAtTokens:360000,keepRecentTokens:5000,outputReserveTokens:8192,headroomTokens:4096});
+  assert.equal(f.$('#fixture-context-body').hidden,true);
+  const result=f.control.read();
+  assert.deepEqual(result,{preset:'model',windowTokens:null,autoCompact:true,compactAtTokens:null,keepRecentTokens:null,outputReserveTokens:null,headroomTokens:null});
+  assert.ok(f.mount.textContent.includes('No token settings are needed.'));
+});
+
 const vibeSelection='mistral-vibe::fixture-reported-model';
 const vibeInfo=()=>({...info(),subscriptionProviders:[{id:'mistral-vibe',type:'subscription-cli',available:true}],models:[...info().models,{
   id:vibeSelection,model:'fixture-reported-model',providerId:'mistral-vibe',providerType:'subscription-cli',displayName:'CLI-reported fixture model',
   available:true,contextWindowTokens:202144,contextWindowSource:'runtime-reported',
 }]});
 
-test('unknown-capacity API model exposes a per-chat working context and keeps the 192k fallback optional',async t=>{
+test('legacy context editor never treats unknown model capacity as a verified compression threshold',async t=>{
   let savedDrafts={};
   const f=controls(t,{meterOnly:true,automaticCompaction:true,draftStorage:{
     read:()=>savedDrafts,write:value=>{savedDrafts=value;},
@@ -55,11 +84,11 @@ test('unknown-capacity API model exposes a per-chat working context and keeps th
   assert.equal(f.$('#fixture-context-body').hidden,true);
   const fallback=contextSnapshot({options:f.control.read()});
   assert.equal(fallback.effectiveWindowTokens,null);
-  assert.equal(fallback.compactAtTokens,192000);
-  assert.equal(fallback.compactionTriggerSource,'rolling-history');
+  assert.equal(fallback.compactAtTokens,null);
+  assert.equal(fallback.compactionTriggerSource,'capacity-unresolved');
   f.control.open();
   assert.equal(f.$('#fixture-context-body').hidden,false);
-  assert.match(f.$('#fixture-context-budget-note').textContent,/192,000.*not a verified context limit/);
+  assert.match(f.$('#fixture-context-budget-note').textContent,/No guessed compaction threshold/);
   const preset=f.$('#fixture-context-preset');
   preset.value='custom';await preset.dispatch('change');
   await f.input('#fixture-context-window','1048576');
@@ -77,7 +106,7 @@ test('unknown-capacity API model exposes a per-chat working context and keeps th
   f.control.select('first-chat',{preset:'model',autoCompact:true});
   assert.deepEqual(f.control.read(),request,'The user-chosen budget survives switching away from this conversation');
   preset.value='model';await preset.dispatch('change');
-  assert.equal(contextSnapshot({options:f.control.read()}).compactAtTokens,192000,'Clearing the custom window restores the fallback');
+  assert.equal(contextSnapshot({options:f.control.read()}).compactAtTokens,null,'Clearing a custom budget restores unresolved-capacity handling');
   f.control.close();
   assert.equal(f.$('#fixture-context-body').hidden,true);
   f.control.selectPreset('model');
@@ -612,7 +641,7 @@ test('Chat removes the manual command palette and sends former commands as ordin
   assert.equal(f.calls.some(call=>call.route.endsWith('/compact')),false);
 });
 
-test('Chat submits a user-chosen context window for unknown API models without changing provider metadata',async t=>{
+test('Chat submits model-derived context without showing token settings for unknown API models',async t=>{
   const f=await chatFixture(t,{continueResponse:({families})=>families.get('b').runs[0]});
   const id='api-fixture::deepseek-v4.1-flash';
   f.status.models.push({id,model:'deepseek-v4.1-flash',displayName:'DeepSeek V4.1 Flash',
@@ -623,18 +652,16 @@ test('Chat submits a user-chosen context window for unknown API models without c
   const menu=f.$('#next-chat-model');
   assert.ok(menu.children.some(option=>option.value===id),'The real API model appears in Chat');
   menu.value=id;await menu.dispatch('change');
-  assert.equal(f.$('#next-chat-context-heading').hidden,false);
-  await f.click('#next-chat-context-toggle');
-  assert.equal(f.$('#next-chat-context-body').hidden,false);
-  const preset=f.$('#next-chat-context-preset');
-  preset.value='custom';await preset.dispatch('change');
-  await f.input('#next-chat-context-window','1048576');
+  assert.equal(f.$('#next-chat-context-heading').hidden,true);
+  assert.equal(f.$('#next-chat-context-body').hidden,true);
+  assert.equal(f.$('#next-chat-context-preset').disabled,true);
+  assert.equal(f.$('#next-chat-context-meter-budget').textContent,'Model context capacity unavailable');
   await f.input('#next-chat-input','Continue with my chosen context window');
   await f.$('#next-chat-form').dispatch('submit');
   await until(()=>f.calls.some(call=>call.route==='/api/runs/b/continue'));
   const request=f.calls.find(call=>call.route==='/api/runs/b/continue').body;
   assert.equal(request.model,id,'The UI variant does not invent a provider model identifier');
-  assert.deepEqual(request.context,{preset:'custom',windowTokens:1048576,autoCompact:true});
+  assert.deepEqual(request.context,{preset:'model',windowTokens:null,autoCompact:true});
   assert.equal(f.status.models.find(model=>model.id===id).contextWindowTokens,undefined,
     'Choosing a window never alters or invents provider-reported metadata');
   assert.ok(!f.calls.some(call=>call.route.endsWith('/compact')),
@@ -646,11 +673,11 @@ test('Chat upgrades saved disabled compaction for the next response while preser
   const old=structuredClone(f.families.get('b'));
   assert.equal(f.$('#next-chat-context-body').hidden,true);
   assert.equal(f.$('#next-chat-context-heading').hidden,true);
-  assert.match(selectedChatModelLabel(f),/Saved context/);
+  assert.equal(selectedChatModelLabel(f),'GPT-6 Luna');
   await f.input('#next-chat-input','Continue normally');await f.$('#next-chat-form').dispatch('submit');
   await until(()=>f.calls.some(call=>call.route.endsWith('/continue')));
   const sent=f.calls.find(call=>call.route.endsWith('/continue')).body.context;
-  assert.equal(sent.autoCompact,true);assert.equal(sent.preset,'custom');assert.equal(sent.windowTokens,96000);
+  assert.equal(sent.autoCompact,true);assert.equal(sent.preset,'model');assert.equal(sent.windowTokens,null);
   assert.deepEqual(f.families.get('b'),old,'Historical run is not rewritten');
   assert.equal(f.calls.some(call=>call.route.endsWith('/compact')),false,'No manual request needed');
 });
@@ -661,7 +688,7 @@ test('real Chat first-open restores saved context and unsent per-chat model vari
   await chooseChatContextModel(f,'model');
   f.emit({type:'runtime.status',data:{...f.status,runtimeSettings:{defaultContext:{preset:'900k',autoCompact:false}}}});
   assert.equal(selectedChatModelLabel(f),'GPT-6 Luna');
-  await f.open('b');assert.match(selectedChatModelLabel(f),/Saved context/);
+  await f.open('b');assert.equal(selectedChatModelLabel(f),'GPT-6 Luna');
   await f.open('a');assert.equal(selectedChatModelLabel(f),'GPT-6 Luna');
   assert.equal(JSON.parse(f.storage.get('blackice.next.contextDrafts')).a.preset,'model');
   assert.equal(f.calls.filter(call=>call.method!=='GET').length,0);
@@ -743,7 +770,7 @@ test('Stop compression stays scoped to the original operation and a cancel ackno
   compact.reject(Error('Compression cancelled.'));await tick();assert.equal(f.control.operation(a.key).pending,false);assert.match(f.$('#fixture-context-feedback').textContent,/Compression cancelled/);
 });
 
-test('saved default context round-trips only on explicit runtime Save and keeps unrelated preferences',async t=>{
+test('Runtime Save replaces obsolete manual context defaults with model-derived defaults without disturbing unrelated settings',async t=>{
   const dom=planningDOM(t),status=info(),calls=[],runtime={defaultEffort:'high',defaultServiceTier:'default',providerIdleTimeoutMs:300000,runTimeoutMs:null,maxSubagents:3,subagentsEnabled:false,connectedGmail:true,executionGuardrails:false,defaultContext:{preset:'900k',autoCompact:false,headroomTokens:2048}};
   let savedWrite;
   const dataDir=await mkdtemp(path.join(tmpdir(),'blackice-context-default-roundtrip-'));
@@ -751,25 +778,24 @@ test('saved default context round-trips only on explicit runtime Save and keeps 
   t.after(async()=>{await store.close();await rm(dataDir,{recursive:true,force:true});});
   const api=async(route,method='GET',body)=>{calls.push({route,method,body});if(route==='/api/status')return{...status,runtimeSettings:structuredClone(runtime)};if(route==='/api/runtime/settings'){if(method==='POST'){savedWrite=store.update(body);Object.assign(runtime,await savedWrite);}return structuredClone(runtime);}if(route==='/api/execution/settings')return{maxConcurrentRuns:null};throw Error('Unexpected default-context fixture route');};
   const workspace=createSettingsWorkspace({mount:dom.mount,api,getStatus:()=>status,events:{subscribe:()=>()=>{}}});t.after(()=>workspace.destroy());workspace.enter();
-  await until(()=>dom.$('#next-runtime-context-preset').value==='900k');
-  assert.equal(dom.$('#next-runtime-context-body').hidden,true,'Settings context starts collapsed.');
+  await until(()=>dom.$('#next-runtime-idle').value==='5');
+  assert.equal(dom.$('#next-runtime-context-body').hidden,true,'No configuration editor is exposed.');
   assert.equal(dom.$('#next-runtime-context-meter'),null,'Config does not get a conversation usage meter.');
-  const preset=dom.$('#next-runtime-context-preset');preset.value='extended';await preset.dispatch('change',{},true);
-  workspace.updateStatus({...status,runtimeSettings:{...runtime,defaultContext:{preset:'model'}}});assert.equal(preset.value,'extended');
-  const enter=await dom.$('#next-runtime-context-window').dispatch('keydown',{key:'Enter'},true);assert.equal(enter.defaultPrevented,true);
+  const preset=dom.$('#next-runtime-context-preset');assert.equal(preset.disabled,true);
+  workspace.updateStatus({...status,runtimeSettings:{...runtime,defaultContext:{preset:'model'}}});assert.equal(preset.value,'model');
   assert.equal(calls.filter(call=>call.method!=='GET').length,0);
   await dom.$('#next-runtime-settings-form').dispatch('submit');
   await until(()=>savedWrite);await savedWrite;
   await until(()=>dom.$('#next-runtime-feedback').textContent==='Saved.');
   const writes=calls.filter(call=>call.method==='POST');assert.equal(writes.length,1);
-  assert.deepEqual(writes[0].body.defaultContext,{preset:'extended',windowTokens:null,autoCompact:false,headroomTokens:2048,compactAtTokens:null,keepRecentTokens:null,outputReserveTokens:null});
+  assert.deepEqual(writes[0].body.defaultContext,{preset:'model',windowTokens:null,autoCompact:true,headroomTokens:null,compactAtTokens:null,keepRecentTokens:null,outputReserveTokens:null});
   assert.equal(Object.hasOwn(writes[0].body,'connectedGmail'),false,'Settings does not submit the retired Gmail preference.');
   assert.equal(runtime.connectedGmail,true,'Saving current settings preserves a legacy stored preference.');
   for(const key of ['defaultEffort','defaultServiceTier','verbosity'])assert.equal(Object.hasOwn(writes[0].body,key),false,'Config omits response choice '+key);
   assert.equal(runtime.defaultEffort,'high');assert.equal(runtime.defaultServiceTier,'default');assert.equal(Object.hasOwn(runtime,'verbosity'),false);
   assert.equal(runtime.maxSubagents,3);assert.equal(runtime.subagentsEnabled,false);
-  assert.deepEqual(runtime.defaultContext,{preset:'extended',windowTokens:null,autoCompact:false,headroomTokens:2048});
-  workspace.leave();workspace.enter();await tick();await tick();assert.equal(preset.value,'extended');
+  assert.deepEqual(runtime.defaultContext,{preset:'model',windowTokens:null,autoCompact:true});
+  workspace.leave();workspace.enter();await tick();await tick();assert.equal(preset.value,'model');
   assert.equal(calls.filter(call=>call.method!=='GET').length,1);
 });
 
@@ -927,7 +953,7 @@ test('unsent context model choices survive mounted Chat refresh and clear only a
   await chooseChatContextModel(f,'extended');
   await f.refresh();assert.match(selectedChatModelLabel(f),/Long Context/,'An unsent new-chat choice survives page reload.');
   f.workspace.updateStatus(f.status);assert.match(selectedChatModelLabel(f),/Long Context/,'Default reconciliation retains the explicit draft.');
-  await f.open('b');assert.match(selectedChatModelLabel(f),/Saved context/);
+  await f.open('b');assert.equal(selectedChatModelLabel(f),'GPT-6 Luna');
   await chooseChatContextModel(f,'model');
   await f.refresh();await f.open('b');
   assert.equal(selectedChatModelLabel(f),'GPT-6 Luna');
@@ -997,9 +1023,11 @@ test('Defaults Save clears blank optional overrides through the real persistent 
   };
   const workspace=createSettingsWorkspace({mount:dom.mount,api,getStatus:()=>status,events:{subscribe:()=>()=>{}}});
   t.after(()=>workspace.destroy());workspace.enter();
-  await until(()=>dom.$('#next-runtime-context-trigger').value==='256');
+  await until(()=>dom.$('#next-runtime-idle').value==='5');
   for(const field of ['trigger','recent','reserve','headroom']){
-    const input=dom.$('#next-runtime-context-'+field);input.value='';await input.dispatch('input',{},true);
+    const input=dom.$('#next-runtime-context-'+field);
+    assert.equal(input.disabled,true);
+    assert.equal(input.value,'');
   }
   assert.equal(store.get().defaultContext.compactAtTokens,256,'Editing does not save implicitly.');
   await dom.$('#next-runtime-settings-form').dispatch('submit');
@@ -1009,11 +1037,11 @@ test('Defaults Save clears blank optional overrides through the real persistent 
     assert.equal(sent[key],null,key+' must explicitly clear the previous value');
     assert.equal(Object.hasOwn(store.get().defaultContext,key),false);
   }
-  assert.equal(store.get().defaultContext.preset,'extended');
+  assert.equal(store.get().defaultContext.preset,'model');
   assert.equal(store.get().defaultEffort,'high');assert.equal(store.get().connectedGmail,true);
   const disk=JSON.parse(await readFile(store.file,'utf8'));assert.deepEqual(disk.defaultContext,store.get().defaultContext);
   const reloaded=await new RuntimeSettingsStore({dataDir}).init();
-  t.after(()=>reloaded.close());assert.deepEqual(reloaded.get().defaultContext,{preset:'extended',windowTokens:null,autoCompact:true});
+  t.after(()=>reloaded.close());assert.deepEqual(reloaded.get().defaultContext,{preset:'model',windowTokens:null,autoCompact:true});
   workspace.leave();workspace.enter();await tick();await tick();
   for(const field of ['trigger','recent','reserve','headroom'])assert.equal(dom.$('#next-runtime-context-'+field).value,'');
 });

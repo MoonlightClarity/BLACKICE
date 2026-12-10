@@ -60,14 +60,14 @@ test('unknown-capacity providers roll history without inventing a model context 
   assert.equal(snapshot.inputBudgetTokens, Infinity);
   assert.equal(snapshot.remainingTokens, null);
   assert.equal(snapshot.keepRecentTokens, 24000);
-  assert.equal(snapshot.compactAtTokens, 192000);
-  assert.equal(snapshot.compactionTriggerSource, 'rolling-history');
-  assert.ok(snapshot.estimatedInputTokens > snapshot.compactAtTokens);
-  assert.match(snapshot.warnings.join(' '), /memory-maintenance threshold, not a verified provider context limit/);
+  assert.equal(snapshot.compactAtTokens, null);
+  assert.equal(snapshot.compactionTriggerSource, 'capacity-unresolved');
+  assert.ok(snapshot.estimatedInputTokens > 192000);
+  assert.match(snapshot.warnings.join(' '), /No guessed compression threshold/);
   const disabled = contextSnapshot({ options: { autoCompact:false } });
   assert.equal(disabled.autoCompact, false);
   assert.equal(disabled.inputBudgetTokens, Infinity);
-  assert.equal(disabled.warnings.some(w => /Automatic rolling/.test(w)), false);
+  assert.equal(disabled.warnings.some(w => /No guessed compression threshold/.test(w)), false);
   const explicit = contextSnapshot({ options: { compactAtTokens:4096, keepRecentTokens:512 } });
   assert.equal(explicit.compactAtTokens, 4096);
   assert.equal(explicit.compactionTriggerSource, 'user-configured');
@@ -116,11 +116,17 @@ function answer(type, text, { call = false, incomplete = false } = {}) {
   if (type === 'anthropic') return { content: call ? [{ type: 'tool_use', id: 'call-a', name: 'observe', input: {} }] : [{ type: 'text', text }], stop_reason: incomplete ? 'max_tokens' : call ? 'tool_use' : 'end_turn', usage: { input_tokens: 20, output_tokens: 5 } };
   return { choices: [{ message: call ? { role: 'assistant', content: null, tool_calls: [{ id: 'call-a', type: 'function', function: { name: 'observe', arguments: '{}' } }] } : { role: 'assistant', content: text }, finish_reason: incomplete ? 'length' : call ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 20, completion_tokens: 5, total_tokens: 25 } };
 }
-async function harness(t, type, { failSummary = false, normalResponse, unknownWindow = false, summaryTruncations = 0, emptySummary = false } = {}) {
-  const dataDir = await mkdtemp(path.join(tmpdir(), 'relay-context-test-')), requests = []; let normalCalls = 0, summaryCalls = 0;
+async function harness(t, type, { failSummary = false, normalResponse, unknownWindow = false, summaryTruncations = 0, emptySummary = false, rejectAtChars = null, maxContextRejections = Infinity, contextErrorMessage = 'context_length_exceeded: input exceeds the available context' } = {}) {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'relay-context-test-')), requests = []; let normalCalls = 0, summaryCalls = 0, contextRejections = 0;
   const server = createServer(async (request, response) => {
     if (request.method === 'GET' && new URL(request.url, 'http://fixture').pathname.endsWith('/models')) return send(response, { data: [] });
     let raw = ''; for await (const chunk of request) raw += chunk; const body = JSON.parse(raw); requests.push(body); const summary = JSON.stringify(body).includes('Create a concise continuity checkpoint'); if (!summary) normalCalls++;
+    // Simulate a provider rejecting inference after history grows, without
+    // disclosing a numerical context window. Checkpoint requests are separate.
+    if(!summary && rejectAtChars && normalCalls>=3 && raw.length>rejectAtChars && contextRejections<maxContextRejections){
+      contextRejections++;
+      return send(response,{error:{code:'context_length_exceeded',message:contextErrorMessage}},400);
+    }
     const summaryAttempt = summary ? ++summaryCalls : 0, truncated = summary && (failSummary || summaryAttempt <= summaryTruncations);
     const reply = !summary && normalResponse ? normalResponse(normalCalls, body) :
       answer(type, summary ? (emptySummary ? '' : 'Objective kept. The workspace was observed; continue verification.') : normalCalls === 1 ? '' : 'Verified workspace.',
@@ -152,8 +158,8 @@ for (const type of ['openai', 'anthropic', 'compatible']) test(`${type}: real se
   assert.equal(resumed.threadId, first.threadId); assert.equal(resumed.output, 'Verified workspace.'); assert.equal(resumed.context.compactionCount, 1); assert.equal(resumed.usage.total.totalTokens, 100); assert.match(JSON.stringify(requests.at(-1)), /RELAY CONTEXT CHECKPOINT/); assert.equal(restored.listProviders()[0].baseUrl, baseUrl);
 });
 
-test('long compatible conversation with unresolved context proactively compacts and never replays actions', async t => {
-  const { runtime, dataDir, requests } = await harness(t, 'compatible', { unknownWindow: true });
+test('unknown-capacity history is left intact until a provider rejects context, then recovers without replaying tools', async t => {
+  const { runtime, dataDir, requests } = await harness(t, 'compatible', { unknownWindow: true, rejectAtChars: 40000 });
   let actions = 0;
   const first = await runtime.runAgent({ cwd:dataDir, model:'context::selected-model', prompt:'Observe evidence once.',
     context:{preset:'model', autoCompact:true, keepRecentTokens:256}, dynamicTools:[observe],
@@ -161,8 +167,9 @@ test('long compatible conversation with unresolved context proactively compacts 
   assert.equal(actions, 1);
   assert.equal(first.context.windowSource, 'unresolved');
   assert.equal(first.context.inputBudgetTokens, Infinity);
-  assert.equal(first.context.compactionTriggerSource, 'rolling-history');
-  assert.ok(first.context.estimatedInputTokens > first.context.compactAtTokens);
+  assert.equal(first.context.compactionTriggerSource, 'capacity-unresolved');
+  assert.equal(first.context.compactAtTokens, null);
+  assert.equal(first.context.compactionCount,0,'No maintenance compaction occurs without capacity pressure');
   const after = await runtime.runAgent({cwd:dataDir,model:'context::selected-model',threadId:first.threadId,prompt:'Continue from the saved evidence.',dynamicTools:[observe],
     onToolCall:async()=>{throw Error('Completed actions must never replay after compaction.');} });
   assert.equal(after.output,'Verified workspace.');
@@ -178,8 +185,45 @@ test('long compatible conversation with unresolved context proactively compacts 
   assertPairs(saved.messages); assertPairs(saved.transcript);
 });
 
+test('an unknown model learns an explicit provider context window after rejection and recalculates budgets', async t => {
+  const {runtime,dataDir,requests}=await harness(t,'compatible',{unknownWindow:true,
+    rejectAtChars:40000,maxContextRejections:1,
+    contextErrorMessage:'maximum context length is 128,000 tokens'});
+  let effects=0;
+  const first=await runtime.runAgent({cwd:dataDir,model:'context::selected-model',prompt:'Observe once.',
+    dynamicTools:[observe],onToolCall:async()=>{effects++;return{success:true,contentItems:[{type:'inputText',text:'Observed '+ 'evidence '.repeat(13000)}]};}});
+  const next=await runtime.runAgent({cwd:dataDir,model:'context::selected-model',threadId:first.threadId,
+    prompt:'Continue from the saved evidence.',dynamicTools:[observe],
+    onToolCall:async()=>{throw Error('Do not repeat a completed action.');}});
+  assert.equal(next.context.modelWindowTokens,128000);
+  assert.equal(next.context.windowSource,'provider-reported');
+  assert.equal(next.context.compactionTriggerSource,'model-window');
+  assert.ok(next.context.compactAtTokens < next.context.inputBudgetTokens);
+  assert.equal(next.context.compactionCount,0,'A valid smaller window does not require a summary while history fits.');
+  assert.equal(effects,1);
+  assert.equal(requests.filter(body=>JSON.stringify(body).includes('Create a concise continuity checkpoint')).length,0);
+  const saved=await runtime.readThread(first.threadId);
+  assert.equal(saved.reportedContextWindow,128000);
+});
+
+test('unknown-capacity recovery is bounded when the provider still rejects after one safe summary', async t => {
+  const {runtime,dataDir,requests}=await harness(t,'compatible',{unknownWindow:true,
+    rejectAtChars:100,maxContextRejections:2});
+  let effects=0;
+  const first=await runtime.runAgent({cwd:dataDir,model:'context::selected-model',prompt:'Observe once.',
+    dynamicTools:[observe],onToolCall:async()=>{effects++;return{success:true,contentItems:[{type:'inputText',text:'Observed '+ 'data '.repeat(13000)}]};}});
+  await assert.rejects(runtime.runAgent({cwd:dataDir,model:'context::selected-model',threadId:first.threadId,
+    prompt:'Continue.',dynamicTools:[observe],
+    onToolCall:async()=>{throw Error('Completed tools cannot repeat.');}}),e=>e.code==='CONTEXT_OVERFLOW');
+  assert.equal(effects,1);
+  assert.equal(requests.filter(body=>JSON.stringify(body).includes('Create a concise continuity checkpoint')).length>0,true);
+  const saved=await runtime.readThread(first.threadId);
+  assert.equal(saved.compactions.length,1,'One attempted provider rejection recovery produced only one summary.');
+  assert.match(JSON.stringify(saved.transcript),/Observed/,'Original tool evidence survived.');
+});
+
 test('unknown-capacity reasoning summary can finish after one bounded output-length retry without replaying tools', async t => {
-  const { runtime, dataDir, requests } = await harness(t, 'compatible', { unknownWindow: true, summaryTruncations: 1 });
+  const { runtime, dataDir, requests } = await harness(t, 'compatible', { unknownWindow: true, summaryTruncations: 1, rejectAtChars: 40000 });
   let actions = 0;
   const first = await runtime.runAgent({ cwd:dataDir, model:'context::selected-model', prompt:'Observe evidence once.',
     context:{preset:'model', autoCompact:true, keepRecentTokens:256}, dynamicTools:[observe],
@@ -190,7 +234,7 @@ test('unknown-capacity reasoning summary can finish after one bounded output-len
   assert.equal(next.output,'Verified workspace.');
   assert.equal(next.context.compactionCount,1);
   assert.equal(next.context.modelWindowTokens,null);
-  assert.equal(next.context.compactionTriggerSource,'rolling-history');
+  assert.equal(next.context.compactionTriggerSource,'capacity-unresolved');
   assert.equal(actions,1);
   const summaries=requests.filter(body=>JSON.stringify(body).includes('Create a concise continuity checkpoint'));
   assert.ok(summaries.length>=2);
