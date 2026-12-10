@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.146 - Rolling context compaction for compatible providers
+
+- Fix long DeepSeek/compatible provider Goal runs: when the exact hosted model capacity is unresolved, automatic compaction now uses a bounded rolling-history maintenance trigger instead of an infinite trigger that could never fire. The provider window remains unknown; the maintenance threshold is not advertised as a verified provider context limit.
+- Keep the full saved transcript and tool receipts, preserve paired tool calls/results across checkpoints, and never replay a completed tool action solely because a context checkpoint occurred. Respect explicit user compaction settings and the automatic-compaction off switch.
+- Preserve strict protocol completion checks: a response lacking its finish reason must not dispatch tool calls or be treated as success. Report missing completion explicitly with context-pressure diagnostics rather than suggesting the API credentials or model are unavailable.
+- Add a real compatible-provider regression that carries a long saved history through automatic compaction without re-executing the observed tool. Full source and installed-binary qualification remains required for this release.
+
 ## BLACKICE 2.40.145 - Job-search Goal progress and ATS recovery
 
 - Correct misleading application-history recovery: unsupported ATS URLs are explicitly identified as unrecognized, not a prior submission or proof that checking the same unchanged URL again will help. Keep confirmed and uncertain prior submissions protected.

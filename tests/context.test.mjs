@@ -52,6 +52,31 @@ test('reported model capacity bounds requested capacity and all remaining counts
   assert.equal(reportedWindowFromError('maximum context length is 128,000 tokens'), 128000);
 });
 
+test('unknown-capacity providers roll history without inventing a model context ceiling', () => {
+  const snapshot = contextSnapshot({ messages: [{ role:'user',content:'x'.repeat(800000) }] });
+  assert.equal(snapshot.modelWindowTokens, null);
+  assert.equal(snapshot.effectiveWindowTokens, null);
+  assert.equal(snapshot.windowSource, 'unresolved');
+  assert.equal(snapshot.inputBudgetTokens, Infinity);
+  assert.equal(snapshot.remainingTokens, null);
+  assert.equal(snapshot.keepRecentTokens, 24000);
+  assert.equal(snapshot.compactAtTokens, 192000);
+  assert.equal(snapshot.compactionTriggerSource, 'rolling-history');
+  assert.ok(snapshot.estimatedInputTokens > snapshot.compactAtTokens);
+  assert.match(snapshot.warnings.join(' '), /memory-maintenance threshold, not a verified provider context limit/);
+  const disabled = contextSnapshot({ options: { autoCompact:false } });
+  assert.equal(disabled.autoCompact, false);
+  assert.equal(disabled.inputBudgetTokens, Infinity);
+  assert.equal(disabled.warnings.some(w => /Automatic rolling/.test(w)), false);
+  const explicit = contextSnapshot({ options: { compactAtTokens:4096, keepRecentTokens:512 } });
+  assert.equal(explicit.compactAtTokens, 4096);
+  assert.equal(explicit.compactionTriggerSource, 'user-configured');
+  const verified = contextSnapshot({ modelWindowTokens:1000000, modelWindowSource:'model-reference' });
+  assert.equal(verified.compactionTriggerSource, 'model-window');
+  assert.ok(verified.compactAtTokens < verified.inputBudgetTokens);
+  assert.notEqual(verified.inputBudgetTokens, Infinity);
+});
+
 const exchanges = {
   openai: [{ role: 'user', content: 'Original objective.' }, { type: 'reasoning', encrypted_content: 'opaque-reasoning' }, { type: 'function_call', call_id: 'a', name: 'observe', arguments: '{}' }, { type: 'function_call', call_id: 'b', name: 'observe', arguments: '{}' }, { type: 'function_call_output', call_id: 'a', output: 'x'.repeat(3000) }, { type: 'function_call_output', call_id: 'b', output: 'y'.repeat(3000) }, { role: 'assistant', content: 'Complete.' }, { role: 'user', content: 'Next task.' }],
   anthropic: [{ role: 'user', content: 'Original objective.' }, { role: 'assistant', content: [{ type: 'tool_use', id: 'a', name: 'observe', input: {} }, { type: 'tool_use', id: 'b', name: 'observe', input: {} }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'a', content: 'x'.repeat(3000) }, { type: 'tool_result', tool_use_id: 'b', content: 'y'.repeat(3000) }] }, { role: 'assistant', content: 'Complete.' }, { role: 'user', content: 'Next task.' }],
@@ -91,7 +116,7 @@ function answer(type, text, { call = false, incomplete = false } = {}) {
   if (type === 'anthropic') return { content: call ? [{ type: 'tool_use', id: 'call-a', name: 'observe', input: {} }] : [{ type: 'text', text }], stop_reason: incomplete ? 'max_tokens' : call ? 'tool_use' : 'end_turn', usage: { input_tokens: 20, output_tokens: 5 } };
   return { choices: [{ message: call ? { role: 'assistant', content: null, tool_calls: [{ id: 'call-a', type: 'function', function: { name: 'observe', arguments: '{}' } }] } : { role: 'assistant', content: text }, finish_reason: incomplete ? 'length' : call ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 20, completion_tokens: 5, total_tokens: 25 } };
 }
-async function harness(t, type, { failSummary = false, normalResponse } = {}) {
+async function harness(t, type, { failSummary = false, normalResponse, unknownWindow = false } = {}) {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'relay-context-test-')), requests = []; let normalCalls = 0;
   const server = createServer(async (request, response) => {
     if (request.method === 'GET' && new URL(request.url, 'http://fixture').pathname.endsWith('/models')) return send(response, { data: [] });
@@ -99,7 +124,7 @@ async function harness(t, type, { failSummary = false, normalResponse } = {}) {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
   const runtime = await new ProviderRuntime({ modelLimitResolver: protocolModelLimitResolver, codex: new FakeCodex(), dataDir }).init();
-  await runtime.saveProvider({ id: 'context', type, baseUrl, apiKey: 'private-context-key', models: [{ id: 'selected-model', contextWindowTokens: 8192, contextWindowSource: 'provider-reported' }] });
+  await runtime.saveProvider({ id: 'context', type, baseUrl, apiKey: 'private-context-key', models: [{ id: 'selected-model', ...(unknownWindow ? {} : { contextWindowTokens: 8192, contextWindowSource: 'provider-reported' }) }] });
   t.after(async () => { await runtime.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); assert.match(path.basename(dataDir), /^relay-context-test-/); await rm(dataDir, { recursive: true, force: true }); });
   return { runtime, dataDir, requests, baseUrl };
 }
@@ -118,6 +143,32 @@ for (const type of ['openai', 'anthropic', 'compatible']) test(`${type}: real se
   const restored = await new ProviderRuntime({ modelLimitResolver: protocolModelLimitResolver, codex: new FakeCodex(), dataDir }).init(); t.after(() => restored.close()); await restored.saveProvider({ id: 'context', apiKey: 'private-context-key' });
   const resumed = await restored.runAgent({ cwd: dataDir, model: 'context::selected-model', prompt: 'Continue from the checkpoint.', threadId: first.threadId });
   assert.equal(resumed.threadId, first.threadId); assert.equal(resumed.output, 'Verified workspace.'); assert.equal(resumed.context.compactionCount, 1); assert.equal(resumed.usage.total.totalTokens, 100); assert.match(JSON.stringify(requests.at(-1)), /RELAY CONTEXT CHECKPOINT/); assert.equal(restored.listProviders()[0].baseUrl, baseUrl);
+});
+
+test('long compatible conversation with unresolved context proactively compacts and never replays actions', async t => {
+  const { runtime, dataDir, requests } = await harness(t, 'compatible', { unknownWindow: true });
+  let actions = 0;
+  const first = await runtime.runAgent({ cwd:dataDir, model:'context::selected-model', prompt:'Observe evidence once.',
+    context:{preset:'model', autoCompact:true, keepRecentTokens:256}, dynamicTools:[observe],
+    onToolCall:async()=>{ actions++; return {success:true,contentItems:[{type:'inputText',text:'OBSERVED '+ 'evidence '.repeat(13000)}]}; } });
+  assert.equal(actions, 1);
+  assert.equal(first.context.windowSource, 'unresolved');
+  assert.equal(first.context.inputBudgetTokens, Infinity);
+  assert.equal(first.context.compactionTriggerSource, 'rolling-history');
+  assert.ok(first.context.estimatedInputTokens > first.context.compactAtTokens);
+  const after = await runtime.runAgent({cwd:dataDir,model:'context::selected-model',threadId:first.threadId,prompt:'Continue from the saved evidence.',dynamicTools:[observe],
+    onToolCall:async()=>{throw Error('Completed actions must never replay after compaction.');} });
+  assert.equal(after.output,'Verified workspace.');
+  assert.equal(after.context.compactionCount, 1);
+  assert.equal(after.context.effectiveWindowTokens, null);
+  assert.equal(actions, 1);
+  const summaryRequests = requests.filter(body=>JSON.stringify(body).includes('Create a concise continuity checkpoint'));
+  assert.ok(summaryRequests.length >= 1);
+  assert.ok(summaryRequests.every(body=>!body.tools));
+  const saved = await runtime.readThread(first.threadId);
+  assert.match(JSON.stringify(saved.transcript),/OBSERVED/);
+  assert.match(JSON.stringify(saved.messages),/RELAY CONTEXT CHECKPOINT/);
+  assertPairs(saved.messages); assertPairs(saved.transcript);
 });
 
 test('automatic compaction triggers at the configured budget and failed summaries keep every original message', async t => {
