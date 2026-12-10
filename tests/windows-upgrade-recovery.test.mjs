@@ -23,6 +23,33 @@ function ps(args, { env, timeout = 25000 } = {}) {
   return { code: result.status, out: result.stdout.trim(), err: result.stderr.trim() };
 }
 
+// Windows can return the same owned executable as RUNNER~1 or RunnerAdmin.
+// Resolve both spellings before terminating any fixture process; a name-only
+// process kill could terminate an unrelated BLACKICE installation.
+async function stopOwnedFixture(exe) {
+  const expected = (await fs.realpath(exe)).toLowerCase();
+  const suffix = ('\\' + path.basename(path.dirname(path.dirname(exe))) + '\\app\\BLACKICE.exe').toLowerCase();
+  const inspected = ps(['-Command',
+    '$ErrorActionPreference="Stop";ConvertTo-Json -InputObject @(Get-CimInstance Win32_Process -Filter "Name=\'BLACKICE.exe\'" | Select-Object ProcessId,ExecutablePath) -Compress'],
+    { timeout: 15000 });
+  assert.equal(inspected.code, 0, inspected.err);
+  const processes = json(inspected.out);
+  for (const entry of processes) {
+    if (!Number.isSafeInteger(entry.ProcessId) || entry.ProcessId < 1 || !entry.ExecutablePath) continue;
+    const resolved = await fs.realpath(entry.ExecutablePath).catch(() => null);
+    if (resolved?.toLowerCase() !== expected) continue;
+    const stopping = ps(['-Command',
+      '$ErrorActionPreference="Stop";' +
+      '$p=Get-CimInstance Win32_Process -Filter ("ProcessId="+$env:BI_FIXTURE_PID);' +
+      'if($p -and $p.Name -ceq "BLACKICE.exe" -and $p.ExecutablePath -and ' +
+      '$p.ExecutablePath.ToLowerInvariant().EndsWith($env:BI_FIXTURE_SUFFIX)){' +
+      'Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop;' +
+      'Wait-Process -Id $p.ProcessId -Timeout 10 -ErrorAction SilentlyContinue}'],
+      { env: { ...process.env, BI_FIXTURE_PID: String(entry.ProcessId), BI_FIXTURE_SUFFIX: suffix }, timeout: 18000 });
+    assert.equal(stopping.code, 0, stopping.err);
+  }
+}
+
 function session({ dir, install, profile, exeHash, runtimeHash, version = '9.9.9', deadlineMs = 55000, phase = 'installing' }) {
   return {
     format: 1, product: 'BLACKICE', sessionId: randomUUID(), expectedVersion: version,
@@ -97,11 +124,8 @@ test('recovery refuses mismatched candidates and launches only a verified dispos
   await fs.mkdir(path.join(profile, 'data'), { recursive: true });
   let stopped = false;
   t.after(async () => {
-    if (!stopped) {
-      const script = '$target=$env:BI_FIXTURE_EXE; foreach($p in @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -ieq $target })){Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue}';
-      ps(['-Command', script], { env: { ...process.env, BI_FIXTURE_EXE: exe } });
-    }
-    await fs.rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    if (!stopped) await stopOwnedFixture(exe);
+    await fs.rm(temp, { recursive: true, force: true, maxRetries: 30, retryDelay: 300 });
   });
   const build = ps(['-Command', '$ErrorActionPreference="Stop";Add-Type -TypeDefinition ([IO.File]::ReadAllText($env:BI_FIXTURE_SOURCE)) -OutputAssembly $env:BI_FIXTURE_EXE -OutputType ConsoleApplication -ErrorAction Stop'],
     { env: { ...process.env, BI_FIXTURE_SOURCE: fixtureSource, BI_FIXTURE_EXE: exe }, timeout: 45000 });
@@ -181,8 +205,6 @@ test('recovery refuses mismatched candidates and launches only a verified dispos
   assert.equal(json(second.out).status, 'recovered');
   assert.equal(json(second.out).launchedByRecovery, false);
   assert.equal(await fs.readFile(path.join(profile, 'data/conversation-state.json'), 'utf8'), '{"sentinel":"preserved"}');
-  const stop = ps(['-Command', '$target=$env:BI_FIXTURE_EXE;foreach($p in @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -ieq $target })){Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop}'],
-    { env: { ...process.env, BI_FIXTURE_EXE: exe } });
-  assert.equal(stop.code, 0, stop.err);
+  await stopOwnedFixture(exe);
   stopped = true;
 });
