@@ -1,16 +1,16 @@
 {
-    "version":  "2.40.144",
-    "lineageReview":  {
-                          "acknowledged":  true,
-                          "reviewedOutcome":  "included",
-                          "note":  "Qualified source candidate af06167b contains accepted development 15d9927a, narrow job-search occupational triage and Windows source-suite runner corrections. Unmerged experimental work is not claimed included.",
-                          "reviewedVersion":  "2.40.144",
-                          "reviewedAppFingerprint":  "3a6cec117fee356f14b2522276ab423a91f9d210220ebef01d64c102395745bf",
-                          "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
-                          "format":  1
-                      },
-    "publish":  true,
-    "sourceTestReceipt":  "verification/windows-2.40.144.json",
-    "appFingerprint":  "3a6cec117fee356f14b2522276ab423a91f9d210220ebef01d64c102395745bf",
-    "format":  1
+  "version": "2.40.145",
+  "lineageReview": {
+    "acknowledged": true,
+    "reviewedOutcome": "included",
+    "note": "Source candidate 548b7974 includes accepted development 15d9927a and published 2.40.144, then fixes bound-history progress churn and ATS recovery. Unmerged experiments are not included.",
+    "reviewedVersion": "2.40.145",
+    "reviewedAppFingerprint": "92080a7d4f7a298a33a8d84e063ba76ea3ab628f954ca98dea29ac6d6e4b8055",
+    "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
+    "format": 1
+  },
+  "publish": true,
+  "sourceTestReceipt": "verification/windows-2.40.145.json",
+  "appFingerprint": "92080a7d4f7a298a33a8d84e063ba76ea3ab628f954ca98dea29ac6d6e4b8055",
+  "format": 1
 }
