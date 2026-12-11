@@ -44,8 +44,9 @@ jobs:
             if (-not $exe) { throw 'ripgrep download did not contain rg.exe.' }
             Copy-Item $exe.FullName (Join-Path $env:RUNNER_TEMP 'rg.exe')
             "$env:RUNNER_TEMP" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding ascii
+            $env:PATH = "$env:RUNNER_TEMP;$env:PATH"
           }
-          rg --version
+          & (Join-Path $env:RUNNER_TEMP 'rg.exe') --version
       - name: Verify documentation links
         run: npm run docs:check
       - name: Run full canonical Windows source suite
