@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.152",
+  "version": "2.40.153",
   "publish": true,
-  "appFingerprint": "4785450b6cf94f6bc1cae674e98872c7f6c1bc4ec9abad7803450870bc32abcd",
-  "sourceTestReceipt": "verification/windows-2.40.152.json",
+  "appFingerprint": "9b29e907744f991c25d0f2fbb8d8f517439d685a2810361193d9c5763b288106",
+  "sourceTestReceipt": "verification/windows-2.40.153.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.152",
-    "reviewedAppFingerprint": "4785450b6cf94f6bc1cae674e98872c7f6c1bc4ec9abad7803450870bc32abcd",
+    "reviewedVersion": "2.40.153",
+    "reviewedAppFingerprint": "9b29e907744f991c25d0f2fbb8d8f517439d685a2810361193d9c5763b288106",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Candidate includes the remote accepted-development tip 15d9927a (verified by CI lineage audit) and the published 2.40.151 main tip, plus the 2.40.152 compaction fix and its green full source-suite receipt bound to fingerprint 4785450b6cf94f6bc1cae674e98872c7f6c1bc4ec9abad7803450870bc32abcd."
+    "note": "Candidate includes the 2.40.152 release lineage (9d996b3d acknowledged accepted-development tip 15d9927a as included; publisher run at 9d996b3d succeeded) plus the 2.40.153 oversized-checkpoint compaction fix (4225fcb0). Full source suite passed on this commit; receipt bound to fingerprint 9b29e907744f991c25d0f2fbb8d8f517439d685a2810361193d9c5763b288106. Local lineage inspector flags the known accepted-ref ancestry warning inherited from the 2.40.152 lineage."
   }
 }
