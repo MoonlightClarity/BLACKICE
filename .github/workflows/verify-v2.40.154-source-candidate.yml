@@ -31,6 +31,21 @@ jobs:
           python-version: '3.12'
       - name: Install locked test dependencies
         run: npm ci --no-audit --no-fund
+      - name: Install ripgrep (required by the source-suite receipt)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command rg -ErrorAction SilentlyContinue)) {
+            $zip = Join-Path $env:RUNNER_TEMP 'ripgrep.zip'
+            Invoke-WebRequest -Uri 'https://github.com/BurntSushi/ripgrep/releases/download/14.1.1/ripgrep-14.1.1-x86_64-pc-windows-msvc.zip' -OutFile $zip
+            $dest = Join-Path $env:RUNNER_TEMP 'ripgrep-bin'
+            Expand-Archive -Path $zip -DestinationPath $dest -Force
+            $exe = Get-ChildItem -Recurse $dest -Filter 'rg.exe' | Select-Object -First 1
+            if (-not $exe) { throw 'ripgrep download did not contain rg.exe.' }
+            Copy-Item $exe.FullName (Join-Path $env:RUNNER_TEMP 'rg.exe')
+            "$env:RUNNER_TEMP" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding ascii
+          }
+          rg --version
       - name: Verify documentation links
         run: npm run docs:check
       - name: Run full canonical Windows source suite
