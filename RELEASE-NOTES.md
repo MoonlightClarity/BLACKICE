@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.155 - Unblock large conversation metadata and compact retired Goal caches
+
+- Fixed `"BLACKICE could not start"` / `"Conversation changes could not be saved. Saved chats are preserved."` when `conversation-state.json` exceeded the former 8 MiB ceiling: raised the storage limit in `lib/conversations.mjs` (`MAX_STATE_BYTES`) from 8 MiB to 128 MiB across state reads and writes (`readStates`, `purgeArchivedReceipts`, `changeState`, and `commitFamilyStates`).
+- Added `compactRetiredGoal` in `changeState` and `commitFamilyStates` to strip `observedTargetInventory` when archiving or deleting non-active goals, preventing retired conversations from accumulating multi-megabyte observation caches while keeping active goals and saved chat transcripts intact.
+- Added a regression test in `tests/conversations.test.mjs` covering metadata above 8 MiB and retirement compaction.
+
 ## BLACKICE 2.40.154 - Goal turns no longer invalidate the saved provider session
 
 - Fixed "TASK_CONTRACT_FRESH_SESSION_REQUIRED" appearing randomly in a long-running Goal conversation (observed in "Apply to Jobs": a Goal-dispatched turn saved a provider session whose catalog included the Goal control tool, so the next ordinary user turn always resumed a stale session and failed; Retry/Continue from the completed parent hit the same stale session again). The Goal control tool is now excluded from the execution-contract catalog hash — real tool/signature/planning-contract changes still require a fresh session — and a completed parent's rejected continuation now propagates the fresh-session refresh to follow-ups resumed from that parent.
