@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.154 - Goal turns no longer invalidate the saved provider session
+
+- Fixed "TASK_CONTRACT_FRESH_SESSION_REQUIRED" appearing randomly in a long-running Goal conversation (observed in "Apply to Jobs": a Goal-dispatched turn saved a provider session whose catalog included the Goal control tool, so the next ordinary user turn always resumed a stale session and failed; Retry/Continue from the completed parent hit the same stale session again). The Goal control tool is now excluded from the execution-contract catalog hash — real tool/signature/planning-contract changes still require a fresh session — and a completed parent's rejected continuation now propagates the fresh-session refresh to follow-ups resumed from that parent.
+- Regression tests pin Goal-membership invariance, real-catalog-change rejection, and the existing Retry/Continue/Unit refresh paths.
+
 ## BLACKICE 2.40.153 - Oversized context checkpoints no longer abort compaction
 
 - Fixed automatic and manual context compaction failing with "The context checkpoint exceeded its bounded summary budget. Original messages were kept." when the summary model returned a checkpoint larger than the requested budget: an over-budget checkpoint is now deterministically trimmed to fit head-and-tail-first, model-condensed when it still needs more room, and accepted instead of rejecting the whole compaction.

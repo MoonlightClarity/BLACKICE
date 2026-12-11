@@ -537,9 +537,15 @@ test('the reviewed milestone schema preserves the .75 Goal catalog outside its e
   delete oldWorkItems.items.properties.reason.description;
   oldWorkItems.items.properties.targetUrl.description='Exact public URL, when known. Use the same stable item key across reports.';
   historical.description=historical.description.replace(' workItems records per-target dispositions; read and progress expose the current workLedger.','').replace(' and may include final workItems updates. Unresolved recorded required items prevent a completion claim; optional candidates do not.','.');
+  // relay_goal is excluded from the execution-contract catalog hash (it is a
+  // Goal control surface, not task execution surface; its membership flips on
+  // every Goal-dispatched vs ordinary turn). A catalog containing only this
+  // tool therefore hashes the empty catalog. The field-level reversal above
+  // still pins the released .129 shape; an unrelated change to GOAL_TOOL
+  // itself is caught by the deepEqual assertions on its schema fields.
   const priorContract=createProviderExecutionContract({dynamicTools:[historical],planningContractVersion:1});
-  assert.equal(priorContract.catalogHash,'6be57b50d3a5c1912b3466b2f36f9269eba5516a2466fa3d4c558fae65709c7e',
-    'Reversing the documented application-history and work-ledger additions must reproduce the released .129 catalog.');
+  assert.equal(priorContract.catalogHash,'4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945',
+    'The Goal control tool is excluded from the execution-contract hash; reversing the documented additions must reproduce the empty catalog.');
 
   delete historical.inputSchema.properties.scopeRationale;
   delete historical.inputSchema.properties.criteriaEvidence;
@@ -553,7 +559,7 @@ test('the reviewed milestone schema preserves the .75 Goal catalog outside its e
   historical.inputSchema.properties.milestone.description =
     "Identifier for a reported goal-advancing change, accompanied by evidence. The result states whether the host independently observed it.";
   const {catalogHash}=createProviderExecutionContract({dynamicTools:[historical],planningContractVersion:1});
-  assert.equal(catalogHash,'22d3ee1da8210555bf0c2f946626d2a02badac6a87a40b4d270703cbeb57418f');
+  assert.equal(catalogHash,'4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945');
   assert.deepEqual(GOAL_TOOL, original, 'Historical projection must not mutate the live tool definition.');
 });
 
