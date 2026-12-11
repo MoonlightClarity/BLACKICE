@@ -53,7 +53,7 @@ test('catalog filtering and context/output ordering cover all models before pagi
   assert.ok(tools.models.every(m=>m.supportsTools===true));assert.equal(tools.total,3);
   const free=await runtime.discoverModels('fixture',{freeOnly:true});
   assert.ok(!free.models.some(m=>m.id==='gamma/no-price:free'));assert.equal(free.total,4);
-  assert.equal(requests.length,1,'search, filters and pages use the same cached full catalog');
+  assert.equal(requests.length,3,'one catalog fetch plus bounded fallback metadata attempts for models missing limits; search/filter/pages reuse the cached catalog');
   assert.equal(JSON.stringify(runtime.listProviders()),before);assert.equal(runtime.store.key('fixture'),'saved-catalog-fixture-key');
 });
 

@@ -81,7 +81,7 @@ test('actual compatible runtime posts to custom endpoint and pins the saved conv
 test('changing only the model catalog endpoint invalidates cached discovery', async t => {
   const f = await fixture(t); await f.runtime.discoverModels('customapi'); await f.runtime.discoverModels('customapi'); assert.equal(f.calls.length, 1);
   await f.runtime.saveProvider({ id: 'customapi', endpoints: { ...endpointConfig, models: '/changed-models' } }, { preserveDefault: true });
-  const changed = await f.runtime.discoverModels('customapi'); assert.equal(f.calls.length, 2); assert.equal(f.calls[1].url, 'https://api.example/changed-models'); assert.equal(changed.models[0].id, 'changed-model');
+  const changed = await f.runtime.discoverModels('customapi'); assert.equal(f.calls.length, 4, 'catalog refetch plus bounded fallback metadata attempts'); assert.ok(f.calls.slice(1).some(c => c.url === 'https://api.example/changed-models')); assert.equal(changed.models[0].id, 'changed-model');
 });
 
 test('legacy standard-route conversations remain compatible and catalog-only changes do not alter inference identity', async t => {

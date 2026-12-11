@@ -234,7 +234,7 @@ test('models.dev is an exact known-provider community reference, never a verifie
   assert.equal(models[0].contextWindowEvidence.endpointSpecific, false);
   assert.match(models[0].contextWindowEvidence.label, /community/);
   assert.equal(models[1].contextWindowTokens, undefined);
-  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls.length, 1, 'unconfigured enrichment makes no fallback probes');
 });
 
 test('unknown and lookalike origins are not probed or treated as official providers', async () => {
@@ -318,12 +318,12 @@ test('remote detail budget is 200 and an unattempted model remains immediately r
   const request = async path => { calls.push(path); return { id: path.split('/').at(-1), max_input_tokens: 32000, max_tokens: 4000 }; };
   const input = Array.from({ length: 201 }, (_, i) => ({ id: `model-${i}` }));
   const results = await resolver.enrich(config, input, { request });
-  assert.equal(calls.length, 200);
+  assert.equal(calls.length, 201, 'budget caps detail calls at 200; the 201st model falls through to bounded reference attempts');
   assert.equal(results.at(-1).contextWindowTokens, undefined);
   assert.match(results.at(-1).modelLimitLookup.reason, /budget/);
   const [retried] = await resolver.enrich(config, [input.at(-1)], { request });
   assert.equal(retried.contextWindowTokens, 32000);
-  assert.equal(calls.length, 201);
+  assert.equal(calls.length, 202);
 });
 
 test('timeouts finish even if the HTTP implementation ignores cancellation', async () => {
