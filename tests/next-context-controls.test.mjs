@@ -84,11 +84,11 @@ test('legacy context editor never treats unknown model capacity as a verified co
   assert.equal(f.$('#fixture-context-body').hidden,true);
   const fallback=contextSnapshot({options:f.control.read()});
   assert.equal(fallback.effectiveWindowTokens,null);
-  assert.equal(fallback.compactAtTokens,null);
+  assert.equal(fallback.compactAtTokens,96000);
   assert.equal(fallback.compactionTriggerSource,'capacity-unresolved');
   f.control.open();
   assert.equal(f.$('#fixture-context-body').hidden,false);
-  assert.match(f.$('#fixture-context-budget-note').textContent,/No guessed compaction threshold/);
+  assert.match(f.$('#fixture-context-budget-note').textContent,/rolling summary starts at 96,000/);
   const preset=f.$('#fixture-context-preset');
   preset.value='custom';await preset.dispatch('change');
   await f.input('#fixture-context-window','1048576');
@@ -106,7 +106,7 @@ test('legacy context editor never treats unknown model capacity as a verified co
   f.control.select('first-chat',{preset:'model',autoCompact:true});
   assert.deepEqual(f.control.read(),request,'The user-chosen budget survives switching away from this conversation');
   preset.value='model';await preset.dispatch('change');
-  assert.equal(contextSnapshot({options:f.control.read()}).compactAtTokens,null,'Clearing a custom budget restores unresolved-capacity handling');
+  assert.equal(contextSnapshot({options:f.control.read()}).compactAtTokens,96000,'Clearing a custom budget restores the unresolved rolling trigger');
   f.control.close();
   assert.equal(f.$('#fixture-context-body').hidden,true);
   f.control.selectPreset('model');

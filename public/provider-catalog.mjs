@@ -200,6 +200,12 @@ const limitFields = [
   { key: 'contextWindowTokens', label: 'Context window', source: 'contextWindowSource', observed: 'contextWindowObservedAt', evidence: 'contextWindowEvidence' },
   { key: 'maxOutputTokens', label: 'Max output', source: 'maxOutputTokensSource', observed: 'maxOutputObservedAt', evidence: 'maxOutputEvidence' },
 ];
+/** A published reference borrowed from another catalog is a fallback, not
+ * the provider's own limit. Provenance stays visible wherever shown. */
+const fallbackLimit = (model, descriptor) => model?.[descriptor.source] === 'model-reference' && positiveLimit(model?.[descriptor.key]);
+export const modelUsesFallbackLimit = (model = {}) => limitFields.some(descriptor => fallbackLimit(model, descriptor));
+export const modelLimitFallbackNote = (model = {}) => modelUsesFallbackLimit(model)
+  ? 'Fallback capacity: published reference from another catalog; this provider may enforce a different limit. Edit it below to override.' : '';
 const unknownLimit = model => {
   const lookup = model?.modelLimitLookup;
   if (lookup?.status === 'unavailable') return 'Unknown · lookup unavailable';

@@ -67,16 +67,21 @@ test('refresh returns every saved model independently of the current catalog sea
   assert.equal(f.runtime.status().models.find(model => model.id === 'fixture::saved').contextWindowSource, 'model-reference');
 });
 
-test('startup refresh enriches existing selections without rewriting provider configuration or defaults', async t => {
+test('startup refresh enriches existing selections and persists only discovered limits, preserving provider configuration and defaults', async t => {
   const f = await fixture(t);
   await f.runtime.store.save({ ...provider, models: ['saved'] });
   await f.runtime.store.setDefaultModel('fixture::saved');
-  const before = await readFile(path.join(f.dir, 'providers.json'), 'utf8');
+  const before = JSON.parse(await readFile(path.join(f.dir, 'providers.json'), 'utf8'));
   await f.runtime.start();
   if (f.runtime.modelLimitWarmup) await f.runtime.modelLimitWarmup;
   assert.equal(f.runtime.status().models.find(model => model.id === 'fixture::saved').contextWindowTokens, 131072);
   assert.equal(f.runtime.status().defaultModel, 'fixture::saved');
-  assert.equal(await readFile(path.join(f.dir, 'providers.json'), 'utf8'), before);
+  const after = JSON.parse(await readFile(path.join(f.dir, 'providers.json'), 'utf8'));
+  const savedModel = after.providers.find(p => p.id === 'fixture')?.models?.find(m => m.id === 'saved');
+  assert.equal(savedModel?.contextWindowTokens, 131072, 'discovered limit is persisted for saved models');
+  assert.equal(savedModel?.contextWindowSource, 'model-reference');
+  const stripLimits = d => JSON.parse(JSON.stringify(d, (k, v) => ['contextWindowTokens','contextWindowSource','contextWindowObservedAt','contextWindowEvidence','maxOutputTokens','maxOutputTokensSource','maxOutputObservedAt','maxOutputEvidence','modelLimitLookup','updatedAt'].includes(k) ? undefined : v));
+  assert.deepEqual(stripLimits(after), stripLimits(before), 'no other provider configuration changed');
   const config = f.runtime.store.get('fixture');
   const context = f.runtime.contextFor({ config, record: { model: 'saved', messages: [], contextOptions: {}, compactions: [] }, tools: [] });
   assert.equal(context.windowSource, 'model-reference');

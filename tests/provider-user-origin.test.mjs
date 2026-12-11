@@ -297,7 +297,7 @@ test('failure settlement preserves appended live directions and the primary fail
   assert.equal(f.counters.normal, 0); assert.equal(f.counters.tools, 0);
 });
 
-for (const kind of ['legacy', 'malformed']) test(kind + ' origin prevents compaction before any summary call', async t => {
+for (const kind of ['legacy', 'malformed']) test(kind + ' origin: manual compaction establishes an origin, malformed still rejects before any summary call', async t => {
   const f = await fixture(t), first = await f.runtime.runAgent(f.options);
   const seeded = await f.runtime.readThread(first.threadId);
   if (kind === 'legacy') delete seeded.currentUserOrigin;
@@ -306,10 +306,15 @@ for (const kind of ['legacy', 'malformed']) test(kind + ' origin prevents compac
   const before = tuple(seeded), previousCalls = f.counters.summaries;
   if (kind === 'legacy') {
     const result = await f.runtime.compactThread(first.threadId);
-    assert.equal(result.compacted, false); assert.match(result.reason, /origin/);
-  } else await assert.rejects(f.runtime.compactThread(first.threadId), { code: 'CONTEXT_USER_ORIGIN_INVALID' });
-  assert.equal(f.counters.summaries, previousCalls);
-  assert.deepEqual(tuple(await f.runtime.readThread(first.threadId)), before);
+    assert.equal(result.compacted, true, 'manual compaction now establishes a synthetic origin for legacy threads');
+    assert.ok(f.counters.summaries > previousCalls, 'a summary was requested');
+    const saved = await f.runtime.readThread(first.threadId);
+    assert.equal(saved.currentUserOrigin.turnId, 'manual-compaction');
+  } else {
+    await assert.rejects(f.runtime.compactThread(first.threadId), { code: 'CONTEXT_USER_ORIGIN_INVALID' });
+    assert.equal(f.counters.summaries, previousCalls);
+    assert.deepEqual(tuple(await f.runtime.readThread(first.threadId)), before);
+  }
 });
 
 test('exact current anchors with insufficient capacity reject before requesting a summary', async t => {

@@ -1,5 +1,5 @@
 import {text} from '../core/dom.mjs';
-import {PROVIDER_PRESETS,getProviderPreset,isOpenRouterProvider,modelLimitDetails,modelLimitReferences,modelLimitLookupSummary} from '../../provider-catalog.mjs';
+import {PROVIDER_PRESETS,getProviderPreset,isOpenRouterProvider,modelLimitDetails,modelLimitReferences,modelLimitLookupSummary,modelUsesFallbackLimit,modelLimitFallbackNote} from '../../provider-catalog.mjs';
 import {createProviderModelSelection,providerHeadersForSave,codexModelAccessLabel,codexModelSourceLabel} from '../../connection-models.mjs';
 import {MODEL_SORTS,groupModels,modelIsFree} from '../../model-browser.mjs';
 import {providerCredentialsReady,enableProviderConnection} from '../../provider-availability.mjs';
@@ -10,7 +10,8 @@ const compactTokens=value=>new Intl.NumberFormat('en',{notation:'compact',maximu
 const compactModelSummary=model=>{
   const context=Number.isSafeInteger(model.contextWindowTokens)&&model.contextWindowTokens>0,output=Number.isSafeInteger(model.maxOutputTokens)&&model.maxOutputTokens>0;
   const limits=context||output?[context?compactTokens(model.contextWindowTokens)+' context':'Context unknown',output?compactTokens(model.maxOutputTokens)+' output':'Output unknown']:['Limits unknown'];
-  return [...limits,typeof model.supportsTools==='boolean'?(model.supportsTools?'Tools':'No tools'):null,model.inputModalities?.includes('image')?'Vision':null,modelIsFree(model)?(model.pricing?'Zero price reported':'Free model access reported'):null].filter(Boolean).join(' · ');
+  const fallback=modelUsesFallbackLimit(model)?'Fallback capacity (edit below)':null;
+  return [...limits,fallback,typeof model.supportsTools==='boolean'?(model.supportsTools?'Tools':'No tools'):null,model.inputModalities?.includes('image')?'Vision':null,modelIsFree(model)?(model.pricing?'Zero price reported':'Free model access reported'):null].filter(Boolean).join(' · ');
 };
 
 const copy=value=>structuredClone(value);
@@ -51,7 +52,7 @@ export function createProviderSettings({mount,api,events,notify=()=>{},onChanged
       <label class="next-label">API address<input id="next-provider-base-url" class="next-field" type="url" spellcheck="false" placeholder="https://api.example.com/v1" required></label>
       <details class="next-provider-advanced"><summary>Custom endpoint paths</summary><div class="next-stack"><p class="next-help">Optional paths on this API address’s origin. Blank uses standard paths relative to the API address.</p><label class="next-label">Model catalog path<input id="next-provider-models-path" class="next-field" maxlength="2000" spellcheck="false" placeholder="/models"></label><label class="next-label">Chat Completions path<input id="next-provider-chat-path" class="next-field" maxlength="2000" spellcheck="false" placeholder="/chat/completions"></label><p class="next-help">Chat Completions paths apply to the OpenAI compatible protocol.</p></div></details>
       <label class="next-label">API key<input id="next-provider-key" class="next-field" type="password" autocomplete="new-password" maxlength="20000" aria-describedby="next-provider-key-note"></label><p id="next-provider-key-note" class="next-help"></p><p id="next-provider-setup-links" class="next-help"></p><label class="next-row"><input id="next-provider-clear-key" type="checkbox">Remove saved API key</label>
-      <details class="next-provider-advanced"><summary>Request headers and limits</summary><div class="next-stack"><p id="next-provider-header-note" class="next-help"></p><label class="next-label">Replacement request headers<textarea id="next-provider-headers" class="next-field" rows="3" spellcheck="false" autocomplete="off" placeholder="Header-Name: value"></textarea></label><p class="next-help">Blank keeps saved headers. Replacement headers replace the whole saved set.</p><label class="next-row"><input id="next-provider-clear-headers" type="checkbox">Remove saved headers</label><div class="next-provider-fields"><label class="next-label">Configured output budget<input id="next-provider-max-tokens" class="next-field" type="number" min="1" max="9007199254740991" step="1" placeholder="Automatic model capacity"></label><label class="next-label">Maximum tool steps<input id="next-provider-max-steps" class="next-field" type="number" min="1" step="1" placeholder="No application limit"></label></div><p class="next-help">Blank uses automatic provider/model output capacity. A number explicitly sets a finite per-response limit. Some APIs require a finite request limit.</p><label class="next-label">Model context capacities<textarea id="next-provider-capacities" class="next-field" rows="3" placeholder="model-id = 900000" spellcheck="false"></textarea></label><p class="next-help">Limits are retrieved automatically. Override with model-id = tokens; use model-id = unknown to clear. Unlisted capacities stay unchanged.</p></div></details>
+      <details class="next-provider-advanced"><summary>Request headers and limits</summary><div class="next-stack"><p id="next-provider-header-note" class="next-help"></p><label class="next-label">Replacement request headers<textarea id="next-provider-headers" class="next-field" rows="3" spellcheck="false" autocomplete="off" placeholder="Header-Name: value"></textarea></label><p class="next-help">Blank keeps saved headers. Replacement headers replace the whole saved set.</p><label class="next-row"><input id="next-provider-clear-headers" type="checkbox">Remove saved headers</label><div class="next-provider-fields"><label class="next-label">Configured output budget<input id="next-provider-max-tokens" class="next-field" type="number" min="1" max="9007199254740991" step="1" placeholder="Automatic model capacity"></label><label class="next-label">Maximum tool steps<input id="next-provider-max-steps" class="next-field" type="number" min="1" step="1" placeholder="No application limit"></label></div><p class="next-help">Blank uses automatic provider/model output capacity. A number explicitly sets a finite per-response limit. Some APIs require a finite request limit.</p><label class="next-label">Model context capacities<textarea id="next-provider-capacities" class="next-field" rows="3" placeholder="model-id = 900000" spellcheck="false"></textarea></label><p class="next-help">Limits are retrieved automatically. Fallback/reference capacities (marked “Fallback capacity”) come from another catalog and may differ from this provider’s limit — edit them here or in a model’s Details to override (saved as user-configured). model-id = tokens overrides; model-id = unknown clears. Unlisted capacities stay unchanged.</p></div></details>
       <label class="next-row"><input id="next-provider-enabled" type="checkbox">Use this connection</label>
       </div></details>
       <section aria-label="Selected models"><div class="next-provider-group-heading"><h3>Selected models <span id="next-provider-model-count" class="next-help"></span></h3><div class="next-row"><button type="button" id="next-provider-selected-expand">Expand all</button><button type="button" id="next-provider-selected-collapse">Collapse all</button></div></div><div id="next-provider-models" class="next-provider-models"></div><div class="next-provider-inline"><label class="next-label">Exact model ID<input id="next-provider-manual-model" class="next-field" maxlength="256" spellcheck="false"></label><button type="button" id="next-provider-add-model">Add model ID</button></div><p class="next-help">If the provider does not list models, add its exact model ID here.</p></section>
@@ -208,9 +209,33 @@ export function createProviderSettings({mount,api,events,notify=()=>{},onChanged
       else add(row,'span',reference.label+' · '+reference.path);
     }
   }
-  function limitDetails(parent,model){
+  function limitDetails(parent,model,{editable=false}={}){
+    const fallbackNote=modelLimitFallbackNote(model);
+    if(fallbackNote)add(parent,'small',fallbackNote,'next-provider-model-fallback');
     for(const [label,value]of modelLimitDetails(model))add(parent,'small',label+': '+value);
     const lookup=modelLimitLookupSummary(model);if(lookup)add(parent,'small',lookup,'next-provider-model-lookup');
+    if(!editable)return;
+    // Per-model editable capacities. Editing a field (or clearing it to
+    // unknown) marks the draft changed; saving stores it as user-configured
+    // so discovery never overwrites it. Blank restores the reported value.
+    const wrap=add(parent,'div','','next-provider-model-limits-edit');
+    const fields=[['Context window (tokens)','contextWindowTokens',model.contextWindowTokens],['Max output (tokens)','maxOutputTokens',model.maxOutputTokens]];
+    for(const [label,key,value]of fields){
+      const fieldLabel=add(wrap,'label','', 'next-label');add(fieldLabel,'span',label);
+      const input=add(fieldLabel,'input','','next-field');input.type='text';input.inputMode='numeric';input.spellcheck=false;
+      input.dataset.modelLimitField=key;input.dataset.modelId=model.id;
+      input.value=Number.isSafeInteger(value)&&value>0?String(value):'';
+      input.placeholder=Number.isSafeInteger(value)&&value>0?String(value):'unknown';
+      input.addEventListener('change',()=>{
+        if(busy)return;const currentDraft=current();if(!currentDraft)return;
+        const raw=input.value.trim(),lines=(currentDraft.capacities||'').split(/\r?\n/).filter(Boolean);
+        const kept=lines.filter(line=>{const at=line.indexOf('=');return at<0||line.slice(0,at).trim()!==model.id;});
+        if(raw){kept.push(`${model.id} = ${raw.replace(/[,_ ]/g,'')}`);}
+        else if(Number.isSafeInteger(value)&&value>0){kept.push(`${model.id} = unknown`);}
+        currentDraft.capacities=kept.join('\n');f.capacities.value=currentDraft.capacities;
+        currentDraft.error='';controls();
+      });
+    }
   }
   function modelRow(parent,model,chosen,draft,scope){
     const entry=add(parent,'div','','next-provider-model-entry'),label=add(entry,'label','', 'next-provider-model'),name=model.displayName||model.id;
@@ -221,7 +246,7 @@ export function createProviderSettings({mount,api,events,notify=()=>{},onChanged
     const summary=add(details,'summary','Details');summary.setAttribute('aria-label','Model details for '+name);
     const content=add(details,'div','','next-provider-model-detail-content');
     if(name!==model.id)add(content,'small','Model ID: '+model.id,'next-provider-model-id');
-    limitDetails(content,model);
+    limitDetails(content,model,{editable:scope==='selected'});
     if(typeof model.supportsTools==='boolean')add(content,'small',model.supportsTools?'Provider reports tools':'Provider reports no tools');
     if(modelIsFree(model))add(content,'small',model.pricing?'Zero price · provider-reported pricing':'Free model access · provider reported');
     limitSources(content,model);

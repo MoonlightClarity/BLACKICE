@@ -149,7 +149,7 @@ test('late catalog pages are discarded after a query or connection edit, and vis
   await f.click('#next-provider-catalog-load');await f.input('#next-provider-catalog-search','new search');
   oldPage.resolve({models:[{id:'old-query-model'}],total:1,offset:0});await settle();await settle();assert.equal(f.$('[data-provider-model-id="old-query-model"]'),null);
   assert.doesNotMatch(f.$('#next-provider-receipt').textContent,/Loading/);hold=false;await f.click('#next-provider-catalog-load');await until(()=>!f.$('#next-provider-catalog-load').disabled);
-  assert.equal(f.$('#next-provider-catalog').querySelectorAll('input').length,80);assert.equal(f.$('#next-provider-models').querySelectorAll('input').length,1);
+  assert.equal(f.$('#next-provider-catalog').querySelectorAll('input').length,80);assert.equal(f.$('#next-provider-models').querySelectorAll('input').length,3,'selected row: checkbox + editable context/output capacity fields');
 });
 
 test('invalid limits, conflicting secret replacement/clear and malformed headers retain the draft without writing',async t=>{
@@ -369,7 +369,7 @@ test('explicit metadata refresh enriches selected models outside the current cat
   const call=f.calls.filter(item=>item.route==='/api/providers/gateway/models').at(-1);assert.equal(call.body.refresh,true);assert.equal(call.body.query,'visible');assert.equal(Object.hasOwn(call.body,'apiKey'),false);
   const selected=f.$('#next-provider-models');assert.match(selected.textContent,/400,000 tokens · Model reference · Official catalog · Endpoint unconfirmed/);assert.match(selected.textContent,/Observed 2026-10-30 12:00:00 UTC/);
   const link=selected.querySelector('a');assert.equal(link.getAttribute('href'),'https://models.example/model');assert.equal(link.getAttribute('rel'),'noopener noreferrer');assert.equal(link.closest('label'),null);
-  assert.match(link.textContent,/underlying-model/);assert.equal(selected.querySelectorAll('input').length,1);assert.equal(f.$('[data-provider-model-id="saved-model"]').checked,true);assert.equal(f.writes().length,0);
+  assert.match(link.textContent,/underlying-model/);assert.equal(selected.querySelectorAll('input').length,3,'checkbox + editable capacity fields');assert.equal(f.$('[data-provider-model-id="saved-model"]').checked,true);assert.equal(f.writes().length,0);
   fail=true;await f.click('#next-provider-limits-refresh');await until(()=>!f.$('#next-provider-limits-refresh').disabled);
   assert.equal(f.$('#next-provider-limits-refresh').textContent,'Retry model limits');assert.match(f.$('#next-provider-receipt').textContent,/selected models.*kept.*Retry model limits/);
   assert.match(f.$('#next-provider-models').textContent,/400,000/);const count=f.calls.length;await settle();await settle();assert.equal(f.calls.length,count,'No automatic retry occurs.');
@@ -559,7 +559,7 @@ test('compact model rows keep evidence behind independent disclosures while grou
   const sourced={id:'exact-model',displayName:'exact-model',contextWindowTokens:128000,maxOutputTokens:16000,contextWindowSource:'model-reference',contextWindowObservedAt:'2026-10-30T12:00:00Z',contextWindowEvidence:{label:'Official model reference',url:'https://models.example/exact-model',endpointSpecific:false},supportsTools:true};
   const f=await fixture(t,{providers:[provider('gateway',{models:[sourced]}),provider('second')]});await f.open();
   const container=f.$('#next-provider-models'),label=container.querySelector('[data-provider-model-id]').parentElement,details=container.querySelector('[data-model-details]');
-  assert.match(label.textContent,/128K context · 16K output · Tools/);assert.equal(label.querySelectorAll('strong').length,1);assert.equal(label.querySelectorAll('small').length,1);
+  assert.match(label.textContent,/128K context · 16K output · Fallback capacity \(edit below\) · Tools/);assert.equal(label.querySelectorAll('strong').length,1);assert.equal(label.querySelectorAll('small').length,1);
   assert.doesNotMatch(label.textContent,/Model reference|Observed|Model ID|Context window:/);assert.equal(details.open,false);assert.equal(details.closest('label'),null);
   assert.match(details.querySelector('summary').getAttribute('aria-label'),/exact-model/);
   assert.match(details.textContent,/128,000 tokens · Model reference · Official model reference · Endpoint unconfirmed/);

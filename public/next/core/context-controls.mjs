@@ -210,11 +210,11 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
     '<label class="next-label">Safety headroom (tokens)<input class="next-field" type="text" inputmode="numeric" placeholder="Automatic" id="'+id+'-headroom"></label></div></details>',
     '<p id="'+id+'-saved" class="next-help"></p><p id="'+id+'-warnings" class="next-help"></p>',
     '</div><div id="'+id+'-result" class="next-context-result" hidden><p id="'+id+'-feedback" class="next-context-feedback next-help" role="status" aria-live="polite"></p>',
-    defaults?'':'<button type="button" id="'+id+'-stop" hidden>Stop compression</button>',
+    defaults?'':'<button type="button" id="'+id+'-compress-now">Compress now</button> <button type="button" id="'+id+'-stop" hidden>Stop compression</button>',
     '</div>',
   ].join('');
   const $=suffix=>mount.querySelector('#'+id+'-'+suffix);
-  const f={meter:$('meter'),gauge:$('gauge'),usage:$('usage'),meterBudget:$('meter-budget'),meterCompression:$('meter-compression'),budgetControls:$('budget-controls'),apiOptions:$('api-options'),autoRow:$('auto-row'),nativeReset:$('native-reset'),heading:$('heading'),toggle:$('toggle'),body:$('body'),summary:$('summary'),stop:$('stop'),preset:$('preset'),window:$('window'),windowLabel:$('window-label'),capacity:$('capacity'),budgetNote:$('budget-note'),auto:$('auto'),autoLabel:$('auto-label'),autoHelp:$('auto-help'),triggerLabel:$('trigger-label'),triggerHelp:$('trigger-help'),recentLabel:$('recent-label'),trigger:$('trigger'),recent:$('recent'),advanced:$('advanced'),reserve:$('reserve'),headroom:$('headroom'),saved:$('saved'),warnings:$('warnings'),feedback:$('feedback'),result:$('result')};
+  const f={meter:$('meter'),gauge:$('gauge'),usage:$('usage'),meterBudget:$('meter-budget'),meterCompression:$('meter-compression'),budgetControls:$('budget-controls'),apiOptions:$('api-options'),autoRow:$('auto-row'),nativeReset:$('native-reset'),heading:$('heading'),toggle:$('toggle'),body:$('body'),summary:$('summary'),compressNow:$('compress-now'),stop:$('stop'),preset:$('preset'),window:$('window'),windowLabel:$('window-label'),capacity:$('capacity'),budgetNote:$('budget-note'),auto:$('auto'),autoLabel:$('auto-label'),autoHelp:$('auto-help'),triggerLabel:$('trigger-label'),triggerHelp:$('trigger-help'),recentLabel:$('recent-label'),trigger:$('trigger'),recent:$('recent'),advanced:$('advanced'),reserve:$('reserve'),headroom:$('headroom'),saved:$('saved'),warnings:$('warnings'),feedback:$('feedback'),result:$('result')};
   // Most Chat models use the picker or their native context manager. When
   // an API endpoint has no verified context capacity, expose the existing
   // custom-window editor instead of trapping the user at the 192k fallback.
@@ -278,7 +278,7 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
     if(value.preset==='extended'&&!info.maxWindow)notes.push(info.defaultWindow?'The maximum is unavailable. This route will use its known default capacity.':'Resolve this model’s capacity before choosing Long context.');
     if(preview.estimated)notes.push('Estimated usable context: '+tokens(preview.usable)+' tokens after the runtime’s '+info.percent+'% allowance. Actual runtime usage can report a different window.');
     if(value.preset==='900k')notes.push('900k is a saved budget request for the same model, capped by this route’s capacity. Long context follows each model’s own maximum.');
-    if(editUnverifiedWindow&&value.preset==='model'&&!info.defaultWindow)notes.push('Provider capacity is unknown. No guessed compaction threshold is used; a confirmed context rejection can trigger a bounded recovery. Custom is an unverified working budget.');
+    if(editUnverifiedWindow&&value.preset==='model'&&!info.defaultWindow)notes.push('Provider capacity is unknown. No window ceiling is guessed; a rolling summary starts at 96,000 estimated tokens, and a confirmed context rejection can trigger a bounded recovery. Custom is an unverified working budget.');
     if(editUnverifiedWindow&&value.preset==='custom')notes.push('This is your working context setting for the next response, not a provider-confirmed maximum. The endpoint still enforces its actual capacity.');
     if(snapshot.contextOrigin==='legacy')notes.push('This older conversation did not record its context settings. Model default is selected for the next response.');
     if(snapshot.contextOrigin==='recorded')notes.push('The budget choice was recovered from this conversation’s recorded runtime context.');
@@ -335,11 +335,19 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
       f.saved.textContent=parts.join(' · ')||(target?'No context usage has been reported for this saved conversation.':'Usage appears after the first response.');
     }
     f.warnings.textContent=(current.warnings||[]).filter(item=>typeof item==='string').slice(0,8).join(' ');
+    if(f.compressNow){
+      const pending=operation?.pending===true;
+      const blocked=snapshot.loading===true||snapshot.busy===true||snapshot.readonly===true||automatic||!target||Boolean((target.reason||snapshot.reason));
+      f.compressNow.hidden=!target&&!operation?.message;
+      f.compressNow.disabled=pending||blocked;
+      f.compressNow.textContent=pending?'Compressing…':'Compress now';
+      f.compressNow.title=pending?'Compression in progress':blocked?(target?.reason||snapshot.reason||(automatic?nativeContextReason:'No saved conversation to compress.')):'Summarize older exchanges now with the selected model. Automatic compression still runs when the trigger is reached.';
+    }
     if(f.stop){
       f.stop.hidden=!operation?.pending;f.stop.disabled=Boolean(operation?.cancelPending||operation?.cancelRequested);f.stop.textContent=operation?.cancelRequested?'Stopping…':'Stop compression';
       f.feedback.textContent=operation?.message||'';f.feedback.dataset.error=String(operation?.error===true);
     }
-    f.result.hidden=!operation?.message;
+    f.result.hidden=!(operation?.message||f.compressNow&&!f.compressNow.hidden);
     f.heading.hidden=calculatedOnly||meterOnly&&!defaults&&!editUnverifiedWindow;
     f.body.hidden=calculatedOnly||meterOnly&&!defaults&&!editUnverifiedWindow||!expanded;
     f.toggle.disabled=calculatedOnly;
@@ -356,6 +364,14 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
   for(const input of [f.preset,f.auto])input.addEventListener('change',changed);
   for(const input of [f.window,f.trigger,f.recent,f.reserve,f.headroom])input.addEventListener('input',changed);
   mount.addEventListener('keydown',event=>{if(event.key==='Escape'&&!defaults){event.preventDefault();event.stopPropagation();setExpanded(false);}else if(event.key==='Enter'&&event.target?.matches?.('input[type="number"],input[type="text"]')){event.preventDefault();event.stopPropagation();}});
+  f.compressNow?.addEventListener('click',()=>{
+    if(destroyed||!f.compressNow||f.compressNow.hidden||f.compressNow.disabled)return;
+    if(api?.compress){const outcome=api.compress();if(outcome?.accepted===false&&outcome.reason){if(f.feedback){f.feedback.textContent=outcome.reason;f.feedback.dataset.error='true';f.result.hidden=false;draw();}return;}return;}
+    const reason=snapshot.loading?'Loading saved conversation…':snapshot.busy?'Wait for the current action to finish.':snapshot.readonly?'Restore this conversation before compressing it.':snapshot.target?.reason||snapshot.reason||(!snapshot.target?'Send a message to create a saved conversation first.':'');
+    if(reason||!snapshot.target){if(f.feedback){f.feedback.textContent=reason||'No saved conversation to compress.';f.feedback.dataset.error='true';f.result.hidden=false;draw();}return;}
+    if(info.automaticOnly){if(f.feedback){f.feedback.textContent=nativeContextReason;f.feedback.dataset.error='true';f.result.hidden=false;draw();}return;}
+    void compaction?.start({...snapshot.target});
+  });
   f.stop?.addEventListener('click',()=>{if(!f.stop.hidden&&!f.stop.disabled)void compaction?.stop(snapshot.target?.key);});
   load({});
   return {

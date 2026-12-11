@@ -1,7 +1,7 @@
 import { providerModelsForSave, mergeDiscoveredProviderModels, createProviderModelSelection, connectionDefaultModels, providerHeadersForSave, codexModelAccessDetails, codexModelSourceLabel, codexModelLifecycleLabel } from './connection-models.mjs';
 import { runtimeConnectionFeedback } from './composer-helpers.mjs';
 import {outputBudgetField,outputBudgetPatch} from './provider-output-settings.mjs';
-import { PROVIDER_PRESETS, getProviderPreset, isOpenRouterProvider, modelLimitDetails } from './provider-catalog.mjs';
+import { PROVIDER_PRESETS, getProviderPreset, isOpenRouterProvider, modelLimitDetails, modelUsesFallbackLimit } from './provider-catalog.mjs';
 export { providerModelsForSave, mergeDiscoveredProviderModels, createProviderModelSelection, connectionDefaultModels, providerHeadersForSave } from './connection-models.mjs';
 
 const escapeText = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -30,7 +30,7 @@ export function renderCodexCheckDetails(result = {}, { escape = escapeText } = {
 export function renderProviderModelRows(models, { escape = escapeText, selected = false } = {}) {
   return models.map(model => {
     const name = model.displayName || model.name || model.id, failure = model.lastFailure && model.lastFailure.scope !== 'request' ? model.lastFailure.message : '';
-    return `<label class="connection-model-row connection-model-list-row" title="${escape([model.id, limitSummary(model), failure].filter(Boolean).join(' · '))}"><input type="checkbox" data-model-id="${escape(model.id)}" aria-label="Use ${escape(name)}"${selected || model.selected ? ' checked' : ''}><span class="connection-model-identity"><strong>${escape(name)}</strong>${name !== model.id ? `<small>${escape(model.id)}</small>` : ''}</span><span class="connection-model-meta">${modelLimitDetails(model).map(([label,value]) => `<small>${escape(label)}: ${escape(value)}</small>`).join('')}${failure ? `<small class="connection-model-error" title="${escape(failure)}">Needs attention</small>` : model.supportsTools === true ? '<small>Tools</small>' : model.supportsTools === false ? '<small>No tools reported</small>' : ''}</span></label>`;
+    return `<label class="connection-model-row connection-model-list-row" title="${escape([model.id, limitSummary(model), failure].filter(Boolean).join(' · '))}"><input type="checkbox" data-model-id="${escape(model.id)}" aria-label="Use ${escape(name)}"${selected || model.selected ? ' checked' : ''}><span class="connection-model-identity"><strong>${escape(name)}</strong>${name !== model.id ? `<small>${escape(model.id)}</small>` : ''}</span><span class="connection-model-meta">${modelLimitDetails(model).map(([label,value]) => `<small>${escape(label)}: ${escape(value)}</small>`).join('')}${modelUsesFallbackLimit(model) ? '<small class="connection-model-fallback">Fallback capacity</small>' : ''}${failure ? `<small class="connection-model-error" title="${escape(failure)}">Needs attention</small>` : model.supportsTools === true ? '<small>Tools</small>' : model.supportsTools === false ? '<small>No tools reported</small>' : ''}</span></label>`;
   }).join('');
 }
 

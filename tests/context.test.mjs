@@ -60,14 +60,14 @@ test('unknown-capacity providers roll history without inventing a model context 
   assert.equal(snapshot.inputBudgetTokens, Infinity);
   assert.equal(snapshot.remainingTokens, null);
   assert.equal(snapshot.keepRecentTokens, 24000);
-  assert.equal(snapshot.compactAtTokens, null);
+  assert.equal(snapshot.compactAtTokens, 96000, 'unresolved models get a rolling trigger, not a guessed ceiling');
   assert.equal(snapshot.compactionTriggerSource, 'capacity-unresolved');
   assert.ok(snapshot.estimatedInputTokens > 192000);
-  assert.match(snapshot.warnings.join(' '), /No guessed compression threshold/);
+  assert.match(snapshot.warnings.join(' '), /rolling summary starts at 96,000/);
   const disabled = contextSnapshot({ options: { autoCompact:false } });
   assert.equal(disabled.autoCompact, false);
   assert.equal(disabled.inputBudgetTokens, Infinity);
-  assert.equal(disabled.warnings.some(w => /No guessed compression threshold/.test(w)), false);
+  assert.equal(disabled.warnings.some(w => /rolling summary starts/.test(w)), false);
   const explicit = contextSnapshot({ options: { compactAtTokens:4096, keepRecentTokens:512 } });
   assert.equal(explicit.compactAtTokens, 4096);
   assert.equal(explicit.compactionTriggerSource, 'user-configured');
@@ -158,7 +158,7 @@ for (const type of ['openai', 'anthropic', 'compatible']) test(`${type}: real se
   assert.equal(resumed.threadId, first.threadId); assert.equal(resumed.output, 'Verified workspace.'); assert.equal(resumed.context.compactionCount, 1); assert.equal(resumed.usage.total.totalTokens, 100); assert.match(JSON.stringify(requests.at(-1)), /RELAY CONTEXT CHECKPOINT/); assert.equal(restored.listProviders()[0].baseUrl, baseUrl);
 });
 
-test('unknown-capacity history is left intact until a provider rejects context, then recovers without replaying tools', async t => {
+test('unknown-capacity history above the rolling trigger compacts proactively, and rejection recovery still works without replaying tools', async t => {
   const { runtime, dataDir, requests } = await harness(t, 'compatible', { unknownWindow: true, rejectAtChars: 40000 });
   let actions = 0;
   const first = await runtime.runAgent({ cwd:dataDir, model:'context::selected-model', prompt:'Observe evidence once.',
@@ -168,8 +168,8 @@ test('unknown-capacity history is left intact until a provider rejects context, 
   assert.equal(first.context.windowSource, 'unresolved');
   assert.equal(first.context.inputBudgetTokens, Infinity);
   assert.equal(first.context.compactionTriggerSource, 'capacity-unresolved');
-  assert.equal(first.context.compactAtTokens, null);
-  assert.equal(first.context.compactionCount,0,'No maintenance compaction occurs without capacity pressure');
+  assert.equal(first.context.compactAtTokens, 96000);
+  assert.equal(first.context.compactionCount,0,'Below the rolling trigger, history is left intact');
   const after = await runtime.runAgent({cwd:dataDir,model:'context::selected-model',threadId:first.threadId,prompt:'Continue from the saved evidence.',dynamicTools:[observe],
     onToolCall:async()=>{throw Error('Completed actions must never replay after compaction.');} });
   assert.equal(after.output,'Verified workspace.');
