@@ -4,6 +4,7 @@ import { PROVIDER_PRESETS, getProviderPreset } from '../../provider-catalog.mjs'
 
 const PAGE=80;
 const accountModelRoutes=new Map([
+  ['google-account','/api/providers/gemini-account/models'],
   ['minimax-account','/api/providers/minimax-account/models'],
 ]);
 const idOf=model=>model?.value??model?.id??model?.model;

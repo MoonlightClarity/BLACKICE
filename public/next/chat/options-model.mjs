@@ -33,8 +33,8 @@ function unavailableAccountModel(status, route) {
 export function resolvedDefaultModel(status={}) {
   const saved=typeof status.defaultModel==='string'&&status.defaultModel.trim()&&status.defaultModel!=='default'?status.defaultModel.trim():null;
   const model=saved && reasoningModel(status, saved);
-  if (saved?.startsWith('google-account::') && retiredAccountModel(status, saved)) {
-    const label = 'Antigravity is no longer available. Choose a different default model.';
+  if (retiredAccountModel(status, saved)) {
+    const label = 'This default model provider has been retired. Choose a different default model.';
     return {id:saved, name:saved, label, available:false, availabilityReason:label};
   }
   if(missingApiModelConnection(status,saved))return {id:null,name:'',label:'Default API connection removed',available:false,connectionRemoved:true};

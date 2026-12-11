@@ -17,13 +17,14 @@ export function contextModelInfo(status={},selection='default'){
   const selected=selection==='default'?status.defaultModel:selection==='codex'?(status.codex?.defaultModel||status.codex?.models?.find(model=>model.isDefault)?.model||status.models?.find(model=>model.isDefault&&!String(model.id||model.model).includes('::'))?.model):selection;
   const id=typeof selected==='string'?selected:'';
   const model=[...(status.models||[]),...(status.codex?.models||[])].find(item=>(item.id||item.model)===id)||{};
-  const automaticOnly=model.providerId==='google-account'&&model.providerType==='subscription-cli'||model.providerType==='subscription-cli'&&model.providerId==='mistral-vibe'||!model.providerType&&id.startsWith('mistral-vibe::')&&!(status.providers||[]).some(provider=>provider.id==='mistral-vibe');
+  const isGoogleAccount=model.providerId==='google-account'&&model.providerType==='subscription-cli'||!model.providerType&&id.startsWith('google-account::')&&!(status.providers||[]).some(provider=>provider.id==='google-account');
+  const automaticOnly=isGoogleAccount||model.providerType==='subscription-cli'&&model.providerId==='mistral-vibe'||!model.providerType&&id.startsWith('mistral-vibe::')&&!(status.providers||[]).some(provider=>provider.id==='mistral-vibe');
   const native=automaticOnly||(id?!id.includes('::'):!String(selection).includes('::'));
   const defaultWindow=model.contextWindowSource==='user-configured'&&positive(model.contextWindowTokens)?model.contextWindowTokens:positive(model.runtimeDefaultContextWindowTokens)||positive(model.contextWindowTokens);
   const maxWindow=automaticOnly?null:native?positive(model.maxContextWindowTokens):defaultWindow;
   const percent=Number(model.effectiveContextWindowPercent);
   const provider=(status.providers||[]).find(item=>item.id===id.split('::')[0]);
-  return {id,native,automaticOnly,defaultWindow,maxWindow,percent:native&&!automaticOnly&&percent>0&&percent<=100?percent:null,
+  return {id,native,automaticOnly,supportsManualCompaction:!automaticOnly||isGoogleAccount,defaultWindow,maxWindow,percent:native&&!automaticOnly&&percent>0&&percent<=100?percent:null,
     outputLimit:automaticOnly?null:provider?.outputTokenPolicy==='provider-default'||provider?.outputTokenPolicy===undefined&&provider?.maxTokens===8192 ? positive(model.maxOutputTokens):Math.min(positive(model.maxOutputTokens)||Infinity,positive(provider?.maxTokens)||8192),
     source:model.contextWindowSource||(native&&defaultWindow?'runtime-reported':'unknown'),name:model.displayName||id||'Selected model'};
 }
@@ -337,11 +338,12 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
     f.warnings.textContent=(current.warnings||[]).filter(item=>typeof item==='string').slice(0,8).join(' ');
     if(f.compressNow){
       const pending=operation?.pending===true;
-      const blocked=snapshot.loading===true||snapshot.busy===true||snapshot.readonly===true||automatic||!target||Boolean((target.reason||snapshot.reason));
+      const compactDisabled=automatic&&!info.supportsManualCompaction;
+      const blocked=snapshot.loading===true||snapshot.busy===true||snapshot.readonly===true||compactDisabled||!target||Boolean((target.reason||snapshot.reason));
       f.compressNow.hidden=!target&&!operation?.message;
       f.compressNow.disabled=pending||blocked;
       f.compressNow.textContent=pending?'Compressing…':'Compress now';
-      f.compressNow.title=pending?'Compression in progress':blocked?(target?.reason||snapshot.reason||(automatic?nativeContextReason:'No saved conversation to compress.')):'Summarize older exchanges now with the selected model. Automatic compression still runs when the trigger is reached.';
+      f.compressNow.title=pending?'Compression in progress':blocked?(target?.reason||snapshot.reason||(compactDisabled?nativeContextReason:'No saved conversation to compress.')):(automatic&&info.supportsManualCompaction?'Compact this session in Antigravity now (/compact).':'Summarize older exchanges now with the selected model. Automatic compression still runs when the trigger is reached.');
     }
     if(f.stop){
       f.stop.hidden=!operation?.pending;f.stop.disabled=Boolean(operation?.cancelPending||operation?.cancelRequested);f.stop.textContent=operation?.cancelRequested?'Stopping…':'Stop compression';

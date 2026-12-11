@@ -249,17 +249,18 @@ test('missing API credentials remain diagnosed without enabling a connection or 
 
 const vibeProvider=extra=>({id:'mistral-vibe',name:'Mistral Vibe Code',type:'subscription-cli',installed:true,authenticated:false,available:false,models:[],...extra});
 
-test('cached Hydrogen variants never appear in the grouped picker or as a refreshable account',async t=>{
-  const rows=['low','medium','high','xhigh'].map(level=>model('google-account::gemini-4-hydrogen-'+level,
-    {providerType:'subscription-cli',displayName:'Gemini 4 Hydrogen ('+level+')'}));
-  const account={id:'google-account',name:'Antigravity',type:'subscription-cli',available:true,models:rows};
-  const f=fixture(t,{models:rows,selected:rows[0].id,subscriptionProviders:[account,vibeProvider()],
+test('Antigravity grouped families appear in the grouped picker and expose account refresh when listed',async t=>{
+  const hydrogen=model('google-account::gemini-4-hydrogen',
+    {providerType:'subscription-cli',displayName:'Gemini 4 Hydrogen',supportedReasoningEfforts:['low','medium','high','xhigh'],defaultReasoningEffort:'high',
+      reasoningAliases:['low','medium','high','xhigh'].map(level=>({id:'google-account::gemini-4-hydrogen-'+level,effort:level}))});
+  const account={id:'google-account',name:'Google Antigravity',type:'subscription-cli',available:true,models:[{id:'gemini-4-hydrogen',name:'Gemini 4 Hydrogen'}]};
+  const f=fixture(t,{models:[hydrogen],selected:hydrogen.id,subscriptionProviders:[account,vibeProvider()],
     api:assert.fail,onSetupProvider:assert.fail});
   await f.open();await f.query('Hydrogen');
-  assert.equal(f.rows().some(row=>row.dataset.modelValue.startsWith('google-account::')),false);
-  assert.equal(f.select.value,rows[0].id);
+  assert.equal(f.rows().some(row=>row.dataset.modelValue==='google-account::gemini-4-hydrogen'),true);
+  assert.equal(f.select.value,hydrogen.id);
   await f.query('');
-  assert.equal(f.panel().querySelector('[data-provider-id="google-account"]'),null);
+  assert.ok(f.panel().querySelector('[data-provider-id="google-account"]'));
   assert.equal(f.panel().querySelector('[data-model-setup-provider="mistral-vibe"]'),null);
   assert.deepEqual(f.changes,[]);
 });
@@ -379,18 +380,20 @@ test('provider fallback identity changes update grouping and an active provider-
 
 test('active native accounts and stored APIs refresh through their own catalog paths',async t=>{
   const calls=[];
-  const subscriptionProviders=[{id:'minimax-account',name:'MiniMax Code'},{id:'google-account',name:'Antigravity'}];
+  const subscriptionProviders=[{id:'minimax-account',name:'MiniMax Code'},{id:'google-account',name:'Google Antigravity'}];
   const f=fixture(t,{models:[model('google-account::gemini')],modelProviders:providers,subscriptionProviders,
     api:async(...args)=>{calls.push(args);return {models:[]};}});
   await f.open();
   const refresh=id=>f.panel().querySelectorAll('[data-provider-action="refresh"]').find(node=>node.dataset.providerId===id);
   assert.equal(refresh('minimax-account').getAttribute('aria-label'),'Refresh MiniMax Code');
   await refresh('minimax-account').dispatch('click',{},true);
-  assert.equal(refresh('google-account'),undefined);
+  assert.equal(refresh('google-account').getAttribute('aria-label'),'Refresh Google Antigravity');
+  await refresh('google-account').dispatch('click',{},true);
   await refresh('codex').dispatch('click',{},true);
   await refresh('alpha').dispatch('click',{},true);
   assert.deepEqual(calls,[
     ['/api/providers/minimax-account/models','POST',{}],
+    ['/api/providers/gemini-account/models','POST',{}],
     ['/api/codex/models?refresh=true','GET',undefined,{deadlineMs:120000}],
     ['/api/providers/alpha/models','POST',{refresh:true,pruneUnlisted:true,limit:1},{deadlineMs:120000}],
   ]);

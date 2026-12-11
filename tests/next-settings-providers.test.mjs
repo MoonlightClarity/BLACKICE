@@ -834,7 +834,7 @@ test('duplicate settings delivery does not prevent a provider visibility respons
   assert.equal(f.$('[data-provider-restore="gateway"]').textContent,'Restore');
 });
 
-test('MiniMax Code loads its catalog and retired Antigravity has no account controls',async t=>{
+test('MiniMax Code and Antigravity load their catalogs under Accounts',async t=>{
   const catalog=[],refresh=deferred();
   const f=await fixture(t,{wrapped:true,hook:async(call,state)=>{
     if(call.route==='/api/status')return {codex:state.codex,providers:state.providers,subscriptionProviders:catalog};
@@ -844,11 +844,16 @@ test('MiniMax Code loads its catalog and retired Antigravity has no account cont
       catalog.push({id:'minimax-account',name:'MiniMax Code',available:true,models});
       return {models,source:'MiniMax Code'};
     }
+    if(call.route==='/api/providers/gemini-account/models'){
+      const models=[{id:'gemini-4-neon',displayName:'Gemini 4 Neon'}];
+      catalog.push({id:'google-account',name:'Google Antigravity',available:true,models});
+      return {models,source:'Google Antigravity'};
+    }
   }});
   await f.click('#next-models-tab-accounts');
   const button=f.$('#next-provider-minimax-refresh'),agy=f.$('#next-provider-antigravity-refresh');
   assert.equal(button.textContent,'Refresh MiniMax Code models');
-  assert.equal(agy,null);
+  assert.equal(agy.textContent,'Refresh Antigravity models');
   assert.equal(f.calls.some(call=>call.route==='/api/providers/minimax-account/models'),false);
   const action=f.click(button);
   assert.equal(button.disabled,true);
@@ -856,10 +861,13 @@ test('MiniMax Code loads its catalog and retired Antigravity has no account cont
   assert.equal(button.disabled,false);
   assert.match(button.parentElement.parentElement.textContent,/Models: MiniMax model/);
   assert.equal(f.changed,1);
+  await f.click(agy);
+  assert.match(agy.parentElement.parentElement.textContent,/Models: Gemini 4 Neon/);
+  assert.equal(f.changed,2);
   assert.deepEqual(f.calls.filter(call=>call.route==='/api/providers/minimax-account/models').map(({method,body})=>[method,body]),[['POST',{}]]);
   f.panel.updateStatus({providers:[{id:'minimax-account',name:'Saved API'}],subscriptionProviders:catalog});
   assert.equal(button.disabled,true);assert.match(button.parentElement.parentElement.textContent,/saved API connection uses the ID minimax-account/);
-  await f.click(button);assert.equal(f.changed,1);
+  await f.click(button);assert.equal(f.changed,2);
 });
 
 test('MiniMax full permissions reflect the machine setting and persist only an explicit change',async t=>{

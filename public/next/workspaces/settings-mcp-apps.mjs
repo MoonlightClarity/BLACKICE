@@ -19,12 +19,14 @@ function accountGuide(app,serverUrl){
    +'<li>Under <strong>Advanced options → OAuth</strong>, leave the client ID, secret, metadata URL and callback host/port blank. Enter these space-separated scopes and choose <strong>Add server</strong> to open the browser.<p><code>'+fullScopes+'</code></p></li>'
    +'<li>Match the browser’s request code with the MiniMax Code request below, then choose <strong>Connect with full BLACKICE access</strong>. Keep MiniMax running. The browser returns authorization to <code>http://127.0.0.1:&lt;port&gt;/oauth/mcp/callback</code> on the computer running MiniMax.</li>';
  }
- const incoming='<section class="next-card"><h2>Use BLACKICE tools in '+app.name+'</h2><ol>'+setup
-  +'<li>In '+app.name+', ask it to call <code>blackice_direct_status</code> with a fresh nonce such as <code>setup-17</code>. Check that the tool result returns the same nonce and <code>available: true</code>.</li></ol></section>';
- if(app===accountApps.antigravity)return incoming;
- return incoming+'<section class="next-card"><h2>Use MiniMax Code models in BLACKICE</h2><ol><li>Install and sign in to the standalone MiniMax Code CLI (<code>mcode</code>) on this computer. The desktop app’s bundled <code>mcode-tools</code> serves the desktop app; BLACKICE uses the standalone CLI.</li>'
-  +'<li>Open <strong>Config → Models → Accounts</strong> and choose <strong>Refresh MiniMax Code models</strong>. Start a new BLACKICE chat and select a model from the MiniMax Code group.</li>'
-  +'<li>To skip MiniMax approval prompts in ordinary BLACKICE chats, enable <strong>Allow MiniMax Code full permissions</strong> under <strong>Config → Models → Accounts</strong>. Native deletion is a separate MiniMax profile setting that you enable manually. In MiniMax Code, turn on <strong>Settings → General → File deletion → Use native deletion</strong>, then confirm with <strong>Enable native deletion</strong>. New system commands can permanently delete files. MiniMax updates the model’s instructions on its next turn.</li>'
+ const native=app===accountApps.antigravity
+  ?'Install and sign in to the Google Antigravity CLI (<code>agy</code>) on this computer.'
+  :'Install and sign in to the standalone MiniMax Code CLI (<code>mcode</code>) on this computer. The desktop app’s bundled <code>mcode-tools</code> serves the desktop app; BLACKICE uses the standalone CLI.';
+ return '<section class="next-card"><h2>Use BLACKICE tools in '+app.name+'</h2><ol>'+setup
+  +'<li>In '+app.name+', ask it to call <code>blackice_direct_status</code> with a fresh nonce such as <code>setup-17</code>. Check that the tool result returns the same nonce and <code>available: true</code>.</li></ol></section>'
+  +'<section class="next-card"><h2>Use '+app.name+' models in BLACKICE</h2><ol><li>'+native+'</li>'
+  +'<li>Open <strong>Config → Models → Accounts</strong> and choose <strong>Refresh '+app.name+' models</strong>. Start a new BLACKICE chat and select a model from the '+app.name+' group.</li>'
+  +(app===accountApps.minimax?'<li>To skip MiniMax approval prompts in ordinary BLACKICE chats, enable <strong>Allow MiniMax Code full permissions</strong> under <strong>Config → Models → Accounts</strong>. Native deletion is a separate MiniMax profile setting that you enable manually. In MiniMax Code, turn on <strong>Settings → General → File deletion → Use native deletion</strong>, then confirm with <strong>Enable native deletion</strong>. New system commands can permanently delete files. MiniMax updates the model’s instructions on its next turn.</li>':'')
   +'<li>Ask the model to find <code>README.md</code> in your working folder and return its path. A completed search verifies a model turn. If the account reports a quota limit, retry after the reset.</li></ol></section>';
 }
 

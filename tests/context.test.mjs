@@ -485,3 +485,54 @@ test('steering across an automatic checkpoint reaches the next model step withou
  assertPairs(saved.messages);assertPairs(saved.transcript);
  assert.ok(events.some(e=>e.context?.compactionState==='compacted'));
 });
+
+test('multi-chunk compaction fits tight windows with rolling checkpoint overhead and recovers model-reference rejections', async t => {
+  const tight = await harness(t, 'compatible', { unknownWindow: true });
+  const continuity = await tight.runtime.runAgent({
+    cwd: tight.dataDir,
+    model: 'context::selected-model',
+    prompt: 'Continue with long history.',
+    context: { preset: 'custom', windowTokens: 4096, autoCompact: true, keepRecentTokens: 256, outputReserveTokens: 512, headroomTokens: 256 },
+    dynamicTools: [observe],
+    onToolCall: async () => ({ success: true, contentItems: [{ type: 'inputText', text: 'Observed once.' }] }),
+    continuity: { text: 'Earlier verified milestone.\n' + 'chunk-evidence '.repeat(1200), transcriptPath: path.join(tight.dataDir, 'hist.txt') },
+  });
+  assert.equal(continuity.output, 'Verified workspace.');
+  const summaryRequests = tight.requests.filter(body => JSON.stringify(body).includes('Create a concise continuity checkpoint'));
+  assert.ok(summaryRequests.length >= 2);
+  for (const body of summaryRequests) {
+    assert.ok(estimateContextTokens(body) + body.max_tokens + 256 <= 4096);
+  }
+
+  const ref = await harness(t, 'compatible', {
+    unknownWindow: true,
+    rejectAtChars: 2000,
+    maxContextRejections: 1,
+    contextErrorMessage: 'input is too long for this backend model-reference tier',
+  });
+  await ref.runtime.saveProvider({
+    id: 'context',
+    type: 'compatible',
+    baseUrl: ref.baseUrl,
+    apiKey: 'private-context-key',
+    models: [{ id: 'selected-model', contextWindowTokens: 128000, contextWindowSource: 'model-reference' }],
+  });
+  const first = await ref.runtime.runAgent({
+    cwd: ref.dataDir,
+    model: 'context::selected-model',
+    prompt: 'Observe large data.',
+    context: { preset: 'model', autoCompact: true, keepRecentTokens: 256 },
+    dynamicTools: [observe],
+    onToolCall: async () => ({ success: true, contentItems: [{ type: 'inputText', text: 'chunk-evidence '.repeat(200) }] }),
+  });
+  const recovered = await ref.runtime.runAgent({
+    cwd: ref.dataDir,
+    model: 'context::selected-model',
+    threadId: first.threadId,
+    prompt: 'Continue after rejection recovery.',
+    dynamicTools: [observe],
+    onToolCall: async () => { throw Error('Do not replay completed tool call'); },
+  });
+  assert.equal(recovered.output, 'Verified workspace.');
+  assert.ok(recovered.context.compactionCount >= 1);
+});
