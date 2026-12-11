@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.153",
+  "version": "2.40.154",
   "publish": true,
-  "appFingerprint": "9b29e907744f991c25d0f2fbb8d8f517439d685a2810361193d9c5763b288106",
-  "sourceTestReceipt": "verification/windows-2.40.153.json",
+  "appFingerprint": "6dab392694df1a4ebc97b6106896ce63450e374a0032e98367a58cb2c4f4ea7e",
+  "sourceTestReceipt": "verification/windows-2.40.154.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.153",
-    "reviewedAppFingerprint": "9b29e907744f991c25d0f2fbb8d8f517439d685a2810361193d9c5763b288106",
+    "reviewedVersion": "2.40.154",
+    "reviewedAppFingerprint": "6dab392694df1a4ebc97b6106896ce63450e374a0032e98367a58cb2c4f4ea7e",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Candidate includes the 2.40.152 release lineage (9d996b3d acknowledged accepted-development tip 15d9927a as included; publisher run at 9d996b3d succeeded) plus the 2.40.153 oversized-checkpoint compaction fix (4225fcb0). Full source suite passed on this commit; receipt bound to fingerprint 9b29e907744f991c25d0f2fbb8d8f517439d685a2810361193d9c5763b288106. Local lineage inspector flags the known accepted-ref ancestry warning inherited from the 2.40.152 lineage."
+    "note": "Candidate includes the 2.40.153 release lineage through dc7a7b47 (2.40.153 source-test receipt and release request; publisher run 48811297326 succeeded) plus the 2.40.154 Goal-turn catalog-drift fix (118770b1), its one-time receipt-workflow commits (f98b271d, eb6f7a4b, a0b6f9e2), and the AGENTS.md gate-purpose clarification (c0c4cc30). Full Windows source suite passed on a0b6f9e2 via the one-time receipt workflow (run 48854788778: 12,864 passed, 0 failed, 0 required skipped, fingerprint 6dab392694df1a4ebc97b6106896ce63450e374a0032e98367a58cb2c4f4ea7e); receipt bound to that fingerprint and source index. Earlier receipt attempts failed only on unrelated flakes (active-task-policy-engine lock identity; task-external-context JSON race) and a harness ripgrep omission, each passing standalone; four prior runs are recorded in the task history. Local lineage inspector flags the known accepted-ref ancestry warning inherited from the 2.40.152 lineage."
   }
 }
