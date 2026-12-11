@@ -172,3 +172,22 @@ test('failed metadata saves emit no change receipt or revision and later commits
  assert.equal(receipts.length,1);assert.equal(archive.status().metadataRevision,1);assert.equal(await readFile(stateFile,'utf8'),before);assert.equal(archive.list()[0].title,'Committed shared title');
  failRename=false;const archived=await archive.setState('turn-0','archived');assert.deepEqual(archived,{rootId:'turn-0',state:'archived',title:'Committed shared title',updatedAt:archived.updatedAt,lifecycleToken:archived.lifecycleToken,revision:2});assert.match(archived.lifecycleToken,/^[0-9a-f-]{36}$/);assert.deepEqual(receipts.at(-1),archived);assert.equal(archive.status().metadataRevision,2);
 });
+
+test('conversation organization supports metadata above the former 8 MiB limit and compacts observedTargetInventory on retirement',async t=>{
+ const dataDir=await mkdtemp(path.join(tmpdir(),'blackice-conversation-scale-')),archives=[];
+ t.after(async()=>{for(const item of archives)await item.close();await rm(dataDir,{recursive:true,force:true});});
+ const engine=new Engine(),archive=await new ConversationArchive({dataDir,engine}).init();archives.push(archive);
+ const first=turn('turn-0'),second=turn('turn-1');second.taskId='turn-1';engine.runs.set(first.id,first);engine.runs.set(second.id,second);
+ await archive.capture(first);await archive.capture(second);
+ const inventory=tag=>({version:1,goalId:tag,scope:'scope',items:[{key:'k-'+tag,filler:'x'.repeat(5*1024*1024)}],overflow:false});
+ await archive.changeState(first.id,{goal:{id:'g0',status:'paused',objective:'Paused goal',observedTargetInventory:inventory('g0')}});
+ await archive.changeState(second.id,{goal:{id:'g1',status:'active',objective:'Active goal',observedTargetInventory:inventory('g1')}});
+ assert.ok(Buffer.byteLength(await readFile(archive.stateFile,'utf8'))>8*1024*1024,'fixture exceeds the old 8 MiB cap');
+ await archive.close();
+ const reopened=await new ConversationArchive({dataDir,engine:new Engine()}).init();archives.push(reopened);
+ assert.equal(reopened.status().healthy,true);assert.equal(reopened.status().recoveryRequired,false);
+ await reopened.archiveSelected([{id:first.id,runId:first.id}]);
+ assert.equal(reopened.states[first.id].state,'archived');assert.equal(reopened.states[first.id].goal.id,'g0');
+ assert.equal(Object.hasOwn(reopened.states[first.id].goal,'observedTargetInventory'),false);
+ assert.equal(Object.hasOwn(reopened.states[second.id].goal,'observedTargetInventory'),true);
+});
