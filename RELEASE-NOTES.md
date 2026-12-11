@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.152 - Non-GPT context compaction works end to end
+
+- Unknown-capacity API models now compact proactively at a rolling 96,000-token trigger instead of waiting for a provider rejection; recognized models keep their 80%-of-usable-budget trigger. No guessed context ceiling is imposed.
+- Missing model limits are filled from the provider's own authenticated catalog, then from a published OpenRouter reference (exact ID or unique bare-ID suffix) and persisted on warm-up, so compaction no longer depends on a fallback for gateways that publish limits.
+- Fallback capacities from another catalog are visibly marked and user-editable per model in Settings; editing stores a user-configured value that discovery never overwrites.
+- The Chat context panel exposes a working Compress now action (previously unreachable), and manual compaction can establish a synthetic origin for legacy/imported threads that never recorded one. Automatic compaction fires in ensureContext when the trigger is reached; saved transcripts and tool pairs are preserved, completed tools never replay.
+
 ## BLACKICE 2.40.151 - Crash-resilient Windows upgrade and desktop restart
 
 - Stage a source-bound upgrade controller and its independent recovery helper outside the BLACKICE installation before requesting shutdown. The bootstrap registers an on-demand elevated controller task without a recurrence or delayed installer rerun.
