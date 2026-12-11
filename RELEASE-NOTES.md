@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.153 - Oversized context checkpoints no longer abort compaction
+
+- Fixed automatic and manual context compaction failing with "The context checkpoint exceeded its bounded summary budget. Original messages were kept." when the summary model returned a checkpoint larger than the requested budget: an over-budget checkpoint is now deterministically trimmed to fit head-and-tail-first, model-condensed when it still needs more room, and accepted instead of rejecting the whole compaction.
+- The existing safeguards are unchanged: a summary that does not actually shrink the conversation, or that cannot fit beside the retained current request, still fails safely with the original messages kept.
+
 ## BLACKICE 2.40.152 - Non-GPT context compaction works end to end
 
 - Unknown-capacity API models now compact proactively at a rolling 96,000-token trigger instead of waiting for a provider rejection; recognized models keep their 80%-of-usable-budget trigger. No guessed context ceiling is imposed.

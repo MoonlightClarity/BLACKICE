@@ -327,8 +327,8 @@ test('exact current anchors with insufficient capacity reject before requesting 
   assert.deepEqual(saved.totalUsage, before.totalUsage);
 });
 
-for (const mode of ['incomplete', 'oversized', 'nonreducing']) test(mode + ' summary preserves the whole checkpoint tuple and measured usage', async t => {
-  const f = await fixture(t, { incomplete: mode === 'incomplete', summary: mode === 'oversized' ? 'x'.repeat(10000) : mode === 'nonreducing' ? 'x'.repeat(1000) : 'Incomplete summary.',
+for (const mode of ['incomplete', 'nonreducing']) test(mode + ' summary preserves the whole checkpoint tuple and measured usage', async t => {
+  const f = await fixture(t, { incomplete: mode === 'incomplete', summary: mode === 'nonreducing' ? 'x'.repeat(1000) : 'Incomplete summary.',
     ...(mode === 'nonreducing' ? { evidence: 'observed evidence '.repeat(20) } : {}) });
   const first = await f.runtime.runAgent(f.options), before = await f.runtime.readThread(first.threadId);
   await assert.rejects(f.runtime.compactThread(first.threadId), { code: mode === 'incomplete' ? 'CONTEXT_SUMMARY_FAILED' : 'CONTEXT_SUMMARY_INEFFECTIVE' });
@@ -337,6 +337,44 @@ for (const mode of ['incomplete', 'oversized', 'nonreducing']) test(mode + ' sum
   assert.deepEqual(saved.transcript, before.transcript);
   assert.ok(mode === 'incomplete' ? f.counters.summaries > 1 && f.counters.summaries <= 4 : f.counters.summaries === 1);
   assert.equal(saved.totalUsage.totalTokens, before.totalUsage.totalTokens + 25 * f.counters.summaries);
+});
+
+// Regression: "Apply to Jobs" compaction died with CONTEXT_SUMMARY_INEFFECTIVE
+// because the model overshot the requested checkpoint size. An oversized
+// summary must now be condensed/trimmed to the budget and compaction must
+// succeed, instead of rejecting with "Original messages were kept."
+test('oversized summary is condensed to budget and compaction succeeds', async t => {
+  const f = await fixture(t, { summary: 'x'.repeat(10000) });
+  const first = await f.runtime.runAgent(f.options), before = await f.runtime.readThread(first.threadId);
+  const result = await f.runtime.compactThread(first.threadId);
+  assert.equal(result.compacted, true, 'oversized checkpoint no longer aborts compaction');
+  const saved = await f.runtime.readThread(first.threadId);
+  const checkpoint = saved.compactions[saved.compactions.length - 1];
+  assert.ok(checkpoint, 'a checkpoint was recorded');
+  assert.ok(checkpoint.summary.length < 10000, 'summary was bounded down from the oversized reply');
+  assert.ok(saved.messages.some(m => typeof m.content === 'string' && m.content.includes('[RELAY CONTEXT CHECKPOINT')), 'replacement history carries the checkpoint');
+  assert.ok(saved.messages.length < before.messages.length, 'history actually shrank');
+  assert.ok(f.counters.summaries >= 1);
+  assert.equal(saved.totalUsage.totalTokens, before.totalUsage.totalTokens + 25 * f.counters.summaries);
+});
+
+test('oversized summary that cannot be condensed is deterministically trimmed and still compacts', async t => {
+  const f = await fixture(t, { summary: 'y'.repeat(10000) });
+  // Every condense attempt reports incomplete, forcing the bounded-trim path.
+  const original = f.runtime.modelResponse.bind(f.runtime);
+  f.runtime.modelResponse = async (state, config, parent) => {
+    const answer = await original(state, config, parent);
+    const promptText = JSON.stringify(state.record?.messages || '');
+    if (promptText.includes('Condense the checkpoint below')) return { ...answer, incomplete: true };
+    return answer;
+  };
+  const first = await f.runtime.runAgent(f.options);
+  const result = await f.runtime.compactThread(first.threadId);
+  assert.equal(result.compacted, true, 'trim fallback still completes compaction');
+  const saved = await f.runtime.readThread(first.threadId);
+  const checkpoint = saved.compactions[saved.compactions.length - 1];
+  assert.ok(checkpoint.summary.length < 10000);
+  assert.match(checkpoint.summary, /condensed to fit the checkpoint budget/);
 });
 
 for (const mode of ['valid', 'nonreducing', 'throwing']) test('post-summary cancellation wins before checkpoint persistence: ' + mode, async t => {
