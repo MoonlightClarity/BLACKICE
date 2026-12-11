@@ -1,4 +1,5 @@
 import { replyTarget, running, runText } from '../chat/model.mjs';
+import { reasoningModel } from '../../reasoning-model.mjs';
 
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value)?value:{};
 const positive=value=>Number.isSafeInteger(value)&&value>0?value:null;
@@ -10,13 +11,15 @@ const compactionStates=new Set(['running','compacted','skipped','failed']);
 const bounds={outputReserveTokens:[256,Number.MAX_SAFE_INTEGER],headroomTokens:[128,Number.MAX_SAFE_INTEGER],compactAtTokens:[256,Number.MAX_SAFE_INTEGER],keepRecentTokens:[256,Number.MAX_SAFE_INTEGER]};
 const fieldLabels={outputReserveTokens:'Output reserve',headroomTokens:'Safety headroom',compactAtTokens:'Compression trigger',keepRecentTokens:'Recent context to keep'};
 const nativeContextReason='The native client manages context automatically. Manual compression and custom context settings are unavailable; saved history is preserved.';
+const antigravityContextReason='Google Antigravity manages context automatically and supports manual session compaction via /compact.';
 const unsupportedNativeContext=value=>value.preset!=='model'||value.autoCompact!==true||Object.keys(bounds).some(key=>value[key]!==undefined);
 
 /** The catalog describes capacity; a recorded context snapshot describes one turn. */
 export function contextModelInfo(status={},selection='default'){
   const selected=selection==='default'?status.defaultModel:selection==='codex'?(status.codex?.defaultModel||status.codex?.models?.find(model=>model.isDefault)?.model||status.models?.find(model=>model.isDefault&&!String(model.id||model.model).includes('::'))?.model):selection;
-  const id=typeof selected==='string'?selected:'';
-  const model=[...(status.models||[]),...(status.codex?.models||[])].find(item=>(item.id||item.model)===id)||{};
+  const rawId=typeof selected==='string'?selected:'';
+  const model=reasoningModel(status,rawId)||status.codex?.models?.find(item=>(item.id||item.model)===rawId)||{};
+  const id=model.id||model.model||rawId;
   const isGoogleAccount=model.providerId==='google-account'&&model.providerType==='subscription-cli'||!model.providerType&&id.startsWith('google-account::')&&!(status.providers||[]).some(provider=>provider.id==='google-account');
   const automaticOnly=isGoogleAccount||model.providerType==='subscription-cli'&&model.providerId==='mistral-vibe'||!model.providerType&&id.startsWith('mistral-vibe::')&&!(status.providers||[]).some(provider=>provider.id==='mistral-vibe');
   const native=automaticOnly||(id?!id.includes('::'):!String(selection).includes('::'));
@@ -150,7 +153,7 @@ function receiptText(receipt){
   if(receipt.compacted===false)return receipt.reason||'There are no older complete exchanges to compress.';
   const checkpoint=receipt.checkpoint||receipt;
   const before=positive(checkpoint.beforeTokens),after=positive(checkpoint.afterTokens);
-  return 'Context compressed'+(before&&after?' · estimated '+tokens(before)+' → '+tokens(after)+' tokens':receipt.method==='codex-native'?' by Codex':'')+'.';
+  return 'Context compressed'+(before&&after?' · estimated '+tokens(before)+' → '+tokens(after)+' tokens':receipt.method==='codex-native'?' by Codex':receipt.method==='antigravity-acp-compact'?' by Antigravity':'')+'.';
 }
 
 /** Requests/results stay scoped to the saved node even while another chat opens. */
@@ -271,9 +274,9 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
     }
     f.windowLabel.hidden=value.preset!=='custom';
     f.summary.textContent=(value.preset==='extended'?'Long context':value.preset==='custom'?'Custom':value.preset==='900k'?'Legacy 900k':'Model default')+' · '+compactTokens(preview.window)+' tokens'+(dirty?(defaults?' · unsaved default':' · next response'):'');
-    if(automatic)f.summary.textContent='Native automatic context · '+(info.source==='account-catalog'?'catalog limit ':'')+compactTokens(info.defaultWindow)+' tokens'+(unsupported?' · unsupported draft retained':'');
+    if(automatic)f.summary.textContent='Native automatic context · '+(info.source==='account-catalog'?'catalog limit ':'')+(info.defaultWindow?compactTokens(info.defaultWindow)+' tokens':'reports during turn')+(unsupported?' · unsupported draft retained':'');
     f.capacity.textContent=info.name+' · Default capacity: '+tokens(info.defaultWindow)+' tokens · Maximum: '+tokens(info.maxWindow)+' tokens'+(info.source==='model-reference'?' · published model reference':info.source==='user-configured'?' · user configured':'');
-    if(automatic)f.capacity.textContent=info.name+' · '+(info.source==='account-catalog'?'Catalog context limit: ':'CLI-reported context: ')+tokens(info.defaultWindow)+' tokens.'+(info.source==='account-catalog'?' Native automatic management determines the working window.':'');
+    if(automatic)f.capacity.textContent=info.name+' · '+(info.defaultWindow?(info.source==='account-catalog'?'Catalog context limit: ':'CLI-reported context: ')+tokens(info.defaultWindow)+' tokens.':'Runtime context capacity is reported during turns.')+(info.source==='account-catalog'?' Native automatic management determines the working window.':'');
     const notes=[];
     if(preview.capped)notes.push('Requested '+tokens(preview.requested)+' tokens; this route caps the budget at '+tokens(preview.window)+'.');
     if(value.preset==='extended'&&!info.maxWindow)notes.push(info.defaultWindow?'The maximum is unavailable. This route will use its known default capacity.':'Resolve this model’s capacity before choosing Long context.');
@@ -287,14 +290,15 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
     if(inputBudget!==null&&inputBudget<256)notes.push('Output reserve and safety headroom leave too little input space. Adjust them in Advanced budgets.');
     else if(inputBudget!==null&&value.compactAtTokens>inputBudget)notes.push('The saved trigger exceeds the estimated input allowance of '+tokens(inputBudget)+' tokens. Lower it before using this budget.');
     if(automatic){
+      const reason=info.supportsManualCompaction?antigravityContextReason:nativeContextReason;
       const retained=[value.preset!=='model'?'Preset: '+value.preset:'',value.windowTokens?'Custom budget: '+tokens(value.windowTokens):'',!value.autoCompact?'Automatic compression: off':'',...Object.keys(bounds).filter(key=>value[key]!==undefined).map(key=>fieldLabels[key]+': '+String(value[key]))].filter(Boolean);
-      notes.splice(0,notes.length,nativeContextReason,...(unsupported?['Unsupported draft retained: '+retained.join(' · ')+'. Use native automatic context to clear these settings explicitly.']:[]));
+      notes.splice(0,notes.length,reason,...(unsupported?['Unsupported draft retained: '+retained.join(' · ')+'. Use native automatic context to clear these settings explicitly.']:[]));
     }
     f.budgetNote.textContent=notes.join(' ');
     f.budgetControls.hidden=automatic&&!unsupported;f.apiOptions.hidden=automatic;f.autoRow.hidden=automatic||automaticCompaction;f.advanced.hidden=automatic;
     f.nativeReset.hidden=!unsupported;f.nativeReset.disabled=busy||snapshot.readonly===true;
     f.autoLabel.textContent=automatic?'Native automatic context management':defaults?'Automatically compress saved history when needed':info.native?'Compress imported saved history automatically':'Automatically compress conversation context';
-    f.autoHelp.textContent=automatic?nativeContextReason:defaults?'For API models, this also enables automatic summaries. Codex continues to manage its own automatic compaction.':info.native?'Codex manages automatic compaction during native turns. This option controls BLACKICE’s compression when saved history is restored.':'BLACKICE summarizes older exchanges near the input budget and keeps recent context. Compression uses the selected model; saved messages remain available.';
+    f.autoHelp.textContent=automatic?(info.supportsManualCompaction?antigravityContextReason:nativeContextReason):defaults?'For API models, this also enables automatic summaries. Codex continues to manage its own automatic compaction.':info.native?'Codex manages automatic compaction during native turns. This option controls BLACKICE’s compression when saved history is restored.':'BLACKICE summarizes older exchanges near the input budget and keeps recent context. Compression uses the selected model; saved messages remain available.';
     f.triggerLabel.textContent=automatic?'Native automatic context management':info.native?'Requested Codex compaction trigger (tokens)':'BLACKICE summary trigger (tokens)';
     f.triggerHelp.textContent=automatic?'Custom compression thresholds are unavailable for this native connection.':info.native?'Blank uses the runtime’s calculated default for the selected budget. Codex may compact earlier.':'Blank uses BLACKICE’s calculated summary threshold for this input budget.';
     f.recentLabel.hidden=info.native;
@@ -305,7 +309,7 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
       const reading=composerContextReading(current,value,info,savedInfo,snapshot.loading===true);
       if(f.usage.textContent!==reading.usage)f.usage.textContent=reading.usage;
       if(f.meterBudget.textContent!==reading.budget)f.meterBudget.textContent=reading.budget;
-      if(calculatedOnly&&!reading.budget&&info.source==='unknown')f.meterBudget.textContent='Model context capacity unavailable';
+      if(calculatedOnly&&!reading.budget&&info.source==='unknown')f.meterBudget.textContent=info.automaticOnly?'Native automatic context':'Model context capacity unavailable';
       f.meterBudget.hidden=!(reading.budget||calculatedOnly&&info.source==='unknown');
       f.meter.title=reading.reported==null?'':'Last reported input: '+reading.reported.toLocaleString('en-US')+' tokens';
       f.gauge.hidden=reading.used===null||reading.limit===null;
@@ -371,7 +375,8 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
     if(api?.compress){const outcome=api.compress();if(outcome?.accepted===false&&outcome.reason){if(f.feedback){f.feedback.textContent=outcome.reason;f.feedback.dataset.error='true';f.result.hidden=false;draw();}return;}return;}
     const reason=snapshot.loading?'Loading saved conversation…':snapshot.busy?'Wait for the current action to finish.':snapshot.readonly?'Restore this conversation before compressing it.':snapshot.target?.reason||snapshot.reason||(!snapshot.target?'Send a message to create a saved conversation first.':'');
     if(reason||!snapshot.target){if(f.feedback){f.feedback.textContent=reason||'No saved conversation to compress.';f.feedback.dataset.error='true';f.result.hidden=false;draw();}return;}
-    if(info.automaticOnly){if(f.feedback){f.feedback.textContent=nativeContextReason;f.feedback.dataset.error='true';f.result.hidden=false;draw();}return;}
+    const targetInfo=contextModelInfo(snapshot.status||{},snapshot.target?.model||snapshot.model||'default');
+    if(targetInfo.automaticOnly&&!targetInfo.supportsManualCompaction){if(f.feedback){f.feedback.textContent=nativeContextReason;f.feedback.dataset.error='true';f.result.hidden=false;draw();}return;}
     void compaction?.start({...snapshot.target});
   });
   f.stop?.addEventListener('click',()=>{if(!f.stop.hidden&&!f.stop.disabled)void compaction?.stop(snapshot.target?.key);});
@@ -409,7 +414,8 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
     compress(){
       if(destroyed||!compaction)return{accepted:false,reason:'Context compression is unavailable.'};
       if(compaction.state(snapshot.target?.key)?.pending)return{accepted:true,pending:true};
-      if(contextModelInfo(snapshot.status||{},snapshot.target?.model||snapshot.model||'default').automaticOnly)return{accepted:false,reason:nativeContextReason};
+      const targetInfo=contextModelInfo(snapshot.status||{},snapshot.target?.model||snapshot.model||'default');
+      if(targetInfo.automaticOnly&&!targetInfo.supportsManualCompaction)return{accepted:false,reason:nativeContextReason};
       const reason=snapshot.loading?'Loading saved conversation…':snapshot.busy?'Wait for the current action to finish.':snapshot.readonly?'Restore this conversation before compressing it.':snapshot.target?.reason||snapshot.reason||(!snapshot.target?'Send a message to create a saved conversation first.':'');
       if(reason)return{accepted:false,reason};
       void compaction.start({...snapshot.target});return{accepted:true};

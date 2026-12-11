@@ -1057,3 +1057,24 @@ test('invalid optional numeric drafts remain visible and invalid after refresh',
   assert.equal(restored.$('#fixture-context-preset').value,'extended');
   assert.throws(()=>restored.control.read(),/Compression trigger must be a whole token count/);
 });
+
+test('Antigravity shows Native automatic context before reporting runtime usage, preserves alias context, and allows Compress now', async t => {
+  const f=controls(t,{meterOnly:true,automaticCompaction:true,calculatedOnly:true});
+  const agyId='google-account::gemini-4-hydrogen', agyAlias='google-account::gemini-4-hydrogen-high';
+  const status={...info(),subscriptionProviders:[{id:'google-account',name:'Google Antigravity',type:'subscription-cli',available:true}],models:[
+    ...info().models,
+    {id:agyId,model:agyId,providerId:'google-account',providerType:'subscription-cli',displayName:'Gemini 4 Hydrogen',available:true,
+      reasoningAliases:[{id:agyAlias,effort:'high'}]},
+  ]};
+  f.control.update({status,model:agyId});
+  assert.equal(f.$('#fixture-context-meter-budget').textContent,'Native automatic context');
+  const savedTarget={key:'agy:agent',runId:'agy',nodeId:'agent',model:agyAlias,reason:''};
+  f.control.update({status,model:agyId,target:savedTarget,contextStatus:{measuredInputTokens:2400,estimatedInputTokens:2400,nativeObservedWindowTokens:1048576,effectiveWindowTokens:1048576,inputBudgetTokens:1032192,nativeWindowBasis:'runtime-usage',remainingIsEstimate:false}});
+  assert.match(f.$('#fixture-context-usage').textContent,/2,400 tokens measured/);
+  assert.equal(f.$('#fixture-context-meter-budget').textContent,'1,032,192-token input budget');
+  assert.equal(f.$('#fixture-context-compress-now').disabled,false);
+  assert.equal(f.control.compress().accepted,true);
+  await tick();
+  assert.equal(f.calls.length,1);
+  assert.equal(f.calls[0][0],'/api/runs/agy/compact');
+});
