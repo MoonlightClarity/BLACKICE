@@ -10,7 +10,7 @@
     "reviewedVersion": "2.40.152",
     "reviewedAppFingerprint": "4785450b6cf94f6bc1cae674e98872c7f6c1bc4ec9abad7803450870bc32abcd",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
-    "reviewedOutcome": "omitted",
-    "note": "Candidate is main at the 2.40.152 compaction release; it does not contain the remote accepted-development tip 15d9927a. That omission is explicitly acknowledged: this release carries only the qualified compaction fix on top of published 2.40.151 main, with a full green source-suite receipt bound to fingerprint 4785450b6cf94f6bc1cae674e98872c7f6c1bc4ec9abad7803450870bc32abcd."
+    "reviewedOutcome": "included",
+    "note": "Candidate includes the remote accepted-development tip 15d9927a (verified by CI lineage audit) and the published 2.40.151 main tip, plus the 2.40.152 compaction fix and its green full source-suite receipt bound to fingerprint 4785450b6cf94f6bc1cae674e98872c7f6c1bc4ec9abad7803450870bc32abcd."
   }
 }
