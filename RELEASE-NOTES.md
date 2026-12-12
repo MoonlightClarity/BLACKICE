@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.157 - Recover Antigravity empty end_turn tool aborts and offline MCP unavailability errors
+
+- Fixed `"Google Antigravity ended without a complete answer (end_turn)."` observed on Claude Sonnet 5.5 and Gemini 4 Hydrogen: when Antigravity CLI (`agy acp`) terminates a turn early with `stopReason: 'end_turn'` and no final text after a built-in Antigravity tool permission is rejected (`reject_once`) or after owned BLACKICE MCP tools run with only pre-tool commentary, `runGoogleAgent` now automatically recovers in-session via shared `emptyAcpTurnRecoveryPrompt` in `lib/account-acp-protocol.mjs`, strengthened `antigravityToolInstructions`, and replaces cryptic `(end_turn)` failures with clear diagnostic errors via `formatAcpIncompleteError` across `lib/google-account-chat.mjs` and `lib/minimax-account.mjs`.
+- Fixed `RemoteAvailabilityResponder` in `lib/remote-availability.mjs` returning `401 Unauthorized` (`"The existing BLACKICE access token is unavailable or expired..."`) during transitional `starting` and `closing` states (causing MCP clients to surface `"Unauthorized: rejected by transport"` across restarts); unauthenticated/unrecognized requests during `starting` or `closing` now return HTTP `503` with `Retry-After: 3` and the lifecycle state message, while offline `closed`/`unreachable` `401` challenges clearly report the host state and distinguish missing vs expired credentials.
+- Added unit tests across `tests/account-acp-protocol.test.mjs`, `tests/google-account.test.mjs`, and `tests/remote-availability.test.mjs`, and verified live in-session recovery with `claude-sonnet-5-5-low` and `gemini-4-hydrogen-low`.
+
 ## BLACKICE 2.40.156 - Native optional Goal continuations, reduced per-turn token bloat, and Antigravity integration
 
 - Enabled optional in-session `goalThreadContinuation` across native accounts (`google-account` / Antigravity and `minimax-account`) via shared `resolveAccountFinalReview` in `lib/account-acp-protocol.mjs` and across standard `codex` runs in `lib/engine.mjs`, so active Goal turns continue work inside one live session instead of stopping early and re-dispatching new turns.

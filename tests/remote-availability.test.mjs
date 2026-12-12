@@ -675,3 +675,26 @@ test('availability accepts the canonical HTTPS authority and explicit default po
     }
   } finally { await other.close(); }
 });
+
+test('starting or closing availability responder returns 503 instead of 401 on unauthenticated probes, and offline 401 explains host state', async t => {
+  const f = await fixture(t, { presence: () => true });
+  for (const state of ['starting', 'closing']) {
+    f.responder.configure(app({ state, target: null }));
+    for (const Authorization of [undefined, 'Bearer blackice_at_' + 'z'.repeat(43)]) {
+      const r = await send(f.port, call('blackice_direct_status'), { headers: { Authorization } });
+      assert.equal(r.status, 503);
+      assert.equal(r.headers['retry-after'], '3');
+      assert.equal(r.body.state, state);
+      assert.equal(r.body.code, 'BLACKICE_' + state.toUpperCase());
+      assert.match(r.body.error, state === 'starting' ? /BLACKICE is starting/ : /BLACKICE is closing/);
+    }
+  }
+  const offline = await fixture(t, { presence: () => false });
+  const anon = await send(offline.port, call('blackice_direct_status'), { headers: { Authorization: undefined } });
+  assert.equal(anon.status, 401);
+  assert.match(anon.body.error, /BLACKICE is closed/);
+  assert.doesNotMatch(anon.body.error, /existing BLACKICE access token is unavailable/);
+  const expired = await send(offline.port, call('blackice_direct_status'), { headers: { Authorization: 'Bearer blackice_at_' + 'z'.repeat(43) } });
+  assert.equal(expired.status, 401);
+  assert.match(expired.body.error, /BLACKICE is closed.*unavailable or expired/);
+});

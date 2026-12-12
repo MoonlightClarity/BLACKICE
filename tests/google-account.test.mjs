@@ -301,3 +301,61 @@ test('Antigravity supports optional in-session continuation and honors isStillAd
   assert.equal(superseded.output, 'Step 1 done.');
   assert.ok(events.some(e => e.type === 'host.final-review' && e.reviewDecision === 'superseded'));
 });
+
+test('Antigravity recovers in-session when built-in tool rejection or pre-tool commentary yields empty end_turn', async t => {
+  let promptCount = 0;
+  const open = async ({ onRequest }) => new FakeAcpConnection(async (method, params, conn) => {
+    if (method === 'initialize') return { protocolVersion: 1, agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } } };
+    if (method === 'session/new') return { sessionId: sessionUuid, configOptions: [{ id: 'model', type: 'select', currentValue: 'gemini-4-neon', options: [{ value: 'gemini-4-neon' }] }] };
+    if (method === 'session/prompt') {
+      promptCount++;
+      if (promptCount === 1) {
+        const decision = await onRequest('session/request_permission', {
+          sessionId: sessionUuid,
+          toolCall: { name: 'run_command', title: 'Run shell' },
+          options: [{ optionId: 'allow', kind: 'allow_once' }, { optionId: 'reject', kind: 'reject_once' }],
+        });
+        assert.equal(decision.outcome.optionId, 'reject');
+        return { stopReason: 'end_turn', usage: { input_tokens: 100, output_tokens: 10, total_tokens: 110 } };
+      }
+      if (promptCount === 2) {
+        assert.match(params.prompt[0].text, /run_command/);
+        conn.emit('notification', { method: 'session/update', params: { sessionId: sessionUuid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Working via MCP...' } } } });
+        conn.emit('notification', { method: 'session/update', params: { sessionId: sessionUuid, update: { sessionUpdate: 'tool_call', name: 'call_mcp_tool' } } });
+        return { stopReason: 'end_turn', usage: { input_tokens: 120, output_tokens: 20, total_tokens: 140 } };
+      }
+      assert.match(params.prompt[0].text, /interim commentary/);
+      conn.emit('notification', { method: 'session/update', params: { sessionId: sessionUuid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Recovered final answer.' } } } });
+      return { stopReason: 'end_turn', usage: { input_tokens: 140, output_tokens: 30, total_tokens: 170 } };
+    }
+    throw Error('Unexpected method: ' + method);
+  });
+
+  const result = await runGoogleAgent({
+    model: 'gemini-4-neon',
+    cwd: process.cwd(),
+    prompt: 'Inspect workspace.',
+    dynamicTools: [{ name: 'relay_workspace', description: 'List files', inputSchema: { type: 'object', properties: { action: { type: 'string' } } } }],
+    onToolCall: async () => ({ success: true, contentItems: [{ type: 'inputText', text: 'ok' }] }),
+  }, { open, catalog: SAMPLE_CATALOG });
+  assert.equal(promptCount, 3);
+  assert.equal(result.output, 'Recovered final answer.');
+
+  const failingOpen = async ({ onRequest }) => new FakeAcpConnection(async (method) => {
+    if (method === 'initialize') return { protocolVersion: 1, agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } } };
+    if (method === 'session/new') return { sessionId: sessionUuid, configOptions: [{ id: 'model', type: 'select', currentValue: 'gemini-4-neon', options: [{ value: 'gemini-4-neon' }] }] };
+    if (method === 'session/prompt') {
+      await onRequest('session/request_permission', {
+        sessionId: sessionUuid,
+        toolCall: { name: 'find_by_name', title: 'Find files' },
+        options: [{ optionId: 'reject', kind: 'reject_once' }],
+      });
+      return { stopReason: 'end_turn', usage: { input_tokens: 100, output_tokens: 10, total_tokens: 110 } };
+    }
+    throw Error('Unexpected method: ' + method);
+  });
+  await assert.rejects(
+    runGoogleAgent({ model: 'gemini-4-neon', cwd: process.cwd(), prompt: 'Always fails.' }, { open: failingOpen, catalog: SAMPLE_CATALOG }),
+    err => /find_by_name/.test(err.message) && !/\(end_turn\)/.test(err.message),
+  );
+});

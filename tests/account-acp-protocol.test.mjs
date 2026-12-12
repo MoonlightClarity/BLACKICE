@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough, Writable } from 'node:stream';
-import { AccountAcpConnection } from '../lib/account-acp-protocol.mjs';
+import {
+  AccountAcpConnection,
+  emptyAcpTurnRecoveryPrompt,
+  formatAcpIncompleteError,
+} from '../lib/account-acp-protocol.mjs';
 
 async function peer(t) {
   const requests = [];
@@ -94,4 +98,25 @@ test('an unrecognized method and malformed RPC fields cannot become a diagnostic
   assert.equal(failure.rpcCode, undefined);
   assert.match(failure.message, /ACP request failed/);
   assert.doesNotMatch(failure.message, /PRIVATE/);
+});
+
+test('ACP empty-turn recovery prompts and incomplete-turn error messages explain the cause clearly', () => {
+  const rejectedPrompt = emptyAcpTurnRecoveryPrompt({ rejectedTools: ['run_command', 'run_command'] });
+  assert.match(rejectedPrompt, /run_command/);
+  assert.match(rejectedPrompt, /disabled in BLACKICE/);
+
+  const ownedPrompt = emptyAcpTurnRecoveryPrompt({ ownedTools: ['blackice_relay_workspace_123'] });
+  assert.match(ownedPrompt, /blackice_relay_workspace_123/);
+
+  const commentaryPrompt = emptyAcpTurnRecoveryPrompt({ hadCommentary: true });
+  assert.match(commentaryPrompt, /interim commentary/);
+  assert.equal(emptyAcpTurnRecoveryPrompt({}), null);
+
+  assert.match(formatAcpIncompleteError('Google Antigravity', { stopReason: 'cancelled' }), /complete answer \(cancelled\)/);
+  const rejectedError = formatAcpIncompleteError('Google Antigravity', { stopReason: 'end_turn', rejectedTools: ['view_file'] });
+  assert.match(rejectedError, /view_file/);
+  assert.doesNotMatch(rejectedError, /\(end_turn\)/);
+  const emptyError = formatAcpIncompleteError('Google Antigravity', { stopReason: 'end_turn', hasOutput: false });
+  assert.match(emptyError, /without returning any response text/);
+  assert.doesNotMatch(emptyError, /\(end_turn\)/);
 });
