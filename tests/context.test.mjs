@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CodexRuntime } from '../lib/codex.mjs';
-import { normalizeContextOptions, contextSnapshot, estimateContextTokens, splitContext, summarySource, reportedWindowFromError, contextTextChunks } from '../lib/context.mjs';
+import { normalizeContextOptions, contextSnapshot, estimateContextTokens, splitContext, summarySource, reportedWindowFromError, contextTextChunks, DEFAULT_MODEL_AUTO_COMPACT_MAX_TOKENS } from '../lib/context.mjs';
 import { ProviderRuntime } from '../lib/providers.mjs';
 import { renderContextStatus, renderContextFields } from '../public/context-ui.mjs';
 
@@ -535,4 +535,14 @@ test('multi-chunk compaction fits tight windows with rolling checkpoint overhead
   });
   assert.equal(recovered.output, 'Verified workspace.');
   assert.ok(recovered.context.compactionCount >= 1);
+});
+
+test('huge-window model default preset caps auto-compaction trigger while explicit presets retain full scaling', () => {
+  const modelDefault = contextSnapshot({ options: { preset: 'model' }, modelWindowTokens: 1048576, modelWindowSource: 'provider-reported' });
+  assert.equal(modelDefault.compactAtTokens, DEFAULT_MODEL_AUTO_COMPACT_MAX_TOKENS);
+  assert.equal(modelDefault.compactionTriggerSource, 'model-window');
+  const explicit900k = contextSnapshot({ options: { preset: '900k' }, modelWindowTokens: 1048576, modelWindowSource: 'provider-reported' });
+  assert.equal(explicit900k.compactAtTokens, Math.floor(explicit900k.inputBudgetTokens * 0.8));
+  const explicitTrigger = contextSnapshot({ options: { preset: 'model', compactAtTokens: 500000 }, modelWindowTokens: 1048576, modelWindowSource: 'provider-reported' });
+  assert.equal(explicitTrigger.compactAtTokens, 500000);
 });

@@ -1770,3 +1770,44 @@ for(const type of ['openai','anthropic','compatible'])test(type+': host delivers
  assert.equal(saved.hostReviewFeedback.length,1);assert.equal(saved.hostReviewFeedback[0].authority,'none');
  assert.equal(saved.hostReviewFeedback[0].callId,deliveries[0].call.callId);
 });
+
+for (const type of ['openai', 'anthropic', 'compatible']) {
+  test(`${type}: only the most recent tool screenshot is retained on outgoing wire requests while history stays intact`, async t => {
+    const f = await harness(t, (_request, response, step) => {
+      const toolCall = id => type === 'openai'
+        ? { status: 'completed', output: [{ type: 'function_call', call_id: id, name: 'relay_observe', arguments: '{"target":"page"}' }] }
+        : type === 'anthropic'
+          ? { stop_reason: 'tool_use', content: [{ type: 'tool_use', id, name: 'relay_observe', input: { target: 'page' } }] }
+          : { choices: [{ index: 0, finish_reason: 'tool_calls', message: { role: 'assistant', content: null, tool_calls: [{ id, type: 'function', function: { name: 'relay_observe', arguments: '{"target":"page"}' } }] } }] };
+      const done = type === 'openai'
+        ? { status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Done.' }] }] }
+        : type === 'anthropic'
+          ? { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Done.' }] }
+          : { choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: 'Done.' } }] };
+      json(response, step <= 2 ? toolCall(`shot-${step}`) : done);
+    });
+    await f.runtime.saveProvider({ id: 'shots', type, baseUrl: f.baseUrl, apiKey: 'fixture-key', models: ['vision-model'] });
+    let count = 0;
+    const result = await f.runtime.runAgent({
+      cwd: f.cwd,
+      prompt: 'Take two screenshots then finish.',
+      model: 'shots::vision-model',
+      dynamicTools: [tool],
+      onToolCall: async () => {
+        count++;
+        const tag = count === 1 ? 'FIRST_SCREENSHOT_BYTES' : 'SECOND_SCREENSHOT_BYTES';
+        return { success: true, contentItems: [{ type: 'inputText', text: `Shot ${count}` }, { type: 'inputImage', imageUrl: `data:image/png;base64,${tag}` }] };
+      },
+    });
+    assert.equal(result.output, 'Done.');
+    assert.equal(f.requests.length, 3);
+    const secondBody = JSON.stringify(f.requests[1].body);
+    assert.ok(secondBody.includes('FIRST_SCREENSHOT_BYTES'));
+    const thirdBody = JSON.stringify(f.requests[2].body);
+    assert.ok(!thirdBody.includes('FIRST_SCREENSHOT_BYTES'), 'stale tool screenshot must be pruned from outgoing wire requests');
+    assert.ok(thirdBody.includes('SECOND_SCREENSHOT_BYTES'), 'latest tool screenshot must remain available');
+    assert.ok(thirdBody.includes('Historical screenshot omitted'));
+    const saved = await f.runtime.readThread(result.threadId);
+    assert.ok(JSON.stringify(saved.messages).includes('FIRST_SCREENSHOT_BYTES'), 'durable history remains preserved');
+  });
+}

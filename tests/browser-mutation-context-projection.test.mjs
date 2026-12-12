@@ -279,3 +279,62 @@ test('all browser projections preserve exact pointer and dialog observations aft
     assert(original.contentItems[0].text.includes('secret-code'),action);
   }
 });
+
+test('frames with forms, semanticRecords, validation and adaptive budget still compact browser mutations', async t => {
+  const store = await fixture(t, { visibleResultBudgetBytes: 96 * 1024, forcePageBytes: 64 * 1024 });
+  const richPage = page({
+    frames: [
+      {
+        ...page().frames[0],
+        forms: [{ id: 'f1', fields: Array.from({ length: 40 }, (_, i) => ({ name: 'field-' + i, label: 'Label '.repeat(20) })) }],
+        semanticRecords: Array.from({ length: 40 }, (_, i) => ({ id: 'sem-' + i, text: 'Semantic record '.repeat(15) })),
+        validation: { messages: Array.from({ length: 20 }, (_, i) => 'Validation entry ' + i + ' '.repeat(60)) },
+      },
+      { frame: 'child-1', url: 'https://example.test/child', elements: [], text: '' },
+    ],
+  });
+  const original = result(richPage);
+  const compact = await store.archiveResult({ name: 'relay_browser', arguments: { action: 'click', tabId: richPage.tabId } }, original);
+  const parsed = parse(compact);
+  assert.equal(parsed.externalContext, true);
+  assert.equal(parsed.observationProjection.partial, true);
+  assert.ok(parsed.observationProjection.archivedFields.includes('frames[].forms'));
+  assert.ok(parsed.observationProjection.archivedFields.includes('frames[].semanticRecords'));
+  assert.ok(parsed.observationProjection.archivedFields.includes('frames[].validation'));
+  assert(Buffer.byteLength(compact.contentItems[0].text, 'utf8') <= 12000);
+});
+
+test('oversized take_ownership tab inventories and relay_batch results compact while preserving archives', async t => {
+  const store = await fixture(t, { visibleResultBudgetBytes: 96 * 1024, forcePageBytes: 64 * 1024 });
+  const bigEffects = { uncertain: true, sources: [{ sourceOwner: { taskId: 'old' }, operations: Array.from({ length: 120 }, (_, i) => ({ operationId: 'op-' + i, action: 'click', state: 'unknown' })) }] };
+  const ownershipPayload = {
+    browser: 'relay',
+    tabId: 'tab-1',
+    tabs: Array.from({ length: 4 }, (_, i) => ({ tabId: 'tab-' + i, url: 'https://example.test/' + i, title: 'Tab ' + i, inheritedEffects: bigEffects })),
+    ownershipReceipt: { action: 'take_ownership', tabId: 'tab-1', adoption: { eligible: true, inheritedEffects: bigEffects } },
+  };
+  const compactedOwner = await store.archiveResult({ name: 'relay_browser', arguments: { action: 'take_ownership', tabId: 'tab-1' } }, result(ownershipPayload));
+  const ownerView = parse(compactedOwner);
+  assert.equal(ownerView.externalContext, true);
+  assert.equal(ownerView.observationProjection.archivedTabCount, 4);
+  assert.equal(ownerView.tabs[0].inheritedEffects.operationCount, 120);
+  assert.equal(ownerView.ownershipReceipt.adoption.inheritedEffects.operationCount, 120);
+  assert(Buffer.byteLength(compactedOwner.contentItems[0].text, 'utf8') <= 12000);
+  assert.deepEqual(JSON.parse(await completeArchive(store, ownerView.reference)), ownershipPayload);
+
+  const batchPayload = {
+    steps: [
+      { id: 'c1', tool: 'relay_browser', action: 'click', callId: 'call-1', success: true, data: { text: 'big '.repeat(8000), ok: true } },
+      { id: 's1', tool: 'relay_page', action: 'inspect', callId: 'call-2', success: true, data: { text: 'page '.repeat(8000), ok: true } },
+    ],
+    remaining: [],
+    completed: true,
+  };
+  const compactedBatch = await store.archiveResult({ name: 'relay_batch', arguments: { steps: [] } }, result(batchPayload));
+  const batchView = parse(compactedBatch);
+  assert.equal(batchView.externalContext, true);
+  assert.equal(batchView.steps.length, 2);
+  assert.equal(batchView.steps[0].dataOmittedForContextBudget, true);
+  assert(Buffer.byteLength(compactedBatch.contentItems[0].text, 'utf8') <= 12000);
+  assert.deepEqual(JSON.parse(await completeArchive(store, batchView.reference)), batchPayload);
+});

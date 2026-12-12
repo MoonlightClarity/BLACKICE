@@ -2,6 +2,14 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.160 - Public release with model context efficiency, screenshot pruning, and browser payload compaction
+
+This release eliminates extreme token bloat and step latency in long agent loops (especially on large-window models such as Muse Ember):
+
+- Cap default model auto-compaction trigger at `128,000` tokens in `contextSnapshot()` when no explicit `compactAtTokens` override is configured, preventing 1M-window models from accumulating 300k–943k+ input tokens per turn before compacting.
+- Prune historical tool-returned screenshots (`"Images returned by the preceding tool calls:"`) from provider request payloads via `pruneHistoricalToolImages()`, keeping only the latest screenshot while preserving stored conversation history and user-attached images across compatible, OpenAI, and Anthropic protocols.
+- Compact oversized browser DOM mutation/navigation snapshots (`forms`, `semanticRecords`, `validation`, `observation`), tab ownership receipts (`inheritedEffects`), and `relay_batch` tool outputs in `TaskExternalContextStore`, including `relay_page` payloads.
+
 ## BLACKICE 2.40.159 - Public release with Antigravity recovery, Goal continuation, and availability fixes
 
 - Includes all changes from 2.40.156–2.40.158 and qualifies the `2.40.159` Windows public release candidate:
