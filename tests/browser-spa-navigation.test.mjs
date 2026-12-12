@@ -83,6 +83,6 @@ test('contained Electron handles 1x1 sr-only checkboxes, >18k-node LinkedIn comp
   const code = await new Promise((resolve, reject) => { child.once('exit', resolve); child.once('error', reject); }).finally(() => clearTimeout(timer));
   const result = JSON.parse(await readFile(path.join(out, 'result.json'), 'utf8').catch(e => { throw new Error(e.message + '\n' + log); }));
   assert.equal(code, 0, result.error || log);
-  assert.equal(result.checks.length, 6);
+  assert.equal(result.checks.length, 7);
   t.diagnostic(JSON.stringify(result));
 });

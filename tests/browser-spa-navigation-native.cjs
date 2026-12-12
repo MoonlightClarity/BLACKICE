@@ -162,6 +162,21 @@ async function run() {
     assert.equal(await evaluate('window.shadowClicked'), true);
     checks.push('Open Shadow-DOM dialog button clicked via semantic locator');
 
+    // 8. Scoped viewport text tracks scrolled nested containers even when documentElement overflow is maxed.
+    await evaluate(`
+      document.body.innerHTML = '<div style="height:calc(100vh + 20px)"><div id="feed-pane" style="height:80vh;overflow-y:auto;border:1px solid #333">' +
+        Array.from({length: 40}, (_, i) => '<div style="height:80px">Card Row ' + i + '</div>').join('') +
+        '</div></div>';
+      window.scrollTo(0, 100);
+    `);
+    const scrollRes = await perform({ action: 'scroll', tabId: tab.id, direction: 'down', amount: 1200 });
+    assert.ok(scrollRes.receipt?.scrollDiagnostic?.afterY > 0 && scrollRes.receipt?.scrollTarget?.source === 'visible-scroll-ancestor', 'Expected scroll fallthrough to nested feed pane: ' + JSON.stringify(scrollRes.receipt));
+    const vpSnap = await perform({ action: 'snapshot', tabId: tab.id, scope: 'viewport' });
+    const vpText = vpSnap.frames[0].text || '';
+    assert.ok(!vpText.includes('Card Row 0'), 'Viewport-scoped text must not stay stuck at Card Row 0');
+    assert.ok(/Card Row (1[5-9]|2[0-9])/.test(vpText), 'Viewport-scoped text should include scrolled visible cards: ' + vpText.slice(0, 180));
+    checks.push('Viewport-scoped snapshot text tracks nested SPA scroll position');
+
     server.close();
     await driver.close();
     finish();

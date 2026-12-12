@@ -254,7 +254,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   let editedField;
   let state = globalThis[key];
   if (!state || state.document !== document || state.prefix !== prefix) state = globalThis[key] = { document, prefix, documentId: Math.random().toString(36).slice(2), elements: new Map(), identities: new Map(), descriptors: new WeakMap(), ids: new WeakMap(), next: 0 };
-  const items = [], text = []; let scanned = 0, truncated = false, visibleControlsUnderHiddenAncestor = 0;
+  const items = [], text = [], requestedScope = snapshotOptions?.scope || 'all'; let scanned = 0, truncated = false, visibleControlsUnderHiddenAncestor = 0;
   // Closed native disclosures may retain descendant layout boxes. Only the
   // first summary subtree is rendered until details.open becomes true.
   const hiddenByClosedDetails = element => {
@@ -309,7 +309,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   const collectText = node => {
     if (contextual && (++textScanned > 16000 || textChars >= 22000)) { truncated = true; return; }
     const value = normalized(node.textContent); if (!value) return;
-    if (!contextual) { if (!query || value.toLowerCase().includes(needle)) textDestination.push(value); return; }
+    if (!contextual) { if ((!query || value.toLowerCase().includes(needle)) && nodeInTextScope(node)) textDestination.push(value); return; }
     const index = textIndex++;
     const matching = value.toLowerCase().includes(needle);
     if (matching && matches < 12) {
@@ -514,6 +514,18 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
     }
     return null;
   };
+  const nodeInTextScope = node => {
+    if (requestedScope === 'all') return true;
+    const targetEl = node?.nodeType === 1 ? node : node?.parentElement;
+    if (!targetEl) return false;
+    if (requestedScope === 'dialog') return dialogContext(targetEl)?.state === 'within-dialog' || Boolean(containingRegion(targetEl));
+    if (requestedScope === 'main') return Boolean(targetEl.closest?.('main,[role="main"]')) || dialogContext(targetEl)?.state === 'within-dialog' || Boolean(containingRegion(targetEl));
+    if (requestedScope === 'viewport') {
+      const b = targetEl.getBoundingClientRect?.();
+      return Boolean(b && b.right > 0 && b.bottom > 0 && b.left < innerWidth && b.top < innerHeight && (b.width > 0 || b.height > 0));
+    }
+    return true;
+  };
   const visited = new Set(), priorityText = new Map();
   function walk(root, hiddenAncestor = false, passageEligible = true, readOwnText = true) {
     const includeText = query && !readContext && passageEligible && !items.length && !matchedPassage && passageNodes < 16000;
@@ -585,7 +597,6 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
         const matches = !query || `${label} ${value ?? ''}`.toLowerCase().includes(needle)
           || (fieldContext && Object.values(fieldContext).some(part => part.toLowerCase().includes(needle)))
           || (typeof el.type === 'string' && el.type.toLowerCase().includes(needle)) || (scrollable && /scroll|region/.test(needle));
-        const requestedScope = snapshotOptions?.scope || 'all';
         const dContext = matches ? dialogContext(el) : null;
         const interactionRegion = matches ? containingRegion(el) : null;
         const scopeOk = !matches || requestedScope === 'all'
@@ -733,7 +744,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   let outputText = joinedText.slice(0, 22000), textPage, renderedMatch;
   if (outputText.length < joinedText.length) truncated = true;
   const needsPage = pageRequest && (pageRequest.after !== null || truncated);
-  if (observeRenderedText && (needsPage || query && !outputText.toLowerCase().includes(needle))) {
+  if (observeRenderedText && (pageRequest?.after != null || requestedScope === 'all') && (needsPage || query && !outputText.toLowerCase().includes(needle))) {
     const native = observeRenderedText(document.documentElement, query, pageRequest?.after ?? 0, readContext);
     if (native) {
       outputText = native.text;
@@ -762,7 +773,10 @@ async function smoothPageScroll(target, top, left, inspectDiagnostics) {
   let destination = target, scrollTarget;
   const rootExtent = axis === 'y' ? target?.scrollHeight - target?.clientHeight
     : axis === 'x' ? target?.scrollWidth - target?.clientWidth : 0;
-  if (axis && target === root && Number.isFinite(rootExtent) && rootExtent <= 1
+  const rootPos = axis === 'y' ? target?.scrollTop : axis === 'x' ? target?.scrollLeft : 0;
+  const rootDelta = axis === 'y' ? top : left;
+  const rootAvailable = Number.isFinite(rootExtent) && Number.isFinite(rootPos) ? (rootDelta > 0 ? rootExtent - rootPos : rootPos) : 0;
+  if (axis && target === root && Number.isFinite(rootExtent) && (rootExtent <= 1 || rootAvailable <= 0.5)
       && typeof doc?.elementFromPoint === 'function') {
     const view = doc.defaultView || globalThis;
     const x = view.innerWidth / 2, y = view.innerHeight / 2;

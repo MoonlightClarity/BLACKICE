@@ -302,3 +302,58 @@ test('automatic form retry never replays uncertain input, changed documents, or 
   if(variant==='unknown')assert.equal(unpack(result).status,'unknown-effect');
  }
 });
+
+test('same-ref checkable controls survive dynamic label/context changes without domId/domName',async t=>{
+ const f=fixture(t,{
+  initial:[
+   unit('consent','Agree','input','checkbox','checkbox',{checked:false,fieldContext:{precedingText:'Original question'}}),
+  ],
+  after:({action,key,elements})=>{
+   if(action==='click'&&key==='consent'){elements[0].name='Agree (Selected)';elements[0].fieldContext={precedingText:'Expanded question'};}
+  },
+ });
+ const r1=await f.run([{ref:'consent',checked:true}]);
+ assert.equal(r1.success,true,JSON.stringify(unpack(r1)));
+ assert.deepEqual(unpack(r1).fields.map(x=>x.status),['verified']);
+});
+
+test('domName radio groups rebind cleanly across ref rotations while rejecting ambiguous duplicates',async()=>{
+ let tick=0;
+ const radios=[
+  {ref:'r-yes',name:'Yes',tag:'input',type:'radio',role:'radio',formId:'f',disabled:false,checked:false,fieldContext:{domName:'auth'}},
+  {ref:'r-no',name:'No',tag:'input',type:'radio',role:'radio',formId:'f',disabled:false,checked:false,fieldContext:{domName:'auth'}},
+  {ref:'follow',name:'Sponsor',tag:'input',type:'text',role:'textbox',formId:'f',disabled:false,value:'',fieldContext:{domName:'sponsor'}},
+ ];
+ const browserCall=async req=>{
+  if(req.action==='click'){const hit=radios.find(r=>r.ref+':'+tick===req.ref||r.ref===req.ref);hit.checked=true;tick++;}
+  if(req.action==='fill'){const hit=radios.find(r=>r.ref+':'+tick===req.ref||r.ref===req.ref);hit.value=req.text;tick++;}
+  return {success:true,contentItems:[{type:'inputText',text:JSON.stringify({tabId:args.tabId,url:args.expectedUrl,documentId:args.expectedDocumentId,
+   frames:[{frame:'main',url:args.expectedUrl,elements:radios.map(r=>({...r,ref:tick?`${r.ref}:${tick}`:r.ref}))}],
+   ...(req.action!=='snapshot'?{actionDispatched:true,inputDispatched:true,receipt:req.action==='click'?{clicked:true}:{filled:true}}:{})})}]};
+ };
+ const ok=await executeBrowserForm({...args,fields:[{ref:'follow',text:'Yes'},{ref:'r-yes',checked:true}]},{browserCall});
+ assert.equal(ok.success,true,JSON.stringify(unpack(ok)));
+});
+
+test('verified upload whose dropzone unmounts file input without submit still completes remaining fields',async t=>{
+ const f=fixture(t,{after:({key,elements})=>{
+  if(key==='upload')elements.splice(elements.findIndex(e=>e.ref==='upload'),1);
+ }});
+ const result=await f.run([{ref:'upload',paths:['C:\\docs\\resume.pdf']},{ref:'name',text:'Applicant'}]);
+ assert.equal(result.success,true,JSON.stringify(unpack(result)));
+ assert.deepEqual(unpack(result).fields.map(x=>x.status),['verified','verified']);
+});
+
+test('form options match trimmed whitespace uniquely and expose availableOptions on mismatch',async t=>{
+ const f=fixture(t,{custom:true,initial:[
+  unit('region','Region','select','select-one','combobox',{value:'',options:[{label:'Remote (US)',value:'r'},{label:'Hybrid',value:'h'}]}),
+ ]});
+ const badSelect=await f.run([{ref:'region',option:'Remote'}]);
+ assert.equal(badSelect.code,'FORM_OPTION_UNAVAILABLE');
+ assert.deepEqual(unpack(badSelect).stopped.availableOptions,['Remote (US)','Hybrid']);
+ const badCombo=await f.run([{ref:'combo',option:'Canada'}]);
+ assert.equal(badCombo.code,'FORM_OPTION_UNAVAILABLE');
+ assert.deepEqual(unpack(badCombo).stopped.availableOptions,['Remote']);
+ const trimmed=await f.run([{ref:'region',option:'  Remote   (US) '},{ref:'combo',option:' Remote '}]);
+ assert.equal(trimmed.success,true,JSON.stringify(unpack(trimmed)));
+});
