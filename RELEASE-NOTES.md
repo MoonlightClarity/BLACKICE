@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.159 - Public release with Antigravity recovery, Goal continuation, and availability fixes
+
+- Includes all changes from 2.40.156–2.40.158 and qualifies the `2.40.159` Windows public release candidate:
+  - Google Antigravity integration (`google-account` model picker, reasoning tiers, ACP `/compact`), optional in-session Goal continuation across native accounts and standard Codex runs, deterministic non-browser tool error recovery, `noProgressTurns` backoff, and slimmer Goal prompts (`2.40.156`).
+  - Automatic in-session recovery and clearer error diagnostics when Antigravity CLI (`agy acp`) terminates an `end_turn` early after built-in tool permission rejection or pre-tool commentary (`2.40.157`).
+  - `RemoteAvailabilityResponder` v8 returning HTTP `503` with `Retry-After: 3` during `starting`/`closing` transitions and clearer offline `401` diagnostics instead of triggering `"Unauthorized: rejected by transport"` on restarts (`2.40.157`–`2.40.158`).
+
 ## BLACKICE 2.40.158 - Bump RemoteAvailabilityResponder version to deploy v8 responder across restarts
 
 - Bumped `REMOTE_AVAILABILITY_VERSION` to `8` in `lib/remote-availability.mjs` so `RemoteAvailabilityHost` automatically replaces older detached v7 availability listener processes on restart with the `v8` responder (`503 Retry-After: 3` during `starting`/`closing` and updated offline `401` diagnostics).
