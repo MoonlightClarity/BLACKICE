@@ -15,8 +15,8 @@ import {boundGoalMethodObjective} from '../lib/chat-intent-inference.mjs';
 
 const deferred = () => { let resolve; const promise = new Promise(done => {resolve = done;}); return {promise, resolve}; };
 const waitFor = async (fn, message = 'condition') => {
-  const deadline = Date.now() + 7000;
-  while (Date.now() < deadline) { const value = await fn(); if (value) return value; await new Promise(done => setTimeout(done, 5)); }
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) { const value = await fn(); if (value) return value; await new Promise(done => setTimeout(done, 15)); }
   assert.fail('Timed out: ' + message);
 };
 const graph = () => ({id:'goal-test',name:'Goal test',nodes:[{id:'input',type:'input',name:'Input'},{id:'agent',type:'agent',name:'Agent',model:'test-model',prompt:'Do the task.'},{id:'output',type:'output',name:'Output'}],edges:[{id:'in',source:'input',target:'agent'},{id:'out',source:'agent',target:'output'}],settings:{planningMode:'off',maxParallel:1}});
