@@ -2790,3 +2790,28 @@ test('a batch can persist Goal progress and immediately perform the next known r
  await waitFor(()=>goals.view(root.id)?.status==='completed','batch checkpoint and next operation settled');
  assert.equal(goals.raw(root.id).workItems[0].status,'completed');
 });
+
+test('non-job Goals stay compact, omit ATS jargon, and apply no-progress backoff scheduling', async t => {
+  const scheduled = [];
+  const { engine, goals, conversations } = await fixture(t, async (_opts, n) => output(n));
+  goals.delay = 500;
+  goals.retryDelay = 8000;
+  goals.schedule = (id, delay) => scheduled.push([id, delay]);
+
+  const objective = 'Audit the build scripts and fix failing checks.';
+  const run = engine.startRun({ workflow: graph(), input: { task: objective, goal: { objective } } });
+  await waitFor(() => goals.raw(run.id)?.lastSettledRunId === run.id);
+  const instr = goals.instructions(engine.getRun(run.id));
+  assert.doesNotMatch(instr, /application_history|requisition|employer acknowledgement/i);
+  assert.ok(instr.length < 3200, 'goal instructions remain concise: ' + instr.length);
+
+  // Trigger three consecutive no-progress settlements and verify exponential delay growth.
+  scheduled.length = 0;
+  for (let i = 1; i <= 3; i++) {
+    const mockRun = { id: 'np-' + i, taskId: run.id, status: 'completed', settled: true, goal: { ...engine.getRun(run.id).goal } };
+    const state = conversations.states[run.id];
+    state.goal.currentRunId = mockRun.id;
+    await goals.settled(run.id, mockRun);
+  }
+  assert.deepEqual(scheduled.map(entry => entry[1]), [1000, 2000, 4000]);
+});

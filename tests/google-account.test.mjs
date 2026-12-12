@@ -261,3 +261,43 @@ test('legacy API connections with a native provider ID never inherit native hist
     await assert.rejects(runtime.runAgent({ threadId, cwd: dataDir, prompt: 'continue' }), { code: 'PROVIDER_UNAVAILABLE' });
   }
 });
+
+test('Antigravity supports optional in-session continuation and honors isStillAdmitted', async t => {
+  const { runtime } = await fixture(t);
+  runtime.nativeAccounts.catalogs.set(GOOGLE_ACCOUNT, SAMPLE_CATALOG);
+  assert.equal(runtime.supportsOptionalFinalAdmission(GOOGLE_ACCOUNT), true);
+
+  const prompts = [], events = [];
+  const open = async () => new FakeAcpConnection(async (method, params, conn) => {
+    if (method === 'initialize') return { protocolVersion: 1, agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } } };
+    if (method === 'session/new') return { sessionId: sessionUuid, configOptions: [{ id: 'model', type: 'select', currentValue: 'gemini-4-neon', options: [{ value: 'gemini-4-neon' }] }] };
+    if (method === 'session/prompt') {
+      prompts.push(params.prompt[0].text);
+      const reply = prompts.length === 1 ? 'Step 1 done.' : 'Goal complete.';
+      conn.emit('notification', { method: 'session/update', params: { sessionId: sessionUuid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } } } });
+      return { stopReason: 'end_turn', usage: { input_tokens: 100, output_tokens: 20, total_tokens: 120 } };
+    }
+    throw Error('Unexpected method: ' + method);
+  });
+
+  let checks = 0;
+  const continued = await runGoogleAgent({
+    model: 'gemini-4-neon', cwd: process.cwd(), prompt: 'Run goal.',
+    onEvent: e => events.push(e),
+    onBeforeFinal: () => ++checks === 1 ? { continue: true, prompt: 'Next step.', isStillAdmitted: () => true } : null,
+  }, { open, catalog: SAMPLE_CATALOG });
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[1], /^\[BLACKICE INTERNAL CONTINUATION\]\nNext step\./);
+  assert.equal(continued.output, 'Goal complete.');
+  assert.equal(events.filter(e => e.type === 'planning.continuation').length, 1);
+
+  prompts.length = 0; events.length = 0;
+  const superseded = await runGoogleAgent({
+    model: 'gemini-4-neon', cwd: process.cwd(), prompt: 'Run goal.',
+    onEvent: e => events.push(e),
+    onBeforeFinal: () => ({ continue: true, prompt: 'Should not run.', isStillAdmitted: () => false }),
+  }, { open, catalog: SAMPLE_CATALOG });
+  assert.equal(prompts.length, 1);
+  assert.equal(superseded.output, 'Step 1 done.');
+  assert.ok(events.some(e => e.type === 'host.final-review' && e.reviewDecision === 'superseded'));
+});

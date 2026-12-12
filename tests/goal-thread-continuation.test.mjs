@@ -888,3 +888,24 @@ test('automatic Goal continuations retain the whole ready group and select batch
   assert.match(guidance,/For open-ended discovery, retain useful candidates without inventing exhaustive coverage/);
  }
 });
+
+test('automatic objective sessions and deterministic non-browser errors continue in one live session while slimmer cues avoid bloat', () => {
+  const f = fixture('objective');
+  f.run.goal.automatic = true;
+  f.run.goalDispatch = { conversationId: 't', goalId: 'g', generation: 2, epoch: 0 };
+  const controller = f.bind();
+  const prompts = [];
+  for (let i = 0; i < 5; i++) {
+    f.run.goalEvidence.push(observed('step-' + i));
+    const decision = controller.beforeFinal({ turnId: 'seg-' + i, output: 'Completed step ' + i + '.' });
+    assert.equal(decision?.continue, true, 'automatic objective continues past MAX_CONTINUATIONS (' + i + ')');
+    prompts.push(decision.prompt);
+  }
+  assert.ok(prompts[1].length < prompts[0].length, 'later in-session checkpoints skip repeated generic instructions');
+
+  f.run.goalEvidence.push({ tool: 'relay_workspace', action: 'run', kind: 'tool_executed_unverified', signature: 'fail-cmd', code: 'COMMAND_FAILED', success: false });
+  const failRecovery = controller.beforeFinal({ turnId: 'after-test-fail', output: 'The unit test exited 1.' });
+  assert.equal(failRecovery?.continue, true);
+  assert.match(failRecovery.prompt, /COMMAND_FAILED/);
+  assert.equal(controller.beforeFinal({ turnId: 'repeat-same-fail', output: 'Still exited 1.' }), null, 'unchanged repeated error stops cleanly');
+});

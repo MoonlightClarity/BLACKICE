@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.156 - Native optional Goal continuations, reduced per-turn token bloat, and Antigravity integration
+
+- Enabled optional in-session `goalThreadContinuation` across native accounts (`google-account` / Antigravity and `minimax-account`) via shared `resolveAccountFinalReview` in `lib/account-acp-protocol.mjs` and across standard `codex` runs in `lib/engine.mjs`, so active Goal turns continue work inside one live session instead of stopping early and re-dispatching new turns.
+- Added deterministic non-browser tool error recovery in `lib/goal-thread-continuation.mjs` (preventing command/read failures from aborting live sessions while still stopping on unverified uncertain external effects), slimmed repeated intra-session continuation prompts, and added `noProgressTurns` exponential backoff in `lib/conversation-goals.mjs`.
+- Compressed redundant boilerplate across `ConversationGoals.instructions`, `goalContinuationMessage`, and `goalRecoveryPrompt` and isolated ATS requisition wording behind `applicationHistoryFile` so non-job Goals stay concise and domain-neutral.
+- Re-added Google Antigravity (`google-account`) model picker selection, runtime reasoning tiers, ACP `/compact` support, and audited non-Codex context compaction (`summarizeContextText`, `boundCheckpointText`, and settings context-controls).
+
 ## BLACKICE 2.40.155 - Unblock large conversation metadata and compact retired Goal caches
 
 - Fixed `"BLACKICE could not start"` / `"Conversation changes could not be saved. Saved chats are preserved."` when `conversation-state.json` exceeded the former 8 MiB ceiling: raised the storage limit in `lib/conversations.mjs` (`MAX_STATE_BYTES`) from 8 MiB to 128 MiB across state reads and writes (`readStates`, `purgeArchivedReceipts`, `changeState`, and `commitFamilyStates`).
