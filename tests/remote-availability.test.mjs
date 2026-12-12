@@ -427,7 +427,7 @@ test('detached responder survives application process exit, reattaches and stops
   await assert.rejects(fs.stat(path.join(p.dataDir, 'remote-availability.json')), { code: 'ENOENT' });
 });
 
-for (const responderVersion of [undefined, 2, 3, 4, 5, 6]) test('native startup gracefully replaces idle responder ' + (responderVersion ?? 'unversioned') + ' on the same port with both grants intact', async t => {
+for (const responderVersion of [undefined, 2, 3, 4, 5, 6, 7]) test('native startup gracefully replaces idle responder ' + (responderVersion ?? 'unversioned') + ' on the same port with both grants intact', async t => {
   const p = await profile(), file = path.join(p.dataDir, 'chatgpt-oauth.json');
   await fs.writeFile(file, JSON.stringify(registeredState(p.value, 'client_secret_post')));
   const before = await fs.readFile(file);
@@ -621,7 +621,7 @@ test('early rejection diagnostics are available only on authenticated local cont
   t.after(async () => { await host.stop().catch(() => {}); await fs.rm(p.dataDir, { recursive: true, force: true }); });
   await host.attach(app({ state: 'starting', target: null }));
   const initial = await availabilityControl(host.marker, 'ping');
-  assert.equal(initial.state.responderVersion, 7);
+  assert.equal(initial.state.responderVersion, REMOTE_AVAILABILITY_VERSION);
   assert.equal(initial.earlyRejections.total, 0);
   const rejected = await send(host.port, call('blackice_direct_status'), { headers: { Origin: 'https://chat.mistral.ai' } });
   assert.equal(rejected.status, 403); assert.equal('earlyRejections' in rejected.body, false);

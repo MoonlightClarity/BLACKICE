@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.158 - Bump RemoteAvailabilityResponder version to deploy v8 responder across restarts
+
+- Bumped `REMOTE_AVAILABILITY_VERSION` to `8` in `lib/remote-availability.mjs` so `RemoteAvailabilityHost` automatically replaces older detached v7 availability listener processes on restart with the `v8` responder (`503 Retry-After: 3` during `starting`/`closing` and updated offline `401` diagnostics).
+
 ## BLACKICE 2.40.157 - Recover Antigravity empty end_turn tool aborts and offline MCP unavailability errors
 
 - Fixed `"Google Antigravity ended without a complete answer (end_turn)."` observed on Claude Sonnet 5.5 and Gemini 4 Hydrogen: when Antigravity CLI (`agy acp`) terminates a turn early with `stopReason: 'end_turn'` and no final text after a built-in Antigravity tool permission is rejected (`reject_once`) or after owned BLACKICE MCP tools run with only pre-tool commentary, `runGoogleAgent` now automatically recovers in-session via shared `emptyAcpTurnRecoveryPrompt` in `lib/account-acp-protocol.mjs`, strengthened `antigravityToolInstructions`, and replaces cryptic `(end_turn)` failures with clear diagnostic errors via `formatAcpIncompleteError` across `lib/google-account-chat.mjs` and `lib/minimax-account.mjs`.
