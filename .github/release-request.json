@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.155",
+  "version": "2.40.159",
   "publish": true,
-  "appFingerprint": "be7b9056f4dc2bea278f4f3fa8d74d96e8e2b754166368cd4e7ad72c2e261b6d",
-  "sourceTestReceipt": "verification/windows-2.40.155.json",
+  "appFingerprint": "6a13bf7556c9ee1b8576208a6ceec889da23871bdc1f2ca6e8952163eeaaec29",
+  "sourceTestReceipt": "verification/windows-2.40.159.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.155",
-    "reviewedAppFingerprint": "be7b9056f4dc2bea278f4f3fa8d74d96e8e2b754166368cd4e7ad72c2e261b6d",
+    "reviewedVersion": "2.40.159",
+    "reviewedAppFingerprint": "6a13bf7556c9ee1b8576208a6ceec889da23871bdc1f2ca6e8952163eeaaec29",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Candidate includes the 2.40.154 release lineage through 625d120a (published v2.40.154) plus the 2.40.155 conversation-state storage limit (8 MiB to 128 MiB) and retired Goal observedTargetInventory compaction fix (75bcaed), version bump and release notes (55c22317). Full Windows source suite passed on 55c22317 via workflow run 48880133422 (12,865 passed, 0 failed, 0 required skipped, fingerprint be7b9056f4dc2bea278f4f3fa8d74d96e8e2b754166368cd4e7ad72c2e261b6d); receipt tracked at verification/windows-2.40.155.json."
+    "note": "Candidate builds on 2.40.155 lineage with 2.40.156–2.40.159 fixes: Antigravity integration and Goal continuation (ef5f6a7f), Antigravity empty end_turn recovery and v8 offline/restart availability fixes (e4e7f08c, e99ff499), and 2.40.159 release prep (8931c9fb). Full Windows source suite passed on 8931c9fb via CI run 48941512987 (12,878 passed, 0 failed, 0 required skipped, fingerprint 6a13bf7556c9ee1b8576208a6ceec889da23871bdc1f2ca6e8952163eeaaec29); receipt tracked at verification/windows-2.40.159.json."
   }
 }
