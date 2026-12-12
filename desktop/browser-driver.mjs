@@ -547,7 +547,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
         continue;
       }
       visited.add(el);
-      if (++scanned > (query ? 60000 : 32000) || items.length >= 300) { truncated = true; return; }
+      if (++scanned > 16000 || items.length >= 300) { truncated = true; return; }
       if (['SCRIPT','STYLE','NOSCRIPT','TEMPLATE'].includes(el.tagName)) continue;
       const style = getComputedStyle(el);
       const associatedUpload = associatedFileInput?.(el) === true;
@@ -677,25 +677,28 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   // first, so a late portal survives the same 300-control/16000-node budget.
   // Save each priority subtree's text until its place in the document walk.
   // This preserves reading order without measuring or walking that subtree twice.
-  if (!query) {
-    const landmarkEditors = [];
-    try {
-      for (const node of document.querySelectorAll('main, [role="main"], [role="textbox"], [contenteditable]:not([contenteditable="false"]), textarea')) {
-        landmarkEditors.push(node);
-        if (landmarkEditors.length >= 16) break;
-      }
-    } catch {}
-    for (const node of new Set([focusedElement, ...regionNodes.keys(), ...landmarkEditors].filter(Boolean))) {
-      if (visited.has(node)) continue;
-      let hiddenAncestor = false, ancestor = node.parentElement;
-      for (let depth = 0; ancestor && depth < 128; depth++, ancestor = ancestor.parentElement)
-        if (getComputedStyle(ancestor).visibility === 'hidden') hiddenAncestor = true;
+  const landmarkEditors = [];
+  try {
+    for (const node of document.querySelectorAll('main, [role="main"], [role="textbox"], [contenteditable]:not([contenteditable="false"]), textarea')) {
+      landmarkEditors.push(node);
+      if (landmarkEditors.length >= 16) break;
+    }
+  } catch {}
+  const activePriority = focusedElement && focusedElement !== document.body && focusedElement !== document.documentElement ? focusedElement : null;
+  for (const node of new Set([activePriority, ...regionNodes.keys(), ...landmarkEditors].filter(Boolean))) {
+    if (visited.has(node)) continue;
+    let hiddenAncestor = false, ancestor = node.parentElement;
+    for (let depth = 0; ancestor && depth < 128; depth++, ancestor = ancestor.parentElement)
+      if (getComputedStyle(ancestor).visibility === 'hidden') hiddenAncestor = true;
+    if (!query) {
       textDestination = [];
       walk({ children: [node] }, hiddenAncestor, false);
       if (textDestination.length) priorityText.set(node, textDestination);
+    } else {
+      walk({ children: [node] }, hiddenAncestor, !readContext);
     }
-    textDestination = text;
   }
+  textDestination = text;
   walk(document.documentElement);
   const deliveredRefs = new Set(items.map(item => item.ref));
   const focusedRef = focusedElement && state.ids.get(focusedElement);
@@ -3375,7 +3378,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       }
     }
     const window = tab.window, wc = window?.webContents;
-    if (!window?.liveSurface || !wc || window.isDestroyed() || wc.isDestroyed() || tab.rendererFailure || tab.providerKeyProtected) return;
+    if (!window?.liveSurface || !wc || typeof wc.executeJavaScript !== 'function' || window.isDestroyed() || wc.isDestroyed() || tab.rendererFailure || tab.providerKeyProtected) return;
     if (!forceCheck && tab.liveViewportVerifiedRevision === tab.revision) return;
     cancel(signal);
     const size = await this.pageWork(tab, wc.executeJavaScript('({width:innerWidth,height:innerHeight})'), signal);

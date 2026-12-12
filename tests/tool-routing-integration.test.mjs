@@ -234,7 +234,7 @@ test('the legacy relay history setting preserves native continuation and contain
   const browserDefinition=(await wire()).find(record=>record.method==='thread/start').params.dynamicTools.find(tool=>tool.name==='relay_browser');
   assert.match(firstReceipt.instructions,/relay_browser:.*stopped-task-recovery/);
   assert.ok(browserDefinition.inputSchema.properties.action.enum.includes('recording'));
-  assert.deepEqual(browserDefinition.inputSchema.properties.view.enum,['text','structure']);
+  assert.deepEqual(browserDefinition.inputSchema.properties.view.enum,['text','structure','ax']);
   assert.match(firstReceipt.instructions,/Before multi-step form input/);
   assert.match(firstReceipt.instructions,/recordingId.*events.*frame.*atMs/);
   assert.equal(browserDefinition.description, BROWSER_TOOL.description, 'The history setting must preserve the actual browser definition');

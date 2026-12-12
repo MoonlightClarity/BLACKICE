@@ -7,6 +7,7 @@ import { legacyBrowserCleanupProtocol, legacyToolCatalogVersion, legacyToolCatal
 import { createChatGPTToolCatalog } from '../lib/chatgpt-tool-catalog.mjs';
 import { DirectExecutionAPI, validDirectArguments } from '../lib/direct-execution-api.mjs';
 import { browserPressKeySchema, browserKeyboardModifiersSchema, browserPressArgumentsSchema } from '../lib/browser-key-contract.mjs';
+import { browserLocatorSchema } from '../lib/browser-action-contract.mjs';
 import { withTaskContext } from '../lib/direct-task-context-schema.mjs';
 import { ChatGPTPlanningAPI } from '../lib/chatgpt-planning.mjs';
 import { chatGPTFileImportTool } from '../lib/chatgpt-file-import.mjs';
@@ -52,7 +53,7 @@ const projectHistoricalBrowserContracts = (tools, canonicalTools) => withoutDesc
   }
   const previous = withoutDescriptions(frozenCatalog.tools.find(item => item.name === tool.name).inputSchema);
   if (tool.name === 'blackice_browser_read') {
-    const { operation, recordingId, atMs, eventSequence, view, pdfCursor, ...properties } = tool.inputSchema.properties;
+    const { operation, recordingId, atMs, eventSequence, view, scope, locator, marks, pdfCursor, ...properties } = tool.inputSchema.properties;
     assert.deepEqual(properties.action, { ...previous.properties.action,
       enum: [...previous.properties.action.enum, 'recording'] }, 'Only recording is added to read actions');
     assert.deepEqual(previous.properties.operation, { const: 'status' }, 'The legacy read operation permitted protection status only');
@@ -60,7 +61,10 @@ const projectHistoricalBrowserContracts = (tools, canonicalTools) => withoutDesc
     assert.deepEqual(recordingId, reviewedRecordingFields.recordingId);
     assert.deepEqual(atMs, reviewedRecordingFields.atMs);
     assert.deepEqual(eventSequence, { type: 'integer', minimum: 1 });
-    assert.deepEqual(view, { type: 'string', enum: ['text', 'structure'] }, 'Snapshot views retain structure and the reviewed explicit default-text alias');
+    assert.deepEqual(view, { type: 'string', enum: ['text', 'structure', 'ax'] }, 'Snapshot views retain structure, ax, and the reviewed explicit default-text alias');
+    assert.deepEqual(scope, { enum: ['all', 'viewport', 'dialog', 'main'] });
+    assert.deepEqual(locator, withoutDescriptions(browserLocatorSchema));
+    assert.deepEqual(marks, { type: 'boolean' });
     assert.deepEqual(pdfCursor, {
       type: 'object', additionalProperties: false, required: ['documentId', 'startPage', 'startChar'],
       properties: {
@@ -74,11 +78,12 @@ const projectHistoricalBrowserContracts = (tools, canonicalTools) => withoutDesc
       reviewedRecordingBranch('events', ['recordingId', 'after', 'limit'], ['recordingId']),
       reviewedRecordingBranch('frame', ['recordingId', 'atMs'], ['recordingId']),
       reviewedRecordingBranch('review', ['recordingId', 'eventSequence'], ['recordingId']),
-      { type: 'object', properties: { action: { const: 'snapshot' }, pdfCursor: false } },
-      { type: 'object', properties: { action: { const: 'read' }, view: false } },
+      { type: 'object', properties: { action: { const: 'snapshot' }, pdfCursor: false, marks: false } },
+      { type: 'object', properties: { action: { const: 'screenshot' }, pdfCursor: false, view: false, locator: false } },
+      { type: 'object', properties: { action: { const: 'read' }, view: false, scope: false, locator: false, marks: false } },
       { type: 'object', properties: {
-        action: { enum: previous.properties.action.enum.filter(name => !['snapshot', 'read'].includes(name)) },
-        view: false, pdfCursor: false,
+        action: { enum: previous.properties.action.enum.filter(name => !['snapshot', 'screenshot', 'read'].includes(name)) },
+        view: false, scope: false, locator: false, marks: false, pdfCursor: false,
       } },
     ] }));
     assert.deepEqual(tool.inputSchema.oneOf, expected.oneOf, 'Read branches retain exact operation fields and task context');
@@ -97,10 +102,16 @@ const projectHistoricalBrowserContracts = (tools, canonicalTools) => withoutDesc
     })).oneOf, 'Project only the reviewed historical upload alternatives');
     return { ...tool, inputSchema: { ...tool.inputSchema, properties, oneOf: previous.oneOf } };
   }
-  const { recordingId, durationMs, atMs, deltaX, deltaY, ...historicalProperties } = properties;
+  const { recordingId, durationMs, atMs, deltaX, deltaY, scope, marks, mark, locator, ...historicalProperties } = properties;
   assert.deepEqual({ recordingId, durationMs, atMs }, reviewedRecordingFields);
   assert.deepEqual({ deltaX, deltaY }, { deltaX: { type: 'number' }, deltaY: { type: 'number' } },
     'Both wheel axes retain signed numeric movement');
+  assert.deepEqual({ scope, marks, mark, locator }, {
+    scope: { enum: ['all', 'viewport', 'dialog', 'main'] },
+    marks: { type: 'boolean' },
+    mark: { type: 'integer', minimum: 1, maximum: 500 },
+    locator: withoutDescriptions(browserLocatorSchema),
+  });
   assert.deepEqual(properties.action, { ...previous.properties.action,
     enum: ['recording', ...previous.properties.action.enum] }, 'Only recording is added to write actions');
   assert.deepEqual(properties.operation, { ...previous.properties.operation,
@@ -108,7 +119,7 @@ const projectHistoricalBrowserContracts = (tools, canonicalTools) => withoutDesc
   const action = name => ({ type: 'string', const: name });
   // Review the pointer split and new shared fields before preserving the frozen catalog.
   const pointerProperties = excluded => Object.fromEntries(
-    [...Object.keys(previous.properties), 'observationReceipt', 'recordingId', 'durationMs', 'atMs', 'deltaX', 'deltaY']
+    [...Object.keys(previous.properties), 'observationReceipt', 'recordingId', 'durationMs', 'atMs', 'deltaX', 'deltaY', 'scope', 'marks', 'mark', 'locator']
       .filter(key => !excluded.includes(key)).map(key => [key, {}]));
   const expected = withoutDescriptions(withTaskContext({
     properties: {
@@ -122,12 +133,24 @@ const projectHistoricalBrowserContracts = (tools, canonicalTools) => withoutDesc
         expectedDocumentId: { type: 'string', minLength: 1, maxLength: 200 }, expectedUrl: { type: 'string', minLength: 1, maxLength: 20000 } },
         required: ['action', 'text', 'expectedDocumentId', 'expectedUrl'] },
       { type: 'object', properties: {
-          ...pointerProperties(['x', 'y']),
+          ...pointerProperties(['x', 'y', 'locator', 'mark']),
           action: { type: 'string', enum: ['click', 'hover'] },
           ref: { type: 'string', minLength: 1, pattern: '\\S' },
         }, required: ['action', 'ref'], additionalProperties: false },
       { type: 'object', properties: {
-          ...pointerProperties(['ref']),
+          ...pointerProperties(['ref', 'x', 'y', 'mark']),
+          action: { type: 'string', enum: ['click', 'hover'] },
+          locator: withoutDescriptions(browserLocatorSchema),
+        }, required: ['action', 'locator'], additionalProperties: false },
+      { type: 'object', properties: {
+          ...pointerProperties(['ref', 'x', 'y', 'locator']),
+          action: { type: 'string', enum: ['click', 'hover'] },
+          mark: { type: 'integer', minimum: 1, maximum: 500 },
+          expectedDocumentId: { type: 'string', minLength: 1, maxLength: 200 },
+          expectedUrl: { type: 'string', minLength: 1, maxLength: 20000 },
+        }, required: ['action', 'mark', 'expectedDocumentId', 'expectedUrl'], additionalProperties: false },
+      { type: 'object', properties: {
+          ...pointerProperties(['ref', 'locator', 'mark']),
           action: { type: 'string', enum: ['click', 'hover'] },
           x: { type: 'number' }, y: { type: 'number' },
           expectedDocumentId: { type: 'string', minLength: 1, maxLength: 200 },
