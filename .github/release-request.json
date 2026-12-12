@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.162",
+  "version": "2.40.163",
   "publish": true,
-  "appFingerprint": "7671aa8a708fc0ac47e31ab398065c644d07297a2bed981535f138fcbbdc9958",
-  "sourceTestReceipt": "verification/windows-2.40.162.json",
+  "appFingerprint": "a927a36e0a76cefcc264be8b35674b64ba7039de65a71f250f6730cba848a3fe",
+  "sourceTestReceipt": "verification/windows-2.40.163.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.162",
-    "reviewedAppFingerprint": "7671aa8a708fc0ac47e31ab398065c644d07297a2bed981535f138fcbbdc9958",
+    "reviewedVersion": "2.40.163",
+    "reviewedAppFingerprint": "a927a36e0a76cefcc264be8b35674b64ba7039de65a71f250f6730cba848a3fe",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Candidate builds on 2.40.160 lineage (63a5f1dea93a4946413af0edde4acefca1c0495d) and accepted-development tip (15d9927ae98d03f992bb0bf6dd68179a12c9629a) with 2.40.162 complex SPA browser overhaul (CDP AX tree view, semantic locators, Set-of-Marks overlays/clicks, 0x0 viewport & 1x1 sr-only checkbox fixes, release headroom, composer placeholder/Shadow-DOM discovery, form rebinding/option feedback, viewport-scoped text/scroll fallthrough). Full canonical Windows source suite passed on 1bac04e55e0c25980787bb8d61203cdcb19790cf via CI run 49006983142 (12,895 passed, 0 failed, 0 required skipped, 15 optional skipped, fingerprint 7671aa8a708fc0ac47e31ab398065c644d07297a2bed981535f138fcbbdc9958); receipt tracked at verification/windows-2.40.162.json."
+    "note": "Release 2.40.163 includes power-user crash tolerance, Browser site-data clearing and DevTools controls, redundant archive write deduplication, chat markdown blockquotes, code-block copy headers, live streaming tail, turn metrics/reuse, inline folder navigation, in-chat search, SSE reconnect resync, and Ctrl+K command palette while preserving all accepted-development lineage commits."
   }
 }
