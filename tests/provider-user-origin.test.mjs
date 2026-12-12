@@ -138,7 +138,7 @@ async function fixture(t, { type = 'compatible', summary = 'Historical fixture p
     assert.equal(new URL(url).hostname, '127.0.0.1', 'no traffic leaves the injected fixture');
     if (options.method === 'GET') return Response.json({ data: [] });
     const body = JSON.parse(options.body); requests.push(body);
-    const isSummary = JSON.stringify(body).includes('Create a concise continuity checkpoint');
+    const isSummary = /(?:Create a concise continuity checkpoint|Condense the checkpoint below)/.test(JSON.stringify(body));
     if (isSummary) { counters.summaries++; return Response.json(reply(type, summary, { incomplete })); }
     counters.normal++;
     return Response.json(normalReply ? normalReply(counters.normal, body) : reply(type, 'Verified fixture.', { call: counters.normal === 1 }));
