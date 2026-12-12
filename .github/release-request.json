@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.159",
+  "version": "2.40.160",
   "publish": true,
-  "appFingerprint": "6a13bf7556c9ee1b8576208a6ceec889da23871bdc1f2ca6e8952163eeaaec29",
-  "sourceTestReceipt": "verification/windows-2.40.159.json",
+  "appFingerprint": "d3517fc931ef8c8451a5dd3b2140359010263f47e52bbcec80f86ea5269e7281",
+  "sourceTestReceipt": "verification/windows-2.40.160.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.159",
-    "reviewedAppFingerprint": "6a13bf7556c9ee1b8576208a6ceec889da23871bdc1f2ca6e8952163eeaaec29",
+    "reviewedVersion": "2.40.160",
+    "reviewedAppFingerprint": "d3517fc931ef8c8451a5dd3b2140359010263f47e52bbcec80f86ea5269e7281",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Candidate builds on 2.40.155 lineage with 2.40.156–2.40.159 fixes: Antigravity integration and Goal continuation (ef5f6a7f), Antigravity empty end_turn recovery and v8 offline/restart availability fixes (e4e7f08c, e99ff499), and 2.40.159 release prep (8931c9fb). Full Windows source suite passed on 8931c9fb via CI run 48941512987 (12,878 passed, 0 failed, 0 required skipped, fingerprint 6a13bf7556c9ee1b8576208a6ceec889da23871bdc1f2ca6e8952163eeaaec29); receipt tracked at verification/windows-2.40.159.json."
+    "note": "Candidate builds on 2.40.159 lineage (cd935f6612e8fc8883bfda041ebb963529d189c5) with 2.40.160 model context compaction cap, historical screenshot pruning, browser/tab/batch payload compaction, and Windows EPERM poll race fix in workspace-file-search-traversal.test.mjs. Full Windows source suite passed on cd935f6612e8fc8883bfda041ebb963529d189c5 via CI run 48975372967 (12,884 passed, 0 failed, 0 required skipped, 15 optional skipped, fingerprint d3517fc931ef8c8451a5dd3b2140359010263f47e52bbcec80f86ea5269e7281); receipt tracked at verification/windows-2.40.160.json."
   }
 }
