@@ -1,3 +1,14 @@
+export function browserVisuallyHiddenCheckable(el) {
+  if (!el?.isConnected || el.tagName !== 'INPUT' || !['checkbox', 'radio'].includes(el.type)) return false;
+  const box = el.getBoundingClientRect?.();
+  if (!box || !(box.width > 0 && box.height > 0)) return true;
+  if (box.width <= 1.5 && box.height <= 1.5) return true;
+  const style = el.ownerDocument?.defaultView?.getComputedStyle?.(el);
+  if (!style) return false;
+  return style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clipPath === 'inset(50%)'
+    || (style.opacity === '0' && box.width <= 2 && box.height <= 2);
+}
+
 // Renderer-only. Only a native association can supply a pointer surface for
 // an input without a usable box. The observed ref still belongs to the input.
 export function browserCheckableLabel(input, hit) {

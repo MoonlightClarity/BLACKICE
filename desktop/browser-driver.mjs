@@ -26,7 +26,9 @@ import { browserFieldEditOutcome } from '../lib/browser-field-edit-outcome.mjs';
 import { BrowserTabDiagnostics, diagnosticText } from '../lib/browser-tab-diagnostics.mjs';
 import { BrowserProtection, protectionOrigin } from '../lib/browser-protection.mjs';
 import { BrowserSurfaceHost } from './browser-surface.mjs';
-import { browserCheckableLabel } from './browser-checkable-label.mjs';
+import { browserCheckableLabel, browserVisuallyHiddenCheckable } from './browser-checkable-label.mjs';
+import { captureAccessibilityElements } from './browser-ax-tree.mjs';
+import { resolveLocatorInFrame, selectLocatorMatch, paintScreenshotMarksInFrame, clearScreenshotMarksInFrame } from './browser-locators.mjs';
 import { browserEditingHost, browserControlRole, browserControlDescriptor, browserPointerHitMatches, browserAssociatedFileInput } from './browser-control-identity.mjs';
 import { browserLinkDescription } from './browser-link-description.mjs';
 import { privateLinkText, publicLinkDescription } from '../lib/browser-observed-links.mjs';
@@ -248,7 +250,7 @@ const bounded = (promise, signal, ms = 12000) => new Promise((resolve, reject) =
 
 // The same function executes inside each frame, including cross-origin frames.
 // No Node APIs, keys or local application handles are exposed to the page.
-function pageSnapshot(key, prefix, query, readContext = false, describeControl, associatedFileInput, pointerHitMatches, controlRole, editRead, structureOptions, collectStructure, observeRenderedText, pageRequest, observeFieldContext, checkableLabel, isEditingHost, describeLink) {
+function pageSnapshot(key, prefix, query, readContext = false, describeControl, associatedFileInput, pointerHitMatches, controlRole, editRead, structureOptions, collectStructure, observeRenderedText, pageRequest, observeFieldContext, checkableLabel, isEditingHost, describeLink, visuallyHiddenCheckable, snapshotOptions) {
   let editedField;
   let state = globalThis[key];
   if (!state || state.document !== document || state.prefix !== prefix) state = globalThis[key] = { document, prefix, documentId: Math.random().toString(36).slice(2), elements: new Map(), identities: new Map(), descriptors: new WeakMap(), ids: new WeakMap(), next: 0 };
@@ -483,6 +485,9 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
         if (element.matches(regionSelector)) {
           if (semanticCandidates.length < 64) semanticCandidates.push(element); else interactionTruncated = true;
         }
+        if (element.shadowRoot?.children?.length) {
+          if (stack.length < 128) stack.push({ children: element.shadowRoot.children, index: 0 }); else interactionTruncated = true;
+        }
         if (element.children?.length) {
           if (stack.length < 128) stack.push({ children: element.children, index: 0 }); else interactionTruncated = true;
         }
@@ -530,7 +535,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
         continue;
       }
       visited.add(el);
-      if (++scanned > 16000 || items.length >= 300) { truncated = true; return; }
+      if (++scanned > (query ? 60000 : 32000) || items.length >= 300) { truncated = true; return; }
       if (['SCRIPT','STYLE','NOSCRIPT','TEMPLATE'].includes(el.tagName)) continue;
       const style = getComputedStyle(el);
       const associatedUpload = associatedFileInput?.(el) === true;
@@ -559,7 +564,7 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
       // Reading every ancestor's innerText/geometry can repeatedly lay out a
       // large feed. Only controls need boxes and accessible names.
       const nativeBox = control ? el.getBoundingClientRect() : null;
-      const labelSurface = nativeBox && !(nativeBox.width > 0 || nativeBox.height > 0) ? checkableLabel?.(el) : null;
+      const labelSurface = nativeBox && (visuallyHiddenCheckable ? visuallyHiddenCheckable(el) : !(nativeBox.width > 0 && nativeBox.height > 0)) ? checkableLabel?.(el) : null;
       const box = labelSurface ? labelSurface.getBoundingClientRect() : nativeBox;
       const uploadOnly = associatedUpload && (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || !box || !(box.width > 0 || box.height > 0));
       if (uploadOnly || box && (box.width > 0 || box.height > 0)) {
@@ -576,11 +581,18 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
         const value = 'value' in el ? String(el.value) : editor ? el.textContent : undefined;
         const supportsMaxLength = el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' && ['text','search','tel','url','email','password'].includes(el.type);
         const maxLength = supportsMaxLength && Number.isSafeInteger(el.maxLength) && el.maxLength >= 0 ? el.maxLength : undefined;
-        const fieldContext = observeFieldContext?.(el, label);
+        const fieldContext = observeFieldContext?.(el, label, isEditingHost);
         const matches = !query || `${label} ${value ?? ''}`.toLowerCase().includes(needle)
           || (fieldContext && Object.values(fieldContext).some(part => part.toLowerCase().includes(needle)))
           || (typeof el.type === 'string' && el.type.toLowerCase().includes(needle)) || (scrollable && /scroll|region/.test(needle));
-        if (matches) {
+        const requestedScope = snapshotOptions?.scope || 'all';
+        const dContext = matches ? dialogContext(el) : null;
+        const interactionRegion = matches ? containingRegion(el) : null;
+        const scopeOk = !matches || requestedScope === 'all'
+          || (requestedScope === 'dialog' && (dContext?.state === 'within-dialog' || Boolean(interactionRegion)))
+          || (requestedScope === 'main' && (Boolean(el.closest?.('main,[role="main"]')) || dContext?.state === 'within-dialog' || Boolean(interactionRegion)))
+          || (requestedScope === 'viewport' && Boolean(box && box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight));
+        if (matches && scopeOk) {
           // The native host consumes this one control's readback before publishing
           // frames. Only the opaque ref and length limit enter this renderer.
           if (ref === editRead?.ref && typeof value === 'string') {
@@ -623,9 +635,8 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
             }
             valueRevision = observed.revision;
           } else state.longFieldValues?.delete(el);
-          const interactionRegion = containingRegion(el);
           const linkDescription = el.tagName === 'A' ? describeLink?.(el) : undefined;
-          items.push({ ref, ...(formOwnerRef ? { formOwnerRef } : {}), ...(valueRevision ? { valueRevision } : {}), ...(el === focusedElement ? { focused: true } : {}), ...(interactionRegion ? { interactionRegion } : {}), pointerObservation: observePointer(el, box, labelSurface), dialogContext: dialogContext(el), ...(uploadOnly ? { uploadOnly: true, hidden: true } : {}), role: role || (editor ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : scrollable ? 'scroll-region' : 'element'), name: label, ...(fieldContext ? { fieldContext } : {}), ...(linkDescription ? { linkDescription } : {}), tag: el.tagName.toLowerCase(), ...(scrollable ? { scrollable: true, scroll: { x: el.scrollLeft, y: el.scrollTop, maxX: Math.max(0, el.scrollWidth - el.clientWidth), maxY: Math.max(0, el.scrollHeight - el.clientHeight) } } : {}), ...(el.type ? { type: el.type } : {}), ...(required === undefined ? {} : { required }), ...(value === undefined ? {} : { value: value.slice(0, 300) }), disabled: Boolean(el.disabled || el.matches?.(':disabled') || el.getAttribute('aria-disabled') === 'true'), ...(el.tagName === 'INPUT' && ['radio','checkbox'].includes(el.type) && typeof el.checked === 'boolean' ? { checked: el.checked } : {}),
+          items.push({ ref, ...(formOwnerRef ? { formOwnerRef } : {}), ...(valueRevision ? { valueRevision } : {}), ...(el === focusedElement ? { focused: true } : {}), ...(interactionRegion ? { interactionRegion } : {}), pointerObservation: observePointer(el, box, labelSurface), dialogContext: dContext || dialogContext(el), ...(uploadOnly ? { uploadOnly: true, hidden: true } : {}), role: role || (editor ? 'textbox' : el.tagName === 'CANVAS' ? 'canvas' : scrollable ? 'scroll-region' : 'element'), name: label, ...(fieldContext ? { fieldContext } : {}), ...(linkDescription ? { linkDescription } : {}), tag: el.tagName.toLowerCase(), ...(scrollable ? { scrollable: true, scroll: { x: el.scrollLeft, y: el.scrollTop, maxX: Math.max(0, el.scrollWidth - el.clientWidth), maxY: Math.max(0, el.scrollHeight - el.clientHeight) } } : {}), ...(el.type ? { type: el.type } : {}), ...(required === undefined ? {} : { required }), ...(value === undefined ? {} : { value: value.slice(0, 300) }), disabled: Boolean(el.disabled || el.matches?.(':disabled') || el.getAttribute('aria-disabled') === 'true'), ...(el.tagName === 'INPUT' && ['radio','checkbox'].includes(el.type) && typeof el.checked === 'boolean' ? { checked: el.checked } : {}),
             ...(el.tagName === 'INPUT' && ['checkbox','radio'].includes(el.type) && el.willValidate &&
               typeof el.validity?.valueMissing === 'boolean' ? {valueMissing:el.validity.valueMissing,
                 ...(el.type === 'radio' && el.name && el.name.length <= 200 ? {radioGroup:el.name} : {})} : {}),
@@ -656,7 +667,14 @@ function pageSnapshot(key, prefix, query, readContext = false, describeControl, 
   // Save each priority subtree's text until its place in the document walk.
   // This preserves reading order without measuring or walking that subtree twice.
   if (!query) {
-    for (const node of new Set([focusedElement, ...regionNodes.keys()].filter(Boolean))) {
+    const landmarkEditors = [];
+    try {
+      for (const node of document.querySelectorAll('main, [role="main"], [role="textbox"], [contenteditable]:not([contenteditable="false"]), textarea')) {
+        landmarkEditors.push(node);
+        if (landmarkEditors.length >= 16) break;
+      }
+    } catch {}
+    for (const node of new Set([focusedElement, ...regionNodes.keys(), ...landmarkEditors].filter(Boolean))) {
       if (visited.has(node)) continue;
       let hiddenAncestor = false, ancestor = node.parentElement;
       for (let depth = 0; ancestor && depth < 128; depth++, ancestor = ancestor.parentElement)
@@ -784,7 +802,7 @@ async function smoothPageScroll(target, top, left, inspectDiagnostics) {
     ...(scrollTarget ? {scrollTarget} : {}),...inspect('scroll-after',{before,top,left})};
 }
 
-function elementAction(key, ref, action, args, scrollPage, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics, checkableLabel, isEditingHost) {
+function elementAction(key, ref, action, args, scrollPage, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics, checkableLabel, isEditingHost, visuallyHiddenCheckable) {
   // This function runs in the renderer, so reject malformed fill preparation
   // here as well as at the host boundary, before focus or selection can change.
   if (['fill', 'fill-ready'].includes(action) && (typeof args?.text !== 'string' || args.value !== undefined)) return { __blackiceElementError: { message: 'Fill requires an explicit text string and does not accept value. Use text:"" to intentionally clear a field; value is only for select.', code: 'BROWSER_VALIDATION', inputDispatched: false } };
@@ -807,7 +825,7 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
     const descriptor = describeControl(el);
     const uploadTarget = (action === 'upload' || action === 'host-inspect' && args.action === 'upload') && associatedFileInput?.(el) === true;
     const cause = !uploadTarget && (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') ? 'hidden'
-      : labelSurface && ((box.width > 0 || box.height > 0) || checkableLabel?.(el) !== labelSurface) ? 'label-changed'
+      : labelSurface && (!(visuallyHiddenCheckable ? visuallyHiddenCheckable(el) : !(box.width > 0 && box.height > 0)) || checkableLabel?.(el) !== labelSurface) ? 'label-changed'
       : !uploadTarget && !labelSurface && !(box.width > 0 || box.height > 0) ? 'no-box'
       : JSON.stringify(descriptor) !== expected ? 'identity-changed' : undefined;
     if (cause) {
@@ -1009,8 +1027,8 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
   throw new Error('Unsupported element action.');
 }
 
-async function elementActionResult(run, scrollPage, key, ref, action, args, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics, checkableLabel, isEditingHost) {
-  try { return await run(key, ref, action, args, scrollPage, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics, checkableLabel, isEditingHost); }
+async function elementActionResult(run, scrollPage, key, ref, action, args, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics, checkableLabel, isEditingHost, visuallyHiddenCheckable) {
+  try { return await run(key, ref, action, args, scrollPage, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics, checkableLabel, isEditingHost, visuallyHiddenCheckable); }
   catch (reason) {
     // Preserve non-enumerable Error.message before the renderer result crosses
     // Electron's process boundary. Unknown failures cannot prove no side effect.
@@ -2098,21 +2116,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         .finally(() => { if (tab.window === window) tab.preparingURL = null; });
     }
     await this.pageWork(tab, tab.loading, signal, 20000);
-    const popupViewport = tab.popupViewport;
-    if (popupViewport) {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          await this.ensurePopupViewport(tab, signal, { forHumanSurface });
-          break;
-        } catch (cause) {
-          // A current-page observation can reacquire the viewport on the same popup
-          // after a redirect. Never restart activation, navigation or page input.
-          if (!observeCurrentPopup || !cause?.[pointerIdentityGuard] || tab.popupViewport !== popupViewport || popupViewport.resetRequired) throw cause;
-          cancel(signal);
-          if (attempt === 1) throw capacityError('The popup kept changing during viewport setup. Take a fresh snapshot after the redirect settles.', 'BROWSER_SNAPSHOT_DOCUMENT_CHANGED');
-        }
-      }
-    }
+    await this.ensureLiveViewport(tab, signal, { forHumanSurface, observeCurrentPopup });
   }
   async show() { throw Object.assign(error('Browser pages stay contained inside BLACKICE. Use the Observe view to inspect and control them.'), { code: 'BROWSER_CONTAINED' }); }
   async download(item, contents) {
@@ -2282,12 +2286,15 @@ export class ElectronBrowserDriver extends EventEmitter {
       return unknown('inspection-unavailable');
     }
   }
-  async snapshot(tab, query, signal, { readContext = false, fieldEdit, view, after, deadline: captureUntil } = {}) {
+  async snapshot(tab, query, signal, { readContext = false, fieldEdit, view, scope = 'all', locator, after, deadline: captureUntil } = {}) {
     if (tab.pendingInteraction?.automatic && tab.alertAcknowledgement) await bounded(tab.alertAcknowledgement, signal, 8500);
     if (tab.providerKeyProtected) return { tabId: tab.id, url: this.tabURL(tab), documentId: inputDocumentId(tab), frames: [], protectedContent: true, hint: 'This API-key page is masked for tools. Use protected provider key inspection or the local human browser view.' };
     if (tab.pendingInteraction?.status === 'pending') return this.interactionReceipt(tab, { frames: [] });
-    if (tab.popupViewport) await this.ensurePopupViewport(tab, signal);
+    if (tab.popupViewport || tab.window?.liveSurface) await this.ensureLiveViewport(tab, signal);
     cancel(signal);
+    if (locator) {
+      return await this.locatorSnapshot(tab, locator, signal, { scope });
+    }
     const deadline = captureUntil ?? Date.now() + 7000;
     let matchedMainDeadline;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -2356,7 +2363,42 @@ export class ElectronBrowserDriver extends EventEmitter {
           const editRead = fieldEdit && tab.refs.get(fieldEdit.ref) === frame
             ? { ref: fieldEdit.ref, limit: Math.min(16384, Math.max(300, fieldEdit.expected.length + 1)) } : null;
           const pageRequest = readContext && !query && frame === mainFrame ? { after: after ?? null } : null;
-          const value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${rendererControlRole},${JSON.stringify(editRead)},${JSON.stringify(structureBudget)},${structureBudget ? browserPageStructure.toString() : 'null'},${query || pageRequest ? renderedTextObservation.toString() : 'null'},${JSON.stringify(pageRequest)},${browserFieldContext.toString()},${browserCheckableLabel.toString()},${browserEditingHost.toString()},${rendererLinkDescription})`), signal, Math.max(1, Math.min(captureDeadline - Date.now(), frame === mainFrame ? 5000 : 500)));
+          let value;
+          if (view === 'ax' && frame === mainFrame && !readContext && !fieldEdit) {
+            try {
+              const ax = await captureAccessibilityElements(this, tab, {
+                prefix,
+                key: this.key,
+                rendererControlDescriptor,
+                browserAssociatedFileInput,
+                rendererControlRole,
+                browserFieldContext,
+                browserCheckableLabel,
+                browserEditingHost,
+                browserVisuallyHiddenCheckable,
+                query: query || '',
+                scope,
+                maxControls: Math.min(200, remainingElements),
+                signal,
+              });
+              if (ax?.axObserved && ax.elements?.length) {
+                const textSummary = await this.pageWork(tab, frame.executeJavaScript(`(() => ({ title: document.title, url: location.href, readyState: document.readyState, text: String(document.body?.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 12000) }))()`), signal, Math.max(1, Math.min(captureDeadline - Date.now(), 2000)));
+                value = {
+                  title: textSummary.title || '',
+                  url: textSummary.url || stamp.url,
+                  readyState: textSummary.readyState || 'complete',
+                  elements: ax.elements,
+                  text: textSummary.text || '',
+                  truncated: Boolean(ax.truncated),
+                  axObserved: true,
+                  axTotalNodes: ax.axTotalNodes,
+                };
+              }
+            } catch { /* Fall back cleanly to DOM snapshot if AXTree is unavailable on this mock/page. */ }
+          }
+          if (!value) {
+            value = await this.pageWork(tab, frame.executeJavaScript(`(${pageSnapshot.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(query || '')},${Boolean(readContext)},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${rendererControlRole},${JSON.stringify(editRead)},${JSON.stringify(structureBudget)},${structureBudget ? browserPageStructure.toString() : 'null'},${query || pageRequest ? renderedTextObservation.toString() : 'null'},${JSON.stringify(pageRequest)},${browserFieldContext.toString()},${browserCheckableLabel.toString()},${browserEditingHost.toString()},${rendererLinkDescription},${browserVisuallyHiddenCheckable.toString()},${JSON.stringify({ scope })})`), signal, Math.max(1, Math.min(captureDeadline - Date.now(), frame === mainFrame ? 5000 : 500)));
+          }
           if (!this.frameStampCurrent(tab, stamp)) {
             if (frame === mainFrame) { changedRead = true; break; }
             frameDisposed = true; errors.push({ frame: frameLabel, ...(this.frameNavigationPending(tab, frame) ? { navigationUnsettled: true } : {}), error: 'Child frame changed during inspection.' }); continue;
@@ -2438,8 +2480,74 @@ export class ElectronBrowserDriver extends EventEmitter {
             passage.match.length + passage.followingText.length <= remainingText) publishPassage = false;
         else delete frame.matchedPassage;
       }
-      return { ...(view === 'structure' ? { view, structureLimits: BROWSER_STRUCTURE_LIMITS } : {}), tabId: tab.id, url: observedUrl, documentId: observedDocumentId, title: this.tabTitle(tab), frames, ...(frameCoverage ? { frameCoverage } : {}), ...(tab.siteNotices?.length ? { siteNotices: structuredClone(tab.siteNotices) } : {}), ...(frames.some(f => f.truncated) ? { hint: 'Large page: supply query to narrow the controls/text, or scroll a virtualized region and inspect again.' } : {}), ...(errors.length ? { frameErrors: errors } : {}), ...(tab.loadError ? { navigationError: tab.loadError } : {}), ...(tab.inputWarning ? { inputWarning: tab.inputWarning } : {}), ...(tab.pendingInteraction ? { pendingInteraction: structuredClone(tab.pendingInteraction) } : {}) };
+      return { ...(view === 'structure' ? { view, structureLimits: BROWSER_STRUCTURE_LIMITS } : view === 'ax' ? { view: 'ax' } : {}), ...(scope && scope !== 'all' ? { scope } : {}), tabId: tab.id, url: observedUrl, documentId: observedDocumentId, title: this.tabTitle(tab), frames, ...(frameCoverage ? { frameCoverage } : {}), ...(tab.siteNotices?.length ? { siteNotices: structuredClone(tab.siteNotices) } : {}), ...(frames.some(f => f.truncated) ? { hint: 'Large page: supply query to narrow the controls/text, use scope:"dialog"|"main"|"viewport", or use view:"ax" / locator.' } : {}), ...(errors.length ? { frameErrors: errors } : {}), ...(tab.loadError ? { navigationError: tab.loadError } : {}), ...(tab.inputWarning ? { inputWarning: tab.inputWarning } : {}), ...(tab.pendingInteraction ? { pendingInteraction: structuredClone(tab.pendingInteraction) } : {}) };
     }
+  }
+  async locatorSnapshot(tab, locator, signal, { scope = 'all' } = {}) {
+    const effective = !locator.within && scope !== 'all' ? { ...locator, within: scope } : locator;
+    const { frames, errors, captured, observedDocumentId, observedUrl } = await this.collectLocatorMatches(tab, effective, signal);
+    this.rememberReferences(tab, captured, observedDocumentId);
+    return {
+      tabId: tab.id,
+      url: observedUrl,
+      documentId: observedDocumentId,
+      title: this.tabTitle(tab),
+      locator: effective,
+      frames,
+      ...(errors.length ? { frameErrors: errors } : {}),
+      ...(tab.pendingInteraction ? { pendingInteraction: structuredClone(tab.pendingInteraction) } : {}),
+    };
+  }
+  async collectLocatorMatches(tab, locator, signal) {
+    if (locator?.within === 'viewport' && (tab.popupViewport || tab.window?.liveSurface)) {
+      await this.ensureLiveViewport(tab, signal);
+    }
+    cancel(signal);
+    const mainFrame = tab.window.webContents.mainFrame;
+    const observedDocumentId = inputDocumentId(tab), observedUrl = tab.window.webContents.getURL();
+    const allFrames = [mainFrame, ...mainFrame.framesInSubtree.filter(frame => frame !== mainFrame)].slice(0, 30);
+    const embeddingCache = { frames: new Map() };
+    const deadline = Date.now() + 5000;
+    const frames = [], errors = [], captured = [], allMatches = [];
+    for (const frame of allFrames) {
+      cancel(signal);
+      const frameLabel = `${frame.processId}-${frame.routingId}`;
+      try {
+        if (this.frameNavigationPending(tab, frame)) {
+          errors.push({ frame: frameLabel, navigationUnsettled: true, error: 'Embedded frame navigating.' });
+          continue;
+        }
+        const stamp = this.frameStamp(tab, frame, { mainFrame, throwDisposed: true });
+        if (!stamp) continue;
+        if (frame !== mainFrame) {
+          const vis = await this.frameEmbeddingVisibility(tab, frame, signal, embeddingCache, deadline);
+          if (vis?.state === 'hidden') continue;
+        }
+        const prefix = `${stamp.mainRevision}-${stamp.lineage.map(value => value.revision).join('_')}-${frameLabel}`;
+        const matches = await this.pageWork(tab, frame.executeJavaScript(`(${resolveLocatorInFrame.toString()})(${JSON.stringify(this.key)},${JSON.stringify(prefix)},${JSON.stringify(locator)},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${rendererControlRole},${browserFieldContext.toString()},${browserCheckableLabel.toString()},${browserEditingHost.toString()},${browserVisuallyHiddenCheckable.toString()})`), signal, Math.max(1, Math.min(deadline - Date.now(), 4000)));
+        if (!this.frameStampCurrent(tab, stamp)) continue;
+        const list = Array.isArray(matches) ? matches : [];
+        if (list.length) {
+          captured.push({ stamp, elements: list });
+          for (const item of list) allMatches.push({ ...item, frame: frameLabel, stamp });
+        }
+        frames.push({ frame: frameLabel, url: stamp.url, title: '', elements: list, text: '', truncated: false, observation: list.length ? 'content-observed' : 'no-content-observed' });
+      } catch (reason) {
+        cancel(signal);
+        if (['BROWSER_INTERACTION_PENDING', 'BROWSER_RENDERER_GONE'].includes(reason?.code)) throw reason;
+        errors.push({ frame: frameLabel, error: String(reason?.message || reason) });
+      }
+    }
+    return { frames, errors, captured, allMatches, observedDocumentId, observedUrl };
+  }
+  async resolveLocator(tab, locator, signal) {
+    const { captured, allMatches, observedDocumentId } = await this.collectLocatorMatches(tab, locator, signal);
+    if (captured.length) this.rememberReferences(tab, captured, observedDocumentId);
+    const chosen = selectLocatorMatch(allMatches, locator);
+    if (chosen.error) {
+      throw Object.assign(error(chosen.error.message), chosen.error);
+    }
+    return chosen.match;
   }
   async element(tab, args, action, signal, extra = {}) {
     if (typeof args.ref !== 'string' || !this.referenceCurrent(tab, args.ref)) {
@@ -2452,7 +2560,12 @@ export class ElectronBrowserDriver extends EventEmitter {
     try {
       const main = tab.window.webContents.mainFrame;
       if (frame !== main && !main.framesInSubtree.includes(frame)) throw Object.assign(error('The observed frame was replaced. Take a fresh snapshot and choose an element ref.'), { code: 'BROWSER_REF_STALE', actionDispatched: false, browserReferenceDiagnostic: this.referenceDiagnostic(tab, args.ref, 'frame-changed') });
-      result = await this.pageWork(tab, frame.executeJavaScript(`(${elementActionResult.toString()})(${elementAction.toString()},${smoothPageScroll.toString()},${JSON.stringify(this.key)},${JSON.stringify(args.ref)},${JSON.stringify(action)},${JSON.stringify({ ...args, ...extra })},${inspectObservedFormControl.toString()},${rendererControlDescriptor},${browserPointerHitMatches.toString()},${browserAssociatedFileInput.toString()},${browserActionDiagnostics.toString()},${browserCheckableLabel.toString()},${browserEditingHost.toString()})`), signal);
+      result = await this.pageWork(tab, frame.executeJavaScript(`(${elementActionResult.toString()})(${elementAction.toString()},${smoothPageScroll.toString()},${JSON.stringify(this.key)},${JSON.stringify(args.ref)},${JSON.stringify(action)},${JSON.stringify({ ...args, ...extra })},${inspectObservedFormControl.toString()},${rendererControlDescriptor},${browserPointerHitMatches.toString()},${browserAssociatedFileInput.toString()},${browserActionDiagnostics.toString()},${browserCheckableLabel.toString()},${browserEditingHost.toString()},${browserVisuallyHiddenCheckable.toString()})`), signal);
+      if (action === 'prepare' && !tab.popupViewport && tab.window?.liveSurface && result?.__blackiceElementError?.code === 'BROWSER_TARGET_COVERED'
+          && (result.__blackiceElementError.revealDiagnostic?.viewport?.width <= 0 || result.__blackiceElementError.revealDiagnostic?.viewport?.height <= 0)) {
+        await this.ensureLiveViewport(tab, signal, { forceCheck: true });
+        result = await this.pageWork(tab, frame.executeJavaScript(`(${elementActionResult.toString()})(${elementAction.toString()},${smoothPageScroll.toString()},${JSON.stringify(this.key)},${JSON.stringify(args.ref)},${JSON.stringify(action)},${JSON.stringify({ ...args, ...extra })},${inspectObservedFormControl.toString()},${rendererControlDescriptor},${browserPointerHitMatches.toString()},${browserAssociatedFileInput.toString()},${browserActionDiagnostics.toString()},${browserCheckableLabel.toString()},${browserEditingHost.toString()},${browserVisuallyHiddenCheckable.toString()})`), signal);
+      }
     } catch (reason) {
       if (disposedFrame(reason)) {
         const diagnostic = this.referenceDiagnostic(tab, args.ref, 'frame-changed');
@@ -2992,7 +3105,7 @@ export class ElectronBrowserDriver extends EventEmitter {
         // an EventTarget without Node.isConnected or Node.ownerDocument. Only
         // a native CDP-classified pseudo hit may use its branded origin getter;
         // that exact originating node still passes every normal identity check.
-        functionDeclaration: `function(key,ref,point,nativePseudo){let hit=this;if(nativePseudo){const getOrigin=typeof CSSPseudoElement==='function'&&Object.getOwnPropertyDescriptor(CSSPseudoElement.prototype,'element')?.get;if(typeof getOrigin!=='function')return {verified:false};hit=Reflect.apply(getOrigin,this,[]);}return (${elementAction.toString()})(key,ref,'pointer-verify',{hit,point},undefined,undefined,${rendererControlDescriptor},${browserPointerHitMatches.toString()},undefined,${browserActionDiagnostics.toString()},${browserCheckableLabel.toString()},${browserEditingHost.toString()});}`,
+        functionDeclaration: `function(key,ref,point,nativePseudo){let hit=this;if(nativePseudo){const getOrigin=typeof CSSPseudoElement==='function'&&Object.getOwnPropertyDescriptor(CSSPseudoElement.prototype,'element')?.get;if(typeof getOrigin!=='function')return {verified:false};hit=Reflect.apply(getOrigin,this,[]);}return (${elementAction.toString()})(key,ref,'pointer-verify',{hit,point},undefined,undefined,${rendererControlDescriptor},${browserPointerHitMatches.toString()},undefined,${browserActionDiagnostics.toString()},${browserCheckableLabel.toString()},${browserEditingHost.toString()},${browserVisuallyHiddenCheckable.toString()});}`,
         arguments: [{ value: this.key }, { value: expected.ref }, { value: expected.pointerLocalPoint || { x: point.x, y: point.y } },
           { value: nativePseudo }], returnByValue: true }, signal, undefined, sessionId);
       if (checked.exceptionDetails || checked.result?.value?.verified !== true) {
@@ -3233,6 +3346,49 @@ export class ElectronBrowserDriver extends EventEmitter {
     tab.surfaceTransition = pending;
     return pending;
   }
+  async ensureLiveViewport(tab, signal, { forHumanSurface = false, observeCurrentPopup = false, forceCheck = false } = {}) {
+    const popupViewport = tab.popupViewport;
+    if (popupViewport) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          await this.ensurePopupViewport(tab, signal, { forHumanSurface });
+          return;
+        } catch (cause) {
+          if (!observeCurrentPopup || !cause?.[pointerIdentityGuard] || tab.popupViewport !== popupViewport || popupViewport.resetRequired) throw cause;
+          cancel(signal);
+          if (attempt === 1) throw capacityError('The popup kept changing during viewport setup. Take a fresh snapshot after the redirect settles.', 'BROWSER_SNAPSHOT_DOCUMENT_CHANGED');
+        }
+      }
+    }
+    const window = tab.window, wc = window?.webContents;
+    if (!window?.liveSurface || !wc || window.isDestroyed() || wc.isDestroyed() || tab.rendererFailure || tab.providerKeyProtected) return;
+    if (!forceCheck && tab.liveViewportVerifiedRevision === tab.revision) return;
+    cancel(signal);
+    const size = await this.pageWork(tab, wc.executeJavaScript('({width:innerWidth,height:innerHeight})'), signal);
+    if (Number.isFinite(size?.width) && size.width > 0 && Number.isFinite(size?.height) && size.height > 0) {
+      tab.liveViewportVerifiedRevision = tab.revision;
+      return;
+    }
+    let [width, height] = window.getContentSize?.() || [0, 0];
+    if (![width, height].every(value => Number.isSafeInteger(value) && value > 0)) {
+      width = 1280; height = 900;
+      if (!window.isVisible?.()) window.position?.({ x: 0, y: 0, width, height });
+    }
+    if (!wc.debugger.isAttached()) await this.ensureContained(tab, signal);
+    let failure;
+    try {
+      await this.pageWork(tab, wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false, dontSetVisibleSize: false }), signal);
+    } catch (reason) { failure = reason; }
+    try {
+      if (!wc.isDestroyed() && wc.debugger.isAttached())
+        await bounded(wc.debugger.sendCommand('Emulation.clearDeviceMetricsOverride'), undefined, 1500);
+    } catch (reason) { failure ||= reason; }
+    if (failure) throw failure;
+    const after = await this.pageWork(tab, wc.executeJavaScript('({width:innerWidth,height:innerHeight})'), signal);
+    if (Number.isFinite(after?.width) && after.width > 0 && Number.isFinite(after?.height) && after.height > 0) {
+      tab.liveViewportVerifiedRevision = tab.revision;
+    }
+  }
   async ensurePopupViewport(tab, signal, { forHumanSurface = false } = {}) {
     const state = tab.popupViewport;
     if (!state || state.ready) return;
@@ -3314,7 +3470,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   }
   async releaseNativeInput(tab, method, params, confirmedInputEvents, primaryError, sessionId) {
     try {
-      await this.cdp(tab, method, params, AbortSignal.timeout(1500), undefined, sessionId);
+      await this.cdp(tab, method, params, AbortSignal.timeout(5000), undefined, sessionId);
     } catch (releaseError) {
       if (!primaryError && params.type === 'mouseReleased' && releaseError?.[commandDispatched] === true
           && releaseError.code === 'BROWSER_INTERACTION_PENDING' && tab.pendingInteraction?.kind === 'javascript_dialog'
@@ -3801,6 +3957,26 @@ export class ElectronBrowserDriver extends EventEmitter {
       }
     }
     if (args.action === 'type' && (typeof args.text !== 'string' || !args.text.length || args.text.length > 16384 || typeof args.expectedDocumentId !== 'string' || typeof args.expectedUrl !== 'string')) throw error('Type 1–16384 characters into a field on the current observed page.');
+    if (Number.isInteger(args.mark) && ['click', 'hover'].includes(args.action)) {
+      const saved = tab.screenshotMarks;
+      if (!saved || saved.documentId !== args.expectedDocumentId || saved.url !== args.expectedUrl) {
+        throw Object.assign(error('Screenshot marks are expired or do not match the current document. Take a fresh screenshot with marks:true before acting.'), {
+          code: 'BROWSER_REF_STALE', actionDispatched: false, inputDispatched: false,
+        });
+      }
+      const entry = saved.byMark.get(args.mark);
+      if (!entry || !this.referenceCurrent(tab, entry.ref, saved.documentId)) {
+        throw Object.assign(error(`Screenshot mark ${args.mark} is unavailable or stale on the current page. Capture a new marked screenshot or snapshot before acting.`), {
+          code: 'BROWSER_REF_STALE', actionDispatched: false, inputDispatched: false,
+        });
+      }
+      const { mark: _mark, ...restArgs } = args;
+      args = { ...restArgs, ref: entry.ref };
+    } else if (args.locator && ['click', 'hover', 'fill', 'select', 'scroll'].includes(args.action)) {
+      const match = await this.resolveLocator(tab, args.locator, signal);
+      const { locator: _locator, ...restArgs } = args;
+      args = { ...restArgs, ref: match.ref };
+    }
     const inputFrameKey = args.ref && tab.refContexts?.get(args.ref)?.stamp.lineage[0]?.key;
     const navigation = ['click','press','reload','back','forward'].includes(args.action) ? this.watchNavigation(tab, signal) : null;
     let releaseInputFocus;
@@ -4142,8 +4318,14 @@ export class ElectronBrowserDriver extends EventEmitter {
         if (tab.revision !== revision) throw Object.assign(error('The page changed while the screenshot was being captured. Take a fresh screenshot before acting.'), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED' });
       };
       const readViewport = async () => {
-        const value = await this.pageWork(tab, tab.window.webContents.executeJavaScript('({width:innerWidth,height:innerHeight,devicePixelRatio:devicePixelRatio})'), signal);
+        let value = await this.pageWork(tab, tab.window.webContents.executeJavaScript('({width:innerWidth,height:innerHeight,devicePixelRatio:devicePixelRatio})'), signal);
         assertCaptureCurrent();
+        if (![value?.width, value?.height, value?.devicePixelRatio].every(number => Number.isFinite(number) && number > 0) && tab.window?.liveSurface) {
+          await this.ensureLiveViewport(tab, signal, { forceCheck: true });
+          assertCaptureCurrent();
+          value = await this.pageWork(tab, tab.window.webContents.executeJavaScript('({width:innerWidth,height:innerHeight,devicePixelRatio:devicePixelRatio})'), signal);
+          assertCaptureCurrent();
+        }
         if (![value?.width, value?.height, value?.devicePixelRatio].every(number => Number.isFinite(number) && number > 0))
           throw Object.assign(error('The screenshot CSS viewport could not be measured. Inspect or retry capture before using coordinates.'), { code: 'BROWSER_CAPTURE_GEOMETRY_UNAVAILABLE' });
         return { width: value.width, height: value.height, devicePixelRatio: value.devicePixelRatio };
@@ -4151,7 +4333,27 @@ export class ElectronBrowserDriver extends EventEmitter {
       // Image pixels can differ from CSS input coordinates because of display
       // scaling or page zoom. Bind their conversion to the captured viewport.
       const viewport = preview ? undefined : await readViewport();
-      const { image } = await this.capture(tab, signal, revision);
+      let marks, markStamp, markPrefix;
+      const mainFrame = tab.window.webContents.mainFrame;
+      if (!preview && args.marks === true && mainFrame) {
+        markStamp = this.frameStamp(tab, mainFrame);
+        if (markStamp) {
+          markPrefix = `${markStamp.mainRevision}-${markStamp.lineage.map(v => v.revision).join('_')}-${mainFrame.processId}-${mainFrame.routingId}`;
+          try {
+            const rawMarks = await this.pageWork(tab, mainFrame.executeJavaScript(`(${paintScreenshotMarksInFrame.toString()})(${JSON.stringify(this.key)},${JSON.stringify(markPrefix)},${JSON.stringify(args.scope || 'all')},${rendererControlDescriptor},${browserAssociatedFileInput.toString()},${browserPointerHitMatches.toString()},${rendererControlRole},${browserCheckableLabel.toString()},${browserEditingHost.toString()},${browserVisuallyHiddenCheckable.toString()})`), signal, 2500);
+            if (Array.isArray(rawMarks) && rawMarks.length) marks = rawMarks;
+          } catch { marks = undefined; }
+        }
+      }
+      let captureResult;
+      try {
+        captureResult = await this.capture(tab, signal, revision);
+      } finally {
+        if (!preview && args.marks === true && mainFrame && !tab.window?.isDestroyed?.()) {
+          await bounded(mainFrame.executeJavaScript(`(${clearScreenshotMarksInFrame.toString()})()`), undefined, 1000).catch(() => {});
+        }
+      }
+      const { image } = captureResult;
       assertCaptureCurrent();
       if (viewport) {
         const after = await readViewport();
@@ -4159,12 +4361,20 @@ export class ElectronBrowserDriver extends EventEmitter {
           throw Object.assign(error('The viewport changed during screenshot capture. Take a fresh screenshot before using coordinates.'), { code: 'BROWSER_CAPTURE_GEOMETRY_CHANGED' });
       }
       if(guardScreenshot) this.assertInputDocument(tab,args);
+      const observedDocId = inputDocumentId(tab), observedShotUrl = tab.window.webContents.getURL();
+      if (marks?.length && markStamp && this.frameStampCurrent(tab, markStamp)) {
+        this.rememberReferences(tab, [{ stamp: markStamp, elements: marks }], observedDocId);
+        tab.screenshotMarks = { documentId: observedDocId, url: observedShotUrl, byMark: new Map(marks.map(item => [item.mark, item])) };
+      } else if (!preview && args.marks === true) {
+        tab.screenshotMarks = null;
+      }
       // The local live view favors small, quickly encoded frames. Tool screenshots
       // retain their original lossless PNG representation.
       const imageUrl = preview ? 'data:image/jpeg;base64,' + image.toJPEG(85).toString('base64') : image.toDataURL();
       const { width, height } = image.getSize();
-      return { tabId: tab.id, url: tab.window.webContents.getURL(), documentId: inputDocumentId(tab), width, height,
+      return { tabId: tab.id, url: observedShotUrl, documentId: observedDocId, width, height,
         ...(viewport ? { viewport, imageScale: { x: width / viewport.width, y: height / viewport.height } } : {}),
+        ...(marks ? { marks } : {}),
         imageUrl, ...(tab.pendingInteraction ? { pendingInteraction: structuredClone(tab.pendingInteraction) } : {}) };
     }
     if (args.action === 'wait') {
@@ -4221,7 +4431,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       if (tab.loadError) throw currentNavigationFailure();
       observedMainRevision = tab.mainRevision;
       try {
-        result = await this.snapshot(tab, args.query, signal, { readContext: args.action === 'read', after: args.action === 'read' ? args.after : undefined, fieldEdit, ...(args.action === 'snapshot' && args.view === 'structure' ? { view: args.view } : {}) });
+        result = await this.snapshot(tab, args.query, signal, { readContext: args.action === 'read', after: args.action === 'read' ? args.after : undefined, fieldEdit, ...(args.action === 'snapshot' && ['structure', 'ax', 'text'].includes(args.view) ? { view: args.view } : {}), ...(args.action === 'snapshot' && args.scope ? { scope: args.scope } : {}), ...(args.action === 'snapshot' && args.locator ? { locator: args.locator } : {}) });
         // A main-frame navigation can start during capture after the initial input wait expired.
         // Observe the destination once within a single budget, never replay the input.
         if (receipt && ['click', 'press'].includes(args.action) && navigation?.outgoingMainDocument(result, observedMainRevision)) {

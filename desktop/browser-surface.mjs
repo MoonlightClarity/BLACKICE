@@ -25,6 +25,7 @@ export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, 
     webPreferences: { ...options.webPreferences, sandbox: false, offscreen: false } });
   const handle = new EventEmitter();
   let parent = homeHost || parking, destroyed = false, attached = false;
+  let lastBounds = { x: 0, y: 0, width: options.width || 1280, height: options.height || 900 };
   // Electron 44 may report visible with backgroundThrottling:false in the
   // construction preferences yet never issue BeginFrames for a parked view.
   // Apply the supported runtime setting after attaching to its native parent.
@@ -55,6 +56,7 @@ export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, 
     try { host.contentView.addChildView(view); }
     catch (cause) { parking.contentView.addChildView(view); throw cause; }
     parent = homeHost = host; handle.homeHost = host;
+    view.setBounds(lastBounds);
     view.setVisible(false);
     parking.destroy();
     keepRendering();
@@ -64,13 +66,20 @@ export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, 
     if (handle.isDestroyed() || host.isDestroyed()) throw Error('The browser page or its host closed.');
     if (homeHost && host !== homeHost) throw Object.assign(Error('This page belongs to its conversation browser window. Open that window instead.'), { code: 'BROWSER_HOME_MISMATCH', actionDispatched: false });
     if (parent !== host) { if (!parent.isDestroyed()) parent.contentView.removeChildView(view); host.contentView.addChildView(view); parent = host; }
-    attached = true; view.setBounds(bounds); view.setVisible(true); keepRendering();
+    attached = true; lastBounds = { ...bounds }; view.setBounds(bounds); view.setVisible(true); keepRendering();
   };
-  handle.position = bounds => { if (!handle.isDestroyed()) view.setBounds(bounds); };
+  handle.position = bounds => { if (!handle.isDestroyed()) { lastBounds = { ...bounds }; view.setBounds(bounds); } };
   handle.focus = () => { if (attached && !handle.isDestroyed()) view.webContents.focus(); };
   handle.hide = () => {
     if (handle.isDestroyed()) return;
-    if (homeHost) { attached = false; view.setVisible(false); keepRendering(); return; }
+    if (homeHost) {
+      attached = false;
+      const fallback = lastBounds?.width > 0 && lastBounds?.height > 0 ? lastBounds : { x: 0, y: 0, width: 1280, height: 900 };
+      view.setBounds(fallback);
+      view.setVisible(false);
+      keepRendering();
+      return;
+    }
     if (parking.isDestroyed()) return;
     if (parent !== parking) { if (!parent.isDestroyed()) parent.contentView.removeChildView(view); parking.contentView.addChildView(view); parent = parking; }
     attached = false; view.setBounds({ x: 0, y: 0, width: 1280, height: 900 }); view.setVisible(true); keepRendering();
@@ -99,7 +108,7 @@ export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, 
   });
   view.webContents.on('context-menu', (_event, params) => { if (attached) onContextMenu?.(view.webContents, params, parent); });
   parent.contentView.addChildView(view);
-  view.setBounds({ x: 0, y: 0, width: options.width || 1280, height: options.height || 900 });
+  view.setBounds(lastBounds);
   if (homeHost) view.setVisible(false);
   keepRendering();
   return handle;

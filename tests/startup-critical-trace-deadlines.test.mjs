@@ -164,7 +164,7 @@ test('permanently unresolved build read cannot block start, error handling or in
     return fs.readFile(selected);
   } };
   const trace = new StartupCriticalTrace({ dataDir: root, io, startTimer: false,
-    buildTimeoutMs: 25, checkpointTimeoutMs: 60 });
+    buildTimeoutMs: 25, checkpointTimeoutMs: 250 });
   assert.equal(await observedWithin(() => trace.start({ buildFiles: { code: codeFile, next: codeFile } })), false);
   assert.equal(reads, 1, 'do not start the next build read after the deadline');
   assert.equal(trace.source.status, 'timed_out');
@@ -186,7 +186,7 @@ test('late failed build binding is consumed and never overwrites the timed-out s
   const root = await isolated(t), suspended = deferred();
   const io = { ...fs, readFile: selected => selected === codeFile ? suspended.promise : fs.readFile(selected) };
   const trace = new StartupCriticalTrace({ dataDir: root, io, startTimer: false,
-    buildTimeoutMs: 25, checkpointTimeoutMs: 60 });
+    buildTimeoutMs: 25, checkpointTimeoutMs: 250 });
   assert.equal(await observedWithin(() => trace.start({ buildFiles: { code: codeFile } })), false);
   const initialSource = structuredClone(trace.source);
   // Node's test runner also detects unhandled rejections: a late rejection

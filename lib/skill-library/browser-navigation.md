@@ -12,6 +12,20 @@ When `relay_page` is attached, use `inspect` to read a listing or a form in one 
 
 After navigation, check the current URL, title, and expected content. If a click leaves the original page unchanged, check whether the link opened a new tab and inspect that destination. Wait briefly for expected loading content, then use a confirmed direct link or the site's search if necessary.
 
+## Inspect complex SPAs (Accessibility Tree, Locators, and Visual Marks)
+
+On heavy React, Shadow-DOM, or virtualized pages (such as LinkedIn feeds or job boards):
+
+1. **Prefer scoped or Accessibility-Tree snapshots** before paginating large structure trees:
+   - `snapshot` with `view:"ax"` extracts Chromium's Accessibility Tree across Shadow DOMs and portals without walking thousands of wrapper nodes.
+   - `scope:"dialog"`, `scope:"main"`, or `scope:"viewport"` restricts returned controls to the open modal, primary content, or currently visible screen area.
+2. **Use semantic `locator` targeting** on `click`, `hover`, `fill`, `select`, `scroll`, or `snapshot` when DOM clutter or React re-renders make refs brittle:
+   - e.g. `locator:{role:"textbox", within:"dialog"}`, `locator:{role:"button", name:"Start a post", within:"main"}`, or `locator:{placeholder:"What do you want to talk about?"}`.
+   - If multiple matches remain, pass `nth` or narrow with `within` / `exact:true`.
+3. **Use Set-of-Marks (`marks:true`) for icon-only or visual layouts**:
+   - Call `action:"screenshot", marks:true` (optionally with `scope:"viewport"` or `scope:"dialog"`).
+   - Click or hover a badged target with `mark:N`, `expectedUrl`, and `expectedDocumentId` instead of manual coordinate math or repeated `Tab` presses.
+
 ## Inspect page structure
 
 Use `action:"snapshot", view:"structure"` when you need the page's parent/child relationships, form grouping, frame boundaries or open shadow roots. Structure node IDs are local to that observation; only a node's existing `ref` is an input target. Keep that ref with its returned tab and frame identity. A structural node without a ref is descriptive.

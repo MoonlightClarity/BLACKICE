@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.162 - Complex SPA browser overhaul, AX tree snapshots, semantic locators, Set-of-Marks, and HiringCafe/LinkedIn fixes
+
+- **Live viewport recovery (`0x0` fix)**: Extended Chromium `RenderWidget` recovery (`ensureLiveViewport` in `desktop/browser-driver.mjs`) and native `setBounds` preservation (`adoptHomeHost` / `hide` in `desktop/browser-surface.mjs`) to all live browser tabs, eliminating `viewport: { width: 0, height: 0 }` and `BROWSER_CAPTURE_GEOMETRY_UNAVAILABLE` failures on background/newly opened tabs.
+- **`sr-only` / `1×1` custom checkable inputs & release headroom**: Added `browserVisuallyHiddenCheckable` in `desktop/browser-checkable-label.mjs` so Tailwind/React `1×1` and CSS-clipped checkboxes/radios bind cleanly to their visible `<label>` surfaces instead of triggering `BROWSER_TARGET_COVERED`, and raised `releaseNativeInput` headroom from `1500ms` to `5000ms` to prevent false `BROWSER_INPUT_RELEASE_UNCONFIRMED` aborts on heavy React click handlers.
+- **CDP Accessibility Tree, Shadow-DOM portals, & rich-text composer detection**: Added `view: "ax"` (`Accessibility.getFullAXTree` in `desktop/browser-ax-tree.mjs`), `scope: "all" | "viewport" | "dialog" | "main"`, open Shadow-DOM region traversal, `<main>`/editor prioritization, `60,000`-node filtered `query` budget, and nested `[data-placeholder]`/`[aria-placeholder]` extraction (`desktop/browser-field-context.mjs`) for rich-text composers on SPAs like LinkedIn.
+- **Playwright-style semantic `locator` & Set-of-Marks (`marks: true` / `mark: N`)**: Added structured live `locator: { role, name, text, label, placeholder, within, exact, nth }` targeting (`desktop/browser-locators.mjs`) across `snapshot`, `click`, `hover`, `fill`, `select`, and `scroll`, plus `screenshot(marks: true)` numbered overlays consumable via `click`/`hover` `mark: N` without manual coordinate math.
+
 ## BLACKICE 2.40.161 - Compaction reasoning headroom, 160k default trigger, and transient service error classification
 
 - Allocate thinking headroom (`12,288` tokens / `3x` summary budget, bounded by `responseCeiling`) for compaction and condense calls when elevated reasoning effort (`medium`–`ultra`) is active, eliminating `4096`-token `length` truncation retries during checkpoints.
