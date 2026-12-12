@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.160",
+  "version": "2.40.162",
   "publish": true,
-  "appFingerprint": "d3517fc931ef8c8451a5dd3b2140359010263f47e52bbcec80f86ea5269e7281",
-  "sourceTestReceipt": "verification/windows-2.40.160.json",
+  "appFingerprint": "7671aa8a708fc0ac47e31ab398065c644d07297a2bed981535f138fcbbdc9958",
+  "sourceTestReceipt": "verification/windows-2.40.162.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.160",
-    "reviewedAppFingerprint": "d3517fc931ef8c8451a5dd3b2140359010263f47e52bbcec80f86ea5269e7281",
+    "reviewedVersion": "2.40.162",
+    "reviewedAppFingerprint": "7671aa8a708fc0ac47e31ab398065c644d07297a2bed981535f138fcbbdc9958",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Candidate builds on 2.40.159 lineage (cd935f6612e8fc8883bfda041ebb963529d189c5) with 2.40.160 model context compaction cap, historical screenshot pruning, browser/tab/batch payload compaction, and Windows EPERM poll race fix in workspace-file-search-traversal.test.mjs. Full Windows source suite passed on cd935f6612e8fc8883bfda041ebb963529d189c5 via CI run 48975372967 (12,884 passed, 0 failed, 0 required skipped, 15 optional skipped, fingerprint d3517fc931ef8c8451a5dd3b2140359010263f47e52bbcec80f86ea5269e7281); receipt tracked at verification/windows-2.40.160.json."
+    "note": "Candidate builds on 2.40.160 lineage (63a5f1dea93a4946413af0edde4acefca1c0495d) and accepted-development tip (15d9927ae98d03f992bb0bf6dd68179a12c9629a) with 2.40.162 complex SPA browser overhaul (CDP AX tree view, semantic locators, Set-of-Marks overlays/clicks, 0x0 viewport & 1x1 sr-only checkbox fixes, release headroom, composer placeholder/Shadow-DOM discovery, form rebinding/option feedback, viewport-scoped text/scroll fallthrough). Full canonical Windows source suite passed on 1bac04e55e0c25980787bb8d61203cdcb19790cf via CI run 49006983142 (12,895 passed, 0 failed, 0 required skipped, 15 optional skipped, fingerprint 7671aa8a708fc0ac47e31ab398065c644d07297a2bed981535f138fcbbdc9958); receipt tracked at verification/windows-2.40.162.json."
   }
 }
