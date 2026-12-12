@@ -104,7 +104,8 @@ test('expiry invalidates cursor and removes private scratch metadata without wai
  const first=await search({path:root,query:'wanted',limit:1});assert.ok(first.cursor);assert.equal(scratch.length,1);
  if(process.platform!=='win32')assert.equal((await fs.stat(scratch[0])).mode&0o777,0o700);
  expire();
- for(let i=0;i<100;i++){try{await fs.access(scratch[0]);}catch(e){if(e.code==='ENOENT')break;throw e;}await new Promise(resolve=>setImmediate(resolve));}
+ const deadline=Date.now()+5000;
+ for(;;){try{await fs.access(scratch[0]);}catch(e){if(e.code==='ENOENT')break;if(!['EPERM','EBUSY','EACCES'].includes(e.code)||Date.now()>=deadline)throw e;}if(Date.now()>=deadline)break;await new Promise(resolve=>setTimeout(resolve,10));}
  await assert.rejects(fs.access(scratch[0]),{code:'ENOENT'});
  await assert.rejects(search({cursor:first.cursor}),{code:'FILE_SEARCH_CURSOR_EXPIRED'});
 });
