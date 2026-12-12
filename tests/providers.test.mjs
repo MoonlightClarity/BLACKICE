@@ -1811,3 +1811,20 @@ for (const type of ['openai', 'anthropic', 'compatible']) {
     assert.ok(JSON.stringify(saved.messages).includes('FIRST_SCREENSHOT_BYTES'), 'durable history remains preserved');
   });
 }
+
+test('streamed or non-5xx temporarily unavailable errors classify as PROVIDER_SERVICE', async t => {
+  const detail = { message: 'content safety screening is temporarily unavailable' };
+  const f = await harness(t, (_request, response, step) => {
+    if (step === 1) return sse(response, [{ error: detail }]);
+    return json(response, { error: detail }, 400);
+  });
+  await f.runtime.saveProvider({ id: 'svc', type: 'compatible', baseUrl: f.baseUrl, models: ['model'] });
+  await assert.rejects(
+    f.runtime.runAgent({ cwd: f.cwd, prompt: 'First attempt.', model: 'svc::model' }),
+    cause => cause.code === 'PROVIDER_SERVICE' && cause.failureScope === 'connection' && /Try again later/.test(cause.message)
+  );
+  await assert.rejects(
+    f.runtime.runAgent({ cwd: f.cwd, prompt: 'Second attempt.', model: 'svc::model' }),
+    cause => cause.code === 'PROVIDER_SERVICE' && cause.failureScope === 'connection' && /Try again later/.test(cause.message)
+  );
+});

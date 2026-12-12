@@ -540,9 +540,29 @@ test('multi-chunk compaction fits tight windows with rolling checkpoint overhead
 test('huge-window model default preset caps auto-compaction trigger while explicit presets retain full scaling', () => {
   const modelDefault = contextSnapshot({ options: { preset: 'model' }, modelWindowTokens: 1048576, modelWindowSource: 'provider-reported' });
   assert.equal(modelDefault.compactAtTokens, DEFAULT_MODEL_AUTO_COMPACT_MAX_TOKENS);
+  assert.equal(modelDefault.compactAtTokens, 160000);
   assert.equal(modelDefault.compactionTriggerSource, 'model-window');
   const explicit900k = contextSnapshot({ options: { preset: '900k' }, modelWindowTokens: 1048576, modelWindowSource: 'provider-reported' });
   assert.equal(explicit900k.compactAtTokens, Math.floor(explicit900k.inputBudgetTokens * 0.8));
   const explicitTrigger = contextSnapshot({ options: { preset: 'model', compactAtTokens: 500000 }, modelWindowTokens: 1048576, modelWindowSource: 'provider-reported' });
   assert.equal(explicitTrigger.compactAtTokens, 500000);
+});
+
+test('high-effort reasoning compaction allocates thinking headroom on its initial attempt to avoid 4k length truncation retries', async t => {
+  const { runtime, dataDir, requests } = await harness(t, 'compatible');
+  const first = await runtime.runAgent({
+    cwd: dataDir,
+    model: 'context::selected-model',
+    prompt: 'Observe large output.',
+    effort: 'high',
+    context: { preset: 'model', autoCompact: false, keepRecentTokens: 256 },
+    dynamicTools: [observe],
+    onToolCall: async () => ({ success: true, contentItems: [{ type: 'inputText', text: 'Evidence ' + 'entry '.repeat(600) }] }),
+  });
+  const compacted = await runtime.compactThread(first.threadId);
+  assert.equal(compacted.compacted, true);
+  const summaryBody = requests.find(body => JSON.stringify(body).includes('Create a concise continuity checkpoint'));
+  assert.ok(summaryBody);
+  assert.equal(summaryBody.reasoning_effort, 'high');
+  assert.equal(summaryBody.max_tokens, 12288);
 });

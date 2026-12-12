@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.161 - Compaction reasoning headroom, 160k default trigger, and transient service error classification
+
+- Allocate thinking headroom (`12,288` tokens / `3x` summary budget, bounded by `responseCeiling`) for compaction and condense calls when elevated reasoning effort (`medium`–`ultra`) is active, eliminating `4096`-token `length` truncation retries during checkpoints.
+- Raise `DEFAULT_MODEL_AUTO_COMPACT_MAX_TOKENS` from `128,000` to `160,000` so sessions with large (~63k+) goal/skill/tool prompts keep ~70k+ tokens of working headroom between compactions while staying well under ~200k upstream moderation limits.
+- Classify streamed and non-5xx `"temporarily unavailable"` / upstream service outage messages (such as content safety screening outages) as `PROVIDER_SERVICE` with actionable recovery guidance.
+
 ## BLACKICE 2.40.160 - Public release with model context efficiency, screenshot pruning, and browser payload compaction
 
 This release eliminates extreme token bloat and step latency in long agent loops (especially on large-window models such as Muse Ember):
