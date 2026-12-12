@@ -282,3 +282,15 @@
 .markdown-table :is(th, td) { padding: .35em .65em; text-align: start; vertical-align: top; border: 1px solid currentColor; }
 
 .next-chat-advanced-diagnostics{position:relative;color:#a5bac9;font-size:10px;flex:none}.next-chat-advanced-diagnostics summary{cursor:pointer;white-space:nowrap}.next-chat-advanced-diagnostics[open]{display:grid;gap:6px}.next-chat-advanced-diagnostics[open] label{white-space:nowrap}
+/* Code block header + copy control and inline chat working-folder button. */
+.chat-code-block{margin:10px 0;border:1px solid #354453;border-radius:6px;background:#070e16;overflow:hidden}
+.chat-code-block pre{margin:0;border:0;border-radius:0}
+.chat-code-head{display:flex;align-items:center;justify-content:space-between;padding:5px 10px;border-bottom:1px solid #263646;background:#0f1924;color:#8fa6bb;font-size:11px;font-family:Consolas,monospace}
+.chat-code-copy{padding:2px 8px;font-size:11px;min-width:0}
+.next-chat-cwd-button{font-size:10px;padding:3px 8px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#b8cfe0;background:#142334}
+.next-chat-find-bar{display:flex;align-items:center;gap:8px;padding:8px 20px;border-bottom:1px solid var(--line);background:#142232}
+.next-chat-find-bar input{max-width:320px;padding:6px 10px}
+.next-chat-find-bar button{padding:5px 9px;font-size:11px}
+.next-chat-turn[data-search-match="true"]{border-left:2px solid #5b87a8;padding-left:10px}
+.next-chat-turn[data-search-current="true"]{border-left:3px solid var(--accent);background:#122131;border-radius:6px;padding:10px 12px}
+.next-chat-live-stream{white-space:pre-wrap;max-height:200px;overflow:auto;padding:10px 12px;border:1px solid #2c4358;border-radius:6px;background:#0e1926;color:#d4e4f2;font-family:Consolas,monospace;font-size:12px;line-height:1.55}

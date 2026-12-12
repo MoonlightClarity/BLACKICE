@@ -171,6 +171,7 @@ export function renderMarkdown(value, { resolveArtifact, svgPreviews = false } =
       content: match[6], contentIndent: indent + (match[2]?.length || 0) + 1 + indentation(match[5]) };
   };
   const heading = line => line.match(/^[ \t]{0,3}(#{1,4})\s+(.+)$/);
+  const quote = line => line.match(/^[ \t]{0,3}>[ \t]?(.*)$/);
   const fence = line => line.match(/^[ \t]*\x60{3}([\w-]*)/);
   const codeBlock = (source, language) => '<pre><code' + (language ? ' data-language="' + html(language) + '"' : '') + '>' + html(source) + '</code></pre>';
   const svgPreview = (source, language = 'svg') => {
@@ -244,6 +245,16 @@ export function renderMarkdown(value, { resolveArtifact, svgPreviews = false } =
       } else if (title) {
         flush(); const level = title[1].length + 1;
         result.push('<h' + level + '>' + inline(title[2]) + '</h' + level + '>'); index++;
+      } else if (quote(line)) {
+        flush(); const quoted = [];
+        while (index < lines.length) {
+          const match = quote(lines[index]);
+          if (match) { quoted.push(match[1]); index++; }
+          else if (lines[index].trim() && quoted.length && quoted.at(-1).trim() && !fence(lines[index]) && !heading(lines[index]) && !marker(lines[index])) {
+            quoted.push(lines[index++]);
+          } else break;
+        }
+        result.push('<blockquote>' + renderLines(quoted, depth + 1) + '</blockquote>');
       } else if (first) {
         flush(); const items = []; let loose = false;
         const sibling = item => item && item.indent === first.indent && item.type === first.type && item.delimiter === first.delimiter;

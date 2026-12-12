@@ -140,7 +140,11 @@ const failClosed = (error, event) => {
   void detachDesktop('BLACKICE stopped after a desktop error.').catch(() => {}).finally(() => app.quit());
 };
 process.on('uncaughtException', error => failClosed(error, 'uncaught_exception'));
-process.on('unhandledRejection', error => failClosed(error, 'unhandled_rejection'));
+process.on('unhandledRejection', error => {
+  console.error('BLACKICE unhandled rejection:', error?.message || error);
+  crashLog.recordFatal('unhandled_rejection', error);
+  void Promise.resolve(diagnostics.recordError('desktop', 'unhandled_rejection', error)).catch(() => {});
+});
 nativeTheme.themeSource = 'dark';
 const criticalStartupTrace = new StartupCriticalTrace({
   dataDir: app.getPath('userData'), profileDir: app.getPath('userData'),

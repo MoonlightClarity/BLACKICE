@@ -183,8 +183,8 @@ try {
   await evaluate('document.querySelector("#next-chat-input").value="Still typing during stream";document.querySelector("#next-chat-input").dispatchEvent(new Event("input",{bubbles:true}));true');
   counts.streamInputMs=Date.now()-inputBurstStart;
   assert.ok(counts.streamInputMs<1600,'Streaming should not block input interaction.');
-  await until(()=>evaluate('document.querySelector("[data-live-output]")?.dataset.streamPreview?.length===512'),'Batched stream preview receipts');
-  assert.ok(await evaluate('document.querySelector("[data-live-output]").textContent.length<=140'),'Live progress preview must stay bounded during a stream burst.');
+  await until(()=>evaluate('document.querySelector("[data-live-output]")?.dataset.streamPreview?.length===2000'),'Batched stream preview receipts');
+  assert.ok(await evaluate('document.querySelector("[data-live-output]").textContent.length<=2000'),'Live progress preview must stay bounded during a stream burst.');
   const acceptedStream='Streamed text without rebuilding the transcript.'+'x'.repeat(2000)+' Complete stream tail.';
   fixture.send({type:'agent.event',runId:'sample-run-49',nodeId:'agent',
     data:{type:'message',itemId:'burst-receipt',phase:'commentary',provisional:true,text:acceptedStream}});

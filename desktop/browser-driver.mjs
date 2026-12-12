@@ -1224,18 +1224,22 @@ export class ElectronBrowserDriver extends EventEmitter {
     } finally { this.restoring = false; }
     return this;
   }
+  liveTabContents(tab) {
+    return tab?.window && !tab.window.isDestroyed() && tab.window.webContents && !tab.window.webContents.isDestroyed()
+      ? tab.window.webContents : null;
+  }
   tabURL(tab) {
-    const actual = tab.window?.webContents.getURL();
+    const actual = this.liveTabContents(tab)?.getURL();
     return tab.pendingURL || tab.preparingURL || (tab.loadError ? tab.url : savedPageURL(actual) ? actual : tab.url || actual);
   }
   tabTitle(tab) {
     if (tab.providerKeyProtected) return 'Provider API key setup';
-    return blankPageURL(this.tabURL(tab)) ? 'New tab' : (tab.pendingURL ? tab.title : tab.window?.webContents.getTitle() || tab.title) || '';
+    return blankPageURL(this.tabURL(tab)) ? 'New tab' : (tab.pendingURL ? tab.title : this.liveTabContents(tab)?.getTitle() || tab.title) || '';
   }
   liveTabs() { return [...this.tabs.values()].filter(tab => tab.window && !tab.window.isDestroyed()); }
   status() {
     const live = this.liveTabs();
-    const status = { contained: true, canShow: false, backgroundAutomation: { requiresForeground: false, snapshot: true, screenshot: true, input: true }, canHandoff: this.liveSurface && typeof this.handoffToUser === 'function', compatibility: { ...this.compatibilityStatus }, protection: this.protection.status(), persistence: { healthy: !this.persistenceError, ...(this.persistenceError ? { error: 'Browser folders and pages could not be saved.' } : {}) }, collections: [...this.collections.values()].map(folder => ({ ...folder })), folders: [...this.folders.values()].map(folder => ({ ...folder })), capacity: { live: live.filter(tab => tab.purpose !== 'chat-mode').length, maxLive: this.maxLiveTabs, saved: this.tabs.size, maxSaved: this.maxSavedTabs }, ownerActiveTabs: Object.fromEntries(this.ownerActiveTabs), tabs: [...this.tabs.values()].map(t => ({ tabId: t.id, documentId: inputDocumentId(t), inUse:t.inUse===true,inUseBy:t.inUse?structuredClone(t.inUseBy):null, collectionId: t.collectionId || null, folderId: t.folderId, parentTabId: t.parentTabId || null, ...(t.owner ? { owner: { ...t.owner } } : {}), ownershipKind: t.owner ? 'ai' : 'user', ...(t.inheritedEffects ? { inheritedEffects: structuredClone(t.inheritedEffects) } : {}), ...(t.externalHandoff?.status === 'pending' ? { effectInFlight: true } : {}), conversationId: t.owner?.conversationId || null, ...(t.humanCreated ? { humanCreated: true } : {}), ...(t.userPinned ? { userPinned: true } : {}), ...(t.adoptionUncertainEffects || t.submissionObservations?.pending?.size || t.externalHandoff && t.externalHandoff.status !== 'handed-to-os' ? { uncertainEffects: true } : {}), ...(t.purpose === 'chat-mode' ? { purpose: 'chat-mode' } : {}), ...(t.providerKeyProtected ? { protectedContent: true } : {}), url: this.tabURL(t), title: this.tabTitle(t), loading: !t.pendingURL && Boolean(t.window?.webContents.isLoading()), canGoBack: t.pendingURL ? t.suspendedNavigation?.index > 0 : Boolean(t.window?.webContents.navigationHistory?.canGoBack?.()), canGoForward: t.pendingURL ? Boolean(t.suspendedNavigation?.entries?.[t.suspendedNavigation.index + 1]) : Boolean(t.window?.webContents.navigationHistory?.canGoForward?.()), visible: Boolean(t.window?.isVisible()), contained: true, canShow: false, canOperateInBackground: Boolean(t.window && !t.pendingURL), protection: this.protection.tabStatus(t.id, this.tabURL(t)), suspended: !t.window || Boolean(t.pendingURL), interactionSettling: t.suspendedWork.size > 0, ...(t.rendererFailure ? { rendererFailure: { ...t.rendererFailure } } : {}), ...(t.siteNotices?.length ? { siteNotices: structuredClone(t.siteNotices) } : {}), ...(t.pendingInteraction ? { pendingInteraction: structuredClone(t.pendingInteraction) } : {}) })), activeTab: this.activeTab, downloads: this.downloads.filter((item, index) => item.status === 'downloading' || index >= this.downloads.length - 20), activeDownloads: this.downloads.filter(item => item.status === 'downloading').length, profile: 'BLACKICE contained browser · saved locally', ...(this.diagnostics ? { diagnostics: this.diagnostics.snapshot() } : {}) };
+    const status = { contained: true, canShow: false, backgroundAutomation: { requiresForeground: false, snapshot: true, screenshot: true, input: true }, canHandoff: this.liveSurface && typeof this.handoffToUser === 'function', compatibility: { ...this.compatibilityStatus }, protection: this.protection.status(), persistence: { healthy: !this.persistenceError, ...(this.persistenceError ? { error: 'Browser folders and pages could not be saved.' } : {}) }, collections: [...this.collections.values()].map(folder => ({ ...folder })), folders: [...this.folders.values()].map(folder => ({ ...folder })), capacity: { live: live.filter(tab => tab.purpose !== 'chat-mode').length, maxLive: this.maxLiveTabs, saved: this.tabs.size, maxSaved: this.maxSavedTabs }, ownerActiveTabs: Object.fromEntries(this.ownerActiveTabs), tabs: [...this.tabs.values()].map(t => { const wc = this.liveTabContents(t); return { tabId: t.id, documentId: inputDocumentId(t), inUse:t.inUse===true,inUseBy:t.inUse?structuredClone(t.inUseBy):null, collectionId: t.collectionId || null, folderId: t.folderId, parentTabId: t.parentTabId || null, ...(t.owner ? { owner: { ...t.owner } } : {}), ownershipKind: t.owner ? 'ai' : 'user', ...(t.inheritedEffects ? { inheritedEffects: structuredClone(t.inheritedEffects) } : {}), ...(t.externalHandoff?.status === 'pending' ? { effectInFlight: true } : {}), conversationId: t.owner?.conversationId || null, ...(t.humanCreated ? { humanCreated: true } : {}), ...(t.userPinned ? { userPinned: true } : {}), ...(t.adoptionUncertainEffects || t.submissionObservations?.pending?.size || t.externalHandoff && t.externalHandoff.status !== 'handed-to-os' ? { uncertainEffects: true } : {}), ...(t.purpose === 'chat-mode' ? { purpose: 'chat-mode' } : {}), ...(t.providerKeyProtected ? { protectedContent: true } : {}), url: this.tabURL(t), title: this.tabTitle(t), loading: !t.pendingURL && Boolean(wc?.isLoading()), canGoBack: t.pendingURL ? t.suspendedNavigation?.index > 0 : Boolean(wc?.navigationHistory?.canGoBack?.()), canGoForward: t.pendingURL ? Boolean(t.suspendedNavigation?.entries?.[t.suspendedNavigation.index + 1]) : Boolean(wc?.navigationHistory?.canGoForward?.()), visible: Boolean(t.window && !t.window.isDestroyed() && t.window.isVisible()), contained: true, canShow: false, canOperateInBackground: Boolean(wc && !t.pendingURL), protection: this.protection.tabStatus(t.id, this.tabURL(t)), suspended: !t.window || t.window.isDestroyed() || Boolean(t.pendingURL), interactionSettling: t.suspendedWork.size > 0, ...(t.rendererFailure ? { rendererFailure: { ...t.rendererFailure } } : {}), ...(t.siteNotices?.length ? { siteNotices: structuredClone(t.siteNotices) } : {}), ...(t.pendingInteraction ? { pendingInteraction: structuredClone(t.pendingInteraction) } : {}) }; }), activeTab: this.activeTab, downloads: this.downloads.filter((item, index) => item.status === 'downloading' || index >= this.downloads.length - 20), activeDownloads: this.downloads.filter(item => item.status === 'downloading').length, profile: 'BLACKICE contained browser · saved locally', ...(this.diagnostics ? { diagnostics: this.diagnostics.snapshot() } : {}) };
     return decorateStoppedTabAdoption(status, this.stoppedOwnerResolver);
   }
   setActiveOwnerResolver(resolve) { this.activeOwnerResolver = resolve; }
@@ -1245,6 +1249,13 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (this.closed) throw Object.assign(error('The browser workspace is closing.'), { code: 'BROWSER_CLOSED' });
     await this.protection.configure(options, { signal, currentOrigin: id => { const tab = this.tabs.get(id); return tab ? protectionOrigin(this.tabURL(tab)) : null; } });
     return this.protectionStatus();
+  }
+  async clearSiteData() {
+    if (this.closed) throw Object.assign(error('The browser workspace is closing.'), { code: 'BROWSER_CLOSED' });
+    await this.session.clearStorageData();
+    await this.session.clearCache();
+    this.emit('changed');
+    return { cleared: true };
   }
   persist() {
     if (this.restoring || this.closed) return;
@@ -1655,7 +1666,8 @@ export class ElectronBrowserDriver extends EventEmitter {
       // its replacement. It must not remove that replacement's saved tab.
       if (tab.window !== window) return;
       this.cancelAuthentication(tab);
-      tab.window = null;
+      this.revokeTabSurfaces(tab);
+    tab.window = null;
       if (!tab.suspending) this.removeTab(tab);
       if (!this.closed) { this.persist(); this.emit('changed'); }
     });
@@ -1791,6 +1803,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     tab.containmentReady = null; tab.rendererReady = null; tab.loading = Promise.resolve();
     for (const notify of tab.rendererWaiters || []) notify();
     tab.rendererWaiters?.clear();
+    this.revokeTabSurfaces(tab);
     tab.window = null;
     // Chromium is still notifying renderer-process observers here. Destroying
     // a BrowserWindow synchronously can re-enter native renderer-host shutdown
@@ -1827,8 +1840,8 @@ export class ElectronBrowserDriver extends EventEmitter {
     if (this.downloads.some(item => item.tabId === tab.id && item.status === 'downloading')) return { suspended: false, reason: 'A download is still running.' };
     tab.url = this.tabURL(tab); tab.title = tab.window.webContents.getTitle() || tab.title; tab.pendingURL = tab.url; tab.preparingURL = null;
     tab.suspendedNavigation = captureTabNavigation(tab.window.webContents, tab.url, position);
-    tab.revision++; this.retireAllReferences(tab, 'document-changed', undefined, 'tab-suspended'); tab.suspending = true; tab.userPinned = false; tab.containmentReady = null; tab.rendererReady = null; tab.loading = Promise.resolve();
-    tab.window.destroy(); tab.window = null; this.persist(); this.emit('changed');
+    tab.revision++; this.retireAllReferences(tab, 'document-changed', undefined, 'tab-suspended'); this.revokeTabSurfaces(tab); tab.suspending = true; tab.userPinned = false; tab.containmentReady = null; tab.rendererReady = null; tab.loading = Promise.resolve();
+    if (!tab.window.isDestroyed()) tab.window.destroy(); tab.window = null; this.persist(); this.emit('changed');
     return { suspended: true, historyEntries: tab.suspendedNavigation?.entries?.length ?? null,
       ...(tab.suspendedNavigation?.omittedEntries ? { omittedHistoryEntries:tab.suspendedNavigation.omittedEntries } : {}),
       scrollPosition: tab.suspendedNavigation?.position ?? null,
@@ -4577,12 +4590,12 @@ export class ElectronBrowserDriver extends EventEmitter {
         Object.assign(timeout, readNavigationTarget());
         throw timeout;
       }
-      if (reason.code === 'BROWSER_INPUT_RELEASE_UNCONFIRMED') throw reason;
+      if (reason?.code === 'BROWSER_INPUT_RELEASE_UNCONFIRMED') throw reason;
       if (tab.rendererFailure) {
         const failure = Object.assign(rendererFailure(tab, true), inputFacts);
         throw completedObservationFailed ? preserveBrowserCompletion(failure, inputFacts) : failure;
       }
-      if (reason.code === 'BROWSER_INTERACTION_PENDING' && tab.pendingInteraction) return this.interactionReceipt(tab, { actionDispatched: true, ...(reason.inputDispatched === true ? { inputDispatched: true } : {}), ...inputFacts, inspectBeforeContinuing: true });
+      if (reason?.code === 'BROWSER_INTERACTION_PENDING' && tab.pendingInteraction) return this.interactionReceipt(tab, { actionDispatched: true, ...(reason?.inputDispatched === true ? { inputDispatched: true } : {}), ...inputFacts, inspectBeforeContinuing: true });
       if (completedObservationFailed) throw preserveBrowserCompletion(reason, inputFacts);
       throw reason;
     }
@@ -4598,7 +4611,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     this.session.removeListener('file-system-access-restricted', this.fileSystemAccessListener);
     this.session.cookies.removeListener('changed', this.cookieListener);
     this.session.webRequest.onCompleted(null); this.session.webRequest.onErrorOccurred(null); this.session.webRequest.onResponseStarted?.(null);
-    for (const t of [...this.tabs.values()]) { this.cancelAuthentication(t, { emit: false }); t.closing = true; if (t.window) t.window.destroy(); else this.removeTab(t); }
+    for (const t of [...this.tabs.values()]) { this.cancelAuthentication(t, { emit: false }); t.closing = true; if (t.window && !t.window.isDestroyed()) t.window.destroy(); else this.removeTab(t); }
     this.session.webRequest.onBeforeRequest(null);
     this.closePromise = Promise.allSettled([closingProtection, this.writeChain, Promise.resolve().then(() => this.session.flushStorageData())]).then(results => {
       if (this.persistenceError) throw Object.assign(error('Browser shutdown could not confirm saved folders and pages.'), { code: 'BROWSER_SAVE_FAILED' });

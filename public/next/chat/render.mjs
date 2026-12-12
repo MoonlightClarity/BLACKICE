@@ -1,6 +1,7 @@
 const TREE_ICONS={"folder":"M3 7h7l2 2h9v11H3z M3 7V4h6l2 3","folderPlus":"M3 7h7l2 2h9v11H3z M3 7V4h6l2 3 M12 12v6 M9 15h6","plus":"M12 5v14 M5 12h14","check":"M5 12l4 4L19 6","close":"M6 6l12 12 M18 6 6 18","archive":"M3 5h18v4H3z M5 9v11h14V9 M9 13h6","restore":"M4 10a8 8 0 1 1 1 9 M4 4v6h6","trash":"M4 7h16 M9 7V4h6v3 M7 7l1 13h8l1-13"};
 const treeSvg=name=>'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false"><path d="'+TREE_ICONS[name]+'"/></svg>';
-import { bindChatSvgPreviews } from './svg-previews.mjs';
+import { bindChatSvgPreviews, bindChatCodeBlocks } from './svg-previews.mjs';
+import { writeClipboard } from '../../clipboard.mjs';
 import { text, formatDate } from '../core/dom.mjs';
 import { runText, displayChatRequest, messagesOfRun, chatResponseState, windowedRuns, windowedMessages, CHAT_MESSAGE_BATCH, rootId, lastRunId, running, CHAT_INDEX_BATCH, conversationIndexWindow, conversationGoalStatus, projectSkillLoadReceipts, projectPlanningModuleReceipts } from './model.mjs';
 import { chatOptionChoices } from './options-model.mjs';
@@ -47,13 +48,14 @@ export function createChatFrame(mount) {
     '<div class="next-chat-main"><header class="next-chat-head">',
     '<button id="next-chat-mobile-list" type="button" aria-label="Show conversations and folders" aria-expanded="false">Chats</button>',
     '<div class="next-chat-heading"><strong id="next-chat-title">New conversation</strong><small id="next-chat-subtitle">Local workspace</small></div>',
-    '<div class="next-chat-head-actions"><button type="button" id="next-chat-browser" title="Open this conversation’s tabs in Browser" aria-label="Open conversation browser" hidden>Browser</button><button type="button" id="next-chat-reload-ui" title="Reload interface without stopping active Goals">Reload UI</button><button type="button" id="next-chat-rename" hidden>Rename</button>',
+    '<div class="next-chat-head-actions"><button type="button" id="next-chat-browser" title="Open this conversation’s tabs in Browser" aria-label="Open conversation browser" hidden>Browser</button><button type="button" id="next-chat-find-toggle" title="Search within this conversation (Ctrl+F)">Find</button><button type="button" id="next-chat-reload-ui" title="Reload interface without stopping active Goals">Reload UI</button><button type="button" id="next-chat-rename" hidden>Rename</button>',
     '<button type="button" id="next-chat-close" hidden>Close chat</button>',
     '<button type="button" id="next-chat-archive" hidden>Archive</button>',
     '<button type="button" id="next-chat-delete" hidden>Move to Trash</button>',
     '<details id="next-chat-export" class="next-chat-export" hidden><summary>Export</summary><div>',
     '<a id="next-chat-export-markdown" download>Markdown</a><a id="next-chat-export-json" download>JSON</a></div></details>',
     '<button type="button" id="next-chat-stop" hidden>Stop</button></div></header>',
+    '<div id="next-chat-find-bar" class="next-chat-find-bar" hidden><input id="next-chat-find-input" class="next-field" type="search" placeholder="Find in conversation…" aria-label="Find in conversation"><span id="next-chat-find-status" class="next-help" role="status"></span><button type="button" id="next-chat-find-prev" title="Previous match">Prev</button><button type="button" id="next-chat-find-next" title="Next match">Next</button><button type="button" id="next-chat-find-close">Close</button></div>',
     '<div class="next-chat-scroll" id="next-chat-scroll"><div class="next-chat-timeline" id="next-chat-timeline">',
     '<div class="next-chat-intro"><h1>What would you like to work on?</h1><p>BLACKICE can use your local workspace, tools, and connected services. Start a conversation or return to saved work.</p></div>',
     '</div></div><footer class="next-chat-composer-area"><section id="next-chat-cycle-notice" class="next-chat-cycle-notice" hidden><span id="next-chat-cycle-status" role="status"></span><button type="button" id="next-chat-open-plan">Open plan in Planning</button></section><section id="next-chat-goal-card" class="next-chat-goal-card" aria-label="Persistent Goal Mode" hidden><details id="next-chat-goal-details" class="next-chat-goal-details"><summary class="next-chat-goal-heading"><strong>Goal Mode</strong><span id="next-chat-goal-status" class="next-status-pill" role="status"></span><span id="next-chat-goal-deadline-brief" class="next-chat-goal-deadline-brief" hidden></span><span id="next-chat-goal-progress"></span><span class="next-chat-goal-disclosure">Details</span></summary><div class="next-chat-goal-expanded"><p id="next-chat-goal-deadline" class="next-chat-goal-deadline" hidden></p><p id="next-chat-goal-objective" tabindex="0"></p><p id="next-chat-goal-finish-mode"></p><section id="next-chat-goal-criteria-summary" class="next-chat-goal-criteria-summary" hidden><strong>Done when</strong><ul id="next-chat-goal-criteria-list"></ul></section><section id="next-chat-goal-completion-report" class="next-chat-goal-completion-report" hidden><strong>Why the agent marked this complete</strong><p id="next-chat-goal-completion-rationale" hidden></p><ul id="next-chat-goal-completion-proof" hidden></ul></section><p id="next-chat-goal-reason" hidden></p><div class="next-chat-goal-actions"><button id="next-chat-goal-edit" type="button">Edit goal</button><button id="next-chat-goal-pause" type="button" title="Pause current execution and automatic continuation. Saved work and recovery evidence are retained.">Turn off</button><button id="next-chat-goal-resume" type="button" hidden>Turn on</button><button id="next-chat-goal-clear" type="button" title="Remove this goal; keep the conversation">Clear</button></div></div></details></section><form class="next-chat-compose" id="next-chat-form">',
@@ -65,6 +67,7 @@ export function createChatFrame(mount) {
     '<label title="Allow explicit BLACKICE lookups into other saved chats. This does not change the current conversation, browser state, local files, or model-provider memory. Saves when you send.">Search other chats <select id="next-chat-past-chats" aria-label="Search other BLACKICE chats"><option value="off">Off</option><option value="on">On demand</option></select></label>',
     '<details class="next-chat-advanced-diagnostics"><summary>Advanced</summary><label title="Capture an expanded local provider and tool activity trace for the next turn. Export it from Receipts. Private inputs are redacted. Leave Off for ordinary use.">Deep diagnostics <select id="next-chat-debug-trace" aria-label="Capture deep diagnostics for the next response"><option value="off">Off</option><option value="on">On</option></select></label></details>',
     '<input id="next-chat-execution-mode" type="hidden" value="automatic">',
+    '<button id="next-chat-cwd" class="next-chat-cwd-button" type="button" title="Set or switch working folder">Folder…</button>',
     '<button id="next-chat-goal-toggle" class="next-chat-goal-toggle" type="button" role="switch" aria-checked="false">Goal: Off</button><span class="next-chat-spacer"></span><button class="next-primary" type="submit" id="next-chat-send">Send</button></div>',
     '</form>',
     '<p id="next-chat-hint" class="next-chat-hint" role="status">Enter to send · Shift+Enter for a new line</p>',
@@ -88,7 +91,7 @@ export function createChatFrame(mount) {
     folderMoveDialog:find('next-chat-folder-move-dialog'),folderMoveForm:find('next-chat-folder-move-form'),folderMoveTitle:find('next-chat-folder-move-title'),folderMoveReason:find('next-chat-folder-move-reason'),folderMoveSearch:find('next-chat-folder-move-search'),folderMoveCount:find('next-chat-folder-move-count'),folderMoveTarget:find('next-chat-folder-move-target'),folderMoveCancel:find('next-chat-folder-move-cancel'),folderMoveSave:find('next-chat-folder-move-save'),
     folderDeleteDialog:find('next-chat-folder-delete-dialog'),folderDeleteTitle:find('next-chat-folder-delete-title'),folderDeleteError:find('next-chat-folder-delete-error'),folderDeleteLabel:find('next-chat-folder-delete-label'),folderDeleteCancel:find('next-chat-folder-delete-cancel'),folderDeleteConfirm:find('next-chat-folder-delete-confirm'),
     mobileClose:find('next-chat-mobile-close'),newButton:find('next-chat-new'),mobileList:find('next-chat-mobile-list'),
-    title:find('next-chat-title'),subtitle:find('next-chat-subtitle'),browser:find('next-chat-browser'),rename:find('next-chat-rename'),archive:find('next-chat-archive'),closeChat:find('next-chat-close'),
+    title:find('next-chat-title'),subtitle:find('next-chat-subtitle'),browser:find('next-chat-browser'),findToggle:find('next-chat-find-toggle'),findBar:find('next-chat-find-bar'),findInput:find('next-chat-find-input'),findStatus:find('next-chat-find-status'),findPrev:find('next-chat-find-prev'),findNext:find('next-chat-find-next'),findClose:find('next-chat-find-close'),rename:find('next-chat-rename'),archive:find('next-chat-archive'),closeChat:find('next-chat-close'),
     trash:find('next-chat-delete'),exports:find('next-chat-export'),exportMarkdown:find('next-chat-export-markdown'),exportJson:find('next-chat-export-json'),
     archiveAll:find('next-chat-archive-all'),selectAll:find('next-chat-select-all'),selectExceptCurrent:find('next-chat-select-except-current'),
     select:find('next-chat-select'),bulk:find('next-chat-bulk'),bulkCount:find('next-chat-bulk-count'),bulkCancel:find('next-chat-bulk-cancel'),bulkAll:find('next-chat-bulk-all'),
@@ -97,7 +100,7 @@ export function createChatFrame(mount) {
     renameDialog:find('next-chat-rename-dialog'),renameForm:find('next-chat-rename-form'),renameInput:find('next-chat-rename-input'),renameError:find('next-chat-rename-error'),renameCancel:find('next-chat-rename-cancel'),renameSave:find('next-chat-rename-save'),
     stop:find('next-chat-stop'),scroll:find('next-chat-scroll'),timeline:find('next-chat-timeline'),
     cycleNotice:find('next-chat-cycle-notice'),cycleStatus:find('next-chat-cycle-status'),openPlan:find('next-chat-open-plan'),executionMode:find('next-chat-execution-mode'),
-    form:find('next-chat-form'),input:find('next-chat-input'),attachments:find('next-chat-attachments'),model:find('next-chat-model'),
+    form:find('next-chat-form'),input:find('next-chat-input'),attachments:find('next-chat-attachments'),model:find('next-chat-model'),cwdButton:find('next-chat-cwd'),
     goalToggle:find('next-chat-goal-toggle'),goalCard:find('next-chat-goal-card'),goalDetails:find('next-chat-goal-details'),goalDeadlineBrief:find('next-chat-goal-deadline-brief'),goalStatus:find('next-chat-goal-status'),goalObjective:find('next-chat-goal-objective'),goalProgress:find('next-chat-goal-progress'),goalDeadline:find('next-chat-goal-deadline'),goalReason:find('next-chat-goal-reason'),goalFinishMode:find('next-chat-goal-finish-mode'),goalCriteriaSummary:find('next-chat-goal-criteria-summary'),goalCriteriaList:find('next-chat-goal-criteria-list'),goalCompletionReport:find('next-chat-goal-completion-report'),goalCompletionRationale:find('next-chat-goal-completion-rationale'),goalCompletionProof:find('next-chat-goal-completion-proof'),goalEdit:find('next-chat-goal-edit'),goalPause:find('next-chat-goal-pause'),goalResume:find('next-chat-goal-resume'),goalClear:find('next-chat-goal-clear'),goalDialog:find('next-chat-goal-dialog'),goalForm:find('next-chat-goal-form'),goalTitle:find('next-chat-goal-title'),goalInput:find('next-chat-goal-input'),goalCriteriaInput:find('next-chat-goal-criteria-input'),goalCompletionMode:find('next-chat-goal-completion-mode'),goalContext:find('next-chat-goal-context'),goalLimit:find('next-chat-goal-limit'),goalDeadlineInput:find('next-chat-goal-deadline-input'),goalError:find('next-chat-goal-error'),goalCancel:find('next-chat-goal-cancel'),goalSave:find('next-chat-goal-save'),
     effort:find('next-chat-effort'),tier:find('next-chat-tier'),debugTrace:find('next-chat-debug-trace'),pastChats:find('next-chat-past-chats'),send:find('next-chat-send'),hint:find('next-chat-hint') };
 }
@@ -276,6 +279,9 @@ export function paintIndex(view, items, chosen, onSelect, {limit=CHAT_INDEX_BATC
       if(group.remove){group.remove.disabled=busy;group.remove.hidden=!onFolderDelete||folderState==='deleted';group.remove.setAttribute('aria-label','Move '+name+' folder and its chats to Trash');}
       group.onRename=()=>onFolderRename?.(key);
       group.onNew=()=>onFolderNew?.(key||null);group.newChat.hidden=!onFolderNew||folderState!=='active';group.newChat.disabled=busy;group.newChat.setAttribute('aria-label','New chat in '+name);
+      if(group.editor&&(folderState!=='active'||!onFolderRename||!group.editor.isConnected&&group.node.isConnected)){
+        group.editor.remove();group.editor=null;group.label.hidden=false;
+      }
       if(key){group.label.disabled=busy||!onFolderRename||folderState!=='active';group.label.setAttribute('aria-label','Rename '+name+' folder');group.label.title='Rename folder';}
       if(expandFolders&&total){if(!group.searchExpanded)group.beforeSearchOpen=group.node.open;group.searchExpanded=true;group.node.open=true;}
       else if(group.searchExpanded){group.node.open=group.beforeSearchOpen;group.searchExpanded=false;}
@@ -297,6 +303,9 @@ export function paintIndex(view, items, chosen, onSelect, {limit=CHAT_INDEX_BATC
       const parent=parentOf(key),container=parent?cache.groups.get(parent):null;
       if(container){if(group.node.parentElement!==container.body)container.body.append(group.node);if(group.chosen||expandFolders)container.node.open=true;}else order.push(group.node);
     }
+  }
+  for(const [key,group]of cache.groups){
+    if(group.editor&&!group.node.isConnected){group.editor.remove();group.editor=null;group.label.hidden=false;}
   }
   if(groupFolders&&cache.chosen!==chosen){let parent=parentOf(folderKey(items.find(item=>rootId(item)===chosen)||{}));while(parent){const group=cache.groups.get(parent);if(group)group.node.open=true;parent=parentOf(parent);}cache.chosen=chosen;}
   if(folderDraft&&(!folderDraft.parentId||!renderedGroups.some(([id])=>id===folderDraft.parentId)))order.unshift(folderDraft.node);
@@ -368,14 +377,14 @@ export function restoreChatScroll(view,position,{follow=false}={}) {
   else scroll.scrollTop=position.top;
 }
 
-export function paintHistory(view, runs, { count=12, markdown, onOlder, onStop, onArtifact, onMoreMessages, messageLimits, getAttachment }={}) {
+export function paintHistory(view, runs, { count=12, markdown, onOlder, onStop, onArtifact, onMoreMessages, onReusePrompt, messageLimits, getAttachment }={}) {
   const doc=view.timeline.ownerDocument;
   let cache=historyViews.get(view.timeline);
   if(!cache){cache={turns:new Map(),disclosures:new Map()};historyViews.set(view.timeline,cache);}
   // Retain nested disclosure state even while its closed parent is unmounted.
   const disclosures=cache.disclosures;
   for(const node of view.timeline.querySelectorAll('details[data-disclosure-id]'))disclosures.set(node.dataset.disclosureId,node.open);
-  cache.callbacks={onOlder,onStop,onArtifact,onMoreMessages};
+  cache.callbacks={onOlder,onStop,onArtifact,onMoreMessages,onReusePrompt};
   const focused=doc.activeElement;
   const focusId=focused?.tagName==='SUMMARY'?focused.parentElement?.dataset.disclosureId:null;
   let restoreFocus=null;
@@ -477,6 +486,7 @@ export function paintHistory(view, runs, { count=12, markdown, onOlder, onStop, 
       else {
         body.innerHTML=markdown(message.text,{resolveArtifact,svgPreviews:true});
         bindChatSvgPreviews(body);
+        bindChatCodeBlocks(body);
         body.addEventListener('click',event=>{const link=event.target.closest?.('[data-task-artifact][data-task-id]');if(link&&body.contains(link)){event.preventDefault();cache.callbacks.onArtifact?.({taskId:link.dataset.taskId,artifactId:link.dataset.taskArtifact});}});
       }
     };
@@ -627,6 +637,31 @@ export function paintHistory(view, runs, { count=12, markdown, onOlder, onStop, 
     const completedLabel=directoryIncomplete?'Task incomplete':delivery.missing?'No response received':delivery.pausedAfterPlan?'Plan ready':'Response saved';
     const pill=text(footer,run.status==='completed'&&run.settled===true?completedLabel:run.status==='completed'&&run.settled===false?'Finishing…':run.status||'saved','span','next-status-pill');
     pill.dataset.state=run.status||'saved';
+    if(run.settled===true){
+      const startMs=Date.parse(run.startedAt||run.createdAt||''),endMs=Date.parse(run.finishedAt||'');
+      if(Number.isFinite(startMs)&&Number.isFinite(endMs)&&endMs>=startMs){
+        const sec=(endMs-startMs)/1000;
+        text(footer,sec<60?(sec<10?sec.toFixed(1):Math.round(sec))+'s':Math.floor(sec/60)+'m '+Math.round(sec%60)+'s','span','next-turn-note');
+      }
+      const usageNodes=Object.values(run.nodes||{}).filter(node=>!node?.reused&&node?.usage);
+      const tokens=Number.isFinite(run.usage?.totalTokens)?run.usage.totalTokens:usageNodes.reduce((sum,n)=>sum+(Number(n.usage?.totalTokens)||0),0);
+      if(tokens>0)text(footer,tokens.toLocaleString()+' tokens','span','next-turn-note');
+    }
+    const answerText=phases.filter(phase=>!isWork(phase)&&phase.phase!=='direction').flatMap(phase=>phase.entries.map(entry=>entry.message?.text||'')).filter(Boolean).join('\n\n');
+    if(answerText&&run.settled===true){
+      const copyAnswer=text(footer,'Copy','button');copyAnswer.type='button';copyAnswer.title='Copy response text';
+      copyAnswer.addEventListener('click',async()=>{
+        if(copyAnswer.disabled)return;
+        copyAnswer.disabled=true;
+        try{await writeClipboard(answerText);copyAnswer.textContent='Copied';}
+        catch{copyAnswer.textContent='Copy failed';}
+        finally{copyAnswer.disabled=false;setTimeout(()=>{copyAnswer.textContent='Copy';},1800);}
+      });
+    }
+    if(request&&run.settled===true&&cache.callbacks.onReusePrompt){
+      const reuse=text(footer,'Reuse prompt','button');reuse.type='button';reuse.title='Copy this prompt back into the message composer';
+      reuse.addEventListener('click',()=>cache.callbacks.onReusePrompt?.(request));
+    }
     if(toolFailureHistory?.receipts?.length){
       const history=text(footer,'','details','next-turn-note');
       text(history,'Tool failure receipts ('+toolFailureHistory.total+')','summary');

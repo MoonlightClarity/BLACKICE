@@ -128,6 +128,8 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     '</form>',
     '<div id="next-browser-tools" class="next-browser-tools" aria-label="Browser tools" hidden>',
     '<button type="button" id="next-browser-downloads-toggle" aria-expanded="false" aria-controls="next-browser-downloads">Downloads</button>',
+    '<button type="button" id="next-browser-devtools" title="Toggle Chrome DevTools for the current page">DevTools</button>',
+    '<button type="button" id="next-browser-clear-data" title="Clear cookies, site storage, and cache">Clear site data</button>',
     '</div></div>',
     '<div class="next-native-browser-body">',
     '<aside class="next-native-browser-sidebar" aria-label="Tabs and folders">',
@@ -151,7 +153,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     tabs:$('next-browser-tabs'),url:$('next-browser-url'),form:$('next-browser-form'),
     back:$('next-browser-back'),forward:$('next-browser-forward'),reload:$('next-browser-reload'),
     go:$('next-browser-go'),newTab:$('next-browser-new'),closeAll:$('next-browser-close-all'),page:$('next-browser-native-page'),
-    siteNotice:$('next-browser-site-notice'),status:$('next-browser-status'),downloads:$('next-browser-downloads'),downloadsToggle:$('next-browser-downloads-toggle'),
+    siteNotice:$('next-browser-site-notice'),status:$('next-browser-status'),downloads:$('next-browser-downloads'),downloadsToggle:$('next-browser-downloads-toggle'),devtools:$('next-browser-devtools'),clearData:$('next-browser-clear-data'),
     auth:$('next-browser-auth'),authTitle:$('next-browser-auth-title'),authRealm:$('next-browser-auth-realm'),
     authUser:$('next-browser-auth-user'),authPassword:$('next-browser-auth-password'),authSubmit:$('next-browser-auth-submit'),
     authCancel:$('next-browser-auth-cancel'),authNote:$('next-browser-auth-note'),
@@ -171,7 +173,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   ]){const button=$('next-browser-'+id);if(button)browserIconButton(button,icon,label,button.title||label);}
   $('next-browser-passwords').hidden=typeof onNavigate!=='function';
   $('next-browser-passwords').addEventListener('click',()=>onNavigate?.('settings',{settingsSection:'passwords'}));
-  let active=false,destroyed=false,selected=null,tabs=[],downloads=[],busy=false,openingBlank=null,
+  let active=false,destroyed=false,selected=null,tabs=[],downloads=[],busy=false,conversationNewTabBusy=false,openingBlank=null,
     generation=0,refreshSequence=0,pendingSelection=null,addressRevision=0,selectionRevision=0,unsubscribe=null,
     refreshTimer=null,geometryFrame=null,geometryTimer=null,tabLimit=80,downloadsKey='',emptyKey='',pendingNavigation=null,authKey=null,
     activeOperation=null,newTabDrain=false,failedBlankDraft=null,deferredError=null,surfaceReady=false,preferBackendSelection=false,surfaceError=null;
@@ -410,10 +412,13 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     // uses this existing Browser workspace. No duplicate pane or window.
     if(current()?.owner?.taskId){
       const conversationId=current().owner.taskId;
+      if(conversationNewTabBusy)return;
       if(typeof bridge.browserConversation!=='function'){notice('The conversation browser is unavailable.',true);return;}
+      conversationNewTabBusy=true;
       void bridge.browserConversation({action:'new-tab',conversationId})
         .then(result=>{if(active&&result?.tabId){openTabId(result.tabId);ui.url.focus({preventScroll:true});}})
-        .catch(error=>notice(error.message,true));
+        .catch(error=>notice(error.message,true))
+        .finally(()=>{conversationNewTabBusy=false;});
       return;
     }
     personal.close?.(false);retireSurfaceError();
@@ -578,6 +583,19 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     if(personal.enabled)return;
     ui.downloads.hidden=!ui.downloads.hidden;ui.downloadsToggle.setAttribute('aria-expanded',String(!ui.downloads.hidden));scheduleGeometry();
   });
+  ui.devtools?.addEventListener('click',()=>{
+    if(!active||!selected||typeof bridge.browserSurface!=='function')return;
+    void bridge.browserSurface({action:'devtools'}).catch(error=>notice(error.message,true));
+  });
+  ui.clearData?.addEventListener('click',async()=>{
+    if(!active||busy)return;
+    if(typeof window.confirm==='function'&&!window.confirm('Clear cookies, site storage, and cache for the contained browser?'))return;
+    try{
+      await api('/api/browser/clear-data','POST',{});
+      notify('Cleared contained browser cookies and cache.');
+      if(active)void refresh();
+    }catch(error){notice(error.message,true);}
+  });
   ui.page.addEventListener('focus',()=>surface.focus());
   function shortcut(kind){
     if(!active||mount.hidden)return;
@@ -596,7 +614,10 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
   }
   const keydown=event=>{
     if(!active)return;
+    const inDialog=Boolean(event.target?.closest?.('dialog[open],[contenteditable="true"]'));
+    const inField=['INPUT','TEXTAREA','SELECT'].includes(event.target?.tagName);
     if(event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&['ArrowLeft','ArrowRight'].includes(event.key)){
+      if(inDialog||inField)return;
       event.preventDefault();shortcut(event.key==='ArrowLeft'?'back':'forward');return;
     }
     if((event.ctrlKey||event.metaKey)&&!event.altKey&&event.key==='Tab'){
@@ -604,10 +625,12 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     }
     if((event.ctrlKey||event.metaKey)&&!event.altKey&&personal.enabled){
       const key=event.key.toLowerCase(),kind=key==='+'||key==='='?'zoom-in':key==='-'?'zoom-out':key==='0'?'zoom-reset':!event.shiftKey?{f:'find',d:'bookmark',j:'downloads'}[key]:null;
-      if(kind){event.preventDefault();shortcut(kind);return;}
+      if(kind&&!inDialog){event.preventDefault();shortcut(kind);return;}
     }
     if((!event.ctrlKey&&!event.metaKey)||event.altKey||event.shiftKey)return;
-    const kind={l:'address',t:'new-tab',w:'close-tab',r:'reload'}[event.key.toLowerCase()];
+    const key=event.key.toLowerCase();
+    if(inDialog||(inField&&key!=='l'))return;
+    const kind={l:'address',t:'new-tab',w:'close-tab',r:'reload'}[key];
     if(kind){event.preventDefault();shortcut(kind);}
   };
   document.addEventListener('keydown',keydown);
@@ -639,7 +662,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     // Global status can be an older cached snapshot. Re-read the browser's own
     // state through its sequenced endpoint instead of repainting that snapshot.
     updateStatus(status){if(active&&status?.browser)onEvent({type:'browser.status'});},
-    leave(){saveAuthDraft();folders.leave();personal.leave();toolsPanel.hidden=true;toolsToggle.setAttribute('aria-expanded','false');active=false;generation++;refreshSequence++;pendingSelection=null;
+    leave(){saveAuthDraft();folders.leave();personal.leave();toolsPanel.hidden=true;toolsToggle.setAttribute('aria-expanded','false');active=false;busy=false;conversationNewTabBusy=false;activeOperation=null;pendingNavigation=null;generation++;refreshSequence++;pendingSelection=null;
       unsubscribe?.();unsubscribe=null;clearTimeout(refreshTimer);refreshTimer=null;
       if(geometryFrame!==null)window.cancelAnimationFrame(geometryFrame);geometryFrame=null;
       if(geometryTimer!==null)window.clearTimeout(geometryTimer);geometryTimer=null;

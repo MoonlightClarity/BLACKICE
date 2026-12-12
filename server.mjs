@@ -1298,6 +1298,11 @@ export async function createHarnessServer(options = {}) {
         await body(req);
         return json(res, 200, await browser.closeTabs());
       }
+      if (pathname === '/api/browser/clear-data' && req.method === 'POST') {
+        if (req.headers['x-blackice-remote'] === '1') return json(res, 403, { error: 'Clear browser site data from this computer.' });
+        await body(req);
+        return json(res, 200, await browser.clearSiteData());
+      }
       if (pathname === '/api/browser/ownership' && req.method === 'POST') {
         if (req.headers['x-blackice-remote'] === '1') return json(res, 403, { error: 'Move tabs from the browser workspace on this computer.' });
         const { args, destinationOwner } = browserConversationTransfer(await body(req), conversations);

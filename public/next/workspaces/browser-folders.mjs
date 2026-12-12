@@ -73,11 +73,10 @@ export function createBrowserFolders({api,getTabs,getSelected,isBusy,refresh,not
  function edit(tabId=null,parentId=null,folderMoveId=null){
   if(blocked()||renaming||editor&&!editor.hidden){if(renaming||editor&&!editor.hidden)notice('Finish or cancel the current folder edit before moving another item.');return;}
   const moving=Boolean(tabId||folderMoveId);
-  if(folderMoveId&&!collections.some(f=>f.id===folderMoveId))return;
+  const movingFolder=folderMoveId?collections.find(f=>f.id===folderMoveId):null;
+  if(folderMoveId&&!movingFolder)return;
   editorDialog?.close?.();editorDialog?.remove();editorDialog=null;editor?.remove();syncMoveDestination=null;const form=el('form',null,'next-browser-folder-editor');editor=form;
   const createLabel=parentId?'New subfolder in '+folderPath(collections,parentId):'New folder';
-  const movingFolder=collections.find(f=>f.id===folderMoveId);
-  if(folderMoveId&&!movingFolder)return;
   const sourceParent=movingFolder?.parentId||null;
   const moveLabel=folderMoveId?'Move folder '+folderPath(collections,folderMoveId):'Move '+(getTabs().find(tab=>tab.tabId===tabId)?.title||'tab');
   form.setAttribute('aria-label',moving?folderMoveId?'Move folder to folder':'Move tab to folder':parentId?createLabel:'New tab folder');
@@ -175,7 +174,7 @@ export function createBrowserFolders({api,getTabs,getSelected,isBusy,refresh,not
  return {
   captureFocus(strip){const id=strip.ownerDocument?.activeElement?.dataset?.tabId;return()=>{if(id)[...strip.querySelectorAll('[data-tab-id]')].find(n=>n.dataset.tabId===id)?.focus?.({preventScroll:true});};},
   groupTabs(strip){host=strip;rows=[...strip.querySelectorAll('.next-browser-tab-group')];extras=[...strip.children].filter(n=>n.classList.contains('next-native-more-tabs')||n.classList.contains('next-browser-tabs-empty'));paint();},
-  leave(){renaming=null;if(editor)editor.hidden=true;paint();},
+  leave(){renaming=null;renameDrafts.clear();if(editor)editor.hidden=true;paint();},
   update(data){collections=Array.isArray(data.collections)?data.collections:[];},render:paint,
   destroy(){destroyed=true;onModalChange(false);renameDrafts.clear();editorDialog?.close?.();editorDialog?.remove();editorDialog=null;editor?.remove();editor=null;syncMoveDestination=null;rows=[];host=null;}
  };

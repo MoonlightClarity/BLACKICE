@@ -274,7 +274,8 @@ export class DesktopRestartController {
         try { await this.release(context); }
         catch { this.operationalError = publicError(failure('DESKTOP_RESTART_RELEASE_FAILED')); error = failure('DESKTOP_RESTART_RELEASE_FAILED'); }
       }
-      const effects = error?.forceEffects ? forceEffects(error.forceEffects) : preparedEffects;
+      let effects = preparedEffects;
+      if (error?.forceEffects) try { effects = forceEffects(error.forceEffects); } catch {}
       const changes = { status: error?.code === 'DESKTOP_RESTART_CANCELLED' ? 'cancelled' : 'failed', error: publicError(error), ...(effects ? { forceEffects: effects } : {}) };
       try { if (this.storageError) throw failure('DESKTOP_RESTART_STORAGE_UNAVAILABLE'); return await this.update(active.id, changes); }
       catch { const failed = { ...this.receipts.find(value => value.id === active.id), ...changes, error: this.storageError || changes.error, updatedAt: this.timestamp(), durable: false }; this.receipts = this.receipts.map(value => value.id === active.id ? failed : value); return copy(failed); }

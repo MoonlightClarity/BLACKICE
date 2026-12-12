@@ -453,7 +453,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   if(item.kind==='skill'&&!item.deleted){
    loading=true;controls();
    try{body=await api(find(item),'GET');if(destroyed||token!==epoch||!active)return null;item.detail=body;}
-   catch(error){if(destroyed||token!==epoch||!active)return null;status(err(error),true);loading=false;controls();
+   catch(error){if(destroyed||token!==epoch||!active)return null;hideEditors();$('heading').textContent=item.name;$('source').textContent=sourceLabel(item);status(err(error),true);loading=false;controls();
     if(pendingSelection){const next=pendingSelection;pendingSelection=null;return select(next);}
     return false;}
    loading=false;

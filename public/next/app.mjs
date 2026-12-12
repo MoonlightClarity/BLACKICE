@@ -80,6 +80,7 @@ async function show(name,{conversationId,requestId,nodeId,modelProviderId,knowle
   stage.querySelector(':scope > .next-loading')?.remove();
   updateTabs(name);
   let space=spaces.get(name);
+  if(space?.loadError){spaces.delete(name);space.mount.remove();space=null;}
   if(!space){
     const mount=document.createElement('section');
     mount.className='next-space';
@@ -100,7 +101,9 @@ async function show(name,{conversationId,requestId,nodeId,modelProviderId,knowle
       const wrapper=document.createElement('div');wrapper.className='next-panel next-empty';
       const heading=document.createElement('h2');heading.textContent='This workspace could not open.';
       const note=document.createElement('p');note.textContent=String(error?.message||error);
-      wrapper.append(heading,note);mount.append(wrapper);notify(note.textContent,true);
+      const retry=document.createElement('button');retry.type='button';retry.textContent='Retry';
+      retry.addEventListener('click',()=>{if(spaces.get(name)===space){spaces.delete(name);space.mount.remove();}void show(name,space.navigation);});
+      wrapper.append(heading,note,retry);mount.append(wrapper);notify(note.textContent,true);
     });
   }
   space.navigation=navigation;
@@ -142,3 +145,60 @@ void show(first);
 void api('/api/status','GET',undefined,{deadlineMs:60000}).then(info=>{
   status=info;spaces.get(current)?.instance?.updateStatus?.(status);
 }).catch(error=>{notify('Some runtime settings could not be loaded. '+error.message,true);});
+events.subscribe(receipt=>{
+  if(receipt.type!=='connection.reconnected')return;
+  void api('/api/status','GET',undefined,{deadlineMs:60000}).then(info=>{
+    status=info;spaces.get(current)?.instance?.updateStatus?.(status);
+  }).catch(()=>{});
+});
+// Power-user command palette (Ctrl+K / Cmd+K) kept outside navigation test slice.
+(() => {
+  const palette=document.createElement('dialog');
+  palette.id='next-command-palette';palette.className='next-command-palette';
+  palette.setAttribute('aria-label','Command palette');
+  palette.innerHTML='<input class="next-field next-command-input" type="search" placeholder="Jump to workspace or command…" aria-label="Filter commands"><div class="next-command-list" role="listbox"></div>';
+  document.body.append(palette);
+  const input=palette.querySelector('.next-command-input'),list=palette.querySelector('.next-command-list');
+  let selected=0,visible=[];
+  const commands=()=>[
+    {label:'Workspace: Chat',run:()=>void show('chat')},
+    {label:'Workspace: Browser',run:()=>void show('browser')},
+    {label:'Workspace: Runtime',run:()=>void show('runtime')},
+    {label:'Workspace: Config',run:()=>void show('settings')},
+    {label:'Chat: New conversation',run:()=>{void show('chat').then(()=>document.getElementById('next-chat-new')?.click());}},
+    ...(typeof window.relayDesktop?.pickFolder==='function'?[{label:'Workspace: Set working folder…',run:async()=>{
+      const chosen=await window.relayDesktop.pickFolder();if(!chosen)return;
+      const {cwd}=await api('/api/runtime/working-folder','POST',{cwd:chosen});
+      try{localStorage.setItem('blackice.next.cwd',cwd);}catch{}
+      if(status)status={...status,cwd};
+      spaces.get(current)?.instance?.updateStatus?.(status);
+      notify('Working folder updated: '+cwd);
+    }}]:[]),
+    {label:'App: Reload interface',run:()=>location.reload()},
+  ];
+  const paint=()=>{
+    const query=input.value.trim().toLowerCase();
+    visible=commands().filter(item=>!query||item.label.toLowerCase().includes(query));
+    selected=Math.max(0,Math.min(selected,Math.max(0,visible.length-1)));
+    list.replaceChildren(...visible.map((item,index)=>{
+      const btn=document.createElement('button');btn.type='button';btn.className='next-command-item';
+      btn.setAttribute('role','option');btn.setAttribute('aria-selected',String(index===selected));
+      btn.textContent=item.label;
+      btn.addEventListener('click',()=>{palette.close();void Promise.resolve(item.run()).catch(error=>notify(error.message,true));});
+      return btn;
+    }));
+  };
+  input.addEventListener('input',()=>{selected=0;paint();});
+  palette.addEventListener('keydown',event=>{
+    if(event.key==='ArrowDown'){event.preventDefault();if(visible.length)selected=(selected+1)%visible.length;paint();}
+    else if(event.key==='ArrowUp'){event.preventDefault();if(visible.length)selected=(selected-1+visible.length)%visible.length;paint();}
+    else if(event.key==='Enter'){event.preventDefault();const item=visible[selected];if(item){palette.close();void Promise.resolve(item.run()).catch(error=>notify(error.message,true));}}
+  });
+  document.addEventListener('keydown',event=>{
+    if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&event.key.toLowerCase()==='k'){
+      event.preventDefault();
+      if(palette.open){palette.close();return;}
+      input.value='';selected=0;paint();palette.showModal();input.focus();
+    }
+  });
+})();

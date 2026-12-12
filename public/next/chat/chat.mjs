@@ -6,7 +6,7 @@ import { createChatFrame, paintIndex, paintIntroduction, paintHistory, paintMode
 import { createConversationFolderUI, placeNewConversation } from './folders.mjs';
 import { createGroupedModelPicker } from '../core/model-picker.mjs';
 import { enableProviderForModel } from '../../provider-availability.mjs';
-import { summaries, filterSummaries, conversationRuns, rootId, lastRunId, running, planningProgressForRun, CHAT_INDEX_BATCH, CHAT_MESSAGE_BATCH, messageLimitsAfterRefresh, conversationBucket, conversationActionState, conversationManagementTarget, resolveConversationSelection, mergeChatRunUpdate, applyChatSkillLoadEvent, mergeChatSkillLoadReceipts, applyChatPlanningModuleEvent, mergeChatPlanningModuleReceipts, chatHeaderStatus, projectConversationGoal } from './model.mjs';
+import { summaries, filterSummaries, conversationRuns, rootId, lastRunId, running, planningProgressForRun, CHAT_INDEX_BATCH, CHAT_MESSAGE_BATCH, messageLimitsAfterRefresh, conversationBucket, conversationActionState, conversationManagementTarget, resolveConversationSelection, mergeChatRunUpdate, applyChatSkillLoadEvent, mergeChatSkillLoadReceipts, applyChatPlanningModuleEvent, mergeChatPlanningModuleReceipts, chatHeaderStatus, projectConversationGoal, displayChatRequest, messagesOfRun } from './model.mjs';
 import { submitChat, replyState } from './send.mjs';
 import {createGoalControls,parseGoalCommand} from './goals.mjs';
 import { createConversationReader } from './reader-client.mjs';
@@ -52,7 +52,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   const effortSelections=createChatEffortSelection(storage);
   const tierSelections=createChatServiceTierSelection(storage);
   const state = { active:false, selected:null, list:[], runs:[], bucket:'active', count:12,
-    loading:false, pending:false, broken:false, connected:false, markdown:null, generation:0,
+    loading:false, loadError:false, pending:false, broken:false, connected:false, markdown:null, generation:0,
     refreshing:false, inputOwner:'new', drafts:new Map(), stream:[], liveTimer:null, listTimer:null,
     dataController:null, unsubscribe:null, lastLoadedAt:0,
     indexLimit:CHAT_INDEX_BATCH, indexQuery:'',messageLimits:new Map(),
@@ -215,6 +215,13 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     if(item)for(const [link,format]of [[view.exportMarkdown,'markdown'],[view.exportJson,'json']])link.href='/api/conversations/'+encodeURIComponent(lastRunId(item))+'/export?format='+format;
     view.stop.hidden=!state.runs.some(running);
     view.stop.disabled=busy;
+    if(view.cwdButton){
+      const activeCwd=(()=>{try{return localStorage.getItem('blackice.next.cwd')||runtimeStatus?.cwd||'';}catch{return runtimeStatus?.cwd||'';}})();
+      const shortCwd=activeCwd?activeCwd.split(/[\\/]/).filter(Boolean).at(-1)||activeCwd:'Set folder';
+      view.cwdButton.textContent='Folder: '+shortCwd;
+      view.cwdButton.title=activeCwd?'Working folder: '+activeCwd+' (click to change)':'Choose working folder';
+      view.cwdButton.disabled=busy;
+    }
     const next=replyState(state.runs);
     view.send.textContent=state.loading?'Loading…':next.active?'Direct':running(next.run)&&!next.canSend?'Waiting…':'Send';
     view.send.disabled=busy||state.loading||Boolean(item&&!state.runs.length)||state.attachmentsPending||bucket!=='active'||!next.canSend;
@@ -461,7 +468,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   view.bulkAll.addEventListener('click',()=>{
     if(state.managing||state.pending)return;
     const all=state.visible.length&&state.visible.every(item=>state.selection.has(rootId(item)));
-    for(const item of state.visible){const target=managementTarget(rootId(item));if(all)state.selection.delete(target.id);else state.selection.set(target.id,{runId:target.runId,state:target.state});}
+    for(const item of state.visible){const target=managementTarget(rootId(item));if(!target)continue;if(all)state.selection.delete(target.id);else state.selection.set(target.id,{runId:target.runId,state:target.state});}
     managementMessage('');indexPaint();
   });
   for(const [button,action]of [[view.bulkArchive,'archive'],[view.bulkRestore,'restore'],[view.bulkDelete,'delete']])button.addEventListener('click',()=>void requestManagement(action,new Map(state.selection)));
@@ -487,6 +494,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       },
       messageLimits:state.messageLimits,
       getAttachment:id=>attachmentsUI.getMetadata(id),
+      onReusePrompt:promptText=>{view.input.value=promptText;state.inputRevision++;resize();saveDraft();updateHead();view.input.focus();},
       onStop:(kind,id)=>{void runAction(kind,id);},
       onArtifact:ref=>{void artifacts.open(ref).catch(showError);} });
     void visuals.refresh();
@@ -498,7 +506,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     const id=rootId(item);
     state.generation++;
     state.dataController?.abort();
-    const controller=new AbortController();state.dataController=controller;state.loading=true;
+    const controller=new AbortController();state.dataController=controller;state.loading=true;state.loadError=false;
     state.selected=item;
     if(!refresh){clearTimeout(state.liveTimer);state.liveTimer=null;state.stream.length=0;
       state.runs=[];state.count=12;state.messageLimits.clear();choose(id);restoreExecution(id);
@@ -509,7 +517,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     try { family=await reader.load(lastRunId(item),{signal:controller.signal}); }
     catch(error){if(controller.signal.aborted||error.name==='AbortError')return;
       if(state.active&&state.dataController===controller){
-        state.loading=false;updateHead();
+        state.loading=false;state.loadError=true;updateHead();
         showError(error);
         view.timeline.replaceChildren();
         const panel=document.createElement('div');panel.className='next-chat-intro';
@@ -521,7 +529,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       }
       return;}
     if(!state.active||state.dataController!==controller||controller.signal.aborted) return;
-    state.loading=false;
+    state.loading=false;state.loadError=false;
     state.selected={...state.selected,goal:projectConversationGoal(family.goal),...(family.state&&state.selected.state===item.state?{state:family.state}:{}),...(family.title?{title:family.title,rootTitle:family.title}:{})};
     const runs=conversationRuns(family);
     // The snapshot can have been requested just before a live receipt arrived.
@@ -555,7 +563,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   }
   function showNew({focus=true}={}) {
     if(managementLocksReads())return;
-    state.generation++;state.dataController?.abort();state.loading=false;
+    state.generation++;state.dataController?.abort();state.loading=false;state.loadError=false;
     clearTimeout(state.liveTimer);state.liveTimer=null;state.stream.length=0;
     state.selected=null;state.runs=[];state.count=12;state.messageLimits.clear();
     contextControls.select('new',runtimeStatus.runtimeSettings?.defaultContext);
@@ -635,7 +643,8 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
         if(!previous){try{const placed=await placeNewConversation(api,rootId(item),submittedFolder);folderUI.accept(placed.folderOrganization);item.folderId=submittedFolder;item.folderSource='manual';}catch(error){placementError=error;}}
         item.state='active';state.list=summaries([item,...state.list.filter(entry=>rootId(entry)!==rootId(item))]);
         state.pending=false;
-        await open(item);
+        if(state.active)await open(item);
+        else{state.selected=item;state.runs=[];state.loadError=false;try{localStorage.setItem('blackice.next.selected',rootId(item));}catch{}}
         if(placementError){hint('Message sent, but folder placement failed: '+placementError.message+' Use Move to folder; do not resend.');notify('Message sent; folder placement needs attention.',true);}
         else hint('Message sent. BLACKICE is working.');
       }else hint('Message accepted. Open the saved conversation to inspect the result.');
@@ -655,9 +664,10 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     // Raw deltas can be interim planning text. Keep their transient preview
     // small; the accepted message event renders the complete chat response and
     // retains interim messages in Details, without promoting them to answers.
-    if(marker.dataset.streaming!=='true'){marker.dataset.streaming='true';marker.dataset.streamPreview='';}
-    marker.dataset.streamPreview=(marker.dataset.streamPreview+append).slice(0,512);
-    marker.textContent=chatProgressPreview(marker.dataset.streamPreview);
+    if(marker.dataset.streaming!=='true'){marker.dataset.streaming='true';marker.dataset.streamPreview='';marker.classList?.add('next-chat-live-stream');}
+    marker.dataset.streamPreview=(marker.dataset.streamPreview+append).slice(-2000);
+    marker.textContent=marker.dataset.streamPreview;
+    marker.scrollTop=marker.scrollHeight;
     const atBottom=view.scroll.scrollHeight-view.scroll.scrollTop-view.scroll.clientHeight<140;
     if(atBottom)view.scroll.scrollTop=view.scroll.scrollHeight;
   }
@@ -671,6 +681,11 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     visuals.onEvent(event);
     if(!state.active)return;
     if(goalControls.handleEvent(event))return;
+    if(event.type==='connection.reconnected'){
+      void loadList();
+      if(state.selected)void open(state.selected,{refresh:!state.loadError&&state.runs.length>0});
+      return;
+    }
     if(event.type==='goal.updated'){
       const {conversationId,goal}=event.data||{};
       state.list=state.list.map(item=>rootId(item)===conversationId?{...item,goal:projectConversationGoal(goal)}:item);
@@ -824,6 +839,23 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     finally { browserLaunching = false; updateHead(); }
   });
   view.closeChat.addEventListener('click',()=>startNew(null));
+  view.cwdButton?.addEventListener('click',async()=>{
+    const picker=globalThis.window?.relayDesktop?.pickFolder;
+    let current='';
+    try{current=localStorage.getItem('blackice.next.cwd')||runtimeStatus?.cwd||'';}catch{}
+    let chosen='';
+    try{
+      if(typeof picker==='function')chosen=await picker()||'';
+      else if(typeof window.prompt==='function')chosen=(window.prompt('Working folder path',current)||'').trim();
+      else return;
+      if(!chosen)return;
+      const {cwd}=await api('/api/runtime/working-folder','POST',{cwd:chosen});
+      try{localStorage.setItem('blackice.next.cwd',cwd);}catch{}
+      if(runtimeStatus)runtimeStatus={...runtimeStatus,cwd};
+      updateHead();
+      notify('Working folder updated: '+cwd);
+    }catch(error){notify(error.message,true);}
+  });
   // Search the full lightweight catalog after typing settles, but paint only
   // a bounded batch. A keystroke never synchronously rebuilds the sidebar.
   let searchTimer=null;
@@ -866,6 +898,54 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   view.stop.addEventListener('click',()=>{const target=state.runs.findLast(running);if(target)void runAction('stop',target.id);});
   view.mobileClose.addEventListener('click',()=>{view.shell.dataset.showList='false';view.mobileList.setAttribute('aria-expanded','false');view.mobileList.focus();});
   view.mobileList.addEventListener('click',()=>{view.shell.dataset.showList=view.shell.dataset.showList==='true'?'false':'true';view.mobileList.setAttribute('aria-expanded',view.shell.dataset.showList);});
+  let findMatches=[],findIndex=-1;
+  const paintFindMatches=({scroll=false}={})=>{
+    const query=(view.findInput?.value||'').trim().toLowerCase();
+    findMatches=query?state.runs.filter(run=>{
+      const req=displayChatRequest(run)?.toLowerCase()||'';
+      if(req.includes(query))return true;
+      const msgs=Array.isArray(run.precomputedMessages)?run.precomputedMessages:messagesOfRun(run);
+      return msgs.some(m=>String(m?.text||'').toLowerCase().includes(query));
+    }).map(run=>run.id):[];
+    if(!findMatches.length)findIndex=-1;
+    else if(findIndex<0||findIndex>=findMatches.length)findIndex=findMatches.length-1;
+    const currentId=findIndex>=0?findMatches[findIndex]:null;
+    if(scroll&&currentId){
+      const idx=state.runs.findIndex(run=>run.id===currentId);
+      const needed=idx>=0?state.runs.length-idx:0;
+      if(needed>state.count){state.count=needed;render({preserve:true});}
+    }
+    const matched=new Set(findMatches);
+    for(const section of view.timeline.querySelectorAll('.next-chat-turn')){
+      const id=section.dataset.runId;
+      if(matched.has(id))section.dataset.searchMatch='true';else delete section.dataset.searchMatch;
+      if(currentId&&id===currentId){section.dataset.searchCurrent='true';if(scroll)section.scrollIntoView?.({block:'center'});}
+      else delete section.dataset.searchCurrent;
+    }
+    if(view.findStatus)view.findStatus.textContent=query?(findMatches.length?(findIndex+1)+' of '+findMatches.length+(findMatches.length===1?' turn':' turns'):'No matches'):'';
+    if(view.findPrev)view.findPrev.disabled=!findMatches.length;
+    if(view.findNext)view.findNext.disabled=!findMatches.length;
+  };
+  const openFind=()=>{if(!view.findBar)return;view.findBar.hidden=false;paintFindMatches();view.findInput?.focus();view.findInput?.select?.();};
+  const closeFind=()=>{if(!view.findBar)return;view.findBar.hidden=true;if(view.findInput)view.findInput.value='';paintFindMatches();};
+  const stepFind=delta=>{if(!findMatches.length)return;findIndex=(findIndex+delta+findMatches.length)%findMatches.length;paintFindMatches({scroll:true});};
+  view.findToggle?.addEventListener('click',()=>{if(view.findBar?.hidden)openFind();else closeFind();});
+  view.findClose?.addEventListener('click',closeFind);
+  view.findPrev?.addEventListener('click',()=>stepFind(-1));
+  view.findNext?.addEventListener('click',()=>stepFind(1));
+  view.findInput?.addEventListener('input',()=>{findIndex=-1;paintFindMatches({scroll:true});});
+  view.findInput?.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){event.preventDefault();closeFind();view.input?.focus();return;}
+    if(event.key==='Enter'){event.preventDefault();stepFind(event.shiftKey?-1:1);}
+  });
+  const onChatKeydown=event=>{
+    if(!state.active||state.destroyed)return;
+    if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&event.key.toLowerCase()==='f'){
+      if(view.shell.ownerDocument.querySelector('dialog[open]'))return;
+      event.preventDefault();openFind();
+    }
+  };
+  view.shell.ownerDocument.addEventListener('keydown',onChatKeydown);
   return {
     enter() {
       if(state.active||state.destroyed)return;
@@ -875,7 +955,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       refreshChoices();
       view.bucket.value=state.bucket;attachmentsUI.refreshEditability();
       if(state.selected){
-        if(!state.runs.length||state.runs.some(running)||Date.now()-state.lastLoadedAt>30000)void open(state.selected,{refresh:true});
+        if(!state.runs.length||state.runs.some(running)||Date.now()-state.lastLoadedAt>30000)void open(state.selected,{refresh:!state.loadError&&state.runs.length>0});
         void loadList();
       }
       else void loadList({initialize:true});
@@ -897,6 +977,6 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     updateStatus(status) {if(status&&typeof status==='object'&&!Array.isArray(status)){runtimeStatus=status;if(root()==='new')restoreExecution('new');refreshChoices(status);updateHead();}},
     openConversationId(id){if(!id)return;const item=state.list.find(row=>rootId(row)===id||lastRunId(row)===id)||{id,runId:id,title:'Conversation'};void open(item);},
     getState() {return {active:state.active,selected:root(),runCount:state.runs.length,listing:state.list.length,selectionCount:state.selection.size,managing:state.managing};},
-    destroy(){this.leave();state.destroyed=true;folderUI.destroy();goalControls.destroy();contextControls.destroy();activityInspector.destroy();turnReceiptsInspector.destroy();actionOutline.destroy();modelPicker.destroy();reader.close();artifacts.destroy();visuals.destroy();attachmentsUI.destroy();mount.innerHTML='';}
+    destroy(){this.leave();view.shell.ownerDocument.removeEventListener('keydown',onChatKeydown);state.destroyed=true;folderUI.destroy();goalControls.destroy();contextControls.destroy();activityInspector.destroy();turnReceiptsInspector.destroy();actionOutline.destroy();modelPicker.destroy();reader.close();artifacts.destroy();visuals.destroy();attachmentsUI.destroy();mount.innerHTML='';}
   };
 }

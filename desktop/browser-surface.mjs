@@ -16,13 +16,19 @@ export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, 
   // Sandboxed Chromium keeps native window.close(). Electron's unsandboxed
   // renderer replaces it with BrowserWindow.close(), which cannot close a
   // WebContentsView and can instead target its containing shell window.
-  const view = new WebContentsView({ ...(options.webContents ? { webContents: options.webContents } : {}),
-    // Electron/Chromium sandboxed renderer launch fails on some Windows 11 hosts
-    // (observed SBOX_ERROR_CANNOT_WRITE_VARIABLE_VALUE = 57). Isolate the page
-    // through the dedicated browser partition, contextIsolation, disabled Node
-    // integration and webSecurity while avoiding that Windows sandbox path.
-    // The native view stays hidden and cannot activate the host desktop.
-    webPreferences: { ...options.webPreferences, sandbox: false, offscreen: false } });
+  let view;
+  try {
+    view = new WebContentsView({ ...(options.webContents ? { webContents: options.webContents } : {}),
+      // Electron/Chromium sandboxed renderer launch fails on some Windows 11 hosts
+      // (observed SBOX_ERROR_CANNOT_WRITE_VARIABLE_VALUE = 57). Isolate the page
+      // through the dedicated browser partition, contextIsolation, disabled Node
+      // integration and webSecurity while avoiding that Windows sandbox path.
+      // The native view stays hidden and cannot activate the host desktop.
+      webPreferences: { ...options.webPreferences, sandbox: false, offscreen: false } });
+  } catch (error) {
+    if (parking && !parking.isDestroyed()) parking.destroy();
+    throw error;
+  }
   const handle = new EventEmitter();
   let parent = homeHost || parking, destroyed = false, attached = false;
   let lastBounds = { x: 0, y: 0, width: options.width || 1280, height: options.height || 900 };
@@ -107,7 +113,13 @@ export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, 
     if (action && onShortcut) { event.preventDefault(); onShortcut(action, parent); }
   });
   view.webContents.on('context-menu', (_event, params) => { if (attached) onContextMenu?.(view.webContents, params, parent); });
-  parent.contentView.addChildView(view);
+  try {
+    parent.contentView.addChildView(view);
+  } catch (error) {
+    if (parking && !parking.isDestroyed()) parking.destroy();
+    if (!view.webContents.isDestroyed()) view.webContents.close({ waitForBeforeUnload: false });
+    throw error;
+  }
   view.setBounds(lastBounds);
   if (homeHost) view.setVisible(false);
   keepRendering();
@@ -145,7 +157,7 @@ export class BrowserSurfaceHost {
   }
   async perform(host, request) {
     if (!request || typeof request !== 'object' || Array.isArray(request)) throw Error('Choose a browser surface action.');
-    const fields = { attach: ['action', 'tabId', 'bounds'], bounds: ['action', 'bounds'], hide: ['action'], focus: ['action'], 'focus-chrome': ['action'], status: ['action'],
+    const fields = { attach: ['action', 'tabId', 'bounds'], bounds: ['action', 'bounds'], hide: ['action'], focus: ['action'], 'focus-chrome': ['action'], devtools: ['action'], status: ['action'],
       authenticate: ['action', 'tabId', 'challengeId', 'username', 'password'], 'cancel-auth': ['action', 'tabId', 'challengeId'] }[request.action];
     if (!fields || Object.keys(request).some(key => !fields.includes(key))) throw Error('Unsupported browser surface action.');
     if (request.action === 'hide') return this.hide();
@@ -154,9 +166,19 @@ export class BrowserSurfaceHost {
     if (['authenticate', 'cancel-auth'].includes(request.action)) return this.driver.resolveAuthentication(request);
     if (request.action === 'focus-chrome') { host.webContents?.focus(); return this.status(); }
     if (request.action === 'focus') { this.current?.window?.focus(); return this.status(); }
+    if (request.action === 'devtools') {
+      const wc = this.current?.window && !this.current.window.isDestroyed() ? this.current.window.webContents : null;
+      if (!wc || wc.isDestroyed()) throw Error('Choose an active browser tab first.');
+      if (wc.isDevToolsOpened?.()) wc.closeDevTools();
+      else wc.openDevTools?.({ mode: 'detach' });
+      return this.status();
+    }
     const bounds = browserSurfaceBounds(request.bounds, host);
     if (request.action === 'bounds') {
-      if (this.current && this.host === host) { this.current.window.position(bounds); this.bounds = bounds; }
+      if (this.current && this.host === host) {
+        if (this.current.window && !this.current.window.isDestroyed()) { this.current.window.position(bounds); this.bounds = bounds; }
+        else this.hide();
+      }
       return this.status();
     }
     if (typeof request.tabId !== 'string' || !request.tabId || request.tabId.length > 200) throw Error('Choose a current BLACKICE browser tab.');
@@ -190,7 +212,7 @@ export class BrowserSurfaceHost {
           {code:'BROWSER_HOME_MISMATCH',actionDispatched:false});
       await this.driver.setHumanSurface(tab, true);
       if (generation !== this.generation) return this.status();
-      if (host.isDestroyed() || tab.window.isDestroyed()) return this.hide();
+      if (host.isDestroyed() || !tab.window || tab.window.isDestroyed()) return this.hide();
       tab.window.attach(host, bounds); tab.userPinned = true; this.pending = null;
       this.current = tab; this.host = host; this.bounds = bounds;
       if (this.ownerTaskId === null) this.driver.activeTab = tab.id;
@@ -199,9 +221,10 @@ export class BrowserSurfaceHost {
         this.driver.ownerActiveTabs.set(browserOwnerKey({ taskId: tab.owner.taskId, nodeId: conversationBrowserNode }), tab.id);
       }
       this.driver.persist(); this.driver.emit('changed');
-      await this.driver.savedStatus();
+      try { await this.driver.savedStatus(); }
+      catch (saveError) { if (saveError?.code !== 'BROWSER_SAVE_FAILED') throw saveError; this.driver.emit('changed'); }
       if (generation !== this.generation) return this.status();
-      if (host.isDestroyed() || tab.window.isDestroyed()) return this.hide();
+      if (host.isDestroyed() || !tab.window || tab.window.isDestroyed()) return this.hide();
       return this.status();
     } catch (error) {
       // Preserve the original failure for IPC diagnostics without disturbing

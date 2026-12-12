@@ -34,6 +34,7 @@ export function createBrowserWorkspace(options) {
     '<button type="button" id="next-browser-inspect">Read page</button>',
     '<button type="button" id="next-browser-shot" class="next-primary">Refresh view</button>',
     '<button type="button" id="next-browser-close">Close tab</button>',
+    '<button type="button" id="next-browser-clear-data" title="Clear cookies, site storage, and cache">Clear site data</button>',
     '<label class="next-browser-auto-label"><input type="checkbox" id="next-browser-auto"> Live preview</label></div>',
     '<p class="next-help" id="next-browser-status" role="status" aria-live="polite">Choose a contained page.</p>',
     '<section class="next-browser-dialog" id="next-browser-interaction" hidden aria-live="polite"></section>',
@@ -53,7 +54,7 @@ export function createBrowserWorkspace(options) {
   const $=id=>mount.querySelector('#'+id),ui={
     tabs:$('next-browser-tabs'),status:$('next-browser-status'),preview:$('next-browser-preview'),
     url:$('next-browser-url'),inspect:$('next-browser-inspect'),shot:$('next-browser-shot'),
-    close:$('next-browser-close'),closeAll:$('next-browser-close-all'),refresh:$('next-browser-refresh'),newTab:$('next-browser-new'),
+    close:$('next-browser-close'),clearData:$('next-browser-clear-data'),closeAll:$('next-browser-close-all'),refresh:$('next-browser-refresh'),newTab:$('next-browser-new'),
     back:$('next-browser-back'),forward:$('next-browser-forward'),reload:$('next-browser-reload'),
     form:$('next-browser-form'),typeForm:$('next-browser-type-form'),
     typeInput:$('next-browser-type'),typeSend:$('next-browser-type-send'),
@@ -192,6 +193,7 @@ export function createBrowserWorkspace(options) {
 
     const tab=current(),ready=Boolean(tab),hasFrame=Boolean(selectedSnapshot());
     for(const button of [ui.inspect,ui.shot,ui.close])button.disabled=busy||!ready;
+    if(ui.clearData)ui.clearData.disabled=busy;
     for(const button of [ui.typeSend,ui.keySend])button.disabled=busy||!hasFrame||awaitingDialog();
     ui.typeInput.disabled=busy||!hasFrame||awaitingDialog();
     ui.newTab.disabled=busy;ui.closeAll.disabled=busy||!tabs.length;
@@ -288,7 +290,7 @@ export function createBrowserWorkspace(options) {
         ?browserInputGuard(selectedSnapshot(),tabId):{};
       const result=await api('/api/browser/action','POST',{action,browser:'relay',
         ...(action==='open'?{}:{tabId}),...guard,...extra},{deadlineMs:25000});
-      if(destroyed)return;
+      if(destroyed||(action!=='open'&&(!active||session!==lifecycle)))return;
       if(action==='open'){
         if(typeof result?.tabId!=='string'||!result.tabId)throw Error('The browser did not confirm a new tab. Refresh tabs to inspect the saved pages.');
         selected=result.tabId;preferredSelection=selected;frame=null;pending=null;
@@ -384,6 +386,15 @@ export function createBrowserWorkspace(options) {
   ui.inspect.addEventListener('click',()=>void operate('read'));
   ui.shot.addEventListener('click',()=>void screenshot());
   ui.close.addEventListener('click',()=>void operate('close'));
+  ui.clearData?.addEventListener('click',async()=>{
+    if(!active||busy)return;
+    if(typeof window.confirm==='function'&&!window.confirm('Clear cookies, site storage, and cache for the contained browser?'))return;
+    try{
+      await api('/api/browser/clear-data','POST',{});
+      notice('Cleared contained browser cookies and cache.');
+      if(active)void refresh({capture:Boolean(selected)});
+    }catch(error){notice(error.message,true);}
+  });
   ui.closeAll.addEventListener('click',()=>void closeAllTabs());
   ui.typeForm.addEventListener('submit',event=>{
     event.preventDefault();
@@ -417,6 +428,9 @@ export function createBrowserWorkspace(options) {
   const keydown=event=>{
     if(!active||mount.hidden||!event.ctrlKey||event.altKey||event.shiftKey)return;
     const key=event.key.toLowerCase();
+    const inDialog=Boolean(event.target?.closest?.('dialog[open],[contenteditable="true"]'));
+    const inField=['INPUT','TEXTAREA','SELECT'].includes(event.target?.tagName);
+    if(inDialog||(inField&&key!=='l'))return;
     if(key==='l'){event.preventDefault();ui.url.focus({preventScroll:true});ui.url.select();}
     else if(key==='t'){event.preventDefault();ui.newTab.click();}
     else if(key==='r'){event.preventDefault();ui.reload.click();}
