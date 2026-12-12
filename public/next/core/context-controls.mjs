@@ -303,9 +303,8 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
     f.triggerHelp.textContent=automatic?'Custom compression thresholds are unavailable for this native connection.':info.native?'Blank uses the runtime’s calculated default for the selected budget. Codex may compact earlier.':'Blank uses BLACKICE’s calculated summary threshold for this input budget.';
     f.recentLabel.hidden=info.native;
     for(const input of [f.preset,f.window,f.auto,f.trigger,f.recent,f.reserve,f.headroom])input.disabled=automatic||busy||snapshot.readonly===true;
-    const current=snapshot.contextStatus||{},parts=[];
+    const current=snapshot.contextStatus||{},parts=[],savedInfo=!defaults?contextModelInfo(snapshot.status||{},target?.model||snapshot.model||'default'):info;
     if(!defaults){
-      const savedInfo=contextModelInfo(snapshot.status||{},target?.model||snapshot.model||'default');
       const reading=composerContextReading(current,value,info,savedInfo,snapshot.loading===true);
       if(f.usage.textContent!==reading.usage)f.usage.textContent=reading.usage;
       if(f.meterBudget.textContent!==reading.budget)f.meterBudget.textContent=reading.budget;
@@ -342,12 +341,12 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
     f.warnings.textContent=(current.warnings||[]).filter(item=>typeof item==='string').slice(0,8).join(' ');
     if(f.compressNow){
       const pending=operation?.pending===true;
-      const compactDisabled=automatic&&!info.supportsManualCompaction;
+      const compactDisabled=savedInfo.automaticOnly&&!savedInfo.supportsManualCompaction;
       const blocked=snapshot.loading===true||snapshot.busy===true||snapshot.readonly===true||compactDisabled||!target||Boolean((target.reason||snapshot.reason));
       f.compressNow.hidden=!target&&!operation?.message;
       f.compressNow.disabled=pending||blocked;
       f.compressNow.textContent=pending?'Compressing…':'Compress now';
-      f.compressNow.title=pending?'Compression in progress':blocked?(target?.reason||snapshot.reason||(compactDisabled?nativeContextReason:'No saved conversation to compress.')):(automatic&&info.supportsManualCompaction?'Compact this session in Antigravity now (/compact).':'Summarize older exchanges now with the selected model. Automatic compression still runs when the trigger is reached.');
+      f.compressNow.title=pending?'Compression in progress':blocked?(target?.reason||snapshot.reason||(compactDisabled?nativeContextReason:'No saved conversation to compress.')):(savedInfo.automaticOnly&&savedInfo.supportsManualCompaction?'Compact this session in Antigravity now (/compact).':'Summarize older exchanges now with the selected model. Automatic compression still runs when the trigger is reached.');
     }
     if(f.stop){
       f.stop.hidden=!operation?.pending;f.stop.disabled=Boolean(operation?.cancelPending||operation?.cancelRequested);f.stop.textContent=operation?.cancelRequested?'Stopping…':'Stop compression';
