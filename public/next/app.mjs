@@ -102,7 +102,7 @@ async function show(name,{conversationId,requestId,nodeId,modelProviderId,knowle
       const heading=document.createElement('h2');heading.textContent='This workspace could not open.';
       const note=document.createElement('p');note.textContent=String(error?.message||error);
       const retry=document.createElement('button');retry.type='button';retry.textContent='Retry';
-      retry.addEventListener('click',()=>{if(spaces.get(name)===space){spaces.delete(name);space.mount.remove();}void show(name,space.navigation);});
+      retry.addEventListener?.('click',()=>{if(spaces.get(name)===space){spaces.delete(name);space.mount.remove();}void show(name,space.navigation);});
       wrapper.append(heading,note,retry);mount.append(wrapper);notify(note.textContent,true);
     });
   }
