@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.168",
+  "version": "2.40.169",
   "publish": true,
-  "appFingerprint": "7653e76262be0c07d988eb81f752d5da6094ba73969f74082578762d3900cf74",
-  "sourceTestReceipt": "verification/windows-2.40.168.json",
+  "appFingerprint": "f1cebb3587f4d16d44157b76be3e2582a2e1e2db7b63076c83722f405d64347d",
+  "sourceTestReceipt": "verification/windows-2.40.169.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.168",
-    "reviewedAppFingerprint": "7653e76262be0c07d988eb81f752d5da6094ba73969f74082578762d3900cf74",
+    "reviewedVersion": "2.40.169",
+    "reviewedAppFingerprint": "f1cebb3587f4d16d44157b76be3e2582a2e1e2db7b63076c83722f405d64347d",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Release 2.40.168 clarifies upstream provider abort errors with HTTP/upstream context instead of claiming the provider is unavailable, defers optional pre-emptive context compaction on transient summary errors while history fits in budget, and renders auto-retried Goal interruptions cleanly without false follow-up prompts."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.169 adds the Claude Code account, keep-awake and Goal notifications, and stops quit from rewriting unchanged failed chats."
   }
 }
