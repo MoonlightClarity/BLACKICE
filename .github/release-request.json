@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.163",
+  "version": "2.40.164",
   "publish": true,
-  "appFingerprint": "a927a36e0a76cefcc264be8b35674b64ba7039de65a71f250f6730cba848a3fe",
-  "sourceTestReceipt": "verification/windows-2.40.163.json",
+  "appFingerprint": "911ac133c27b60a4584a10772934d7a4d846f06e1905007354de5e07a2fc29e3",
+  "sourceTestReceipt": "verification/windows-2.40.164.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.163",
-    "reviewedAppFingerprint": "a927a36e0a76cefcc264be8b35674b64ba7039de65a71f250f6730cba848a3fe",
+    "reviewedVersion": "2.40.164",
+    "reviewedAppFingerprint": "911ac133c27b60a4584a10772934d7a4d846f06e1905007354de5e07a2fc29e3",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Release 2.40.163 includes power-user crash tolerance, Browser site-data clearing and DevTools controls, redundant archive write deduplication, chat markdown blockquotes, code-block copy headers, live streaming tail, turn metrics/reuse, inline folder navigation, in-chat search, SSE reconnect resync, and Ctrl+K command palette while preserving all accepted-development lineage commits."
+    "note": "Release 2.40.164 keeps Goals retrying endlessly on retryable provider and capacity failures with capped backoff, preserves waiting retries across restart, tightens Job Search occupational mismatch vetoes, and requires checking autofilled resume filenames before skipping upload."
   }
 }
