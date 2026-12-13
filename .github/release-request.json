@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.165",
+  "version": "2.40.166",
   "publish": true,
-  "appFingerprint": "d6468d71a7c9542cfe985634110aa0f3effedc5e8f81a0961b9c36cbe50e1bf7",
-  "sourceTestReceipt": "verification/windows-2.40.165.json",
+  "appFingerprint": "7f8409130f1998171b32ad854b7432eaec4d9df8f056f291cec22730bfc88794",
+  "sourceTestReceipt": "verification/windows-2.40.166.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.165",
-    "reviewedAppFingerprint": "d6468d71a7c9542cfe985634110aa0f3effedc5e8f81a0961b9c36cbe50e1bf7",
+    "reviewedVersion": "2.40.166",
+    "reviewedAppFingerprint": "7f8409130f1998171b32ad854b7432eaec4d9df8f056f291cec22730bfc88794",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Release 2.40.165 surfaces text and job destinations before repeated card buttons on dense directory pages, closes temporary directory tabs cleanly, allows submitting unowned React/Ashby forms with empty fields arrays, and upgrades Job Search discovery to use multi-ATS JSON sweeps, dynamic employer discovery, HiringCafe UI filters, and canonical ledger sync."
+    "note": "Release 2.40.166 fixes frontend freezes/crashes on large 1,000+ conversation catalogs by optimizing selection validation and list/row DOM reuse, moves bulk Restore and Move to Trash to single-batch POST /api/conversations/bulk-state commits, and adds permanent conversation disk cleanup (Empty Trash, Delete permanently, and 7d/30d quick selection) via POST /api/conversations/bulk-purge."
   }
 }
