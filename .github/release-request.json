@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.164",
+  "version": "2.40.165",
   "publish": true,
-  "appFingerprint": "911ac133c27b60a4584a10772934d7a4d846f06e1905007354de5e07a2fc29e3",
-  "sourceTestReceipt": "verification/windows-2.40.164.json",
+  "appFingerprint": "d6468d71a7c9542cfe985634110aa0f3effedc5e8f81a0961b9c36cbe50e1bf7",
+  "sourceTestReceipt": "verification/windows-2.40.165.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.164",
-    "reviewedAppFingerprint": "911ac133c27b60a4584a10772934d7a4d846f06e1905007354de5e07a2fc29e3",
+    "reviewedVersion": "2.40.165",
+    "reviewedAppFingerprint": "d6468d71a7c9542cfe985634110aa0f3effedc5e8f81a0961b9c36cbe50e1bf7",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Release 2.40.164 keeps Goals retrying endlessly on retryable provider and capacity failures with capped backoff, preserves waiting retries across restart, tightens Job Search occupational mismatch vetoes, and requires checking autofilled resume filenames before skipping upload."
+    "note": "Release 2.40.165 surfaces text and job destinations before repeated card buttons on dense directory pages, closes temporary directory tabs cleanly, allows submitting unowned React/Ashby forms with empty fields arrays, and upgrades Job Search discovery to use multi-ATS JSON sweeps, dynamic employer discovery, HiringCafe UI filters, and canonical ledger sync."
   }
 }
