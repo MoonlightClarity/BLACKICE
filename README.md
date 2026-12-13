@@ -184,6 +184,5 @@ An `event-*.json` file records a fatal JavaScript error with its available stack
 BLACKICE-authored code is licensed under [Apache-2.0](LICENSE). Third-party components retain their own licenses and notices.
 
 # Developer Contact
-dylanaoberry@gmail.com
-https://www.linkedin.com/in/dylan-o-berry/
+dylanaoberry@gmail.com | https://www.linkedin.com/in/dylan-o-berry/
 
