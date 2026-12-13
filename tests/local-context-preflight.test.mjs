@@ -80,3 +80,26 @@ test('a failed early compaction keeps running with unchanged history while the p
   assert.equal(attempts,2,'retry when the original history does not fit');
   assert.deepEqual(f.state.record.messages,before);
 });
+
+test('transient provider summary errors during optional early compaction defer and continue when history fits',async()=>{
+  for(const code of ['PROVIDER_SERVICE','PROVIDER_RATE_LIMIT','PROVIDER_TIMEOUT','PROVIDER_NETWORK']){
+    const f=fixture({count:22000});
+    f.state.record.messages=['First direction','First result','Latest direction','Latest result']
+      .map((content,index)=>({role:index%2?'assistant':'user',content}));
+    const before=structuredClone(f.state.record.messages);
+    let attempts=0;
+    f.runtime.compactRecord=async()=>{
+      attempts++;
+      throw Object.assign(Error('OpenRouter: HTTP 500: The operation was aborted.'),{code});
+    };
+    const fit=await f.runtime.ensureContext(f.state);
+    assert.equal(fit.compactionState,'failed');
+    assert.match(fit.compactionReason,/Continuing with unchanged history/);
+    assert.deepEqual(f.state.record.messages,before);
+    await f.runtime.ensureContext(f.state);
+    assert.equal(attempts,1);
+    f.runtime.measureLocalContext=async(_state,context)=>({...context,measuredInputTokens:context.effectiveWindowTokens+1});
+    await assert.rejects(f.runtime.ensureContext(f.state),{code});
+    assert.equal(attempts,2);
+  }
+});

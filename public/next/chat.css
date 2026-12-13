@@ -150,6 +150,12 @@
 .next-chat-run-error-heading{display:flex;flex-wrap:wrap;align-items:center;gap:9px;font-size:12px}
 .next-chat-run-error-code{color:#eab1aa;font-size:11px;overflow-wrap:anywhere}
 .next-chat-run-error-message{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.55;user-select:text}
+.next-chat-retry-note{margin:10px 0;padding:8px 12px;border:1px solid #41576b;border-radius:8px;background:rgba(29,46,65,.35);color:#9eb6ca;font-size:12px}
+.next-chat-retry-note>summary{cursor:pointer;list-style:none}
+.next-chat-retry-note>summary::-webkit-details-marker{display:none}
+.next-chat-retry-note>summary::before{content:'› ';color:#8aa4ba}
+.next-chat-retry-note[open]>summary::before{content:'⌄ '}
+.next-chat-retry-note-body{margin-top:8px;padding-top:8px;border-top:1px solid #304558;color:#c7d4e0}
 
 
 

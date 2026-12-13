@@ -232,9 +232,12 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   goalControls=createGoalControls({view,api,notify,onError:showError,onChange:updateHead,
     onGoalChange:(goal,owner)=>{
       const compact=projectConversationGoal(goal);
+      const prevStatus=state.selected?.goal?.status;
+      const prevRunId=state.selected?.goal?.currentRunId;
       state.list=state.list.map(item=>rootId(item)===owner?{...item,goal:compact}:item);
       if(state.selected&&root()===owner)state.selected={...state.selected,goal:compact};
       indexPaint();updateHead();
+      if(state.selected&&root()===owner&&state.runs.length&&(prevStatus!==compact?.status||prevRunId!==compact?.currentRunId))render({preserve:true});
     },
     getContext:()=>{
       const explicitModel=modelSelections.read(root(),state.runs).explicit;
@@ -544,7 +547,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   }
   function render({preserve=false}={}) {
     const position=preserve?captureChatScroll(view):{atBottom:true};
-    paintHistory(view,state.runs,{count:state.count,markdown:state.markdown,
+    paintHistory(view,state.runs,{count:state.count,markdown:state.markdown,goal:state.selected?.goal||null,
       onOlder:()=>{state.count=Math.min(state.runs.length,state.count+12);render({preserve:true});},
       onMoreMessages:id=>{
         const run=state.runs.find(item=>item.id===id);

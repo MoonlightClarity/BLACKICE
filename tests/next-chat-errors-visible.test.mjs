@@ -244,3 +244,47 @@ test('live and stored skill receipts retain the first 32 without evicting displa
   assert.equal(projected.skillLoadReceipts[0].skillId,'skill-1');
   assert.equal(projected.skillLoadReceipts.at(-1).skillId,'skill-32');
 });
+
+test('transient Goal interruptions waiting for retry or followed by auto-continuation render calmly instead of fatal alerts',()=>{
+  const retryNotes=timeline=>descendants(timeline,node=>node.className==='next-chat-retry-note');
+  const first=projectFamily({runs:[savedRun('g1',{
+    autonomy:{automatic:true},
+    error:'OpenRouter · Free models: HTTP 500: The operation was aborted.',
+    errorCode:'PROVIDER_SERVICE',
+  })]}).runs[0];
+
+  const waitingTimeline=fakeTimeline();
+  paintHistory({timeline:waitingTimeline},[first],{goal:{status:'waiting',currentRunId:'g1'}});
+  assert.equal(errors(waitingTimeline).length,0);
+  assert.equal(retryNotes(waitingTimeline).length,1);
+  assert.match(retryNotes(waitingTimeline)[0].textContent,/Goal Mode will retry automatically/);
+  assert.doesNotMatch(waitingTimeline.textContent,/Send a follow-up to continue/);
+
+  const second=projectFamily({runs:[savedRun('g2',{
+    parentRunId:'g1',
+    autonomy:{automatic:true},
+    status:'completed',
+    output:'Submitted LiveKit application.',
+    nodes:{agent:{status:'completed',output:'Submitted LiveKit application.'}},
+  })]}).runs[0];
+  const recoveredTimeline=fakeTimeline();
+  paintHistory({timeline:recoveredTimeline},[first,second],{goal:{status:'active',currentRunId:'g2'}});
+  assert.equal(errors(recoveredTimeline).length,0);
+  assert.equal(retryNotes(recoveredTimeline).length,1);
+  assert.match(retryNotes(recoveredTimeline)[0].textContent,/Goal Mode continued automatically/);
+  assert.match(recoveredTimeline.textContent,/Submitted LiveKit application/);
+
+  const blockedTimeline=fakeTimeline();
+  paintHistory({timeline:blockedTimeline},[first],{goal:{status:'blocked',currentRunId:'g1'}});
+  assert.equal(errors(blockedTimeline).length,1,'blocked goals keep full alert');
+  assert.equal(retryNotes(blockedTimeline).length,0);
+
+  const authFailure=projectFamily({runs:[savedRun('auth',{
+    autonomy:{automatic:true},
+    error:'Invalid API key.',
+    errorCode:'PROVIDER_AUTH',
+  })]}).runs[0];
+  const authTimeline=fakeTimeline();
+  paintHistory({timeline:authTimeline},[authFailure],{goal:{status:'waiting',currentRunId:'auth'}});
+  assert.equal(errors(authTimeline).length,1,'non-transient failures keep full alert');
+});

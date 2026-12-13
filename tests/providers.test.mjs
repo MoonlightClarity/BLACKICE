@@ -1828,3 +1828,21 @@ test('streamed or non-5xx temporarily unavailable errors classify as PROVIDER_SE
     cause => cause.code === 'PROVIDER_SERVICE' && cause.failureScope === 'connection' && /Try again later/.test(cause.message)
   );
 });
+
+test('upstream aborted 500 or SSE errors clarify the wire abort instead of claiming provider outage', async t => {
+  const f = await harness(t, (_request, response, step) => {
+    if (step === 1) return sse(response, [{ error: { code: 500, message: 'The operation was aborted', metadata: { provider_name: 'DeepInfra' } } }]);
+    return json(response, { error: { message: 'The operation was aborted' } }, 500);
+  });
+  await f.runtime.saveProvider({ id: 'openrouter_free', type: 'compatible', baseUrl: f.baseUrl, models: ['model'] });
+  for (const prompt of ['First SSE abort.', 'Second HTTP 500 abort.']) {
+    await assert.rejects(
+      f.runtime.runAgent({ cwd: f.cwd, prompt, model: 'openrouter_free::model' }),
+      cause => cause.code === 'PROVIDER_SERVICE'
+        && cause.httpStatus === 500
+        && /HTTP 500: The operation was aborted\./.test(cause.message)
+        && /upstream model server ended this request early/i.test(cause.message)
+        && !/The provider is unavailable/.test(cause.message)
+    );
+  }
+});

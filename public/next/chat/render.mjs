@@ -399,7 +399,18 @@ export function restoreChatScroll(view,position,{follow=false}={}) {
   else scroll.scrollTop=position.top;
 }
 
-export function paintHistory(view, runs, { count=12, markdown, onOlder, onStop, onArtifact, onMoreMessages, onReusePrompt, messageLimits, getAttachment }={}) {
+const TRANSIENT_PROVIDER_FAILURE_CODES = new Set([
+  'PROVIDER_SERVICE',
+  'PROVIDER_RATE_LIMIT',
+  'PROVIDER_NETWORK',
+  'PROVIDER_TIMEOUT',
+  'PROVIDER_IDLE_TIMEOUT',
+  'PROVIDER_UNAVAILABLE',
+  'PROVIDER_PROTOCOL',
+  'PROVIDER_HTTP',
+]);
+
+export function paintHistory(view, runs, { count=12, markdown, goal=null, onOlder, onStop, onArtifact, onMoreMessages, onReusePrompt, messageLimits, getAttachment }={}) {
   const doc=view.timeline.ownerDocument;
   let cache=historyViews.get(view.timeline);
   if(!cache){cache={turns:new Map(),disclosures:new Map()};historyViews.set(view.timeline,cache);}
@@ -442,9 +453,13 @@ export function paintHistory(view, runs, { count=12, markdown, onOlder, onStop, 
     const {shown:messages,hidden:olderMessages}=windowedMessages(
       allMessages,messageLimits?.get(run.id)??CHAT_MESSAGE_BATCH);
     const failure=chatRunError(run),toolFailure=run.toolFailure??chatToolFailure(run),toolFailureHistory=projectToolFailureHistory(run.toolFailureHistory);
+    const laterAutoContinuation=Boolean(failure)&&shown.slice(index+1).some(later=>
+      Boolean(later.autonomy?.automatic)&&(later.parentRunId===run.id||later.retryOf===run.id||Boolean(run.autonomy?.automatic)||Boolean(goal)));
+    const waitingGoalRetry=Boolean(failure&&index===shown.length-1&&goal&&goal.status==='waiting'&&(!goal.currentRunId||goal.currentRunId===run.id));
+    const transientAutoRetry=Boolean(failure&&TRANSIENT_PROVIDER_FAILURE_CODES.has(failure.code)&&(laterAutoContinuation||waitingGoalRetry));
     const skillLoads=projectSkillLoadReceipts(run.skillLoadReceipts);
     const planningModules=projectPlanningModuleReceipts(run);
-    const signature=[run,...planningModules.flatMap(receipt=>[receipt.moduleId,receipt.phase]),...skillLoads.flatMap(receipt=>[receipt.type,receipt.skillId,receipt.title]),run.status,run.settled,run.output,failure?.message,failure?.code,toolFailure?.label,toolFailure?.detail,JSON.stringify(toolFailureHistory),request,run.retryOf,earlier&&displayChatRequest(earlier),
+    const signature=[run,...planningModules.flatMap(receipt=>[receipt.moduleId,receipt.phase]),...skillLoads.flatMap(receipt=>[receipt.type,receipt.skillId,receipt.title]),run.status,run.settled,run.output,failure?.message,failure?.code,transientAutoRetry,laterAutoContinuation,waitingGoalRetry,toolFailure?.label,toolFailure?.detail,JSON.stringify(toolFailureHistory),request,run.retryOf,earlier&&displayChatRequest(earlier),
       run===shown.at(-1),run.taskState,run.taskState?.revision,run.planningActivity,run.workflow,markdown,
       delivery.missing,delivery.pausedAfterPlan,delivery.needsFollowup,delivery.errors.join('\n'),
       messageLimits?.get(run.id),allMessages.length,...(run.attachmentIds||[]).flatMap(id=>[id,getAttachment?.(id)?.name]),
@@ -530,7 +545,17 @@ export function paintHistory(view, runs, { count=12, markdown, onOlder, onStop, 
         for(const entry of phase.entries)appendAssistant(article,entry.message);
       }
     }
-    if(failure){
+    if(transientAutoRetry){
+      const {node:retryNote,summary}=disclosure(section,run.id+':retry','next-chat-retry-note');
+      text(summary,laterAutoContinuation
+        ?'Temporary provider interruption — Goal Mode continued automatically'
+        :'Temporary provider interruption — Goal Mode will retry automatically…','span');
+      populate(retryNote,()=>{
+        const body=text(retryNote,'','div','next-chat-retry-note-body');
+        if(failure.code)text(body,failure.code,'code','next-chat-run-error-code');
+        text(body,failure.message,'p','next-chat-run-error-message');
+      });
+    }else if(failure){
       const panel=text(section,'','div','next-chat-run-error');
       panel.dataset.scrollAnchor=run.id+':error';
       panel.setAttribute('role','alert');
@@ -642,8 +667,8 @@ export function paintHistory(view, runs, { count=12, markdown, onOlder, onStop, 
     }
     // The primary failure already appears in its alert above. Keep distinct
     // node diagnostics, without repeating that same saved message below it.
-    const additionalErrors=delivery.errors.filter(error=>error!==failure?.message);
-    if(delivery.needsFollowup||additionalErrors.length){
+    const additionalErrors=transientAutoRetry?[]:delivery.errors.filter(error=>error!==failure?.message);
+    if((!transientAutoRetry&&delivery.needsFollowup)||additionalErrors.length){
       const note=text(section,'','div','next-chat-result-note');
       if(delivery.missing)text(note,'This turn ended without a response. Send a follow-up to continue this conversation.','p','next-help');
       else if(delivery.needsFollowup&&!delivery.errors.length)text(note,'The turn failed before a response was received. Send a follow-up to continue this conversation.','p','next-help');
