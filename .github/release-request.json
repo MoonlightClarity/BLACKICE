@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.166",
+  "version": "2.40.167",
   "publish": true,
-  "appFingerprint": "7f8409130f1998171b32ad854b7432eaec4d9df8f056f291cec22730bfc88794",
-  "sourceTestReceipt": "verification/windows-2.40.166.json",
+  "appFingerprint": "d17e0d86c191266ef009a9c2056755eb719123e58f0ab20c0071aa82d4f66b0e",
+  "sourceTestReceipt": "verification/windows-2.40.167.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.166",
-    "reviewedAppFingerprint": "7f8409130f1998171b32ad854b7432eaec4d9df8f056f291cec22730bfc88794",
+    "reviewedVersion": "2.40.167",
+    "reviewedAppFingerprint": "d17e0d86c191266ef009a9c2056755eb719123e58f0ab20c0071aa82d4f66b0e",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Release 2.40.166 fixes frontend freezes/crashes on large 1,000+ conversation catalogs by optimizing selection validation and list/row DOM reuse, moves bulk Restore and Move to Trash to single-batch POST /api/conversations/bulk-state commits, and adds permanent conversation disk cleanup (Empty Trash, Delete permanently, and 7d/30d quick selection) via POST /api/conversations/bulk-purge."
+    "note": "Release 2.40.167 adds a host-enforced per-employer application cap (max 3 prior applications across history including custom URLs, overridable only when the Goal explicitly names that employer) and reorders job-search discovery away from hardcoded recurring startup ATS slugs toward HiringCafe, focused search-engine ATS discovery, and fresh non-saturated employers."
   }
 }
