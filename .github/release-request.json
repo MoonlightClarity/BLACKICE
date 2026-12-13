@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.167",
+  "version": "2.40.168",
   "publish": true,
-  "appFingerprint": "d17e0d86c191266ef009a9c2056755eb719123e58f0ab20c0071aa82d4f66b0e",
-  "sourceTestReceipt": "verification/windows-2.40.167.json",
+  "appFingerprint": "7653e76262be0c07d988eb81f752d5da6094ba73969f74082578762d3900cf74",
+  "sourceTestReceipt": "verification/windows-2.40.168.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.167",
-    "reviewedAppFingerprint": "d17e0d86c191266ef009a9c2056755eb719123e58f0ab20c0071aa82d4f66b0e",
+    "reviewedVersion": "2.40.168",
+    "reviewedAppFingerprint": "7653e76262be0c07d988eb81f752d5da6094ba73969f74082578762d3900cf74",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Release 2.40.167 adds a host-enforced per-employer application cap (max 3 prior applications across history including custom URLs, overridable only when the Goal explicitly names that employer) and reorders job-search discovery away from hardcoded recurring startup ATS slugs toward HiringCafe, focused search-engine ATS discovery, and fresh non-saturated employers."
+    "note": "Release 2.40.168 clarifies upstream provider abort errors with HTTP/upstream context instead of claiming the provider is unavailable, defers optional pre-emptive context compaction on transient summary errors while history fits in budget, and renders auto-retried Goal interruptions cleanly without false follow-up prompts."
   }
 }
