@@ -1,6 +1,7 @@
 import { createQuitWindowGate } from './quit-window-gate.mjs';
 import { pickLocalModelFile } from './local-model-picker.mjs';
-import { app, BrowserWindow, BaseWindow, WebContentsView, Menu, dialog, globalShortcut, ipcMain, nativeTheme, screen, shell, safeStorage, session, clipboard, crashReporter } from 'electron';
+import { app, BrowserWindow, BaseWindow, WebContentsView, Menu, dialog, globalShortcut, ipcMain, nativeTheme, screen, shell, safeStorage, session, clipboard, crashReporter, powerSaveBlocker, Notification } from 'electron';
+import { createAgentAttention } from './agent-attention.mjs';
 import { spawn } from 'node:child_process';
 import { randomUUID, createHash } from 'node:crypto';
 import { promises as fs, constants } from 'node:fs';
@@ -71,6 +72,7 @@ const DESKTOP_ICON = await resolveDesktopIcon(DESKTOP_DIR);
 const APP_USER_MODEL_ID = 'com.agentdesk.workbench';
 const APP_DIR = path.dirname(DESKTOP_DIR);
 const ACTIVE = new Set(['queued', 'running', 'waiting']);
+let agentAttention = null;
 let mainWindow, harness, origin, shutdownPromise, didClose = false;
 let conversationBrowserNavigation = null;
 const browserRecordings = createBrowserRecordingDevtools({
@@ -667,6 +669,11 @@ function createWindow() {
     criticalStartupTrace.end(profileTraceSpan, 'ready');
     const local = await startup.step(() => startupPhase(diagnostics, 'local-harness', () => startLocalHarness(dataDir, defaultCwd)), value => value.instance.close());
     harness = local.instance;
+    agentAttention = createAgentAttention({ engine: harness.engine, conversations: harness.conversations, powerSaveBlocker, Notification,
+      isWatching: () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()),
+      onOpen: () => { if (mainWindow && !mainWindow.isDestroyed()) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); } },
+      onError: error => { void diagnostics.recordError('desktop', 'request_failed', error); } });
+    app.once('will-quit', () => agentAttention?.stop());
     // Live desktop UIA is retired. Starting the contained browser must not enable it.
     harness.server.on('relay.shutdown', () => app.quit());
     origin = local.url;

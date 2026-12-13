@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { CLAUDE_ACCOUNT, claudeCodeCatalog, claudeCodePickerRows, claudeCodeThread, runClaudeCodeAgent } from '../lib/claude-code-account.mjs';
+import { nativeThreadModel } from '../lib/native-accounts.mjs';
+
+const catalog = {source:'Claude Code', models:[{id:'sonnet', name:'Sonnet', effortOptions:['low','high']}]};
+const after = (args, flag) => args[args.indexOf(flag) + 1];
+
+function cli(turns, seen = []) {
+  return async ({args, input, onMessage}) => {
+    const call = {args, input};
+    if (args.includes('--mcp-config')) call.mcp = JSON.parse(await readFile(after(args, '--mcp-config'), 'utf8'));
+    if (args.includes('--append-system-prompt-file')) call.instructions = await readFile(after(args, '--append-system-prompt-file'), 'utf8');
+    seen.push(call);
+    for (const message of turns.shift()) onMessage(message);
+    return {code:0, stdout:'', stderr:''};
+  };
+}
+const delta = text => ({type:'stream_event', event:{type:'content_block_delta', delta:{type:'text_delta', text}}});
+const toolUse = {type:'stream_event', event:{type:'content_block_start', content_block:{type:'tool_use'}}};
+const success = {type:'result', subtype:'success', is_error:false, result:'done', usage:{input_tokens:3, cache_read_input_tokens:2, output_tokens:4}};
+
+test('a Claude Code turn runs with BLACKICE tools only and resumes its saved session', async () => {
+  const seen = [], events = [];
+  const run = cli([[delta('Looking.'), toolUse, delta('Answer.'), success], [delta('Again.'), success]], seen);
+  const base = {cwd:process.cwd(), model:'sonnet', effort:'high', developerInstructions:'Be brief.',
+    dynamicTools:[{name:'relay_echo', inputSchema:{type:'object'}}], onToolCall:assert.fail, onEvent:event => events.push(event)};
+  const first = await runClaudeCodeAgent({...base, prompt:'Hello'}, {run, catalog});
+  assert.equal(first.output, 'Answer.');
+  assert.equal(first.usage.totalTokens, 9);
+  assert.equal(events.find(event => event.phase === 'commentary').text, 'Looking.');
+  const [{args, input, mcp, instructions}] = seen;
+  assert.equal(input, 'Hello');
+  assert.equal(after(args, '--tools'), '');
+  assert.equal(after(args, '--allowedTools'), 'mcp__blackice');
+  assert.equal(after(args, '--effort'), 'high');
+  assert.match(mcp.mcpServers.blackice.headers.Authorization, /^Bearer /);
+  assert.match(instructions, /Be brief\.[\s\S]*relay_echo = mcp__blackice__blackice_relay_echo_/);
+  const {sessionId} = claudeCodeThread(first.threadId);
+  assert.equal(after(args, '--session-id'), sessionId);
+  assert.equal(nativeThreadModel(first.threadId), CLAUDE_ACCOUNT + '::sonnet');
+  await runClaudeCodeAgent({...base, threadId:first.threadId, prompt:'More'}, {run, catalog});
+  assert.equal(after(seen[1].args, '--resume'), sessionId);
+});
+
+test('a failed Claude Code result reports the CLI reason', async () => {
+  const run = cli([[{type:'result', subtype:'success', is_error:true, result:'Not logged in · Please run /login'}]]);
+  await assert.rejects(runClaudeCodeAgent({cwd:process.cwd(), model:'sonnet', prompt:'Hello'}, {run, catalog}),
+    {code:'PROVIDER_UNAVAILABLE', message:/Not logged in/});
+});
+
+test('the Claude Code catalog needs sign-in and lists the CLI models', async () => {
+  const signedOut = async () => ({code:1, stdout:'{"loggedIn":false}', stderr:''});
+  await assert.rejects(claudeCodeCatalog({run:signedOut}), {code:'PROVIDER_UNAVAILABLE', message:/claude auth login/});
+  const run = async ({args, onMessage}) => {
+    if (args[0] === 'auth') return {code:0, stdout:'{"loggedIn":true}', stderr:''};
+    onMessage({type:'control_response', response:{request_id:'models', response:{models:[
+      {value:'sonnet', displayName:'Sonnet', supportsEffort:true, supportedEffortLevels:['low','high']},
+      {value:'haiku', displayName:'Haiku'}]}}});
+    return {code:0, stdout:'', stderr:''};
+  };
+  const rows = claudeCodePickerRows(await claudeCodeCatalog({run}));
+  assert.deepEqual(rows.map(row => [row.id, row.supportsReasoningSelection]),
+    [[CLAUDE_ACCOUNT + '::sonnet', true], [CLAUDE_ACCOUNT + '::haiku', false]]);
+});

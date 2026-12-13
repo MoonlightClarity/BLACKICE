@@ -20,6 +20,7 @@ import { ConversationArchive } from './lib/conversations.mjs';
 import { createConversationHistorySource } from './lib/conversation-history-source.mjs';
 import { ConversationFolders } from './lib/conversation-folders.mjs';
 import { ConversationGoals } from './lib/conversation-goals.mjs';
+import { createShutdownSteps } from './lib/shutdown-steps.mjs';
 import {handleNativeWriteRecoveryHttp} from './lib/native-write-recovery-http.mjs';
 import { handleConversationGoalsHttp } from './lib/conversation-goals-http.mjs';
 import { conversationGoalsDirectTool } from './lib/conversation-goals-direct-tool.mjs';
@@ -1267,6 +1268,13 @@ export async function createHarnessServer(options = {}) {
         try { return json(res, 200, await runtime.nativeAccounts.refresh('google-account')); }
         catch (cause) { return json(res, cause.status || 503, {error:cause.message}); }
       }
+      if (pathname === '/api/providers/claude-code-account/models' && !runtime.store?.get('claude-code-account')) {
+        if (req.headers['x-blackice-remote'] === '1') return json(res, 403, {error:'Local account access required.'});
+        if (req.method !== 'POST') return json(res, 405, {error:'Use POST for Claude Code account models.'});
+        if (!runtime.nativeAccounts) return json(res, 503, {error:'Claude Code is unavailable.'});
+        try { return json(res, 200, await runtime.nativeAccounts.refresh('claude-code-account')); }
+        catch (cause) { return json(res, cause.status || 503, {error:cause.message}); }
+      }
       if (pathname === '/api/providers/preview') {
         const controller = new AbortController();
         const abort = () => controller.abort(Object.assign(new Error('Provider connection check cancelled.'), { code: 'ABORT_ERR', name: 'AbortError' }));
@@ -1735,7 +1743,7 @@ export async function createHarnessServer(options = {}) {
         ownerRecovery.close();
         offPlanningAwareness?.();
         let firstError;
-        const cleanup = async operation => { try { await operation(); } catch (error) { firstError ||= error; } };
+        const { cleanup, settleStragglers } = createShutdownSteps({ diagnostics, onError: error => { firstError ||= error; } });
         // Admitted startup responses still read connector services after the
         // Windows helper settles. Wait for every response, including failures,
         // before teardown; other mutations retain their cancellation order.
@@ -1763,7 +1771,7 @@ export async function createHarnessServer(options = {}) {
         await cleanup(() => engine.close());
         await cleanup(() => nativeWindows?.close());
         await cleanup(() => applicationWorkspace.close());
-        await cleanup(() => conversations.close());
+        await cleanup(() => conversations.close({ trace: (step, durationMs, count) => { void Promise.resolve(diagnostics?.record({ component: 'server', event: 'shutdown_step', level: 'info', step, outcome: 'finished', durationMs, count })).catch(() => {}); } }));
         await cleanup(() => Promise.all([...fileMutations]));
         // Await optional copy refreshes for orderly disposal without making a
         // failed sync a failure of BLACKICE's core shutdown.
@@ -1797,6 +1805,7 @@ export async function createHarnessServer(options = {}) {
         clients.clear();
         await cleanup(() => server.closeAllConnections());
         if (server.listening) await cleanup(() => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+        await settleStragglers();
         await diagnostics.record({component:'server',event:firstError?'stop_failed':'stopped',...(firstError?{level:'error',code:firstError.code}:{})});
         if(!options.diagnostics)await diagnostics.close();
         if (firstError) throw firstError;

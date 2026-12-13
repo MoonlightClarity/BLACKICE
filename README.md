@@ -12,6 +12,7 @@ The guiding principle is **user sovereignty**: follow your intent, make delegate
 
 - **Work alongside your agent.** Browse in one tab while the agent works in another.
 - **Keep longer tasks moving.** Goals can continue across turns, including overnight while BLACKICE and the computer stay awake.
+- **Leave it running.** While a task or enabled Goal is pending, BLACKICE asks Windows not to sleep; the display can still turn off. A notification reports a Goal that completed, blocked, was interrupted or reached its stop time while the window was not focused.
 - **Inspect and change how it works.** Saved action records show tool results and failures. Not all tool failures are bugs. Runtime lets you edit instructions, skills, and the descriptions models receive for internal tools.
 - **Connect in either direction.** BLACKICE can use external MCP tools, and another assistant can call BLACKICE's tools. MCP is the connection protocol used for those tools.
 
@@ -30,6 +31,7 @@ BLACKICE and the Windows computer must remain running and awake for Goals and re
 | Route | Where to set it up | What you need |
 | --- | --- | --- |
 | **Codex account** | **Config → Models → Accounts** | A separately installed, signed-in Codex CLI. |
+| **Claude Code account** | **Config → Models → Accounts** | A separately installed Claude Code CLI, signed in with `claude auth login`. BLACKICE turns off Claude Code’s own tools, so actions run through BLACKICE’s tools. Text chats only. |
 | **API connection** | **Config → Models → Add API** | An API account and endpoint. Supported formats include OpenAI Responses, Anthropic Messages, and OpenAI-compatible Chat Completions. Presets include OpenAI, Anthropic, OpenRouter, Kilo, Google Gemini API, and Mistral API. |
 | **Local model** | **Config → Models → Local models** | Model weights and a local runtime. Windows x64 includes a llama.cpp runtime. Expand **More options** to choose llama.cpp, Ollama, or LM Studio. |
 

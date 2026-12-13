@@ -6,6 +6,7 @@ const PAGE=80;
 const accountModelRoutes=new Map([
   ['google-account','/api/providers/gemini-account/models'],
   ['minimax-account','/api/providers/minimax-account/models'],
+  ['claude-code-account','/api/providers/claude-code-account/models'],
 ]);
 const idOf=model=>model?.value??model?.id??model?.model;
 const nameOf=model=>{const name=model?.displayName||model?.name||model?.label||model?.id;return model?.shortcut==='local'&&!String(name).startsWith('Local · ')?'Local · '+name:name;};

@@ -74,6 +74,10 @@ export function createSubscriptionModelSettings(props, createProvider) {
     id:'minimax-account',name:'MiniMax Code',controlId:'minimax',path:'/api/providers/minimax-account/models',
     description:'Use models from your local MiniMax Code account.'
   });
+  const claudeCode=createAccountCard({
+    id:'claude-code-account',name:'Claude Code',controlId:'claude-code',path:'/api/providers/claude-code-account/models',
+    description:'Use models from your local Claude Code CLI (claude) account. Sign in first with claude auth login.'
+  });
   const permission=element('input');
   permission.id='next-provider-minimax-full-permissions';
   permission.setAttribute('type','checkbox');
@@ -117,7 +121,7 @@ export function createSubscriptionModelSettings(props, createProvider) {
   const tabs=element('nav','next-settings-sections');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Model configuration');
   const modelPanels=new Map(),tabButtons=new Map();let modelSection='accounts';
   for(const [id,title]of [['accounts','Accounts'],['local','Local models'],['api','Add API']]){const tab=button('next-models-tab-'+id,title);tab.setAttribute('role','tab');tab.setAttribute('aria-controls','next-models-panel-'+id);const panel=element('div','');panel.id='next-models-panel-'+id;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);modelPanels.set(id,panel);tabButtons.set(id,tab);tabs.append(tab);}
-  modelPanels.get('accounts').append(header,antigravity.card,minimax.card);modelPanels.get('local').append(localMount);modelPanels.get('api').append(advanced);mount.append(tabs,...modelPanels.values());
+  modelPanels.get('accounts').append(header,antigravity.card,minimax.card,claudeCode.card);modelPanels.get('local').append(localMount);modelPanels.get('api').append(advanced);mount.append(tabs,...modelPanels.values());
   const local=createLocalModelSettings({mount:localMount,api,onChanged:()=>props.onChanged?.()});
   const providers=createProvider({...props,mount:providerMount});
   function selectModelSection(id){if(!modelPanels.has(id)||destroyed)return;if(modelSection!==id){const scrollPanel=mount.closest('.next-panel');if(scrollPanel)scrollPanel.scrollTop=0;}modelSection=id;for(const [key,panel]of modelPanels){panel.hidden=key!==id;const tab=tabButtons.get(key);tab.setAttribute('aria-selected',String(key===id));tab.tabIndex=key===id?0:-1;}if(!active)return;providers.setCodexActive?.(id==='accounts');if(id==='local')local.enter();else local.leave();if(id==='api'){if(!expanded){expanded=true;providers.enter?.();}}else if(expanded){expanded=false;providers.leave?.();}}
@@ -134,7 +138,7 @@ export function createSubscriptionModelSettings(props, createProvider) {
       :codex.connected?'Codex CLI is connected but needs account authentication.'
       :'Codex is not connected. Sign in through the official Codex CLI, then reconnect.';
     if(operationError)feedback.textContent=operationError;
-    antigravity.render();minimax.render();renderPermissions();
+    antigravity.render();minimax.render();claudeCode.render();renderPermissions();
   };
   const updateStatus=value=>{
     if(destroyed||!value||typeof value!=='object'||Array.isArray(value))return;
