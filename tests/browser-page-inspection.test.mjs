@@ -357,3 +357,48 @@ test('compound inspection preserves automatic renderer suspension receipts from 
  assert.equal(r.success,true);
  assert.deepEqual(body(r).capacityReclamations,[reclaim]);
 });
+
+test('dense listing pages surface text and destinations before repeated card buttons and close temporary directory tabs',async()=>{
+ const filterControls=[
+  {tag:'button',type:'button',role:'button',name:'Departments',ref:'btn-dept'},
+  {tag:'button',type:'button',role:'button',name:'Date Posted',ref:'btn-date'},
+ ];
+ const repeatedButtons=Array.from({length:45},(_,i)=>[
+  {tag:'button',type:'button',role:'button',name:'Save job',ref:'save-'+i},
+  {tag:'button',type:'button',role:'button',name:'Show job '+(i+1),ref:'show-'+i},
+  {tag:'a',role:'link',name:'Job Posting',href:'https://example.test/job/ops-role-'+i,ref:'job-'+i},
+ ]).flat();
+ const directoryPage={
+  ...identity,
+  url:'https://example.test/jobs',
+  pageCleanup:{closeCall:{action:'close',browser:'relay',tabId:identity.tabId}},
+  frames:[{
+   frame:'main',
+   url:'https://example.test/jobs',
+   title:'Jobs',
+   text:'Research Operations Lead - Acme Corp - Remote US - $140K-$180K\n'.repeat(40),
+   structure:{nodes:[],truncated:true,reasons:['nodes']},
+   elements:[
+    {tag:'input',type:'text',role:'combobox',name:'Job title or keyword',ref:'kw',value:''},
+    {tag:'select',type:'select-one',role:'combobox',name:'Department',ref:'dept',options:[{label:'All',value:''}]},
+    ...filterControls,
+    ...repeatedButtons,
+   ],
+  }],
+ };
+ const calls=[];
+ const result=await inspectBrowserPage({url:directoryPage.url,temporary:true},{browserCall:async a=>{
+  calls.push(a);
+  if(a.action==='tabs')return native({tabs:[]});
+  if(a.action==='close')return native({closeReceipt:{tabId:identity.tabId,verifiedAbsent:true}});
+  return native(directoryPage);
+ }});
+ assert.equal(result.success,true,JSON.stringify(result));
+ const view=body(result);
+ assert.equal(view.retention.state,'closed');
+ assert.ok(calls.some(a=>a.action==='close'));
+ assert.ok(view.records.some(row=>row.kind==='control'&&row.name==='Departments'));
+ assert.ok(view.records.some(row=>row.kind==='text'&&row.text.includes('Research Operations Lead')));
+ assert.ok(view.records.some(row=>row.kind==='destination'&&row.href==='https://example.test/job/ops-role-0'));
+ assert.equal(view.records.some(row=>row.kind==='control'&&row.name==='Save job'),false);
+});

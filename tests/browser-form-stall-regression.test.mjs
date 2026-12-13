@@ -115,7 +115,10 @@ test('a same-form ordinary button cannot be mistaken for an application submissi
         {ref:'name',tag:'input',type:'text',role:'textbox',formId:'application',name:'Name',value:''},
         {ref:'share',tag:'button',type:'button',role:'button',formId:'application',name:'Share this page'},
       ]}]};
-    return {success:true,contentItems:[{type:'inputText',text:JSON.stringify(page)}]};
+    return {success:true,contentItems:[{type:'inputText',text:JSON.stringify({
+      ...page,
+      ...(request.action==='click'?{actionDispatched:true,inputDispatched:true,receipt:{clicked:'submit'}}:{}),
+    })}]};
   };
   const result=await executeBrowserForm({...args,fields:[{ref:'name',text:'Applicant'}],submitRef:'share'},
     {browserCall});
@@ -128,4 +131,23 @@ test('labeled input snapshots expose stable native id/name without reading unrel
   const field={tagName:'INPUT',type:'text',
     getAttribute(name){return name==='name'?'candidate.history.0.country':null;}};
   assert.deepEqual(browserFieldContext(field,'Country'),{domName:'candidate.history.0.country'});
+});
+
+test('fields-empty submission accepts an unowned native submit button in an interactive form frame',async()=>{
+  const calls=[];
+  const browserCall=async request=>{
+    calls.push(request.action);
+    const page={...args,url:args.expectedUrl,documentId:args.expectedDocumentId,
+      frames:[{frame:'main',url:args.expectedUrl,elements:[
+        {ref:'name',tag:'input',type:'text',role:'textbox',name:'Full Name',value:'Applicant'},
+        {ref:'submit',tag:'button',type:'submit',role:'button',name:'Submit Application'},
+      ]}]};
+    return {success:true,contentItems:[{type:'inputText',text:JSON.stringify({
+      ...page,
+      ...(request.action==='click'?{actionDispatched:true,inputDispatched:true,receipt:{clicked:'submit'}}:{}),
+    })}]};
+  };
+  const result=await executeBrowserForm({...args,fields:[],submitRef:'submit'},{browserCall});
+  assert.equal(result.success,true,JSON.stringify(result));
+  assert.deepEqual(calls,['snapshot','click']);
 });

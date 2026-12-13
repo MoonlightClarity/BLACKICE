@@ -345,3 +345,19 @@ test('job-search batch only vetoes clear occupational mismatch and retains quali
  assert.match(content,/check the visible filename.*remove it first/i);
  assert.match(content,/earlier off-criteria submissions in application history as precedent/i);
 });
+
+test('job-search discovery guidance avoids unverified pagination and supports multi-ATS JSON discovery',async()=>{
+ const {content}=await createSkillsCatalog().detail({id});
+ for(const phrase of [
+  'guessing unverified URL query parameters',
+  'Paginate via the site\'s rendered pagination/show-more controls',
+  'boards-api.greenhouse.io',
+  'api.ashbyhq.com/posting-api/job-board',
+  'api.lever.co/v0/postings',
+  'site:jobs.ashbyhq.com',
+  'temporary: true',
+  'new Date().toISOString()',
+ ]){
+  assert.ok(content.toLowerCase().includes(phrase.toLowerCase()),`Missing discovery phrase: ${phrase}`);
+ }
+});
