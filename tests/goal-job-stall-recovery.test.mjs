@@ -45,3 +45,23 @@ test('cursor churn for an already-bound application-history file cannot masquera
     searchCoverage:{query:'application-history'}}]},priorSearch);
   assert.equal(unbound.searchAdvanced,true);
 });
+
+test('checkGoalApplicationHistory surfaces per-employer cap and saturated employers', async t => {
+  const folder = await mkdtemp(path.join(tmpdir(), 'blackice-emp-cap-'));
+  t.after(() => rm(folder, {recursive:true, force:true}));
+  const file = path.join(folder, 'applications.json');
+  await writeFile(file, JSON.stringify({applications:[
+    {company:'Affirm',url:'https://job-boards.greenhouse.io/affirm/jobs/1',status:'submitted'},
+    {company:'Affirm',url:'https://job-boards.greenhouse.io/affirm/jobs/2',status:'submitted'},
+    {company:'Affirm',url:'https://job-boards.greenhouse.io/affirm/jobs/3',status:'submitted'},
+  ]}));
+  const nextAffirm = 'https://job-boards.greenhouse.io/affirm/jobs/4';
+  const freshCo = 'https://job-boards.greenhouse.io/freshcompany/jobs/10';
+  const result = await checkGoalApplicationHistory(file, [nextAffirm, freshCo], { objective: 'apply to jobs' });
+  assert.equal(result.results[0].disposition, 'none');
+  assert.equal(result.results[0].employerAtCap, true);
+  assert.equal(result.results[0].employerPriorApplications, 3);
+  assert.equal(result.results[1].employerAtCap, undefined);
+  assert.deepEqual(result.saturatedEmployers, [{ employer: 'Affirm', count: 3 }]);
+  assert.match(result.guidance, /employerAtCap/);
+});

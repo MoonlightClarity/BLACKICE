@@ -203,3 +203,24 @@ test('an absent, truncated or invalid selected ledger stays unavailable, includi
  assert.deepEqual(await lookupJobSearchSubmission('relative.json',key),{disposition:'unavailable',source:null});
  assert.deepEqual(await lookupJobSearchSubmission(file,'123456'),{disposition:'unavailable',source});
 });
+
+test('triage holds employers at 3+ prior applications across ATS and custom URLs',async t=>{
+ const dir=await mkdtemp(path.join(tmpdir(),'blackice-employer-cap-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const file=path.join(dir,'applications.json');
+ await writeFile(file,JSON.stringify({applications:[
+   {company:'GitLab',url:'https://job-boards.greenhouse.io/gitlab/jobs/1001',status:'submitted'},
+   {company:'GitLab',url:'https://job-boards.greenhouse.io/gitlab/jobs/1002',status:'submitted'},
+   {company:'GitLab Inc.',url:'https://careers.gitlab.com/jobs/custom-3',status:'submitted'}
+ ]}));
+ const idx=await loadJobSearchHistory(file);
+ const gitlabCandidate=base('https://job-boards.greenhouse.io/gitlab/jobs/9999');
+ const freshCandidate=base('https://job-boards.greenhouse.io/freshco/jobs/5555');
+ const triaged=triageJobSearchCandidates(idx,[gitlabCandidate,freshCandidate]).candidates;
+ assert.equal(triaged[0].url,freshCandidate.url);
+ assert.equal(triaged[0].disposition,'candidate');
+ assert.equal(triaged[1].url,gitlabCandidate.url);
+ assert.equal(triaged[1].disposition,'hold_employer_cap');
+ assert.equal(triaged[1].employerPriorApplications,3);
+ assert.ok(triaged[1].reasons.includes('employer_application_cap_reached'));
+});

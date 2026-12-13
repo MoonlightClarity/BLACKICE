@@ -58,3 +58,37 @@ test('another requisition, a draft, an intermediate step, or an unbound browser 
     assert.equal(dispatched,1);
   }
 });
+
+test('per-employer application cap blocks 4th submission to the same company unless explicitly requested', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'goal-employer-cap-'));
+  t.after(() => rm(dir, {recursive:true,force:true}));
+  const file = path.join(dir, 'selected.json');
+  await writeFile(file, JSON.stringify({applications:[
+    {url:'https://jobs.ashbyhq.com/example/11111111-1111-4111-8111-111111111111',company:'Example',status:'submitted'},
+    {url:'https://jobs.ashbyhq.com/example/22222222-2222-4222-8222-222222222222',company:'Example',status:'submitted'},
+    {url:'https://careers.example.com/jobs/custom-3',company:'Example Inc.',status:'submitted'},
+  ]}));
+  const freshId = '44444444-4444-4444-8444-444444444444';
+  const tab = {tabId:'one',documentId:'one:1',url:'https://careers.example.test/openings/'+freshId,contained:true,owner};
+  async function runWithObjective(objective) {
+    let dispatched = 0;
+    const browser = new BrowserWorkspace({driver:{
+      status:() => ({available:true,contained:true,activeTab:'one',tabs:[tab]}),
+      observeOperation:async args => ({...tab,current:true,control:{ref:args.ref,kind:'opaque',buttonLabel:'Submit Application'},
+        selectedButtonFrame:{id:'child:5',url:ats(freshId)+'/application'}}),
+      perform:async () => { dispatched++; return {...tab,frames:[{observation:'content-observed',elements:[]}]}; },
+    }});
+    t.after(() => browser.close());
+    const handler = createBrowserToolHandler({browser,owner,getApplicationHistoryFile:() => file,getApplicationGoalObjective:() => objective});
+    const result = await handler({name:'relay_browser',callId:'cap-check',arguments:{action:'click',browser:'relay',tabId:'one',ref:'button'}});
+    return {result,dispatched};
+  }
+  const blocked = await runWithObjective('apply to jobs');
+  assert.equal(blocked.result.code, 'GOAL_EMPLOYER_APPLICATION_LIMIT');
+  assert.equal(blocked.result.actionDispatched, false);
+  assert.equal(blocked.dispatched, 0);
+
+  const allowed = await runWithObjective('apply to the Example role');
+  assert.equal(allowed.result.success, true, JSON.stringify(allowed.result.contentItems));
+  assert.equal(allowed.dispatched, 1);
+});
