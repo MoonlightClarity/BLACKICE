@@ -6,7 +6,7 @@ import { createChatFrame, paintIndex, paintIntroduction, paintHistory, paintMode
 import { createConversationFolderUI, placeNewConversation } from './folders.mjs';
 import { createGroupedModelPicker } from '../core/model-picker.mjs';
 import { enableProviderForModel } from '../../provider-availability.mjs';
-import { summaries, filterSummaries, conversationRuns, rootId, lastRunId, running, planningProgressForRun, CHAT_INDEX_BATCH, CHAT_MESSAGE_BATCH, messageLimitsAfterRefresh, conversationBucket, conversationActionState, conversationManagementTarget, resolveConversationSelection, mergeChatRunUpdate, applyChatSkillLoadEvent, mergeChatSkillLoadReceipts, applyChatPlanningModuleEvent, mergeChatPlanningModuleReceipts, chatHeaderStatus, projectConversationGoal, displayChatRequest, messagesOfRun } from './model.mjs';
+import { summaries, filterSummaries, conversationRuns, rootId, lastRunId, running, planningProgressForRun, CHAT_INDEX_BATCH, CHAT_MESSAGE_BATCH, messageLimitsAfterRefresh, conversationBucket, conversationActionState, conversationManagementTarget, resolveConversationSelection, resolveConversationPurgeSelection, selectionActionSupport, selectionOlderThanDays, mergeChatRunUpdate, applyChatSkillLoadEvent, mergeChatSkillLoadReceipts, applyChatPlanningModuleEvent, mergeChatPlanningModuleReceipts, chatHeaderStatus, projectConversationGoal, displayChatRequest, messagesOfRun } from './model.mjs';
 import { submitChat, replyState } from './send.mjs';
 import {createGoalControls,parseGoalCommand} from './goals.mjs';
 import { createConversationReader } from './reader-client.mjs';
@@ -56,10 +56,10 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     refreshing:false, inputOwner:'new', drafts:new Map(), stream:[], liveTimer:null, listTimer:null,
     dataController:null, unsubscribe:null, lastLoadedAt:0,
     indexLimit:CHAT_INDEX_BATCH, indexQuery:'',messageLimits:new Map(),
-    attachmentIds:new Map(), attachmentsPending:false,managing:false,archiveSelection:null,selecting:false,selection:new Map(),visible:[],listRead:0,destroyed:false,inputRevision:0,
+    attachmentIds:new Map(), attachmentsPending:false,managing:false,archiveSelection:null,bulkSelection:null,selecting:false,selection:new Map(),visible:[],listRead:0,destroyed:false,inputRevision:0,
     options:{...normalizeChatOptions((()=>{try{return JSON.parse(localStorage.getItem('blackice.next.chatOptions')||'{}');}catch{return{};}})() ),model:'default'} };
-  // Archive writes serialize with lifecycle edits. Reading and searching the sidebar can continue.
-  const managementLocksReads=()=>state.managing&&!state.archiveSelection;
+  // Batch lifecycle writes serialize on the server. Reading and searching the sidebar can continue.
+  const managementLocksReads=()=>state.managing&&!state.bulkSelection;
   let indexedList,itemsByRoot;
   function catalogByRoot(){
     if(indexedList!==state.list){
@@ -90,7 +90,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   };
   let runtimeStatus=getStatus?.()||{};
   const root = () => rootId(state.selected) || 'new';
-  const managementLocksDraft=()=>state.managing&&(!state.archiveSelection||state.archiveSelection.has(root()));
+  const managementLocksDraft=()=>state.managing&&(!state.bulkSelection||state.bulkSelection.has(root()));
   const debugTraceDrafts=new Map();
   const selectedDebugTrace=(owner=root(),runs=state.runs)=>debugTraceDrafts.has(owner)?debugTraceDrafts.get(owner):runs.at(-1)?.debugTrace===true;
   const actionOutline=createActionDirectory({frame:view.shell,api,getRuns:()=>state.runs});
@@ -345,36 +345,55 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     view.select.hidden=state.selecting;view.select.disabled=busy||!state.list.length;
     view.select.setAttribute('aria-expanded',String(state.selecting));view.bulk.hidden=!state.selecting;view.bulk.setAttribute('aria-busy',String(state.managing));
     view.archiveAll.hidden=state.selecting||state.bucket!=='active';view.archiveAll.disabled=busy||!state.list.length;
+    view.emptyTrash.hidden=state.selecting||state.bucket!=='deleted';view.emptyTrash.disabled=busy||!state.list.length;
     view.selectAll.disabled=busy||!state.list.length;
     view.selectExceptCurrent.disabled=busy||!state.selected||!catalogByRoot().has(root());
-    view.bulkCount.textContent=state.archiveSelection?'Archiving '+state.archiveSelection.size+'…':state.managing?'Updating '+count+' selected…':count+' selected';
+    const archiveOrTrash=state.bucket==='archived'||state.bucket==='deleted';
+    view.selectOlder7.hidden=!archiveOrTrash;view.selectOlder7.disabled=busy||!state.list.length;
+    view.selectOlder30.hidden=!archiveOrTrash;view.selectOlder30.disabled=busy||!state.list.length;
+    view.bulkCount.textContent=state.archiveSelection?'Archiving '+state.archiveSelection.size+'…':state.bulkSelection?'Updating '+state.bulkSelection.size+'…':state.managing?'Updating '+count+' selected…':count+' selected';
     const all=state.visible.length>0&&state.visible.every(item=>state.selection.has(rootId(item)));
     view.bulkAll.textContent=all?'Clear visible':'Select visible';view.bulkAll.disabled=busy||!state.visible.length;view.bulkCancel.disabled=busy;
-    for(const [button,action]of [[view.bulkArchive,'archive'],[view.bulkRestore,'restore'],[view.bulkDelete,'delete']]){
-      button.hidden=action==='archive'?state.bucket!=='active':action==='restore'?state.bucket==='active':state.bucket==='deleted';
-      let problem='';
-      if(state.selecting&&!busy&&!button.hidden&&count){
-        try{resolveConversationSelection(state.selection,managementTarget,action);}catch(error){problem=error.message;}
-      }
+    const support=state.selecting&&!busy&&count?selectionActionSupport(state.selection,managementTarget,state.bucket):{archive:'',restore:'',delete:'',purge:''};
+    for(const [button,action]of [[view.bulkArchive,'archive'],[view.bulkRestore,'restore'],[view.bulkDelete,'delete'],[view.bulkPurge,'purge']]){
+      button.hidden=action==='archive'?state.bucket!=='active':action==='restore'?state.bucket==='active':action==='delete'?state.bucket==='deleted':!archiveOrTrash;
+      const problem=support[action]||'';
       button.disabled=busy||!count||Boolean(problem);button.title=problem;
     }
     view.bucket.disabled=managementLocksReads()||state.pending;view.search.disabled=managementLocksReads();view.newButton.disabled=busy;
   }
-  async function requestManagement(action,selection,{confirmed=false,all=false}={}){
+  async function requestManagement(action,selection,{confirmed=false,all=false,emptyTrash=false}={}){
     if(state.destroyed||!state.active||state.pending||state.managing)return;
     let targets;
-    try{targets=resolveConversationSelection(selection,managementTarget,action);}
-    catch(error){managementMessage(error.message,true);return;}
-    if((action==='archive'||action==='delete')&&!confirmed){
-      const archiving=action==='archive',target=targets.length===1?'"'+targets[0].title+'"':targets.length+' selected chats';
-      trashSelection={action,selection:new Map(selection),all};
-      view.trashTitle.textContent=all?'Archive all active chats?':archiving?'Archive chats?':'Move to Trash?';
-      view.trashMessage.textContent=all?'Archive all '+targets.length+' active '+(targets.length===1?'chat':'chats')+' across all folders, including chats outside your search? Running chats will continue.':archiving?'Archive '+target+'?':'Move '+target+' to Trash?';
-      view.trashConfirm.textContent=archiving?'Archive':'Move to Trash';
+    try{
+      targets=action==='purge'
+        ?resolveConversationPurgeSelection(selection,managementTarget)
+        :resolveConversationSelection(selection,managementTarget,action);
+    }catch(error){managementMessage(error.message,true);return;}
+    if((action==='archive'||action==='delete'||action==='purge')&&!confirmed){
+      const archiving=action==='archive',purging=action==='purge',target=targets.length===1?'"'+targets[0].title+'"':targets.length+' selected chats';
+      trashSelection={action,selection:new Map(selection),all,emptyTrash};
+      view.trashTitle.textContent=emptyTrash?'Empty Trash?':purging?'Permanently delete chats?':all?'Archive all active chats?':archiving?'Archive chats?':'Move to Trash?';
+      view.trashMessage.textContent=emptyTrash
+        ?'Permanently delete all '+targets.length+' '+(targets.length===1?'chat':'chats')+' in Trash from disk?'
+        :purging?'Permanently delete '+target+' from disk?'
+        :all?'Archive all '+targets.length+' active '+(targets.length===1?'chat':'chats')+' across all folders, including chats outside your search? Running chats will continue.'
+        :archiving?'Archive '+target+'?'
+        :'Move '+target+' to Trash?';
+      if(view.trashNote){
+        view.trashNote.textContent=purging
+          ?'This cannot be undone. Saved conversation transcripts, goals, and turn files on disk will be removed.'
+          :'You can restore the chats, but their Receipts will be permanently removed. Saved messages and files are preserved.';
+      }
+      view.trashConfirm.textContent=emptyTrash?'Empty Trash':purging?'Delete permanently':archiving?'Archive':'Move to Trash';
       view.trashDialog.showModal();return;
     }
-    state.managing=true;state.archiveSelection=action==='archive'?selection:null;++state.listRead;clearTimeout(state.listTimer);
-    managementMessage(state.archiveSelection?'Archiving '+targets.length+' '+(targets.length===1?'chat':'chats')+'…':'Updating conversations…');
+    const batchMode=action==='archive'||action==='purge'||targets.length>1;
+    state.managing=true;
+    state.archiveSelection=action==='archive'?selection:null;
+    state.bulkSelection=batchMode?selection:null;
+    ++state.listRead;clearTimeout(state.listTimer);
+    managementMessage(action==='archive'?'Archiving '+targets.length+' '+(targets.length===1?'chat':'chats')+'…':action==='purge'?'Permanently deleting '+targets.length+' '+(targets.length===1?'chat':'chats')+'…':targets.length>1?'Updating '+targets.length+' chats…':'Updating conversations…');
     indexPaint();updateHead();attachmentsUI.refreshEditability();
     let completed=0;const failures=[],cleanupWarnings=[];
     try{
@@ -395,6 +414,37 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
         if(response.receiptCleanupError)cleanupWarnings.push('Receipts cleanup was incomplete. '+response.receiptCleanupError);
         const cleanup=response.tabCleanup;
         if(cleanup?.error||cleanup?.failedTabs?.length||cleanup?.remainingTabIds?.length)cleanupWarnings.push('Some conversation browser tabs could not be closed.');
+      }else if(action==='purge'){
+        const payload=emptyTrash?{emptyTrash:true}:{targets:targets.map(({id,runId})=>({id,runId}))};
+        const response=await api('/api/conversations/bulk-purge','POST',payload,{deadlineMs:30*60*1000});
+        if(state.destroyed)return;
+        if(!Array.isArray(response?.purgedIds)||!Array.isArray(response.skipped))throw Error('Incomplete permanent delete response.');
+        const purged=new Set(response.purgedIds);
+        state.list=state.list.filter(item=>!purged.has(rootId(item)));
+        for(const id of purged)state.selection.delete(id);
+        if(state.selected&&purged.has(root())){
+          state.selected=null;state.runs=[];state.count=12;state.messageLimits.clear();
+          choose('new');paintIntroduction(view);
+        }
+        completed=purged.size;
+        for(const item of response.skipped)failures.push(item.message||'Chat could not be permanently deleted.');
+        if(response.fileCleanupError)cleanupWarnings.push(response.fileCleanupError);
+      }else if(targets.length>1){
+        const response=await api('/api/conversations/bulk-state','POST',{
+          action,
+          targets:targets.map(({id,runId})=>({id,runId})),
+        },{deadlineMs:30*60*1000});
+        if(state.destroyed)return;
+        if(!Array.isArray(response?.updatedIds)||!Array.isArray(response.skipped))throw Error('Incomplete batch update response.');
+        const updated=new Set(response.updatedIds),destination=conversationActionState(action);
+        state.list=state.list.filter(item=>!updated.has(rootId(item)));
+        if(state.selected&&updated.has(root()))state.selected={...state.selected,state:destination};
+        for(const id of updated)state.selection.delete(id);
+        completed=updated.size;
+        for(const item of response.skipped)failures.push(item.message||'Chat changed.');
+        if(response.receiptCleanupError)cleanupWarnings.push('Receipts cleanup was incomplete. '+response.receiptCleanupError);
+        const cleanup=response.tabCleanup;
+        if(cleanup?.error||cleanup?.failedTabs?.length||cleanup?.remainingTabIds?.length)cleanupWarnings.push('Some conversation browser tabs could not be closed.');
       }else for(const original of targets){
         if(state.destroyed)break;
         try{
@@ -411,18 +461,18 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
         }catch(error){failures.push(String(error?.message||'Request failed.'));}
       }
       if(state.destroyed)return;
-      const description=action==='archive'?'archived':action==='restore'?'restored':'moved to Trash';
+      const description=action==='archive'?'archived':action==='restore'?'restored':action==='purge'?'permanently deleted':'moved to Trash';
       const result=(completed?completed+' '+(completed===1?'chat':'chats')+' '+description+'. ':'')+(failures.length?failures.length+' could not be changed. '+failures[0]:'')+(cleanupWarnings.length?' '+cleanupWarnings.join(' '):'');
       managementMessage(result,failures.length>0||cleanupWarnings.length>0);
       if(completed)notify(completed+' '+(completed===1?'chat':'chats')+' '+description+'.'+(cleanupWarnings.length?' '+cleanupWarnings.join(' '):''),cleanupWarnings.length>0);
       if(!state.selection.size)state.selecting=false;
     }catch(error){
       if(!state.destroyed){
-        managementMessage('Archive result could not be confirmed. '+error.message,true);
+        managementMessage((action==='purge'?'Delete':'Update')+' result could not be confirmed. '+error.message,true);
         if(state.active&&state.selected&&selection.has(root()))void open(state.selected,{refresh:true});
       }
     }finally{
-      state.archiveSelection=null;state.managing=false;
+      state.archiveSelection=null;state.bulkSelection=null;state.managing=false;
       if(!state.destroyed){indexPaint();updateHead();attachmentsUI.refreshEditability();if(state.active)void loadList();}
     }
   }
@@ -452,12 +502,23 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   view.renameDialog.addEventListener('cancel',event=>{if(state.managing)event.preventDefault();else renameTarget=null;});
   view.trashCancel.addEventListener('click',closeTrash);
   view.trashDialog.addEventListener('cancel',()=>{trashSelection=null;});
-  view.trashConfirm.addEventListener('click',()=>{const pending=trashSelection;closeTrash();if(pending)void requestManagement(pending.action,pending.selection,{confirmed:true,all:pending.all});});
+  view.trashConfirm.addEventListener('click',()=>{const pending=trashSelection;closeTrash();if(pending)void requestManagement(pending.action,pending.selection,{confirmed:true,all:pending.all,emptyTrash:pending.emptyTrash});});
   view.select.addEventListener('click',()=>{if(state.pending||state.managing)return;state.selecting=true;state.selection.clear();managementMessage('');indexPaint();});
   view.bulkCancel.addEventListener('click',()=>{if(state.managing)return;state.selecting=false;state.selection.clear();managementMessage('');indexPaint();view.select.focus();});
   view.archiveAll.addEventListener('click',()=>{
     if(!state.selecting&&!state.managing&&!state.pending&&state.bucket==='active')void requestManagement('archive',catalogSelection(),{all:true});
   });
+  view.emptyTrash.addEventListener('click',()=>{
+    if(!state.selecting&&!state.managing&&!state.pending&&state.bucket==='deleted')void requestManagement('purge',catalogSelection(),{emptyTrash:true});
+  });
+  for(const [button,days] of [[view.selectOlder7,7],[view.selectOlder30,30]]){
+    button.addEventListener('click',()=>{
+      if(!state.selecting||state.managing||state.pending||state.bucket==='active')return;
+      state.selection=selectionOlderThanDays(state.list,days);
+      managementMessage(state.selection.size?'':'No chats older than '+days+' days found in this view.');
+      indexPaint();
+    });
+  }
   for(const [button,exceptCurrent] of [[view.selectAll,false],[view.selectExceptCurrent,true]]){
     button.addEventListener('click',()=>{
       if(!state.selecting||state.managing||state.pending||exceptCurrent&&(!state.selected||!catalogByRoot().has(root())))return;
@@ -471,7 +532,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     for(const item of state.visible){const target=managementTarget(rootId(item));if(!target)continue;if(all)state.selection.delete(target.id);else state.selection.set(target.id,{runId:target.runId,state:target.state});}
     managementMessage('');indexPaint();
   });
-  for(const [button,action]of [[view.bulkArchive,'archive'],[view.bulkRestore,'restore'],[view.bulkDelete,'delete']])button.addEventListener('click',()=>void requestManagement(action,new Map(state.selection)));
+  for(const [button,action]of [[view.bulkArchive,'archive'],[view.bulkRestore,'restore'],[view.bulkDelete,'delete'],[view.bulkPurge,'purge']])button.addEventListener('click',()=>void requestManagement(action,new Map(state.selection)));
   async function loadMarkdown() {
     if (state.markdown) return;
     try {
@@ -692,7 +753,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       indexPaint();return;
     }
     if(['conversations.changed','conversations.updated'].includes(event.type)) {
-      if(state.archiveSelection)return; // The final read reconciles catalog events during the batch.
+      if(state.bulkSelection)return; // The final read reconciles catalog events during the batch.
       clearTimeout(state.listTimer);state.listTimer=setTimeout(()=>{void loadList();},800);return;
     }
     if(event.type==='runtime.status'){runtimeStatus=event.data||runtimeStatus;if(root()==='new')restoreExecution('new');refreshChoices(runtimeStatus);updateHead();return;}

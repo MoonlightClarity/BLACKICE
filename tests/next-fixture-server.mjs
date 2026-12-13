@@ -215,6 +215,39 @@ export function makeFixture({heavyHistory=false,largeCatalog=false,largeWorkflow
         }
         state.visualPlan.revision++;return json(res,state.visualPlan);
       }
+      if(pathname==='/api/conversations/bulk-archive'||pathname==='/api/conversations/bulk-state'||pathname==='/api/conversations/bulk-purge'){
+        const targets=Array.isArray(body?.targets)?body.targets:[];
+        const action=pathname.endsWith('/bulk-archive')?'archive':pathname.endsWith('/bulk-purge')?'purge':body?.action;
+        const bucket=action==='archive'?'archived':action==='delete'?'deleted':action==='restore'?'active':null;
+        const succeeded=[],skipped=[];
+        const list=pathname.endsWith('/bulk-purge')&&body?.emptyTrash===true
+          ?state.conversations.filter(item=>(state.taskHistoryStates[item.taskId||item.rootId||item.id]||item.state||'active')==='deleted').map(item=>({id:item.taskId||item.rootId||item.id,runId:item.runId||item.id}))
+          :targets;
+        for(const {id,runId} of list){
+          const task=state.conversations.find(item=>(item.taskId||item.rootId||item.id)===id);
+          if(!task){skipped.push({id,code:'CONVERSATION_CHANGED',message:'Task not found.'});continue;}
+          if(action==='purge'){
+            state.conversations=state.conversations.filter(item=>(item.taskId||item.rootId||item.id)!==id);
+            delete state.taskHistoryStates[id];
+            state.taskLifecycleMutations.push({id,action:'purge',body:{}});
+            succeeded.push(id);
+          }else{
+            if(action==='delete'&&(['queued','running','waiting'].includes(task.status)||task.settled===false)){
+              skipped.push({id,code:'CONVERSATION_BUSY',message:'Wait for the conversation to finish stopping before moving it to Trash.'});
+              continue;
+            }
+            state.taskHistoryStates[id]=bucket;
+            state.taskLifecycleMutations.push({id,action,body:{}});
+            succeeded.push(id);
+          }
+        }
+        for(const stream of subscribers)stream.write('data: '+JSON.stringify({type:'conversations.updated',data:{healthy:true}})+'\n\n');
+        return json(res,pathname.endsWith('/bulk-archive')
+          ?{archivedIds:succeeded,skipped,tabCleanup:{remainingTabIds:[],failedTabs:[]}}
+          :pathname.endsWith('/bulk-purge')
+            ?{purgedIds:succeeded,removedTurns:succeeded.length,skipped,metadataRevision:1}
+            :{action,state:bucket,updatedIds:succeeded,skipped,tabCleanup:{remainingTabIds:[],failedTabs:[]}});
+      }
       const taskLifecycle=pathname.match(/^\/api\/conversations\/([A-Za-z0-9_-]+)\/(archive|delete|restore)$/);
       if(taskLifecycle){
         const [,id,action]=taskLifecycle,task=state.conversations.find(item=>(item.taskId||item.rootId||item.id)===id);

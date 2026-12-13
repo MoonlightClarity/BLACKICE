@@ -10,7 +10,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {makeFixture} from './next-fixture-server.mjs';
 
 const fixture=makeFixture(),directory=await mkdtemp(path.join(tmpdir(),'blackice-chat-lifecycle-'));
-const records=new Map(),mutations=[],archiveBatches=[],posts=[],errors=[],checks={};let heldList=null,holdFamily=null,failFamilyOnce=null,failOnce=null,holdMutation=null,holdSend=null;
+const records=new Map(),mutations=[],archiveBatches=[],bulkStateBatches=[],purgeBatches=[],posts=[],errors=[],checks={};let heldList=null,holdFamily=null,failFamilyOnce=null,failOnce=null,holdMutation=null,holdSend=null;
 const folderId='fld_archivefixture';
 let includeFolder=false;
 const make=(id,state='active',status='completed',title='Chat '+id)=>({id:'turn-'+id,taskId:id,rootId:id,runId:'turn-'+id,latestRunId:'turn-'+id,title,state,status,settled:status==='completed',updatedAt:'2026-10-25T12:00:00Z'});
@@ -52,6 +52,35 @@ fixture.server.on('request',async(req,res)=>{
       }
     }
     return json(res,{archivedIds,skipped,tabCleanup:{remainingTabIds:[],failedTabs:[]}});
+  }
+  if(pathname==='/api/conversations/bulk-state'&&req.method==='POST'){
+    let raw='';for await(const part of req)raw+=part;
+    const {action,targets=[]}=JSON.parse(raw||'{}');
+    bulkStateBatches.push({action,targets});
+    const destination=action==='archive'?'archived':action==='delete'?'deleted':'active';
+    const updatedIds=[],skipped=[];
+    for(const {id,runId} of targets){
+      const item=records.get(id);
+      mutations.push({id,runId,action,body:{}});
+      if(!item||item.latestRunId!==runId){skipped.push({id,code:'CONVERSATION_CHANGED',message:'This chat changed.'});}
+      else if(action==='delete'&&(!item.settled||item.status!=='completed')){skipped.push({id,code:'CONVERSATION_BUSY',message:'Still working.'});}
+      else{item.state=destination;updatedIds.push(id);}
+    }
+    return json(res,{action,state:destination,updatedIds,skipped,tabCleanup:{remainingTabIds:[],failedTabs:[]}});
+  }
+  if(pathname==='/api/conversations/bulk-purge'&&req.method==='POST'){
+    let raw='';for await(const part of req)raw+=part;
+    const body=JSON.parse(raw||'{}');
+    const targets=body.emptyTrash===true
+      ?[...records.values()].filter(item=>item.state==='deleted').map(item=>({id:item.taskId,runId:item.latestRunId}))
+      :(body.targets||[]);
+    purgeBatches.push(targets);
+    const purgedIds=[],skipped=[];
+    for(const {id} of targets){
+      if(!records.has(id)){skipped.push({id,code:'CONVERSATION_CHANGED',message:'Missing.'});continue;}
+      records.delete(id);purgedIds.push(id);
+    }
+    return json(res,{purgedIds,removedTurns:purgedIds.length,skipped,metadataRevision:1});
   }
   const match=/^\/api\/conversations\/([^/]+)(?:\/(archive|restore|delete|rename))?$/.exec(pathname);
   if(match){
@@ -224,6 +253,42 @@ try{
   assert.equal(records.get('trashed').state,'deleted');
   assert.ok(!posts.some(route=>/\/archive$/.test(route)),'Archive uses a batch for both row and bulk actions');
   checks.archiveAllAcrossFilters=true;
+  // Scale test: populate 1,200 archived chats (half older than 30 days) and clean them via batch UI + Empty Trash without per-item POST loops
+  const oldIso=new Date(Date.now()-45*86400000).toISOString(),recentIso=new Date(Date.now()-86400000).toISOString();
+  for(let i=0;i<1200;i++){
+    const id='scale-arch-'+i;
+    records.set(id,{id:'turn-'+id,taskId:id,rootId:id,runId:'turn-'+id,latestRunId:'turn-'+id,title:'Archived scale '+i,state:'archived',status:'completed',settled:true,updatedAt:i<600?oldIso:recentIso});
+  }
+  const postsBeforeScale=posts.length;
+  await input('#next-chat-search','');
+  await filter('archived');
+  await until(()=>evaluate('document.querySelectorAll(".next-conversation").length>=80&&document.querySelectorAll(".next-conversation").length<=81'),'Loaded 1,200 archived catalog window');
+  await click('#next-chat-select');
+  await click('#next-chat-select-all');
+  const archivedCount=[...records.values()].filter(item=>item.state==='archived').length;
+  assert.equal(await evaluate('document.querySelector("#next-chat-bulk-count").textContent'),archivedCount+' selected');
+  const expectedOlder30=[...records.values()].filter(item=>item.state==='archived'&&Date.parse(item.updatedAt)<=Date.now()-30*86400000).length;
+  await click('#next-chat-select-older-30');
+  assert.equal(await evaluate('document.querySelector("#next-chat-bulk-count").textContent'),expectedOlder30+' selected');
+  const perItemDeletePostsBefore=posts.filter(p=>/\/delete$/.test(p)).length;
+  await click('#next-chat-bulk-delete');
+  await until(()=>evaluate('document.querySelector("#next-chat-trash-dialog").open'),'Batch trash confirmation');
+  await click('#next-chat-trash-confirm');
+  await idle();
+  assert.equal(posts.filter(p=>/\/delete$/.test(p)).length,perItemDeletePostsBefore,'Batch move to Trash must not issue per-chat delete POSTs');
+  assert.equal(bulkStateBatches.length,1);
+  assert.equal(bulkStateBatches[0].action,'delete');
+  assert.equal(bulkStateBatches[0].targets.length,expectedOlder30);
+  await filter('deleted');
+  await click('#next-chat-empty-trash');
+  await until(()=>evaluate('document.querySelector("#next-chat-trash-dialog").open'),'Empty Trash confirmation');
+  assert.match(await evaluate('document.querySelector("#next-chat-trash-dialog").textContent'),/cannot be undone/);
+  await click('#next-chat-trash-confirm');
+  await idle();
+  assert.equal(purgeBatches.length,1);
+  assert.equal([...records.values()].filter(item=>item.state==='deleted').length,0);
+  assert.ok(posts.length-postsBeforeScale<=6,'Cleanup of 600 archived chats took bounded single-batch requests');
+  checks.largeArchiveBatchCleanup=true;
   assert.ok(mutations.every(item=>item.action==='rename'?Object.keys(item.body).join(',')==='title':Object.keys(item.body).length===0));assert.ok(!mutations.some(item=>item.action==='delete'&&item.id==='live'));assert.equal(errors.length,0,errors.join('\n'));
   if(process.env.BLACKICE_CHAT_MANAGEMENT_SCREENSHOT){const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(process.env.BLACKICE_CHAT_MANAGEMENT_SCREENSHOT,Buffer.from(shot.data,'base64'));}
   console.log('PASS '+JSON.stringify({checks,mutationCount:mutations.length,syntheticData:true,headless:true}));

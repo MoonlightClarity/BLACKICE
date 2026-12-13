@@ -28,7 +28,7 @@ export function chatRunError(run) {
 export function createChatFrame(mount) {
   mount.innerHTML = [
     '<div class="next-chat" id="next-chat"><aside class="next-chat-sidebar">',
-    '<div class="next-sidebar-head"><div class="next-sidebar-row"><strong>Chats</strong><button id="next-chat-mobile-close" type="button" aria-label="Close conversations and folders">Close</button><button id="next-chat-archive-all" type="button" title="Archive all active chats across all folders">Archive all</button><button id="next-chat-new" type="button">+ New</button></div>',
+    '<div class="next-sidebar-head"><div class="next-sidebar-row"><strong>Chats</strong><button id="next-chat-mobile-close" type="button" aria-label="Close conversations and folders">Close</button><button id="next-chat-archive-all" type="button" title="Archive all active chats across all folders">Archive all</button><button id="next-chat-empty-trash" type="button" hidden title="Permanently delete all chats in Trash from disk">Empty Trash</button><button id="next-chat-new" type="button">+ New</button></div>',
     '<input class="next-field next-sidebar-search" type="search" id="next-chat-search" placeholder="Search" aria-label="Find a conversation">',
     '<div class="next-sidebar-views"><select class="next-field next-sidebar-filter" id="next-chat-bucket" aria-label="Conversation view">',
     '<option value="active">Active</option><option value="archived">Archive</option><option value="deleted">Trash</option></select><button id="next-chat-select" type="button" aria-controls="next-chat-bulk" aria-expanded="false">Multi-select</button></div>',
@@ -39,10 +39,13 @@ export function createChatFrame(mount) {
     '<div class="next-chat-bulk-heading"><span id="next-chat-bulk-count" role="status">0 selected</span><button id="next-chat-bulk-cancel" type="button">Cancel</button></div>',
     '<div class="next-chat-bulk-actions"><button id="next-chat-bulk-all" type="button">Select visible</button>',
     '<button id="next-chat-select-all" type="button" title="Select every chat across all folders in this history view, including chats outside your search">Select all</button>',
-    '<button id="next-chat-select-except-current" type="button" title="Select every other chat across all folders in this history view, including chats outside your search">Select all except current</button></div>',
+    '<button id="next-chat-select-except-current" type="button" title="Select every other chat across all folders in this history view, including chats outside your search">Select all except current</button>',
+    '<button id="next-chat-select-older-7" type="button" hidden title="Select chats older than 7 days in this view">Older than 7d</button>',
+    '<button id="next-chat-select-older-30" type="button" hidden title="Select chats older than 30 days in this view">Older than 30d</button></div>',
     '<div class="next-chat-bulk-actions"><button id="next-chat-bulk-archive" type="button" disabled>Archive</button>',
     '<button id="next-chat-bulk-restore" type="button" hidden disabled>Restore</button>',
-    '<button id="next-chat-bulk-delete" type="button" disabled>Move to Trash</button></div></section>',
+    '<button id="next-chat-bulk-delete" type="button" disabled>Move to Trash</button>',
+    '<button id="next-chat-bulk-purge" type="button" hidden disabled>Delete permanently</button></div></section>',
     '<p id="next-chat-management-status" class="next-chat-management-status" role="status" hidden></p></div>',
     '<div class="next-conversation-list" id="next-chat-list"></div></aside>',
     '<div class="next-chat-main"><header class="next-chat-head">',
@@ -73,7 +76,7 @@ export function createChatFrame(mount) {
     '<p id="next-chat-hint" class="next-chat-hint" role="status">Enter to send · Shift+Enter for a new line</p>',
     '</footer></div>',
     '<dialog id="next-chat-goal-dialog" class="next-chat-management-dialog next-chat-goal-dialog" aria-labelledby="next-chat-goal-title"><form id="next-chat-goal-form"><h2 id="next-chat-goal-title">Create Goal</h2><p>Goal Mode tracks one explicit objective and its completion evidence.</p><p id="next-chat-goal-context" class="next-chat-goal-context" hidden></p><label class="next-label">Objective<textarea id="next-chat-goal-input" class="next-field" rows="4" maxlength="12000" required placeholder="Describe what you want BLACKICE to accomplish."></textarea></label><label class="next-label">Done when… (optional)<textarea id="next-chat-goal-criteria-input" class="next-field" rows="3" maxlength="20000" aria-describedby="next-chat-goal-criteria-help" placeholder="For example: Compare the leading options and save a recommendation with sources."></textarea></label><p id="next-chat-goal-criteria-help" class="next-help">One completion criterion per line. These add to your objective. Leave empty to let the agent judge the scope and explain why the work is sufficient.</p><label class="next-label">When to finish<select id="next-chat-goal-completion-mode" class="next-field" aria-describedby="next-chat-goal-completion-help"><option value="objective">Finish when the objective and criteria are met</option><option value="manual">Keep working until I stop it or a limit is reached</option></select></label><p id="next-chat-goal-completion-help" class="next-help">Limits stop work without marking the goal complete.</p><label class="next-label">Turn limit (optional)<input id="next-chat-goal-limit" class="next-field" type="number" min="1" step="1" inputmode="numeric" placeholder="No limit"></label><label class="next-label">Stop at computer-local time (optional)<input id="next-chat-goal-deadline-input" class="next-field" type="datetime-local" step="1"></label><p class="next-help">A phrase such as until 6 AM EST also establishes an automatic stop. EST is fixed UTC-05:00; Eastern follows daylight saving time. Saved deadlines do not reset on Resume.</p><p class="next-help">Goal Mode is optional. Turning it off retains the saved goal and progress.</p><p id="next-chat-goal-error" role="alert" hidden></p><div class="next-chat-dialog-actions"><button id="next-chat-goal-cancel" type="button">Cancel</button><button id="next-chat-goal-save" type="submit" class="next-primary">Save Goal</button></div></form></dialog><dialog id="next-chat-trash-dialog" class="next-chat-management-dialog" aria-labelledby="next-chat-trash-title">',
-    '<h2 id="next-chat-trash-title">Move to Trash?</h2><p id="next-chat-trash-message"></p><p>You can restore the chats, but their Receipts will be permanently removed. Saved messages and files are preserved.</p>',
+    '<h2 id="next-chat-trash-title">Move to Trash?</h2><p id="next-chat-trash-message"></p><p id="next-chat-trash-note">You can restore the chats, but their Receipts will be permanently removed. Saved messages and files are preserved.</p>',
     '<div class="next-chat-dialog-actions"><button id="next-chat-trash-cancel" type="button" autofocus>Cancel</button><button id="next-chat-trash-confirm" type="button">Move to Trash</button></div></dialog>',
     '<dialog id="next-chat-rename-dialog" class="next-chat-management-dialog" aria-labelledby="next-chat-rename-title">',
     '<form id="next-chat-rename-form"><h2 id="next-chat-rename-title">Rename chat</h2><label class="next-label">Chat title<input id="next-chat-rename-input" class="next-field" maxlength="120" required></label>',
@@ -93,10 +96,11 @@ export function createChatFrame(mount) {
     mobileClose:find('next-chat-mobile-close'),newButton:find('next-chat-new'),mobileList:find('next-chat-mobile-list'),
     title:find('next-chat-title'),subtitle:find('next-chat-subtitle'),browser:find('next-chat-browser'),findToggle:find('next-chat-find-toggle'),findBar:find('next-chat-find-bar'),findInput:find('next-chat-find-input'),findStatus:find('next-chat-find-status'),findPrev:find('next-chat-find-prev'),findNext:find('next-chat-find-next'),findClose:find('next-chat-find-close'),rename:find('next-chat-rename'),archive:find('next-chat-archive'),closeChat:find('next-chat-close'),
     trash:find('next-chat-delete'),exports:find('next-chat-export'),exportMarkdown:find('next-chat-export-markdown'),exportJson:find('next-chat-export-json'),
-    archiveAll:find('next-chat-archive-all'),selectAll:find('next-chat-select-all'),selectExceptCurrent:find('next-chat-select-except-current'),
+    archiveAll:find('next-chat-archive-all'),emptyTrash:find('next-chat-empty-trash'),selectAll:find('next-chat-select-all'),selectExceptCurrent:find('next-chat-select-except-current'),
+    selectOlder7:find('next-chat-select-older-7'),selectOlder30:find('next-chat-select-older-30'),
     select:find('next-chat-select'),bulk:find('next-chat-bulk'),bulkCount:find('next-chat-bulk-count'),bulkCancel:find('next-chat-bulk-cancel'),bulkAll:find('next-chat-bulk-all'),
-    bulkArchive:find('next-chat-bulk-archive'),bulkRestore:find('next-chat-bulk-restore'),bulkDelete:find('next-chat-bulk-delete'),managementStatus:find('next-chat-management-status'),
-    trashDialog:find('next-chat-trash-dialog'),trashTitle:find('next-chat-trash-title'),trashMessage:find('next-chat-trash-message'),trashCancel:find('next-chat-trash-cancel'),trashConfirm:find('next-chat-trash-confirm'),
+    bulkArchive:find('next-chat-bulk-archive'),bulkRestore:find('next-chat-bulk-restore'),bulkDelete:find('next-chat-bulk-delete'),bulkPurge:find('next-chat-bulk-purge'),managementStatus:find('next-chat-management-status'),
+    trashDialog:find('next-chat-trash-dialog'),trashTitle:find('next-chat-trash-title'),trashMessage:find('next-chat-trash-message'),trashNote:find('next-chat-trash-note'),trashCancel:find('next-chat-trash-cancel'),trashConfirm:find('next-chat-trash-confirm'),
     renameDialog:find('next-chat-rename-dialog'),renameForm:find('next-chat-rename-form'),renameInput:find('next-chat-rename-input'),renameError:find('next-chat-rename-error'),renameCancel:find('next-chat-rename-cancel'),renameSave:find('next-chat-rename-save'),
     stop:find('next-chat-stop'),scroll:find('next-chat-scroll'),timeline:find('next-chat-timeline'),
     cycleNotice:find('next-chat-cycle-notice'),cycleStatus:find('next-chat-cycle-status'),openPlan:find('next-chat-open-plan'),executionMode:find('next-chat-execution-mode'),
@@ -148,16 +152,10 @@ export function paintIndex(view, items, chosen, onSelect, {limit=CHAT_INDEX_BATC
     const id=rootId(item),title=String(item.rootTitle||item.title||'Conversation');
     const bucket=item.state||'active',actions=Boolean(onAction)&&!selecting;
     let entry=cache.rows.get(id);
-    if(!entry||entry.selecting!==selecting||entry.hasActions!==actions||entry.bucket!==bucket){
+    if(!entry){
       const row=doc.createElement('div');row.className='next-conversation-row';
-      entry={row,selecting,hasActions:actions,bucket,controls:new Map(),exports:[]};
+      entry={row,selecting:false,hasActions:false,bucket:'',controls:new Map(),exports:[],choice:null,check:null,menu:null,summary:null};
       cache.rows.set(id,entry);
-      if(selecting){
-        const choice=text(row,'','label','next-conversation-choice');
-        const check=text(choice,'','input');check.type='checkbox';check.dataset.chatSelect=id;
-        entry.check=check;
-        check.addEventListener('change',()=>entry.onToggle?.(entry.item,check.checked));
-      }
       const button=text(row,'','button','next-conversation');
       button.type='button';button.dataset.conversation=id;
       button.draggable=true;button.addEventListener('dragstart',event=>{const commit=cache.onFolderMove?.('chat',id);if(!commit){event.preventDefault();return;}cache.drag={commit};event.dataTransfer?.setData('text/plain',id);event.stopPropagation();});button.addEventListener('dragend',()=>cache.drag=null);
@@ -166,11 +164,29 @@ export function paintIndex(view, items, chosen, onSelect, {limit=CHAT_INDEX_BATC
       entry.statusNode=text(foot,'');entry.dateNode=text(foot,'');
       entry.folderNode=text(button,'','small','next-conversation-folder-provenance');
       button.addEventListener('click',()=>entry.onSelect?.(entry.item));
+    }
+    if(entry.selecting!==selecting){
+      entry.selecting=selecting;
+      if(selecting){
+        const choice=doc.createElement('label');choice.className='next-conversation-choice';
+        const check=text(choice,'','input');check.type='checkbox';check.dataset.chatSelect=id;
+        check.setAttribute('aria-label','Select '+title);
+        check.addEventListener('change',()=>entry.onToggle?.(entry.item,check.checked));
+        entry.choice=choice;entry.check=check;
+        entry.row.insertBefore(choice,entry.button);
+      }else{
+        entry.choice?.remove();entry.choice=null;entry.check=null;
+      }
+    }
+    if(entry.hasActions!==actions||(actions&&entry.bucket!==bucket)){
+      entry.menu?.remove();entry.menu=null;entry.summary=null;entry.controls.clear();entry.exports.length=0;
+      entry.hasActions=actions;entry.bucket=bucket;
       if(actions){
-        const menu=text(row,'','details','next-conversation-actions');entry.menu=menu;
+        const menu=text(entry.row,'','details','next-conversation-actions');entry.menu=menu;
         entry.summary=text(menu,'…','summary');
+        entry.summary.setAttribute('aria-label','Actions for '+title);
         const contents=text(menu,'','div','next-conversation-menu');
-        for(const [action,label]of [...(bucket!=='deleted'?[['rename','Rename']]:[]),['move_folder','Move to folder...'],[bucket==='active'?'archive':'restore',bucket==='active'?'Archive':'Restore'],...(bucket!=='deleted'?[['delete','Move to Trash']]:[])]){
+        for(const [action,label]of [...(bucket!=='deleted'?[['rename','Rename']]:[]),['move_folder','Move to folder...'],[bucket==='active'?'archive':'restore',bucket==='active'?'Archive':'Restore'],...(bucket!=='deleted'?[['delete','Move to Trash']]:[['purge','Delete permanently']])]){
           const control=text(contents,label,'button');control.type='button';control.dataset.chatAction=action;
           entry.controls.set(action,control);
           control.addEventListener('click',()=>{menu.open=false;entry.onAction?.(entry.item,action);});
@@ -178,13 +194,16 @@ export function paintIndex(view, items, chosen, onSelect, {limit=CHAT_INDEX_BATC
         for(const [format,label]of [['markdown','Export Markdown'],['json','Export JSON']]){
           const link=text(contents,label,'a');link.download='';entry.exports.push([link,format]);
         }
+        entry.runId=null;
       }
+    }else if(!actions){
+      entry.bucket=bucket;
     }
     // Event handlers read the latest row and callbacks even when a refreshed
     // catalog has identical visible text but a newer continuation identifier.
     entry.item=item;entry.onSelect=onSelect;entry.onToggle=onToggle;entry.onAction=onAction;
-    entry.button.title=title;
     if(entry.title!==title){
+      entry.button.title=title;
       setText(entry.titleNode,title);entry.title=title;
       entry.check?.setAttribute('aria-label','Select '+title);
       entry.summary?.setAttribute('aria-label','Actions for '+title);
@@ -194,10 +213,13 @@ export function paintIndex(view, items, chosen, onSelect, {limit=CHAT_INDEX_BATC
     const date=item.updatedAt||item.createdAt;
     if(entry.date!==date){setText(entry.dateNode,formatDate(date));entry.date=date;}
     const folderName=item.folderId?folderNames.get(item.folderId)||'Folder':null;
-    const badge=folderName?folderName:'';
-    setText(entry.folderNode,badge);
-    entry.folderNode.hidden=!badge;
-    entry.folderNode.title=item.folderReason||'';
+    const badge=folderName?folderName:'',reason=item.folderReason||'';
+    if(entry.folderBadge!==badge){
+      setText(entry.folderNode,badge);
+      entry.folderNode.hidden=!badge;
+      entry.folderBadge=badge;
+    }
+    if(entry.folderReason!==reason){entry.folderNode.title=reason;entry.folderReason=reason;}
     const selected=id===chosen;
     if(entry.selected!==selected){entry.button.setAttribute('aria-current',String(selected));entry.selected=selected;}
     if(entry.button.disabled!==readingDisabled)entry.button.disabled=readingDisabled;
@@ -208,10 +230,10 @@ export function paintIndex(view, items, chosen, onSelect, {limit=CHAT_INDEX_BATC
     }
     const working=running(item);
     for(const [action,control]of entry.controls){
-      const disabled=busy||(action==='delete'&&working);
+      const disabled=busy||((action==='delete'||action==='purge')&&working);
       if(control.disabled!==disabled)control.disabled=disabled;
-      if(action==='delete'){
-        const hint=working?'Stop this chat before moving it to Trash.':'';
+      if(action==='delete'||action==='purge'){
+        const hint=working?(action==='purge'?'Stop this chat before deleting it permanently.':'Stop this chat before moving it to Trash.'):'';
         if(control.title!==hint)control.title=hint;
       }
     }

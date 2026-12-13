@@ -653,6 +653,35 @@ export async function createHarnessServer(options = {}) {
         fileMutations.add(pending);
         try{return json(res,200,await pending);}finally{fileMutations.delete(pending);}
       }
+      if(pathname==='/api/conversations/bulk-state'&&req.method==='POST'){
+        const input=await body(req,8*1024*1024);
+        if(closePromise||maintenanceRequested)return json(res,503,{error:'BLACKICE is closing.'});
+        const targetState=input?.action==='archive'?'archived':input?.action==='delete'?'deleted':input?.action==='restore'?'active':null;
+        if(!targetState)return json(res,400,{error:'Choose archive, restore, or delete.'});
+        const pending=(async()=>{
+          const {retirements,...saved}=await conversations.bulkChangeState(input?.targets,targetState);
+          if(targetState==='active'||!retirements.size)return {...saved,action:input.action,state:targetState};
+          try{return {...saved,action:input.action,state:targetState,tabCleanup:await browser.closeTabs({retirements,conversations})};}
+          catch(error){return {...saved,action:input.action,state:targetState,tabCleanup:{closed:0,closedTabIds:[],failedTabs:[],error:error.message}};}
+        })();
+        fileMutations.add(pending);
+        try{return json(res,200,await pending);}finally{fileMutations.delete(pending);}
+      }
+      if(pathname==='/api/conversations/bulk-purge'&&req.method==='POST'){
+        const input=await body(req,8*1024*1024);
+        if(closePromise||maintenanceRequested)return json(res,503,{error:'BLACKICE is closing.'});
+        const pending=(async()=>{
+          const saved=input?.emptyTrash===true
+            ?await conversations.emptyTrash()
+            :await conversations.purgeSelected(input?.targets);
+          if(saved.purgedIds.length){
+            try{await conversationFolders.removeAssignments(saved.purgedIds);}catch{}
+          }
+          return saved;
+        })();
+        fileMutations.add(pending);
+        try{return json(res,200,await pending);}finally{fileMutations.delete(pending);}
+      }
       const folderAction=pathname.match(/^\/api\/conversation-folders\/(fld_[a-zA-Z0-9_-]+)\/(archive|delete|restore)$/);
       if(folderAction&&req.method==='POST'){
         const input=await body(req,32768);

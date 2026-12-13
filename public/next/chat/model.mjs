@@ -178,6 +178,69 @@ export function resolveConversationSelection(selection, resolve, action) {
   }
   return result;
 }
+/** Resolve archived/trashed families eligible for permanent disk removal. */
+export function resolveConversationPurgeSelection(selection, resolve) {
+  if (!(selection instanceof Map) || !selection.size) throw Error('Select at least one conversation.');
+  const result = [];
+  for (const [id, expected] of selection) {
+    const current = resolve(id);
+    if (!current || current.runId !== expected?.runId || current.state !== expected?.state)
+      throw Error('A selected chat changed. Review the selection before trying again.');
+    if (!['archived', 'deleted'].includes(current.state))
+      throw Error('Move active chats to Archive or Trash before deleting permanently.');
+    if (current.working)
+      throw Error('Stop working chats before deleting them permanently.');
+    result.push(current);
+  }
+  return result;
+}
+/** Single-pass validation of bulk actions for toolbar button enablement. */
+export function selectionActionSupport(selection, resolve, bucket = 'active') {
+  const support = { archive: '', restore: '', delete: '', purge: '' };
+  if (!(selection instanceof Map) || !selection.size) return support;
+  const needArchive = bucket === 'active', needRestore = bucket !== 'active';
+  const needDelete = bucket !== 'deleted', needPurge = bucket === 'archived' || bucket === 'deleted';
+  for (const [id, expected] of selection) {
+    const current = resolve(id);
+    if (!current || current.runId !== expected?.runId || current.state !== expected?.state) {
+      const msg = 'A selected chat changed. Review the selection before trying again.';
+      return { archive: msg, restore: msg, delete: msg, purge: msg };
+    }
+    if (!conversationBucket(current.state)) {
+      const msg = 'This chat’s saved state is unavailable. Refresh history before changing it.';
+      return { archive: msg, restore: msg, delete: msg, purge: msg };
+    }
+    if (needArchive && !support.archive && current.state !== 'active')
+      support.archive = 'Only active chats can be archived.';
+    if (needRestore && !support.restore && current.state === 'active')
+      support.restore = 'This chat is already active.';
+    if (needDelete && !support.delete) {
+      if (current.state === 'deleted') support.delete = 'This chat is already in Trash.';
+      else if (current.working) support.delete = 'Stop working chats before moving them to Trash.';
+    }
+    if (needPurge && !support.purge) {
+      if (!['archived', 'deleted'].includes(current.state))
+        support.purge = 'Move active chats to Archive or Trash before deleting permanently.';
+      else if (current.working)
+        support.purge = 'Stop working chats before deleting them permanently.';
+    }
+  }
+  return support;
+}
+/** Build a selection map of idle conversations last updated at least `days` ago. */
+export function selectionOlderThanDays(items = [], days = 30, { now = Date.now(), exceptId = null } = {}) {
+  const cutoff = now - Math.max(0, Number(days) || 0) * 86400000;
+  const selection = new Map();
+  for (const item of items) {
+    const id = rootId(item);
+    if (!id || id === exceptId || running(item)) continue;
+    const at = Date.parse(item.updatedAt || item.createdAt || '');
+    if (Number.isFinite(at) && at <= cutoff) {
+      selection.set(id, { runId: lastRunId(item), state: conversationBucket(item.state) || 'active' });
+    }
+  }
+  return selection;
+}
 export function conversationRuns(value) {
   const runs = Array.isArray(value?.runs) ? value.runs : [];
   return runs.filter(run => run && typeof run.id === 'string').sort((a,b) =>
