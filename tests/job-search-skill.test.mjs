@@ -341,4 +341,7 @@ test('job-search batch only vetoes clear occupational mismatch and retains quali
   'Several such gaps do not add up to an insurmountable gap',
   'if that distinction is uncertain, keep the opening and apply'
  ]) assert.ok(content.includes(line),`Missing anti-over-screening safeguard: ${line}`);
+ assert.match(content,/engineering management leading software engineering teams/i);
+ assert.match(content,/check the visible filename.*remove it first/i);
+ assert.match(content,/earlier off-criteria submissions in application history as precedent/i);
 });

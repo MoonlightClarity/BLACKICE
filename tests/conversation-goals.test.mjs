@@ -2815,3 +2815,99 @@ test('non-job Goals stay compact, omit ATS jargon, and apply no-progress backoff
   }
   assert.deepEqual(scheduled.map(entry => entry[1]), [1000, 2000, 4000]);
 });
+
+for (const code of ['PROVIDER_SERVICE', 'PROVIDER_RATE_LIMIT', 'PROVIDER_NETWORK', 'PROVIDER_TIMEOUT', 'CODEX_TURN_FAILED']) {
+  test('Goal keeps retrying repeatedly past three failures for retryable provider error: ' + code, async t => {
+    const objective = 'Keep retrying until the provider recovers.';
+    const { engine, goals, runtime } = await fixture(t, async (options, n) => {
+      if (n <= 5) throw Object.assign(Error('Transient outage ' + code), { code });
+      await report(options, 'complete');
+      return output(n);
+    });
+    const first = engine.startRun({ workflow: graph(), input: { task: objective, goal: { objective, maxTurns: null } } });
+    await waitFor(async () => (await goals.get(first.id))?.status === 'completed', 'provider failure recovery completion');
+    const goal = await goals.get(first.id);
+    assert.equal(runtime.calls.length, 6);
+    assert.equal(goal.repeatedFailures, 0);
+    assert.equal(goal.failureKey, null);
+  });
+}
+
+test('Goal provider retry backoff is capped exponential and respects Rate-Limit Retry-After', () => {
+  const instance = new ConversationGoals({
+    engine: new EventEmitter(),
+    conversations: { states: {} },
+    autoStart: false,
+    retryDelayMs: 30_000,
+  });
+  const delays = [1, 2, 3, 4, 5, 6, 10].map(n => instance.nextRetryDelayMs(n, { errorCode: 'PROVIDER_SERVICE' }));
+  assert.deepEqual(delays, [30_000, 60_000, 120_000, 240_000, 300_000, 300_000, 300_000]);
+  assert.equal(
+    instance.nextRetryDelayMs(1, { errorCode: 'PROVIDER_RATE_LIMIT', error: 'Wait 120 seconds before trying again.' }),
+    120_000,
+  );
+});
+
+test('Goal retries instead of blocking on RUN_CAPACITY or synchronous PROVIDER_UNAVAILABLE dispatch errors', async t => {
+  const objective = 'Recover after transient dispatch rejections.';
+  const { engine, goals, runtime } = await fixture(t, async (options, n) => {
+    await report(options, n >= 2 ? 'complete' : 'progress');
+    return output(n);
+  });
+  const originalContinue = engine.continueRun.bind(engine);
+  let failures = 0;
+  engine.continueRun = (...args) => {
+    failures++;
+    if (failures === 1) throw Object.assign(Error('All agent slots are busy.'), { code: 'RUN_CAPACITY' });
+    if (failures === 2) throw Object.assign(Error('Provider temporarily unavailable.'), { code: 'PROVIDER_UNAVAILABLE' });
+    return originalContinue(...args);
+  };
+  const first = engine.startRun({ workflow: graph(), input: { task: objective, goal: { objective, maxTurns: null } } });
+  await waitFor(async () => (await goals.get(first.id))?.status === 'completed', 'dispatch retry completion');
+  assert.equal(failures, 3);
+  assert.equal(runtime.calls.length, 2);
+});
+
+test('Goal waiting after a retryable provider failure resumes retrying across restart without becoming interrupted', async t => {
+  const objective = 'Resume provider wait across restart.';
+  const { engine, goals, conversations, dataDir, cwd } = await fixture(t, async () => {
+    throw Object.assign(Error('Upstream 504 gateway timeout'), { code: 'PROVIDER_SERVICE' });
+  }, { goals: { retryDelayMs: 5000 } });
+  const first = engine.startRun({ workflow: graph(), input: { task: objective, goal: { objective, maxTurns: null } } });
+  await waitFor(async () => (await goals.get(first.id))?.status === 'waiting', 'settled into waiting');
+  await goals.close(); await engine.persist(); await engine.close(); await conversations.close();
+
+  let recovered = false;
+  const runtime2 = new Runtime(async (options, n) => {
+    recovered = true;
+    await report(options, 'complete');
+    return output(n);
+  });
+  const engine2 = await new HarnessEngine({ runtime: runtime2, dataDir, defaultCwd: cwd }).init();
+  const archive2 = await new ConversationArchive({ dataDir, engine: engine2 }).init();
+  const goals2 = await new ConversationGoals({ engine: engine2, conversations: archive2, continuationDelayMs: 10, retryDelayMs: 10 }).init();
+  try {
+    const restarted = await goals2.get(first.id);
+    assert.equal(restarted.status, 'waiting');
+    assert.equal(restarted.repeatedFailures, 1);
+    await conversations.changeState?.(first.id, {}).catch(() => {});
+    // Advance waitUntil to immediate so test settles promptly without waiting 5s.
+    await archive2.changeState(first.id, { goal: { ...goals2.raw(first.id), waitUntil: new Date(Date.now() - 10).toISOString() } });
+    goals2.schedule(first.id, 10);
+    await waitFor(async () => (await goals2.get(first.id))?.status === 'completed', 'restarted waiting goal completes');
+    assert.equal(recovered, true);
+  } finally {
+    await goals2.close(); await engine2.close(); await archive2.close();
+  }
+});
+
+test('non-retryable PROVIDER_AUTH still stops after three repeated failures', async t => {
+  const objective = 'Stop on invalid API key.';
+  const { engine, goals, runtime } = await fixture(t, async () => {
+    throw Object.assign(Error('Invalid authentication.'), { code: 'PROVIDER_AUTH' });
+  });
+  const first = engine.startRun({ workflow: graph(), input: { task: objective, goal: { objective, maxTurns: null } } });
+  await waitFor(async () => (await goals.get(first.id))?.status === 'blocked', 'auth failure block');
+  assert.equal(runtime.calls.length, 3);
+  assert.equal((await goals.get(first.id)).repeatedFailures, 3);
+});

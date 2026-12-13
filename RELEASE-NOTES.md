@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.164 - Resilient Goal retries on provider failures and Job Search scope guardrails
+
+- **Repeated Goal retries on provider failures**: Fixed `ConversationGoals` stopping autonomous Goals into `blocked` after 3 identical failures (`repeatedFailures >= 3` in `lib/conversation-goals.mjs`). Retryable provider/runtime failures (`PROVIDER_SERVICE`, `PROVIDER_RATE_LIMIT`, `PROVIDER_NETWORK`, `PROVIDER_TIMEOUT`, `PROVIDER_IDLE_TIMEOUT`, `PROVIDER_UNAVAILABLE`, `PROVIDER_PROTOCOL`, `PROVIDER_HTTP`, `PROVIDER_ERROR`, `CODEX_*`, `ACCOUNT_ACP_*`, and socket errors) now keep the Goal in `waiting` and retry repeatedly using capped exponential backoff (`30s -> 60s -> 120s -> 240s -> 300s`, respecting `Retry-After` on rate limits), while non-retryable config/auth failures still preserve the 3-failure stop.
+- **Dispatch capacity, restart recovery, and completion reset**: Fixed `ConversationGoals.dispatch()` checking `EXECUTION_CAPACITY` instead of `RUN_CAPACITY` (so full run slots retry instead of blocking), retried transient `PROVIDER_UNAVAILABLE`/`CODEX_DISCONNECTED`/`PROFILE_MAINTENANCE` dispatch errors, preserved cleanly settled `waiting` retry Goals across app restarts instead of marking them `interrupted`, and cleared `repeatedFailures`/`failureKey` upon Goal completion.
+- **Job Search skill scope & autofilled resume guardrails**: Updated `lib/skill-library/job-search.md` to explicitly exclude software/engineering-management, forward-deployed/data/analytics/DevOps/security engineering, data science/ML, product/UX design, licensed legal counsel/paralegal, and CPA/audit mismatches, prevent treating prior off-criteria history entries as precedent, and verify autofilled resume filenames before skipping upload.
+
 ## BLACKICE 2.40.163 - Power-user stability, multiline streaming, code ergonomics, and browser controls
 
 - **Non-fatal rejection isolation & desktop resilience**: Isolated `unhandledRejection` logging in `desktop/main.mjs` (`crashLog` + `diagnostics`) instead of terminating the desktop app on stray background rejections, guarded invalid `forceEffects` handling in `desktop/restart.mjs`, prevented parking `BaseWindow` leaks and null `tab.window` / destroyed `WebContents` crashes in `desktop/browser-surface.mjs` and `desktop/browser-driver.mjs`, and preserved open browser tabs when disk metadata persistence returns `BROWSER_SAVE_FAILED`.
