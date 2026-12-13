@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.169 - Claude Code account, keep-awake, Goal notifications, and a quit that finishes
+
+- **Claude Code account**: Use a signed-in Claude Code installation as a model provider under Config, with BLACKICE tools. Sign in with `claude auth login`. Image attachments are not supported.
+- **Keep-awake**: BLACKICE asks Windows not to sleep while a task or enabled Goal is pending. The display can still turn off.
+- **Goal notifications**: A notification reports a Goal that completed, blocked, was interrupted or reached its stop time while the window was not focused.
+- **Quit timeout**: Closing no longer rewrites failed or cancelled chats or reloads the chat list during each save, which could run past the quit limit and force BLACKICE closed. A slow teardown step no longer holds up later ones and is named in diagnostics.
+
 ## BLACKICE 2.40.168 - Clearer upstream abort diagnostics, non-fatal optional early compaction, and calm Goal retry UX
 
 - **Upstream abort error clarity & non-fatal early compaction (`lib/providers.mjs`)**: Updated `providerFailure()` so upstream `"The operation was aborted"` errors include their HTTP status and upstream provider context when available and clarify that the upstream model server aborted the request early (transient) instead of falsely stating `"The provider is unavailable. Try again later or choose another model."`. Expanded `ensureContext()` soft compaction deferral (`SOFT_COMPACTION_DEFERRABLE_CODES`) so transient provider/summary errors (`PROVIDER_SERVICE`, `PROVIDER_RATE_LIMIT`, `PROVIDER_TIMEOUT`, `PROVIDER_IDLE_TIMEOUT`, `PROVIDER_NETWORK`, `PROVIDER_PROTOCOL`, `PROVIDER_HTTP`, `PROVIDER_UNAVAILABLE`, `PROVIDER_ERROR`) during optional pre-emptive compaction defer and continue with unchanged history while the request still fits within `inputBudgetTokens`, rather than aborting active Goal runs mid-task.
