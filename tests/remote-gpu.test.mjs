@@ -144,3 +144,22 @@ test('the tunnel never carries an old runtime host key into a new session', asyn
   assert.equal(option, `UserKnownHostsFile="${manager.knownHosts.replaceAll('\\', '/')}"`);
   await rm(dataDir, { recursive: true, force: true });
 });
+
+test('a tunnel refused because the setup connection is still held is retried, taking it over', async () => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'relay-gpu-tunnel-'));
+  const commands = [];
+  const manager = new RemoteGpuManager({ dataDir, platform: 'linux', tunnelRetryMs: 1,
+    fetchImpl: async () => { await new Promise(resolve => setImmediate(resolve)); if (commands.length < 2) throw new Error('refused'); return { ok: true }; },
+    spawnImpl: (command, args) => {
+      const child = Object.assign(new EventEmitter(), { stderr: new EventEmitter(), kill() {} });
+      commands.push(args.join(' '));
+      if (commands.length === 1) queueMicrotask(() => { child.stderr.emit('data', 'Already-active SSH session (HTTP 429)'); child.emit('close'); });
+      return child;
+    } });
+  await mkdir(manager.root, { recursive: true });
+  await manager.openTunnel('session');
+  assert.equal(commands.length, 2);
+  assert.doesNotMatch(commands[0], /--force/);
+  assert.match(commands[1], /--proxy-mode --force -s session/);
+  await rm(dataDir, { recursive: true, force: true });
+});
