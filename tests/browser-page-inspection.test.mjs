@@ -402,3 +402,18 @@ test('dense listing pages surface text and destinations before repeated card but
  assert.ok(view.records.some(row=>row.kind==='destination'&&row.href==='https://example.test/job/ops-role-0'));
  assert.equal(view.records.some(row=>row.kind==='control'&&row.name==='Save job'),false);
 });
+
+test('a page opened by inspection is closed once read, unless asked to stay or it holds a form',async()=>{
+ const searchBox={...page,frames:[{...frame,elements:[{tag:'input',type:'text',ref:'q',name:'',value:'remote jobs'}]}]};
+ for(const [label,source,args,closes] of [['default',temporaryPage,{},true],['search box',{...temporaryPage,frames:searchBox.frames},{},true],
+   ['kept on request',temporaryPage,{temporary:false},false],['form',{...temporaryPage,frames:readyForm.frames},{},false]]){
+  const calls=[];
+  const result=await inspectBrowserPage({url:page.url,...args},{browserCall:async a=>{
+   calls.push(a.action);
+   if(a.action==='tabs')return native({tabs:[]});
+   if(a.action==='close')return native({closeReceipt:{tabId:a.tabId,verifiedAbsent:true}});
+   return native(source);
+  }});
+  assert.equal(result.success,true,label);assert.equal(calls.includes('close'),closes,label);
+ }
+});

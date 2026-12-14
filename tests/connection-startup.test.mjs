@@ -113,7 +113,7 @@ test('native Windows startup proof retains all switches, quoted paths and curren
 test('startup read failure retains bounded process diagnostics without stderr or command contents',async()=>{
  await assert.rejects(runStartupPowerShell('fixture',{execFileImpl:async()=>{throw Object.assign(new Error('private command text'),{killed:true,signal:'SIGTERM',stderr:'private stderr',cmd:'private command'});}}),error=>{
   assert.equal(error.code,'CONNECTION_STARTUP_READ_FAILED');
-  assert.deepEqual(error.diagnostics,{timeoutMs:12000,killed:true,exitCode:null,signal:'SIGTERM',launchCode:null});
+  assert.deepEqual(error.diagnostics,{timeoutMs:60000,killed:true,exitCode:null,signal:'SIGTERM',launchCode:null});
   assert.doesNotMatch(JSON.stringify(error),/private/);return true;
  });
 });
