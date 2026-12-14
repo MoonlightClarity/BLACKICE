@@ -2522,7 +2522,11 @@ test('Goal work items survive on-disk pause and resume, with bounded readback an
       const newPage=await options.onToolCall({name:'relay_browser',arguments:{action:'open',browser:'relay',url}});
       const supplement=newPage.contentItems.map(item=>{try{return JSON.parse(item.text);}catch{return null;}}).find(item=>item?.source==='prior-goal-work-dispositions');
       assert.equal(supplement?.workItems[0].key,'canada');assert.equal(supplement?.authority,'none');
-      assert.equal((await call({action:'progress',summary:'Check a new prerequisite',workItems:[{key:'active',status:'active'}]})).success,false);
+      const rejected=await call({action:'progress',summary:'Check a new prerequisite',workItems:[{key:'active',status:'active'}]});
+      assert.equal(rejected.success,false);assert.equal(rejected.code,'GOAL_WORK_ITEM_INVALID');assert.equal(rejected.partiallyApplied,true);
+      assert.match(rejected.contentItems[0].text,/rest of this progress report was saved/);
+      assert.equal(restoredGoals.raw(first.id).lastEvidence.summary,'Check a new prerequisite');
+      assert.equal(restoredGoals.raw(first.id).workItems.find(item=>item.key==='active').status,'deferred');
       assert.equal((await call({action:'progress',summary:'New document arrived',workItems:[{key:'active',fromStatus:'deferred',status:'active',changeEvidence:'The document just arrived.'}]})).success,true);
       await report(options,'complete');
     }catch(error){callbackError=error;throw error;}

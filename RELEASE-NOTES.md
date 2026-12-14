@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.175 - Keep the part of a tool call that worked
+
+- **Partly applied calls**: A tool call that did some of its work no longer counts toward the repeated-failure limit that ends a turn. This covers batches where earlier steps succeeded, and Goal progress reports, which now save the report when only its item list is rejected.
+
 ## BLACKICE 2.40.174 - Tools work across model APIs
 
 - **Endpoints that reject tool definitions**: Some model APIs refuse `oneOf`, `anyOf`, `allOf` or `not`. When an API provider rejects a request that uses them, BLACKICE retries once with the alternatives merged into one set of fields, and keeps using that form for the model until restart. On OpenRouter this also happens on a 502–504 error, because a rejecting upstream can hide behind another's outage. Other endpoints still receive the full definitions, and BLACKICE validates every call against them. This replaces the Muse-only adjustment in 2.40.173.

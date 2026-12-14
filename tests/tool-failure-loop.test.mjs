@@ -53,3 +53,16 @@ test('only host-enforced tool-loop/limit codes avoid provider generation-health 
  for(const code of ['PROVIDER_NETWORK','PROVIDER_MODEL','BROWSER_REF_STALE','WORKSPACE_ERROR','INVALID_TASK_VIEW'])
    assert.equal(hostToolStopCode(code),false);
 });
+
+test('a call the host applied in part never counts toward the stop rule, for any tool', () => {
+ const state={}, call={name:'any_tool',arguments:{action:'save'}};
+ const partial={success:false,code:'PART_REJECTED',partiallyApplied:true,contentItems:[]};
+ for(let i=0;i<40;i++)assert.equal(repeatedToolFailure(state,call,partial),null);
+ const failed={success:false,code:'PART_REJECTED',contentItems:[]};
+ for(let i=1;i<8;i++){
+  assert.equal(repeatedToolFailure(state,call,failed),null);
+  assert.equal(repeatedToolFailure(state,call,partial),null,'It does not clear the count of failures that did nothing.');
+ }
+ assert.equal(repeatedToolFailure(state,call,failed).count,8);
+});
+
