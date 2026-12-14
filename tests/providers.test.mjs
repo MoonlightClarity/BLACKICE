@@ -392,10 +392,10 @@ test('OpenRouter discovery is separate from key verification and actual chat com
   await runtime.setDefaultModel('router::vendor/agent-model');
   assert.equal((await runtime.runAgent({ cwd, prompt: 'Run through OpenRouter.' })).output, 'OpenRouter adapter worked.');
   assert.equal(requests.at(-1).url, '/v1/chat/completions'); assert.equal(requests.at(-1).headers.authorization, `Bearer ${secret}`); assert.equal(requests.at(-1).body.model, 'vendor/agent-model');
-  assert.equal(requests.at(-1).headers['http-referer'], 'http://localhost:4317');
+  assert.equal(requests.at(-1).headers['http-referer'], 'https://github.com/MoonlightClarity/BLACKICE');
   assert.equal(requests.at(-1).headers['x-openrouter-title'], 'BLACKICE');
-  assert.equal(requests.at(-1).headers['x-openrouter-categories'], 'personal-agent');
-  assert.equal(requests.at(-1).headers['x-openrouter-app-visibility'], 'hidden');
+  assert.equal(requests.at(-1).headers['x-openrouter-categories'], 'personal-agent,programming-app');
+  assert.equal(requests.at(-1).headers['x-openrouter-app-visibility'], undefined);
 });
 
 test('Inkling harness-only denial is classified as a model restriction rather than bad OpenRouter credentials', async t => {

@@ -5,13 +5,13 @@ import { RELAY_OPENROUTER_HEADERS, providerRequestHeaders } from '../lib/openrou
 const router = { preset: 'openrouter', type: 'compatible', baseUrl: 'https://openrouter.ai/api/v1' };
 const api = { preset: 'compatible', type: 'compatible', baseUrl: 'https://some-other-gateway.example/api/v1' };
 
-test('OpenRouter is truthfully identified as the private BLACKICE personal agent, without impersonating an approved harness', () => {
+test('OpenRouter is truthfully identified as the BLACKICE agent, listed publicly, without impersonating an approved harness', () => {
   const headers=providerRequestHeaders(router);
   assert.deepEqual(headers, RELAY_OPENROUTER_HEADERS);
   assert.equal(headers['X-OpenRouter-Title'], 'BLACKICE');
-  assert.equal(headers['X-OpenRouter-Categories'], 'personal-agent');
-  assert.equal(headers['X-OpenRouter-App-Visibility'], 'hidden');
-  assert.equal(new URL(headers['HTTP-Referer']).hostname, 'localhost');
+  assert.equal(headers['X-OpenRouter-Categories'], 'personal-agent,programming-app');
+  assert.equal(headers['X-OpenRouter-App-Visibility'], undefined);
+  assert.equal(headers['HTTP-Referer'], 'https://github.com/MoonlightClarity/BLACKICE');
 });
 
 test('OpenRouter attribution respects explicit custom headers regardless of case and legacy title aliases', () => {
@@ -25,11 +25,14 @@ test('OpenRouter attribution respects explicit custom headers regardless of case
   assert.equal(headers['X-OpenRouter-App-Visibility'],undefined);
   assert.equal(headers['x-openrouter-app-visibility'],'public');
   assert.equal(headers['X-Custom-Header'],'user-setting');
-  assert.equal(Object.keys(headers).length,5);
+  assert.equal(Object.keys(headers).length,6);
 });
 
-test('non-OpenRouter providers receive no OpenRouter identity or extra network headers',()=>{
-  assert.deepEqual(providerRequestHeaders(api),{});
-  assert.deepEqual(providerRequestHeaders(api,{'X-My-Header':'ok'}),{'X-My-Header':'ok'});
+test('other APIs are told the app by User-Agent only, and Vercel gets its own attribution headers',()=>{
+  const agent='BLACKICE (+https://github.com/MoonlightClarity/BLACKICE)';
+  assert.deepEqual(providerRequestHeaders(api),{'User-Agent':agent});
+  assert.deepEqual(providerRequestHeaders(api,{'user-agent':'mine'}),{'user-agent':'mine'});
+  assert.deepEqual(providerRequestHeaders({baseUrl:'https://ai-gateway.vercel.sh/v1'}),
+    {'http-referer':'https://github.com/MoonlightClarity/BLACKICE','x-title':'BLACKICE','User-Agent':agent});
   assert.deepEqual(providerRequestHeaders({preset:'compatible',baseUrl:'https://openrouter.ai/api/v1'}),RELAY_OPENROUTER_HEADERS);
 });
