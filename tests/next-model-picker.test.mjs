@@ -478,7 +478,7 @@ test('the rented GPU is listed apart, is visible while stopped and never starts 
   assert.equal(f.panel().querySelector('details[data-model-provider="remote_gpu"]'),null,'it is not one of the connection groups');
   assert.equal(f.panel().querySelector('[data-model-value="remote_gpu::qwen"]'),null,'a stopped runtime offers no stale model to enable');
   const row=f.panel().querySelector('[data-model-setup-provider="remote-gpu"]');
-  assert.match(row.textContent,/Qwen4 35B Uncensored.*Not running/);
+  assert.match(row.textContent,/Qwen4 35B Uncensored.*Start or check it/);
   await row.dispatch('click',{},true);
   assert.deepEqual(opened,['remote-gpu']);assert.deepEqual(enabled,[]);assert.deepEqual(f.changes,[]);assert.equal(f.select.value,local.id);
 });

@@ -207,7 +207,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
       if(running.length)for(const model of running)section.append(modelRow(model));
       else{
         const row=button('next-model-picker-option'),body=create('span','next-model-picker-option-body');row.dataset.modelSetupProvider=CLOUD_SETUP;row.disabled=Boolean(activating);
-        body.append(create('strong','',cloudSetup.name),create('small','',status.remoteGpu.running?'Starting or running · open its settings':'Not running · start it in Models settings'));row.append(body);
+        body.append(create('strong','',cloudSetup.name),create('small','','Start or check it in Models settings'));row.append(body);
         row.addEventListener('click',event=>{event.preventDefault();return setupProvider(CLOUD_SETUP);});section.append(row);
       }
       results.append(section);
