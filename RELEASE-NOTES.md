@@ -5,6 +5,7 @@ This file lists Windows releases. Published installers and release evidence are 
 ## BLACKICE 2.40.174 - Tools work across model APIs
 
 - **Endpoints that reject tool definitions**: Some model APIs refuse `oneOf`, `anyOf`, `allOf` or `not`. When an API provider rejects a request that uses them, BLACKICE retries once with the alternatives merged into one set of fields, and keeps using that form for the model until restart. On OpenRouter this also happens on a 502–504 error, because a rejecting upstream can hide behind another's outage. Other endpoints still receive the full definitions, and BLACKICE validates every call against them. This replaces the Muse-only adjustment in 2.40.173.
+- **Saved tool results**: Two tasks saving the same large result at once no longer leave one of them unable to archive it.
 
 ## BLACKICE 2.40.173 - Muse Ember can use Google's endpoint
 
