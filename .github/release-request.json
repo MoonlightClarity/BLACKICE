@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.171",
+  "version": "2.40.172",
   "publish": true,
-  "appFingerprint": "ef84fe2c6f23437f13851bafce73aa26fdf4296d0d327ab95b0391565370c54f",
-  "sourceTestReceipt": "verification/windows-2.40.171.json",
+  "appFingerprint": "74a3b1ed9a4c12a3aaa144240d7a1c1c92bfb3e4cff2f94ca1648649ab28f1c2",
+  "sourceTestReceipt": "verification/windows-2.40.172.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.171",
-    "reviewedAppFingerprint": "ef84fe2c6f23437f13851bafce73aa26fdf4296d0d327ab95b0391565370c54f",
+    "reviewedVersion": "2.40.172",
+    "reviewedAppFingerprint": "74a3b1ed9a4c12a3aaa144240d7a1c1c92bfb3e4cff2f94ca1648649ab28f1c2",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.171 continues Goals whose turn a normal quit interrupted, and waits on Claude Code plan limits."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.172 keeps the restart record out of profile backups so a restored backup cannot start a Goal."
   }
 }
