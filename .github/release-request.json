@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.170",
+  "version": "2.40.171",
   "publish": true,
-  "appFingerprint": "c95f8387b54b9457f82b232bdc92d2356bd997f4806c6262fa8d9f6517bc259d",
-  "sourceTestReceipt": "verification/windows-2.40.170.json",
+  "appFingerprint": "ef84fe2c6f23437f13851bafce73aa26fdf4296d0d327ab95b0391565370c54f",
+  "sourceTestReceipt": "verification/windows-2.40.171.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.170",
-    "reviewedAppFingerprint": "c95f8387b54b9457f82b232bdc92d2356bd997f4806c6262fa8d9f6517bc259d",
+    "reviewedVersion": "2.40.171",
+    "reviewedAppFingerprint": "ef84fe2c6f23437f13851bafce73aa26fdf4296d0d327ab95b0391565370c54f",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.170 keeps Goal turns working, retries momentary OpenRouter free-model rejections, sends well-formed requests, and retries a briefly blocked task-state save."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.171 continues Goals whose turn a normal quit interrupted, and waits on Claude Code plan limits."
   }
 }
