@@ -65,7 +65,7 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
   const model = node('select', '', 'next-field', 'next-remote-gpu-model');
   const table = node('details', '', 'next-provider-advanced', 'next-remote-gpu-compatibility');
   const rows = node('ul');
-  table.append(node('summary', 'GPUs, hours and compatible models'), rows);
+  table.append(node('summary', 'GPU hours and tested models'), rows);
   const repo = field('next-remote-gpu-repo'), file = field('next-remote-gpu-file');
   const context = field('next-remote-gpu-context', 'number'), idle = field('next-remote-gpu-idle', 'number'), reserve = field('next-remote-gpu-reserve', 'number');
   const guard = field('next-remote-gpu-stop-before-free', 'checkbox');
@@ -96,9 +96,9 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     return `Stopped.${value.detail ? ` ${value.detail}` : ''}${units}`;
   }
 
-  const hours = (choice, balance) => choice.unitsPerHour
-    ? `${choice.unitsPerHour} units an hour${balance > 0 ? `, about ${Math.floor(balance / choice.unitsPerHour)} hours` : ''}`
-    : 'rate not measured';
+  // What the balance buys, or the rate while the balance is unknown.
+  const hours = (choice, balance) => !choice.unitsPerHour ? ''
+    : balance > 0 ? `, about ${Math.floor(balance / choice.unitsPerHour)} h` : `, ${choice.unitsPerHour} units/h`;
   const usable = (value, id) => (value.models || []).filter(item => item.minVramGB <= (value.gpus.find(choice => choice.id === id)?.vramGB || 0));
   const chosen = value => (value.models || []).find(item => item.modelRepo === repo.value && item.modelFile === file.value);
   function use(preset) {
@@ -124,8 +124,8 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     const balance = value.usage?.balance;
     rows.textContent = '';
     for (const choice of value.gpus) {
-      const names = usable(value, choice.id).map(item => `${item.name}${item.tested[choice.id] ? ` (tested, ${item.tested[choice.id]})` : ' (not tested)'}`);
-      rows.append(node('li', `${choice.id}, ${choice.vramGB} GB: ${hours(choice, balance)}. ${names.join('; ') || 'No listed model fits.'}`));
+      const names = usable(value, choice.id).filter(item => item.tested[choice.id]).map(item => item.name);
+      rows.append(node('li', `${choice.id}${hours(choice, balance)}: ${names.join('; ') || 'not tested'}`));
     }
   }
   gpu.addEventListener('change', () => {

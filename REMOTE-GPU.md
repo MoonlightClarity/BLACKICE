@@ -16,19 +16,19 @@ A paid Google AI plan (the one behind higher Antigravity limits) includes Colab 
 
 ## GPUs and models
 
-The default is **Qwen4 35B Uncensored at 6-bit with 272k context on an A100**, [SC117's abliterated build](https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF); the original model is also listed. Colab does not always have an A100 free; if Start says so, try again or choose an L4, which runs the 4-bit build with 64k context. Change either beside **Start**; the card also lists every GPU with the hours your balance buys.
+The default is **Qwen4 35B Uncensored at 6-bit with 272k context on an A100**, [SC117's abliterated build](https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-UD-GGUF); the original model is also listed. Colab does not always have an A100 free; if Start says so, try again or choose an L4, which runs the 4-bit build with 64k context. Change either beside **Start**.
 
-| GPU | VRAM | Units an hour | Models run on it |
-|---|---|---|---|
-| T4 | 16 GB | 1.32 | Qwen3.5 9B, 30 tokens a second |
-| L4 | 24 GB | 2.73 | Qwen4 35B at 4-bit and 64k (uncensored or original), 50 tokens a second; Qwen3.8 27B, 14 tokens a second |
-| A100 | 40 GB | 9.59 | Qwen4 35B Uncensored at 6-bit and 272k, 66 tokens a second |
-| H100 | 80 GB | not measured | not tested |
-| G4 | 96 GB | not measured | not tested |
+| GPU | Units an hour | Tested models |
+|---|---|---|
+| T4, 16 GB | 1.32 | Qwen3.5 9B |
+| L4, 24 GB | 2.73 | Qwen4 35B at 4-bit, 64k; Qwen3.8 27B |
+| A100, 40 GB | 9.59 | Qwen4 35B Uncensored at 6-bit, 272k |
+
+H100 and G4 are not tested.
 
 Keep reasoning on with the uncensored build: its author measures more refusals with it off. It runs with the model card's sampling settings.
 
-Rates and speeds were measured in December 2026. The first start on a T4 or A100 takes several minutes longer, because the GPU code is compiled on each new runtime.
+Each Start sets up a blank Colab machine, so llama.cpp and the model download there again, not to your computer. It stays set up until it is stopped.
 
 In the model picker the rented model is listed in its own **Remote GPU** group, apart from local and API models. While it is stopped, choosing it opens these settings; nothing spends units until you press **Start**.
 
