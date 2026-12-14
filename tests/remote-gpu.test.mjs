@@ -18,7 +18,8 @@ test('the runtime script uses the GPU driver path and a port Colab leaves free',
   const script = remoteSetupScript(validateSettings());
   assert.match(script, /\/usr\/lib64-nvidia/);
   assert.match(script, /--port 8091/);
-  assert.match(script, /--alias 'qwen3\.5-9b-q4_k_m' -c 32768/);
+  assert.match(script, /--alias 'qwen3\.5-9b-q4_k_m' -c 65536/);
+  assert.ok(script.indexOf('/completion') > script.indexOf('/health'), 'the GPU is warmed up once the server answers');
 });
 
 test('usage, GPU and automatic stop readings', () => {
