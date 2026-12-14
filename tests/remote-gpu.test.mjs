@@ -118,3 +118,9 @@ test('a remote session cannot manage the GPU', async () => {
   assert.equal(result.status, 403);
   assert.equal(await remoteGpuHTTP({ manager: {}, pathname: '/api/other', method: 'GET' }), null);
 });
+
+// A layout class such as next-stack sets display, which otherwise reveals a closed dialog.
+test('a closed dialog stays hidden whatever layout classes it carries', async () => {
+  const css = await (await import('node:fs/promises')).readFile(new URL('../public/next/base.css', import.meta.url), 'utf8');
+  assert.match(css, /dialog:not\(\[open\]\)\{display:none!important\}/);
+});
