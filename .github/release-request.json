@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.174",
+  "version": "2.40.175",
   "publish": true,
-  "appFingerprint": "d4ec0ec666d231a2de48ccf653b233b742559948588cf31f1a45a0c53044b521",
-  "sourceTestReceipt": "verification/windows-2.40.174.json",
+  "appFingerprint": "8fc9b9ab7a36ff2fef0957f2538a8ea70e5e9c386fef35e7d73d06de82cbb1e9",
+  "sourceTestReceipt": "verification/windows-2.40.175.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.174",
-    "reviewedAppFingerprint": "d4ec0ec666d231a2de48ccf653b233b742559948588cf31f1a45a0c53044b521",
+    "reviewedVersion": "2.40.175",
+    "reviewedAppFingerprint": "8fc9b9ab7a36ff2fef0957f2538a8ea70e5e9c386fef35e7d73d06de82cbb1e9",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.174 retries with portable tool schemas when an API endpoint rejects composed ones, replacing the Muse-only change, and publishes archived tool-result metadata in one step."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.175 stops partly applied tool calls from counting toward the repeated-failure limit that ends a turn."
   }
 }
