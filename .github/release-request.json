@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.173",
+  "version": "2.40.174",
   "publish": true,
-  "appFingerprint": "dd8de02e709ccbfffe7dc737112b3e2f3ecbe3b721d2b82f5de12c29de8d5496",
-  "sourceTestReceipt": "verification/windows-2.40.173.json",
+  "appFingerprint": "d4ec0ec666d231a2de48ccf653b233b742559948588cf31f1a45a0c53044b521",
+  "sourceTestReceipt": "verification/windows-2.40.174.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.173",
-    "reviewedAppFingerprint": "dd8de02e709ccbfffe7dc737112b3e2f3ecbe3b721d2b82f5de12c29de8d5496",
+    "reviewedVersion": "2.40.174",
+    "reviewedAppFingerprint": "d4ec0ec666d231a2de48ccf653b233b742559948588cf31f1a45a0c53044b521",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.173 sends Meta Muse tool schemas that the Google endpoint on OpenRouter accepts, and retries free-model rejections for longer."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.174 retries with portable tool schemas when an API endpoint rejects composed ones, replacing the Muse-only change, and publishes archived tool-result metadata in one step."
   }
 }
