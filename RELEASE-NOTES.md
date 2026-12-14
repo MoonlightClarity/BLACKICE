@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.173 - Muse Ember can use Google's endpoint
+
+- **Muse Ember tools**: Google's OpenRouter endpoint for Meta's Muse models rejected every request that carried BLACKICE's tools, so only Meta's own endpoint could answer. Tool schemas are now sent to these models in a form both accept.
+- **Free-model retries**: A momentary rejection is now retried for up to about two minutes before the turn ends.
+
 ## BLACKICE 2.40.172 - A restored backup never starts a Goal
 
 - **Restore**: The record that continues a Goal after a restart is no longer carried in profile backups, so restoring a backup leaves that Goal interrupted.
