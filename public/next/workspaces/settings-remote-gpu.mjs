@@ -14,6 +14,8 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
   const button = (name, id, css = '') => { const el = node('button', name, css, id); el.setAttribute('type', 'button'); return el; };
   const label = (name, control) => { const el = node('label', name, 'next-label'); el.append(control); return el; };
   const link = (name, href) => { const el = node('a', name); el.setAttribute('href', href); el.setAttribute('target', '_blank'); el.setAttribute('rel', 'noopener noreferrer'); return el; };
+  // A checkbox sits beside its words.
+  const toggle = (name, control) => { const el = node('label', '', 'next-row'); control.className = ''; el.append(control, node('span', name)); return el; };
   const field = (id, type = 'text') => { const el = node('input', '', 'next-field', id); el.setAttribute('type', type); el.spellcheck = false; return el; };
 
   const card = node('section', '', 'next-card next-stack', 'next-remote-gpu');
@@ -68,24 +70,32 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
   table.append(node('summary', 'GPU hours and tested models'), rows);
   const repo = field('next-remote-gpu-repo'), file = field('next-remote-gpu-file');
   const context = field('next-remote-gpu-context', 'number'), idle = field('next-remote-gpu-idle', 'number'), reserve = field('next-remote-gpu-reserve', 'number');
-  const guard = field('next-remote-gpu-stop-before-free', 'checkbox');
+  const guard = field('next-remote-gpu-stop-before-free', 'checkbox'), onClose = field('next-remote-gpu-stop-on-close', 'checkbox');
+  const stopAt = field('next-remote-gpu-stop-at', 'time');
   const more = node('details', '', 'next-provider-advanced', 'next-remote-gpu-options');
-  more.append(node('summary', 'Model and automatic stop'),
+  more.append(node('summary', 'Model and automatic stops'),
     label('Hugging Face repository', repo), label('GGUF file in that repository', file), label('Context length (tokens)', context),
-    label('Stop after this many idle minutes (0 = never)', idle), label('Stop before units run out, so it never continues on the free tier', guard), label('Minutes of units to keep in reserve', reserve));
+    label('Stop after this many idle minutes (0 = never)', idle), toggle('Stop when BLACKICE closes', onClose), toggle('Stop before units run out, so it never continues on the free tier', guard), label('Minutes of units to keep in reserve', reserve));
   const start = button('Start', 'next-remote-gpu-start', 'next-primary');
   const stop = button('Stop', 'next-remote-gpu-stop');
-  const run = node('div', '', 'next-row'); run.append(label('GPU', gpu), label('Model', model), start, stop);
+  const run = node('div', '', 'next-row'); run.append(label('GPU', gpu), label('Model', model), start, stop, label('Stop at (optional)', stopAt));
   const feedback = node('p', '', 'next-help', 'next-remote-gpu-feedback'); feedback.setAttribute('role', 'alert');
   card.append(guide, status, install, signIn, signInBox, run, table, more, feedback);
   mount.append(card);
 
-  const fields = { gpu, modelRepo: repo, modelFile: file, contextLength: context, idleMinutes: idle, reserveMinutes: reserve };
-  const numeric = new Set(['contextLength', 'idleMinutes', 'reserveMinutes']);
+  const fields = { gpu, modelRepo: repo, modelFile: file, contextLength: context };
+  const limits = { idleMinutes: idle, reserveMinutes: reserve };
+  const numeric = new Set(['contextLength']);
   const edited = new Set();
   let active = false, destroyed = false, busy = false, timer = null, snapshot = null, lastState = null;
   for (const [key, control] of Object.entries(fields)) control.addEventListener('change', () => { edited.add(key); });
-  guard.addEventListener('change', () => { edited.add('stopBeforeFree'); });
+  // The automatic stops apply at once, including to a runtime that is already running.
+  const automatic = () => ({ idleMinutes: Number(idle.value), reserveMinutes: Number(reserve.value), stopBeforeFree: guard.checked !== false, stopOnClose: onClose.checked === true });
+  for (const control of [idle, reserve, guard, onClose]) control.addEventListener('change', () => {
+    if (snapshot?.session) void act('settings', automatic()).then(() => { edited.clear(); return refresh(); });
+    else edited.add('automatic');
+  });
+  stopAt.addEventListener('change', () => void act('stop-at', { time: stopAt.value }));
 
   function describe(value) {
     if (!value.installed) return 'The Colab tool is not installed yet.';
@@ -93,7 +103,7 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     if (value.state === 'running') return `Running on ${value.gpu ? `${value.gpu.name} with ${(value.gpu.vramMiB / 1024).toFixed(0)} GB VRAM` : value.settings.gpu}: ${value.model}.${units}`;
     if (value.state !== 'stopped') return `${value.detail || 'Working'}…`;
     if (!value.signedIn) return 'Sign in to see your compute units.';
-    return `Stopped.${value.detail ? ` ${value.detail}` : ''}${units}`;
+    return `${value.detail || 'Stopped.'}${units}`;
   }
 
   // What the balance buys, or the rate while the balance is unknown.
@@ -145,7 +155,12 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
       const option = node('option', `${choice.id} · ${choice.vramGB} GB`); option.setAttribute('value', choice.id); gpu.append(option);
     }
     for (const [key, control] of Object.entries(fields)) if (!edited.has(key)) control.value = String(value.settings[key]);
-    if (!edited.has('stopBeforeFree')) guard.checked = value.settings.stopBeforeFree !== false;
+    if (!edited.has('automatic')) {
+      for (const [key, control] of Object.entries(limits)) control.value = String(value.settings[key]);
+      guard.checked = value.settings.stopBeforeFree !== false; onClose.checked = value.settings.stopOnClose === true;
+    }
+    const at = value.stopAt ? new Date(value.stopAt) : null;
+    stopAt.value = at ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '';
     const working = ['installing', 'starting', 'stopping'].includes(value.state), live = value.state === 'running';
     status.textContent = describe(value);
     modelChoices(value); compatibility(value);
@@ -156,8 +171,8 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     signIn.textContent = value.signedIn ? 'Sign in again' : 'Sign in';
     run.hidden = !value.installed; more.hidden = !value.installed;
     model.disabled = working || live;
-    start.disabled = busy || working || live || !value.signedIn;
-    stop.disabled = busy || !(live || value.state === 'starting');
+    start.disabled = busy || working || live || value.session === true || !value.signedIn;
+    stop.disabled = busy || !(live || value.session === true || value.state === 'starting');
     for (const control of Object.values(fields)) control.disabled = working || live;
     if (value.signedIn) signInBox.hidden = true;
     if (!value.installed) guide.open = true;
@@ -205,7 +220,7 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
   });
   start.addEventListener('click', async () => {
     const settings = Object.fromEntries(Object.entries(fields).map(([key, control]) => [key, numeric.has(key) ? Number(control.value) : control.value.trim()]));
-    settings.stopBeforeFree = guard.checked !== false;
+    Object.assign(settings, automatic());
     if (!await act('settings', settings)) return;
     edited.clear();
     // A free account must choose this knowingly; an account with units is not asked.

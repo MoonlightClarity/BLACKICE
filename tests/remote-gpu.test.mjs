@@ -168,3 +168,38 @@ test('a tunnel refused because the setup connection is still held is retried, ta
   assert.match(commands[1], /--proxy-mode --force -s session/);
   await rm(dataDir, { recursive: true, force: true });
 });
+
+test('a runtime keeps running after BLACKICE closes, is picked up again, and Stop ends it', async t => {
+  const f = await fixture(t);
+  await f.manager.start(); await f.manager.operation?.done;
+  const session = f.manager.session;
+  await f.manager.setStopAt('23:30');
+  assert.ok(f.manager.stopAt > Date.now() && f.manager.stopAt - Date.now() <= 86400000);
+  await f.manager.close();
+  assert.ok(!f.calls.some(call => call[1] === 'stop'), 'closing does not stop it');
+  assert.equal(f.providers.get('remote_gpu').enabled, false);
+  assert.ok(f.calls.some(call => call.some(part => String(part).endsWith('remote-gpu-stop-at.mjs'))), 'the chosen time still applies');
+  const next = new f.manager.constructor({ dataDir: f.dataDir, platform: 'linux', fetchImpl: f.manager.fetch, runtime: f.manager.runtime, spawnImpl: f.manager.spawnImpl });
+  await next.init(); await next.operation?.done;
+  assert.equal(next.state, 'running');
+  assert.equal(next.session, session);
+  assert.equal(next.gpu.vramMiB, 15360);
+  await next.configure({ idleMinutes: 45 });
+  await assert.rejects(next.configure({ gpu: 'T4' }), /Stop the remote GPU/);
+  await next.stop();
+  assert.equal(next.session, null); assert.equal(next.stopAt, null);
+});
+
+test('closing stops the runtime when that is turned on, and a stop time is honored', async t => {
+  const f = await fixture(t);
+  await f.manager.configure({ stopOnClose: true });
+  await f.manager.start(); await f.manager.operation?.done;
+  await f.manager.close();
+  assert.ok(f.calls.some(call => call[1] === 'stop'));
+  assert.equal(f.manager.session, null);
+  await f.manager.start(); await f.manager.operation?.done;
+  f.manager.pollMs = 5; await f.manager.setStopAt('12:00'); f.manager.stopAt = Date.now(); f.manager.armStopAt();
+  for (let i = 0; i < 200 && f.manager.session; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(f.manager.session, null);
+  await assert.rejects(f.manager.setStopAt('25:00'), /23:30/);
+});

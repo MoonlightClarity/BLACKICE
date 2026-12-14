@@ -34,6 +34,8 @@ In the model picker the rented model is listed in its own **Remote GPU** group, 
 
 You can also enter any GGUF model from Hugging Face under **Model and automatic stop**. For a split model, name its first file.
 
-BLACKICE stops the runtime when it closes, after 30 idle minutes, and when about 10 minutes of units remain. Without that last stop, a lower-tier GPU can carry on into the free tier without saying so; you can turn it off under **Model and automatic stop**.
+A runtime runs, and uses units, until you press **Stop**. Set **Stop at** to have it stopped at a time on your computer's clock. Under **Model and automatic stops** you can also have it stopped after some idle minutes or when BLACKICE closes; both are off unless you turn them on. Left running, it is picked up again when you reopen BLACKICE, and **Stop at** still applies while BLACKICE is closed, as long as the computer is on. Colab can also reclaim a runtime itself.
+
+One stop is on to begin with: when about 10 minutes of units remain. Without it, a lower-tier GPU can carry on into the free tier without saying so.
 
 If a runtime cannot be stopped from BLACKICE, stop it in [Colab](https://colab.research.google.com) under **Runtime → Manage sessions**. Do not give other people access to your runtime.

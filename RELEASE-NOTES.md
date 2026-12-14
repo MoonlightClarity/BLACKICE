@@ -14,7 +14,7 @@ This file lists Windows releases. Published installers and release evidence are 
 - **Passkey window**: Pages can no longer open the "choose a passkey" window just by loading. Signing in with a passkey yourself still works.
 - **Listed on OpenRouter**: BLACKICE now identifies itself publicly, by its repository address, so OpenRouter can list it as an app. Vercel AI Gateway gets the same, and other APIs see BLACKICE in the User-Agent.
 - **Remote GPU choices**: Defaults to an uncensored build of Qwen4 35B at 6-bit with 272k context on an A100; a 4-bit L4 choice and the original are also listed. Pick another GPU or model beside Start, with tested speeds, compatibility and the hours your units buy.
-- **Remote GPU**: Config → Models → Local models can start a Colab GPU, run a GGUF model on it and add it to Chat. You choose the GPU and see its VRAM; it stops when idle, when units run low, and when BLACKICE closes. A paid Google AI plan includes compute units. See [REMOTE-GPU.md](REMOTE-GPU.md).
+- **Remote GPU**: Config → Models → Local models can start a Colab GPU, run a GGUF model on it and add it to Chat. You choose the GPU and see its VRAM; you can stop it, give it a time to stop, or have it stop when idle or when BLACKICE closes. A paid Google AI plan includes compute units. See [REMOTE-GPU.md](REMOTE-GPU.md).
 
 ## BLACKICE 2.40.176 - Read pages that keep changing underneath
 
