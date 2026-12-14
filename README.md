@@ -112,6 +112,8 @@ Connected assistants can read files, run commands, control the browser, and chec
 
 Follow the setup guide, copy the exact address BLACKICE displays, and verify a real status call from the external app. Availability depends on that app and account. See [ChatGPT connection](CHATGPT-CONNECTOR.md), [Gemini connection](docs/GEMINI-CONNECTOR.md), and [remote access and MCP compatibility](REMOTE-ACCESS.md).
 
+To run a model on a Google Colab GPU, which paid Google AI plans include, see [Remote GPU](REMOTE-GPU.md).
+
 ### Antigravity and MiniMax Code
 
 | Direction | Antigravity | MiniMax Code |

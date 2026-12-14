@@ -1,0 +1,120 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { RemoteGpuManager, remoteGpuHTTP, validateSettings, remoteSetupScript, parseUsage, parseGpuLine, stopReason } from '../lib/remote-gpu.mjs';
+
+test('settings accept listed GPUs and refuse shell text in model names', () => {
+  assert.equal(validateSettings({ gpu: 'A100' }).gpu, 'A100');
+  for (const bad of [{ gpu: 'K80' }, { modelRepo: "a/b'; rm -rf /" }, { modelFile: '../x.gguf' }, { modelFile: 'x.gguf$(id)' },
+    { modelFile: 'x-00001-of-00002.gguf' }, { contextLength: 10 }, { unknown: 1 }])
+    assert.throws(() => validateSettings(bad), undefined, JSON.stringify(bad));
+});
+
+test('the runtime script uses the GPU driver path and a port Colab leaves free', () => {
+  const script = remoteSetupScript(validateSettings());
+  assert.match(script, /\/usr\/lib64-nvidia/);
+  assert.match(script, /--port 8091/);
+  assert.match(script, /--alias 'qwen3\.5-9b-q4_k_m' -c 32768/);
+});
+
+test('usage, GPU and automatic stop readings', () => {
+  assert.deepEqual(parseUsage('Current balance: 199.76 compute units\nUsage rate: 1.32/hr\n'), { balance: 199.76, ratePerHour: 1.32 });
+  assert.equal(parseUsage('Enter the authorization code:'), null);
+  assert.deepEqual(parseGpuLine('noise\nBLACKICE_GPU,Tesla T4, 15360, 6349\n'), { name: 'Tesla T4', vramMiB: 15360, usedMiB: 6349 });
+  const base = { ratePerHour: 1.32, reserveMinutes: 10, idleMinutes: 30, idleForMs: 0 };
+  assert.equal(stopReason({ ...base, balance: 5 }), null);
+  assert.match(stopReason({ ...base, balance: 0.2 }), /compute units left/);
+  assert.match(stopReason({ ...base, balance: 5, idleForMs: 30 * 60000 }), /without a request/);
+  assert.equal(stopReason({ ...base, idleMinutes: 0, idleForMs: 1e9 }), null);
+  assert.equal(stopReason({ ...base, balance: 0, stopBeforeFree: false }), null);
+});
+
+async function fixture(t, { respond } = {}) {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'relay-remote-gpu-'));
+  const calls = [], providers = new Map();
+  const manager = new RemoteGpuManager({ dataDir, platform: 'linux', fetchImpl: async () => ({ ok: true, text: async () => '' }),
+    runtime: { listProviders: () => [...providers.values()], saveProvider: async value => { providers.set(value.id, { ...providers.get(value.id), ...value }); } },
+    spawnImpl(command, args) {
+      const child = new EventEmitter();
+      child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.stdin = new PassThrough();
+      child.kill = () => setImmediate(() => child.emit('close', 1));
+      calls.push([path.basename(command), ...args]);
+      if (command !== 'ssh') setImmediate(() => {
+        const reply = respond?.(args, calls) ?? (args[0] === 'usage' ? 'Current balance: 200.00 compute units\nUsage rate: 0.00/hr\n'
+          : args[0] === 'ssh' ? 'BLACKICE_GPU,Tesla T4, 15360, 6349\n' : '');
+        const failed = reply instanceof Error;
+        child.stdout.write(failed ? reply.message : reply);
+        setImmediate(() => child.emit('close', failed ? 1 : 0));
+      });
+      return child;
+    } });
+  await mkdir(path.dirname(manager.binary), { recursive: true });
+  await writeFile(manager.binary, ''); await writeFile(manager.key, '');
+  t.after(async () => { await manager.close().catch(() => {}); await rm(dataDir, { recursive: true, force: true }); });
+  return { manager, calls, providers, dataDir };
+}
+
+test('start registers a connection and stop releases the runtime and disables it', async t => {
+  const f = await fixture(t);
+  await f.manager.start(); await f.manager.operation?.done;
+  assert.equal(f.manager.error, null);
+  assert.equal(f.manager.state, 'running');
+  assert.equal(f.manager.gpu.vramMiB, 15360);
+  const provider = f.providers.get('remote_gpu');
+  assert.equal(provider.enabled, true);
+  assert.match(provider.baseUrl, /^http:\/\/127\.0\.0\.1:\d+\/v1$/);
+  assert.equal(f.calls.find(call => call[1] === 'new').at(-1), 'T4');
+  await assert.rejects(f.manager.configure({ gpu: 'L4' }), /Stop the remote GPU/);
+  await f.manager.stop();
+  assert.equal(f.manager.state, 'stopped');
+  assert.equal(f.providers.get('remote_gpu').enabled, false);
+  assert.ok(f.calls.some(call => call[1] === 'stop'));
+  assert.equal(JSON.parse(await readFile(path.join(f.dataDir, 'remote-gpu', 'state.json'), 'utf8')).session, null);
+});
+
+test('a failed setup stops the runtime it created', async t => {
+  const f = await fixture(t, { respond: args => args[0] === 'ssh' ? new Error('curl: (22) 404') : undefined });
+  await f.manager.start(); await f.manager.operation?.done;
+  assert.equal(f.manager.state, 'stopped');
+  assert.match(f.manager.error, /404/);
+  assert.ok(f.calls.some(call => call[1] === 'stop'));
+  assert.equal(f.manager.session, null);
+});
+
+test('an account without units is warned until it asks not to be', async t => {
+  const f = await fixture(t, { respond: args => args[0] === 'usage' ? 'Current balance: 0.00 compute units\nUsage rate: 0.00/hr\n' : undefined });
+  await assert.rejects(f.manager.start(), /breaks Colab/);
+  assert.ok(!f.calls.some(call => call[1] === 'new'));
+  await f.manager.start({ acceptTerms: true }); await f.manager.operation?.done;
+  assert.equal(f.manager.state, 'running');
+  await f.manager.stop();
+  // Dismiss continues once; the next start warns again.
+  await assert.rejects(f.manager.start(), /breaks Colab/);
+  await f.manager.start({ acceptTerms: true, rememberTerms: true }); await f.manager.operation?.done;
+  await f.manager.stop();
+  await f.manager.start(); await f.manager.operation?.done;
+  assert.equal(f.manager.state, 'running');
+});
+
+test('a runtime that could not be confirmed stopped is remembered', async t => {
+  let session;
+  const f = await fixture(t, { respond: args => {
+    if (args[0] === 'new') session = args[2];
+    if (args[0] === 'stop') return new Error('network down');
+    if (args[0] === 'sessions') return `[${session}] T4`;
+    return undefined;
+  } });
+  await f.manager.start(); await f.manager.operation?.done;
+  await assert.rejects(f.manager.stop(), /may still be running/);
+  assert.equal(f.manager.session, session);
+});
+
+test('a remote session cannot manage the GPU', async () => {
+  const result = await remoteGpuHTTP({ manager: {}, pathname: '/api/remote-gpu/start', method: 'POST', remote: true });
+  assert.equal(result.status, 403);
+  assert.equal(await remoteGpuHTTP({ manager: {}, pathname: '/api/other', method: 'GET' }), null);
+});

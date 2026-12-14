@@ -1,4 +1,5 @@
 import { createLocalModelSettings } from './settings-local-models.mjs';
+import { createRemoteGpuSettings } from './settings-remote-gpu.mjs';
 import { getProviderPreset } from '../../provider-catalog.mjs';
 
 /** Native account settings stay separate from optional API connections. */
@@ -123,8 +124,9 @@ export function createSubscriptionModelSettings(props, createProvider) {
   for(const [id,title]of [['accounts','Accounts'],['local','Local models'],['api','Add API']]){const tab=button('next-models-tab-'+id,title);tab.setAttribute('role','tab');tab.setAttribute('aria-controls','next-models-panel-'+id);const panel=element('div','');panel.id='next-models-panel-'+id;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);modelPanels.set(id,panel);tabButtons.set(id,tab);tabs.append(tab);}
   modelPanels.get('accounts').append(header,antigravity.card,minimax.card,claudeCode.card);modelPanels.get('local').append(localMount);modelPanels.get('api').append(advanced);mount.append(tabs,...modelPanels.values());
   const local=createLocalModelSettings({mount:localMount,api,onChanged:()=>props.onChanged?.()});
+  const remoteGpu=createRemoteGpuSettings({mount:localMount,api,onChanged:()=>props.onChanged?.()});
   const providers=createProvider({...props,mount:providerMount});
-  function selectModelSection(id){if(!modelPanels.has(id)||destroyed)return;if(modelSection!==id){const scrollPanel=mount.closest('.next-panel');if(scrollPanel)scrollPanel.scrollTop=0;}modelSection=id;for(const [key,panel]of modelPanels){panel.hidden=key!==id;const tab=tabButtons.get(key);tab.setAttribute('aria-selected',String(key===id));tab.tabIndex=key===id?0:-1;}if(!active)return;providers.setCodexActive?.(id==='accounts');if(id==='local')local.enter();else local.leave();if(id==='api'){if(!expanded){expanded=true;providers.enter?.();}}else if(expanded){expanded=false;providers.leave?.();}}
+  function selectModelSection(id){if(!modelPanels.has(id)||destroyed)return;if(modelSection!==id){const scrollPanel=mount.closest('.next-panel');if(scrollPanel)scrollPanel.scrollTop=0;}modelSection=id;for(const [key,panel]of modelPanels){panel.hidden=key!==id;const tab=tabButtons.get(key);tab.setAttribute('aria-selected',String(key===id));tab.tabIndex=key===id?0:-1;}if(!active)return;providers.setCodexActive?.(id==='accounts');if(id==='local'){local.enter();remoteGpu.enter();}else{local.leave();remoteGpu.leave();}if(id==='api'){if(!expanded){expanded=true;providers.enter?.();}}else if(expanded){expanded=false;providers.leave?.();}}
   for(const [id,tab]of tabButtons){tab.addEventListener('click',()=>selectModelSection(id));tab.addEventListener('keydown',event=>{const ids=[...tabButtons.keys()],i=ids.indexOf(id);let next;if(event.key==='ArrowRight')next=(i+1)%ids.length;else if(event.key==='ArrowLeft')next=(i+ids.length-1)%ids.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=ids.length-1;else return;event.preventDefault();selectModelSection(ids[next]);tabButtons.get(ids[next]).focus();});}
   // Keep native Codex controls with its account, not among API connections.
   const codexControls=providerMount.querySelector('#next-provider-codex');
@@ -158,7 +160,7 @@ export function createSubscriptionModelSettings(props, createProvider) {
   render();selectModelSection(modelSection);
   return {
     enter(){if(destroyed||active)return;active=true;selectModelSection(modelSection);render();void load();},
-    leave(){active=false;providers.setCodexActive?.(false);revision++;local.leave();render();if(expanded){providers.leave?.();expanded=false;}},
+    leave(){active=false;providers.setCodexActive?.(false);revision++;local.leave();remoteGpu.leave();render();if(expanded){providers.leave?.();expanded=false;}},
     updateStatus,
     async focusProvider(id){
       if(destroyed||!active)return false;
@@ -168,6 +170,6 @@ export function createSubscriptionModelSettings(props, createProvider) {
       selectModelSection('api');return providers.focusPreset(preset.id);
     },
     updateRuntimeSettings(value){providers.updateRuntimeSettings?.(value);},
-    destroy(){if(destroyed)return;this.leave();destroyed=true;local.destroy();providers.destroy?.();mount.replaceChildren();}
+    destroy(){if(destroyed)return;this.leave();destroyed=true;local.destroy();remoteGpu.destroy();providers.destroy?.();mount.replaceChildren();}
   };
 }

@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.177 - Run a model on a Google Colab GPU
+
+- **Remote GPU**: Config → Models → Local models can start a Colab GPU, run a GGUF model on it and add it to Chat. You choose the GPU and see its VRAM; it stops when idle, when units run low, and when BLACKICE closes. A paid Google AI plan includes compute units. See [REMOTE-GPU.md](REMOTE-GPU.md).
+
 ## BLACKICE 2.40.176 - Read pages that keep changing underneath
 
 - **Page reads by address**: Reading or snapshotting a tab by its URL no longer fails just because the page loaded an embedded frame or rewrote its history without changing address. BLACKICE takes the observation once more. Reads that name a specific document are still held to it.

@@ -50,6 +50,7 @@ import { providerSetupHTTP, providerPreviewHTTP } from './lib/provider-setup-htt
 import { LocalModelManager } from './lib/local-model-manager.mjs';
 import { createMiniCPMLocalProfileSetup } from './lib/minicpm-local-profile.mjs';
 import { localModelHTTP } from './lib/local-model-http.mjs';
+import { RemoteGpuManager, remoteGpuHTTP } from './lib/remote-gpu.mjs';
 import { connectorBrowserOwner } from './lib/connector-browser-owner.mjs';
 import { browserConversationStatus, browserConversationTransfer, resolveBrowserConversationOwner } from './lib/browser-conversations.mjs';
 import { createDirectPlanningExecutionTools } from './lib/direct-planning-execution-tools.mjs';
@@ -139,6 +140,8 @@ export async function createHarnessServer(options = {}) {
   const localModels = options.localModels || new LocalModelManager({dataDir});
   await localModels.init?.();
   runtime.localModels = localModels;
+  const remoteGpu = options.remoteGpu || new RemoteGpuManager({dataDir:path.resolve(dataDir), runtime});
+  await remoteGpu.init?.();
   const localModelProfile = options.localModelProfile || createMiniCPMLocalProfileSetup({manager:localModels, runtime, dataDir:path.resolve(dataDir)});
   await localModelProfile.init();
   const desktop = new RetiredDesktopController();
@@ -1238,6 +1241,11 @@ export async function createHarnessServer(options = {}) {
           if (cancellable) { req.off('aborted', abortLocalSetup); res.off('close', localSetupClosed); }
         }
       }
+      if (pathname === '/api/remote-gpu' || pathname.startsWith('/api/remote-gpu/')) {
+        const result = await remoteGpuHTTP({manager:remoteGpu, pathname, method:req.method,
+          remote:req.headers['x-blackice-remote'] === '1', value:req.method === 'POST' ? await body(req, 15000) : undefined});
+        if (result) return json(res, result.status, result.body);
+      }
       if (pathname === '/api/providers/setup' || /^\/api\/providers\/setup\/jobs\/direct_[a-f0-9]{64}$/.test(pathname)) {
         const result = await providerSetupHTTP({
           directExecution, client: LOCAL_BROWSER_CLIENT, pathname, method: req.method,
@@ -1673,7 +1681,7 @@ export async function createHarnessServer(options = {}) {
         'browser.css','skills.css','runtime.css','workspaces/runtime.mjs','core/folder-tree.mjs',
         'workspaces/browser.mjs','workspaces/activity.mjs','workspaces/activity-overview.mjs','workspaces/activity-model.mjs','activity.css','workspaces/settings.mjs','workspaces/instruction-audit.mjs','instruction-audit.css','workspaces/settings-passwords.mjs','workspaces/settings-storage.mjs','workspaces/settings-context-cleanup.mjs','workspaces/settings-gemini-connector.mjs','workspaces/settings-claude-connector.mjs','workspaces/settings-mcp-apps.mjs','workspaces/settings-restart.mjs',
         'settings.css','settings-passwords.css','settings-identity.css','settings-providers.css',
-        'workspaces/settings-identity.mjs','workspaces/applications.mjs','workspaces/settings-subscriptions.mjs','workspaces/settings-local-models.mjs','workspaces/llama-launch-settings.mjs','workspaces/settings-providers.mjs','workspaces/settings-github.mjs','workspaces/native-write-recovery.mjs'];
+        'workspaces/settings-identity.mjs','workspaces/applications.mjs','workspaces/settings-subscriptions.mjs','workspaces/settings-local-models.mjs','workspaces/settings-remote-gpu.mjs','workspaces/llama-launch-settings.mjs','workspaces/settings-providers.mjs','workspaces/settings-github.mjs','workspaces/native-write-recovery.mjs'];
       for (const file of nextFiles) files['/next/' + file] = 'next/' + file;
       files['/next'] = 'next/index.html'; files['/next/'] = 'next/index.html';
       files['/browser-personal-address.mjs'] = 'browser-personal-address.mjs';
@@ -1799,6 +1807,8 @@ export async function createHarnessServer(options = {}) {
         await cleanup(() => attachments.close());
         await cleanup(() => browser.close());
         await cleanup(() => localModelProfile.close());
+        // Stopped before the provider store closes; a runtime left running keeps billing.
+        await cleanup(() => remoteGpu.close?.());
         await cleanup(() => runtime.close?.());
         await cleanup(() => localModels.close?.());
         for (const res of clients) await cleanup(() => res.end());
