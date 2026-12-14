@@ -10,6 +10,7 @@ This file lists Windows releases. Published installers and release evidence are 
 - **Idle turns**: Repeated turns that call no tools are spaced further apart. When such a turn only asks you for something, the Goal waits 15 minutes; your reply continues it at once.
 - **OpenRouter free models**: A momentary rate limit or gateway error is retried up to three times within the turn. Daily-quota rejections and waits over 30 seconds are not retried.
 - **Cut emoji**: Requests to API providers are sent as well-formed text even when a shortened result split an emoji.
+- **Task state saves**: A save that Windows briefly blocks is retried instead of failing.
 - **Profile backup**: The Windows account check no longer picks up another program named `whoami` from PATH.
 
 ## BLACKICE 2.40.169 - Claude Code account, keep-awake, Goal notifications, and a quit that finishes
