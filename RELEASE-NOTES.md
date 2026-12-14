@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.174 - Tools work across model APIs
+
+- **Portable tool definitions**: Every API provider that speaks the Chat Completions or Anthropic protocol now receives tool definitions without `oneOf`, `anyOf`, `allOf` or `not`, which Anthropic and some compatible endpoints reject. Alternatives are merged into one set of fields and what each action requires is written in the description. BLACKICE still validates every call against the full definition. This replaces the Muse-only adjustment in 2.40.173.
+
 ## BLACKICE 2.40.173 - Muse Ember can use Google's endpoint
 
 - **Muse Ember tools**: Google's OpenRouter endpoint for Meta's Muse models rejected every request that carried BLACKICE's tools, so only Meta's own endpoint could answer. Tool schemas are now sent to these models in a form both accept.
