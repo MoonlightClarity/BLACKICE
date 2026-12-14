@@ -201,7 +201,7 @@ async function collect(contents, label, expectedRoles) {
       assert.equal(typeof record.conditional, 'boolean');
       assert.ok(record.capabilities && typeof record.capabilities === 'object');
       assert.equal(typeof record.capabilities.conditionalGet, 'boolean');
-      for (const method of Object.values(record.explicit)) { assert.equal(method.type, 'function'); assert.match(method.source, /\[native code\]/); assert.equal(method.prototypeMatch, true); assert.equal(method.own, false); }
+      for (const [name, method] of Object.entries(record.explicit)) { assert.equal(method.type, 'function'); if (name === 'create') assert.match(method.source, /\[native code\]/); assert.equal(method.prototypeMatch, true); assert.equal(method.own, false); }
     });
   }
   return pages;
@@ -211,7 +211,9 @@ function compare(pages, references, label) {
     const id = `${label}/${page.role}/${record.role}`, native = references.find(item => item.role === page.role)?.records.find(item => item.role === record.role);
     verify(`${id}: native explicit get/create and other capability fields preserved`, () => {
       assert.ok(native, 'Matching unmodified reference context is required');
-      assert.deepEqual(record.explicit, native.explicit);
+      assert.deepEqual(record.explicit.create, native.explicit.create);
+      // get forwards everything but conditional requests, so only its shape matches the native one.
+      assert.deepEqual(record.explicit.get.descriptor, native.explicit.get.descriptor);
       const withoutConditionalGet = value => Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'conditionalGet'));
       assert.deepEqual(withoutConditionalGet(record.capabilities), withoutConditionalGet(native.capabilities));
       assert.deepEqual(Object.keys(record.capabilities).sort(), Object.keys(native.capabilities).sort());

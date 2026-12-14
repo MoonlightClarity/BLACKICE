@@ -1,7 +1,28 @@
 // Electron does not provide the conditional passkey autofill surface advertised
-// by Chromium. Correct only that capability; explicit WebAuthn remains native.
+// by Chromium. Report that, and keep a page that asks for it anyway from opening
+// the system's passkey window; explicit WebAuthn remains native.
 // This page-world compatibility script exposes no application or Node APIs.
 (function installConditionalPasskeyCapabilities() {
+  // A conditional request never shows a window of its own: it waits for the page's
+  // autofill, which does not exist here, until the page withdraws it.
+  const container = globalThis.CredentialsContainer?.prototype;
+  const get = container && Object.getOwnPropertyDescriptor(container, 'get');
+  if (typeof get?.value === 'function') {
+    const nativeGet = get.value;
+    const replacement = {
+      get(...args) {
+        const options = args[0];
+        if (options?.mediation !== 'conditional' || !options.publicKey) return Reflect.apply(nativeGet, this, args);
+        return new Promise((_, reject) => {
+          const signal = options.signal;
+          if (signal?.aborted) reject(signal.reason);
+          else signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      },
+    };
+    Object.defineProperty(container, 'get', { ...get, value: replacement.get });
+  }
+
   const credential = globalThis.PublicKeyCredential;
   if (typeof credential !== 'function') return;
 

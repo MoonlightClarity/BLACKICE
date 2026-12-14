@@ -26,7 +26,7 @@ function fixture() {
   return context;
 }
 
-test('the main-world correction disables only conditional get capability and retains explicit authentication methods', async () => {
+test('the main-world correction disables conditional get and retains explicit authentication', async () => {
   const context = fixture();
   install(context);
   assert.equal(await vm.runInContext('PublicKeyCredential.isConditionalMediationAvailable()', context), false);
@@ -35,11 +35,31 @@ test('the main-world correction disables only conditional get capability and ret
   assert.deepEqual(plain(capabilities), { conditionalGet: false, conditionalCreate: true, userVerifyingPlatformAuthenticator: true, hybridTransport: false, extension: 'preserved' });
   assert.equal(vm.runInContext('capabilityCalls', context), 1);
   assert.equal(vm.runInContext('originalCapabilities.conditionalGet', context), true, 'Do not mutate the native capability record.');
-  assert.equal(vm.runInContext('CredentialsContainer.prototype.get === originals.get && CredentialsContainer.prototype.create === originals.create && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === originals.platform', context), true);
+  assert.equal(vm.runInContext('CredentialsContainer.prototype.create === originals.create && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === originals.platform', context), true);
   const options = { publicKey: { challenge: 'owned-unit-fixture' }, mediation: 'required' };
   context.options = options;
   assert.equal(vm.runInContext('navigator.credentials.get(options)', context), options);
   assert.equal(vm.runInContext('navigator.credentials.create(options)', context), options);
+});
+
+test('a page asking for conditional passkeys anyway is kept waiting instead of opening a system window', async () => {
+  const context = fixture();
+  vm.runInContext("let nativeGets = 0; CredentialsContainer.prototype.get = function get() { nativeGets++; return 'native'; };", context);
+  install(context);
+  vm.runInContext(`
+    const listeners = [];
+    const signal = { aborted: false, reason: 'withdrawn', addEventListener: (name, listener) => listeners.push(listener) };
+    let outcome = 'pending';
+    navigator.credentials.get({ publicKey: {}, mediation: 'conditional', signal }).then(() => { outcome = 'resolved'; }, reason => { outcome = reason; });
+  `, context);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(vm.runInContext('outcome', context), 'pending');
+  assert.equal(vm.runInContext('nativeGets', context), 0);
+  vm.runInContext('listeners.forEach(listener => listener())', context);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(vm.runInContext('outcome', context), 'withdrawn');
+  assert.equal(vm.runInContext("navigator.credentials.get({ publicKey: {} })", context), 'native');
+  assert.equal(vm.runInContext("navigator.credentials.get({ password: true, mediation: 'conditional' })", context), 'native');
 });
 
 test('capability forwarding preserves receiver, arguments, and native failures', async () => {
