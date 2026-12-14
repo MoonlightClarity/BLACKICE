@@ -5,8 +5,9 @@ This file lists Windows releases. Published installers and release evidence are 
 ## BLACKICE 2.40.170 - Goal turns keep working, and free models ride out hiccups
 
 - **Fewer Goal turns**: An automatic Goal turn now recovers from one refused browser step after productive work, and does work its reply had postponed to a later turn.
+- **Goals with a turn limit**: Setting a turn limit no longer switches off continuing within a turn.
 - **Usage-limit notices**: An Antigravity usage-limit notice is now a rate limit, so the Goal waits (up to 15 minutes at a time) instead of starting a new turn every few seconds.
-- **Idle turns**: Repeated turns that call no tools are spaced further apart.
+- **Idle turns**: Repeated turns that call no tools are spaced further apart. When such a turn only asks you for something, the Goal waits 15 minutes; your reply continues it at once.
 - **OpenRouter free models**: A momentary rate limit or gateway error is retried up to three times within the turn. Daily-quota rejections and waits over 30 seconds are not retried.
 - **Cut emoji**: Requests to API providers are sent as well-formed text even when a shortened result split an emoji.
 - **Profile backup**: The Windows account check no longer picks up another program named `whoami` from PATH.

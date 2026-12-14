@@ -2911,3 +2911,25 @@ test('non-retryable PROVIDER_AUTH still stops after three repeated failures', as
   assert.equal(runtime.calls.length, 3);
   assert.equal((await goals.get(first.id)).repeatedFailures, 3);
 });
+
+test('a Goal that can only ask its owner again waits much longer before the next turn', async t => {
+  const scheduled = [];
+  const { engine, goals, conversations } = await fixture(t, async (_opts, n) => output(n));
+  goals.delay = 500;
+  goals.retryDelay = 30000;
+  goals.maxRetryDelay = 300000;
+  goals.schedule = (id, delay) => scheduled.push(delay);
+  const objective = 'Process every order.';
+  const run = engine.startRun({ workflow: graph(), input: { task: objective, goal: { objective } } });
+  await waitFor(() => goals.raw(run.id)?.lastSettledRunId === run.id);
+  scheduled.length = 0;
+  for (const [index, final] of ['Still waiting on you for the approval code.', 'Still waiting on you for the approval code.', 'Checked again.'].entries()) {
+    const settled = { id: 'ask-' + index, taskId: run.id, status: 'completed', settled: true,
+      goal: { ...engine.getRun(run.id).goal }, nodes: { agent: { output: final } } };
+    conversations.states[run.id].goal.currentRunId = settled.id;
+    await goals.settled(run.id, settled);
+  }
+  assert.equal(scheduled[0], 900000);
+  assert.equal(scheduled[1], 900000);
+  assert.ok(scheduled[2] <= 30000, 'an ordinary no-tool turn keeps the short backoff');
+});
