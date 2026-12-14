@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.176 - Read pages that keep changing underneath
+
+- **Page reads by address**: Reading or snapshotting a tab by its URL no longer fails just because the page loaded an embedded frame or rewrote its history without changing address. BLACKICE takes the observation once more. Reads that name a specific document are still held to it.
+
 ## BLACKICE 2.40.175 - Keep the part of a tool call that worked
 
 - **Partly applied calls**: A tool call that did some of its work no longer counts toward the repeated-failure limit that ends a turn. This covers batches where earlier steps succeeded, and Goal progress reports, which now save the report when only its item list is rejected.

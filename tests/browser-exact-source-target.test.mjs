@@ -96,3 +96,30 @@ for (const action of ['read','snapshot']) test(action+' never returns another do
   assert.equal(result.code,'BROWSER_READ_TARGET_CHANGED');
   assert.doesNotMatch(JSON.stringify(result),/OTHER_DOCUMENT_TEXT/);
 });
+
+for (const action of ['read','snapshot']) test(action+' observes again when only the revision of the same address moved',async t=>{
+  const f=fixture(t), selected=f.tabs[0], perform=f.driver.perform.bind(f.driver);
+  let attempts=0;
+  // An embedded frame finishes loading while the first observation is taken.
+  f.driver.perform=async args=>{
+    const page=await perform(args);
+    if(++attempts===1)selected.documentId=selected.tabId+':2';
+    return page;
+  };
+  const result=await f.call(action,{url:selected.url});
+  assert.equal(result.success,true);
+  assert.equal(JSON.parse(result.contentItems[0].text).documentId,selected.tabId+':2');
+  assert.equal(attempts,2);
+});
+
+test('a URL read that pins a document is never retried against a newer one',async t=>{
+  const f=fixture(t), selected=f.tabs[0], perform=f.driver.perform.bind(f.driver);
+  f.driver.perform=async args=>{
+    const page=await perform(args);
+    selected.documentId=selected.tabId+':2';
+    return page;
+  };
+  const result=await f.call('read',{url:selected.url,expectedDocumentId:selected.tabId+':1'});
+  assert.equal(result.code,'BROWSER_READ_TARGET_CHANGED');
+  assert.equal(f.calls.length,1);
+});
