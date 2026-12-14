@@ -30,6 +30,8 @@ Keep reasoning on with the uncensored build: its author measures more refusals w
 
 Rates and speeds were measured in December 2026. The first start on a T4 or A100 takes several minutes longer, because the GPU code is compiled on each new runtime.
 
+In the model picker the rented model has its own **Remote GPU** section, apart from local and API models. While it is stopped, choosing it opens these settings; nothing spends units until you press **Start**.
+
 You can also enter any GGUF model from Hugging Face under **Model and automatic stop**. For a split model, name its first file.
 
 BLACKICE stops the runtime when it closes, after 30 idle minutes, and when about 10 minutes of units remain. Without that last stop, a lower-tier GPU can carry on into the free tier without saying so; you can turn it off under **Model and automatic stop**.

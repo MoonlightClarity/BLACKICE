@@ -185,7 +185,7 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
   }
   async function openModelProvider(id){
     const preset=typeof id==='string'&&id.startsWith('preset:')?getProviderPreset(id.slice(7)):null;
-    if(destroyed||!active||id!=='local'&&(!preset||preset.hidden||preset.deprecated))return false;
+    if(destroyed||!active||id!=='local'&&id!=='remote-gpu'&&(!preset||preset.hidden||preset.deprecated))return false;
     await selectSection('models');
     if(active&&!destroyed&&section==='models')return panels.get('models')?.instance?.focusProvider?.(id);
     return false;

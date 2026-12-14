@@ -42,3 +42,5 @@
 .next-model-picker-section-title{box-sizing:border-box;min-height:36px;padding:8px 10px;cursor:pointer;list-style-position:inside;font:600 12px/1.5 var(--next-font,system-ui,sans-serif);color:#e0edf5;background:#122330;white-space:normal;overflow-wrap:anywhere}
 .next-model-picker-hidden:not([open])>.next-model-picker-empty-provider,.next-model-picker-setup:not([open])>.next-model-picker-group-models{display:none}
 .next-model-picker-empty-provider>.next-model-picker-provider-action{flex:none}
+
+.next-model-picker-cloud-title { display: block; padding: 6px 2px 0; opacity: .75; }

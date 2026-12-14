@@ -3,6 +3,8 @@ import { readyDisabledProvider, retiredAccountModel, retiredAccountProvider } fr
 import { PROVIDER_PRESETS, getProviderPreset } from '../../provider-catalog.mjs';
 
 const PAGE=80;
+// The rented GPU bills while it runs, so it is listed apart from connections and only started from its settings.
+const CLOUD='remote_gpu',CLOUD_SETUP='remote-gpu';
 const accountModelRoutes=new Map([
   ['google-account','/api/providers/gemini-account/models'],
   ['minimax-account','/api/providers/minimax-account/models'],
@@ -69,13 +71,15 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
   const options=()=>({...providerOptions(),query:search.value,hiddenModelProviders:hiddenProviders()});
   const localReason=model=>unavailable[model?.id==='default'?status.defaultModel:model?.id];
   const available=model=>Boolean(model)&&!localReason(model)&&model.disabled!==true&&model.available!==false;
-  const canEnable=model=>!localReason(model)&&!model?.historical&&typeof onEnableProvider==='function'&&Boolean(readyDisabledProvider(status,model?.id));
+  const isCloud=model=>String(model?.id||'').startsWith(CLOUD+'::');
+  const canEnable=model=>!isCloud(model)&&!localReason(model)&&!model?.historical&&typeof onEnableProvider==='function'&&Boolean(readyDisabledProvider(status,model?.id));
   const hasPreset=preset=>(status.providers||[]).some(provider=>{
     const saved=getProviderPreset(provider.preset);
     if(saved&&saved.id!=='compatible')return saved.id===preset.id;
     return Boolean(preset.baseUrl)&&provider.type===preset.type&&String(provider.baseUrl||'').replace(/\/+$/,'')===preset.baseUrl.replace(/\/+$/,'');
   });
   const setupProviders=()=>typeof onSetupProvider==='function'?[
+    ...(status.remoteGpu&&!hiddenProviders().includes(CLOUD)?[{id:CLOUD_SETUP,name:status.remoteGpu.model,cloud:true}]:[]),
     ...(status.localModelProfile?.available&&status.localModelProfile.offerSetup&&!hiddenProviders().includes(status.localModelProfile.providerId||'local_llamacpp')?[{id:'local',name:'MiniCPM for Local',localSetup:true}]:[]),
     ...PROVIDER_PRESETS.filter(preset=>!preset.hidden&&!preset.deprecated&&(preset.id==='compatible'||!hasPreset(preset)))
       .map(preset=>({id:'preset:'+preset.id,name:preset.name,requiresApiKey:preset.requiresApiKey,localEndpoint:/^http:\/\/127\.0\.0\.1(?::|\/)/.test(preset.baseUrl)})),
@@ -182,11 +186,12 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     setChildren(results);const filter=options(),entries=browseModels(selectable.filter(model=>!model.alias),filter),allGroups=groupModels(entries,{...providerOptions(),mode:'connection'});
     // A Local shortcut keeps its concrete provider identity and all ordinary
     // visibility, availability, activation and removal checks.
-    const local=entries.filter(model=>model.shortcut==='local'),groups=allGroups.map(group=>({...group,models:group.models.filter(model=>model.shortcut!=='local')})).filter(group=>group.models.length);
+    const cloud=entries.filter(isCloud);
+    const local=entries.filter(model=>model.shortcut==='local'),groups=allGroups.filter(group=>group.id!==CLOUD).map(group=>({...group,models:group.models.filter(model=>model.shortcut!=='local')})).filter(group=>group.models.length);
     const aliases=selectable.filter(model=>model.alias&&(model.id!=='codex'||!hiddenProviders().includes('codex'))&&(!search.value.trim()||`${model.label} ${model.id}`.toLowerCase().includes(search.value.trim().toLowerCase())));
     const shortcuts=[...aliases,...local];
     if(shortcuts.length){const defaults=create('div','next-model-picker-aliases');defaults.setAttribute('aria-label','Default model choices');for(const model of shortcuts)defaults.append(modelRow(model));results.append(defaults);}
-    const query=search.value.trim().toLowerCase().split(/\s+/).filter(Boolean),connections=setupProviders().filter(provider=>query.every(word=>(provider.name+' '+provider.id).toLowerCase().includes(word)));
+    const query=search.value.trim().toLowerCase().split(/\s+/).filter(Boolean),connections=setupProviders().filter(provider=>query.every(word=>(provider.name+' '+provider.id+(provider.cloud?' remote cloud gpu google colab':'')).toLowerCase().includes(word)));
     const setupRow=provider=>{
       const row=button('next-model-picker-option'),body=create('span','next-model-picker-option-body');row.dataset.modelSetupProvider=provider.id;row.disabled=Boolean(activating);
       const description=provider.localSetup?'Verified model setup':provider.localEndpoint?'Local model endpoint':provider.requiresApiKey?'API connection · API key required':'API connection';
@@ -194,7 +199,19 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
       row.setAttribute('aria-description',provider.localSetup?'Open local model settings without changing the selected model.':'Open API connection settings without changing the selected model.');
       row.addEventListener('click',event=>{event.preventDefault();return setupProvider(provider.id);});return row;
     };
-    const localSetups=connections.filter(provider=>provider.localSetup),apiSetups=connections.filter(provider=>!provider.localSetup);
+    const localSetups=connections.filter(provider=>provider.localSetup),apiSetups=connections.filter(provider=>!provider.localSetup&&!provider.cloud);
+    const cloudSetup=connections.find(provider=>provider.cloud),running=cloud.filter(available);
+    if(running.length||cloudSetup){
+      const section=create('div','next-model-picker-aliases next-model-picker-cloud');section.setAttribute('aria-label','Remote GPU');
+      section.append(create('small','next-model-picker-cloud-title','Remote GPU · Google Colab · uses compute units'));
+      if(running.length)for(const model of running)section.append(modelRow(model));
+      else{
+        const row=button('next-model-picker-option'),body=create('span','next-model-picker-option-body');row.dataset.modelSetupProvider=CLOUD_SETUP;row.disabled=Boolean(activating);
+        body.append(create('strong','',cloudSetup.name),create('small','',status.remoteGpu.running?'Starting or running · open its settings':'Not running · start it in Models settings'));row.append(body);
+        row.addEventListener('click',event=>{event.preventDefault();return setupProvider(CLOUD_SETUP);});section.append(row);
+      }
+      results.append(section);
+    }
     if(localSetups.length){const section=create('div','next-model-picker-aliases');section.setAttribute('aria-label','Local model setup');for(const provider of localSetups)section.append(setupRow(provider));results.append(section);}
     for(const group of groups){
       const details=create('details','next-model-picker-group'),caption=create('summary','next-model-picker-group-title'),name=create('span','',group.label),count=create('span','next-model-picker-count',`${group.models.length} model${group.models.length===1?'':'s'}`),body=create('div','next-model-picker-group-models');caption.dataset.modelProvider=group.id;caption.append(name,count);details.append(caption,body);details.dataset.modelProvider=group.id;if(api)caption.append(providerActions(group.id));
@@ -220,7 +237,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     if(api){
       const shown=new Set(groups.map(group=>group.id)),withModels=new Set(allGroups.map(group=>group.id));
       for(const provider of [{id:'codex',name:'Codex'},...(status.subscriptionProviders||[]),...(status.providers||[])]){
-        if(retiredAccountProvider(status,provider.id)||shown.has(provider.id)||hiddenProviders().includes(provider.id)||!query.every(word=>(providerLabel(provider.id)+' '+provider.id).toLowerCase().includes(word)))continue;
+        if(provider.id===CLOUD||retiredAccountProvider(status,provider.id)||shown.has(provider.id)||hiddenProviders().includes(provider.id)||!query.every(word=>(providerLabel(provider.id)+' '+provider.id).toLowerCase().includes(word)))continue;
         if(provider.id!=='codex'&&!canRefresh(provider.id)&&!withModels.has(provider.id))continue;
         shown.add(provider.id);const empty=create('div','next-model-picker-empty-provider');empty.append(create('span','',providerLabel(provider.id)),providerActions(provider.id));results.append(empty);
       }
@@ -279,7 +296,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
       refreshTrigger();
       const providerState=providerOptions().providers.map(provider=>[...pickerProviderFields.map(key=>provider[key]),(provider.models||[]).map(model=>model.id)]);
       const local=status.localModelProfile||{};
-      const next=JSON.stringify([models.map(model=>pickerModelFields.map(key=>model[key])),providerState,[local.available,local.offerSetup,local.providerId],hiddenProviders(),status.defaultModel,selected]);
+      const next=JSON.stringify([models.map(model=>pickerModelFields.map(key=>model[key])),providerState,[local.available,local.offerSetup,local.providerId],status.remoteGpu,hiddenProviders(),status.defaultModel,selected]);
       if(next!==signature){signature=next;if(opened)render();}
     },close,
     destroy(){if(destroyed)return;close({restoreFocus:false});destroyed=true;select.hidden=wasHidden;wrapper.remove();panel.remove();select.removeEventListener('change',onSelect);doc.removeEventListener('pointerdown',onOutside,true);doc.removeEventListener('focusin',onOutside,true);viewport?.removeEventListener?.('resize',position);},

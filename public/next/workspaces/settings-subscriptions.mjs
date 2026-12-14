@@ -165,6 +165,7 @@ export function createSubscriptionModelSettings(props, createProvider) {
     async focusProvider(id){
       if(destroyed||!active)return false;
       if(id==='local'){selectModelSection('local');return true;}
+      if(id==='remote-gpu'){selectModelSection('local');localMount.querySelector?.('#next-remote-gpu')?.scrollIntoView?.({block:'start'});return true;}
       const preset=typeof id==='string'&&id.startsWith('preset:')?getProviderPreset(id.slice(7)):null;
       if(!preset||preset.hidden||preset.deprecated)return false;
       selectModelSection('api');return providers.focusPreset(preset.id);
