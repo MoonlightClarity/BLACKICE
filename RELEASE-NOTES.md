@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.172 - A restored backup never starts a Goal
+
+- **Restore**: The record that continues a Goal after a restart is no longer carried in profile backups, so restoring a backup leaves that Goal interrupted.
+
 ## BLACKICE 2.40.171 - Goals carry on after a restart
 
 - **Restart**: Quitting or restarting BLACKICE during a Goal turn now continues that Goal at the next start. Paused, stopped, blocked and already-interrupted Goals stay as they were, and a Goal cut off by a crash still waits for you.

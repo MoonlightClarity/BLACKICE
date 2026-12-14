@@ -920,7 +920,7 @@ async function restartedMidTurn(t, between) {
     const goals2=await new ConversationGoals({engine:engine2,conversations:archive2,continuationDelayMs:10,autoStart:false}).init();
     return {runtime:runtime2,goals:goals2,conversations:archive2,close:async()=>{await goals2.close();await engine2.close();await archive2.close();}};
   };
-  return {first,open};
+  return {first,open,dataDir};
 }
 
 test('a restart continues the Goal whose turn it interrupted', async t => {
@@ -939,6 +939,14 @@ test('a restart leaves a paused Goal paused', async t => {
     assert.equal((await next.goals.get(first.id)).status,'paused');
     next.goals.start(); await new Promise(done=>setTimeout(done,40)); assert.equal(next.runtime.calls.length,0);
   } finally {await next.close();}
+});
+
+test('a restart record lost with a restored backup leaves the Goal interrupted', async t => {
+  const {first,open,dataDir}=await restartedMidTurn(t);
+  await rm(path.join(dataDir,'goal-restart.json'));
+  const next=await open();
+  try {assert.equal((await next.goals.get(first.id)).status,'interrupted');}
+  finally {await next.close();}
 });
 
 test('a Goal cut off without a clean shutdown stays interrupted', async t => {
