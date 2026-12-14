@@ -14,16 +14,22 @@ A paid Google AI plan (the one behind higher Antigravity limits) includes Colab 
 6. Choose a GPU and press **Start**.
 7. In Chat, pick the **Remote GPU** model. Press **Stop** when done.
 
-## GPUs
+## GPUs and models
 
-| GPU | VRAM |
-|---|---|
-| T4 | 16 GB |
-| L4 | 24 GB |
-| A100 | 40 GB |
-| H100 | 80 GB |
-| G4 | 96 GB |
+The default is **Qwen4 35B on an L4**. Change either beside **Start**; the card also lists every GPU with the hours your balance buys.
 
-A T4 costs about 1.3 units an hour. BLACKICE stops the runtime when it closes, after 30 idle minutes, and when about 10 minutes of units remain. Without that last stop, a lower-tier GPU can carry on into the free tier without saying so; you can turn it off under **Model and automatic stop**.
+| GPU | VRAM | Units an hour | Models run on it |
+|---|---|---|---|
+| T4 | 16 GB | 1.32 | Qwen3.5 9B, 30 tokens a second |
+| L4 | 24 GB | 2.73 | Qwen4 35B, 60 tokens a second; Qwen3.8 27B, 14 tokens a second |
+| A100 | 40 GB | not measured | not tested |
+| H100 | 80 GB | not measured | not tested |
+| G4 | 96 GB | not measured | not tested |
+
+Rates and speeds were measured in December 2026. The first start on a T4 takes several minutes longer, because the GPU code is compiled on each new runtime.
+
+You can also enter any GGUF model from Hugging Face under **Model and automatic stop**. For a split model, name its first file.
+
+BLACKICE stops the runtime when it closes, after 30 idle minutes, and when about 10 minutes of units remain. Without that last stop, a lower-tier GPU can carry on into the free tier without saying so; you can turn it off under **Model and automatic stop**.
 
 If a runtime cannot be stopped from BLACKICE, stop it in [Colab](https://colab.research.google.com) under **Runtime → Manage sessions**. Do not give other people access to your runtime.

@@ -62,6 +62,10 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
   signInBox.append(signInLink, label('Code from Google', code), finish);
 
   const gpu = node('select', '', 'next-field', 'next-remote-gpu-choice');
+  const model = node('select', '', 'next-field', 'next-remote-gpu-model');
+  const table = node('details', '', 'next-provider-advanced', 'next-remote-gpu-compatibility');
+  const rows = node('ul');
+  table.append(node('summary', 'GPUs, hours and compatible models'), rows);
   const repo = field('next-remote-gpu-repo'), file = field('next-remote-gpu-file');
   const context = field('next-remote-gpu-context', 'number'), idle = field('next-remote-gpu-idle', 'number'), reserve = field('next-remote-gpu-reserve', 'number');
   const guard = field('next-remote-gpu-stop-before-free', 'checkbox');
@@ -71,9 +75,9 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     label('Stop after this many idle minutes (0 = never)', idle), label('Stop before units run out, so it never continues on the free tier', guard), label('Minutes of units to keep in reserve', reserve));
   const start = button('Start', 'next-remote-gpu-start', 'next-primary');
   const stop = button('Stop', 'next-remote-gpu-stop');
-  const run = node('div', '', 'next-row'); run.append(label('GPU', gpu), start, stop);
+  const run = node('div', '', 'next-row'); run.append(label('GPU', gpu), label('Model', model), start, stop);
   const feedback = node('p', '', 'next-help', 'next-remote-gpu-feedback'); feedback.setAttribute('role', 'alert');
-  card.append(guide, status, install, signIn, signInBox, run, more, feedback);
+  card.append(guide, status, install, signIn, signInBox, run, table, more, feedback);
   mount.append(card);
 
   const fields = { gpu, modelRepo: repo, modelFile: file, contextLength: context, idleMinutes: idle, reserveMinutes: reserve };
@@ -92,21 +96,66 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     return `Stopped.${value.detail ? ` ${value.detail}` : ''}${units}`;
   }
 
+  const hours = (choice, balance) => choice.unitsPerHour
+    ? `${choice.unitsPerHour} units an hour${balance > 0 ? `, about ${Math.floor(balance / choice.unitsPerHour)} hours` : ''}`
+    : 'rate not measured';
+  const usable = (value, id) => (value.models || []).filter(item => item.minVramGB <= (value.gpus.find(choice => choice.id === id)?.vramGB || 0));
+  const chosen = value => (value.models || []).find(item => item.modelRepo === repo.value && item.modelFile === file.value);
+  function use(preset) {
+    repo.value = preset.modelRepo; file.value = preset.modelFile; context.value = String(preset.contextLength);
+    for (const key of ['modelRepo', 'modelFile', 'contextLength']) edited.add(key);
+  }
+  // Every compatible model is offered; one typed in by hand stays as "Your own model".
+  let offered = '';
+  function modelChoices(value) {
+    const list = usable(value, gpu.value), current = chosen(value);
+    const key = gpu.value + list.map(item => item.id).join() + (current ? '' : 'own');
+    if (key !== offered) {
+      offered = key; model.textContent = '';
+      for (const item of list) {
+        const speed = item.tested[gpu.value];
+        const option = node('option', `${item.name} · ${speed || 'not tested on this GPU'}`); option.setAttribute('value', item.id); model.append(option);
+      }
+      if (!current) { const option = node('option', 'Your own model'); option.setAttribute('value', 'own'); model.append(option); }
+    }
+    model.value = current?.id || 'own';
+  }
+  function compatibility(value) {
+    const balance = value.usage?.balance;
+    rows.textContent = '';
+    for (const choice of value.gpus) {
+      const names = usable(value, choice.id).map(item => `${item.name}${item.tested[choice.id] ? ` (tested, ${item.tested[choice.id]})` : ' (not tested)'}`);
+      rows.append(node('li', `${choice.id}, ${choice.vramGB} GB: ${hours(choice, balance)}. ${names.join('; ') || 'No listed model fits.'}`));
+    }
+  }
+  gpu.addEventListener('change', () => {
+    if (!snapshot) return;
+    const list = usable(snapshot, gpu.value), preset = list.find(item => item.tested[gpu.value]) || list[0];
+    if (preset) use(preset);
+    modelChoices(snapshot);
+  });
+  model.addEventListener('change', () => {
+    const preset = snapshot?.models?.find(item => item.id === model.value);
+    if (preset) use(preset);
+  });
+
   function draw(value) {
     snapshot = value;
     if (!gpu.children.length) for (const choice of value.gpus) {
-      const option = node('option', `${choice.id} · ${choice.vramGB} GB VRAM`); option.setAttribute('value', choice.id); gpu.append(option);
+      const option = node('option', `${choice.id} · ${choice.vramGB} GB`); option.setAttribute('value', choice.id); gpu.append(option);
     }
     for (const [key, control] of Object.entries(fields)) if (!edited.has(key)) control.value = String(value.settings[key]);
     if (!edited.has('stopBeforeFree')) guard.checked = value.settings.stopBeforeFree !== false;
     const working = ['installing', 'starting', 'stopping'].includes(value.state), live = value.state === 'running';
     status.textContent = describe(value);
+    modelChoices(value); compatibility(value);
     // A finished attempt's reason stays visible until the next action.
     feedback.textContent = value.error || '';
     install.hidden = value.installed; install.disabled = busy || working;
     signIn.hidden = !value.installed; signIn.disabled = busy || working || live;
     signIn.textContent = value.signedIn ? 'Sign in again' : 'Sign in';
     run.hidden = !value.installed; more.hidden = !value.installed;
+    model.disabled = working || live;
     start.disabled = busy || working || live || !value.signedIn;
     stop.disabled = busy || !(live || value.state === 'starting');
     for (const control of Object.values(fields)) control.disabled = working || live;

@@ -10,7 +10,7 @@ import { RemoteGpuManager, remoteGpuHTTP, validateSettings, remoteSetupScript, p
 test('settings accept listed GPUs and refuse shell text in model names', () => {
   assert.equal(validateSettings({ gpu: 'A100' }).gpu, 'A100');
   for (const bad of [{ gpu: 'K80' }, { modelRepo: "a/b'; rm -rf /" }, { modelFile: '../x.gguf' }, { modelFile: 'x.gguf$(id)' },
-    { modelFile: 'x-00001-of-00002.gguf' }, { contextLength: 10 }, { unknown: 1 }])
+    { modelFile: 'x-00002-of-00002.gguf' }, { contextLength: 10 }, { unknown: 1 }])
     assert.throws(() => validateSettings(bad), undefined, JSON.stringify(bad));
 });
 
@@ -18,7 +18,12 @@ test('the runtime script uses the GPU driver path and a port Colab leaves free',
   const script = remoteSetupScript(validateSettings());
   assert.match(script, /\/usr\/lib64-nvidia/);
   assert.match(script, /--port 8091/);
-  assert.match(script, /--alias 'qwen3\.5-9b-q4_k_m' -c 65536/);
+  assert.match(script, /--alias 'qwen4-35b-a3b-ud-iq4_xs' -c 65536/);
+  // Both halves of the split default are fetched, and it is started with what makes it fit 24 GB.
+  assert.match(script, /00001-of-00002\.gguf' &/); assert.match(script, /00002-of-00002\.gguf' &/);
+  assert.match(script, /-ot per_layer_token_embd=CPU -ctk q8_0 -ctv q8_0/);
+  const small = remoteSetupScript(validateSettings({ modelRepo: 'unsloth/Qwen3.5-9B-GGUF', modelFile: 'Qwen3.5-9B-Q4_K_M.gguf' }));
+  assert.doesNotMatch(small, /per_layer_token_embd/);
   assert.ok(script.indexOf('/completion') > script.indexOf('/health'), 'the GPU is warmed up once the server answers');
 });
 
@@ -68,7 +73,7 @@ test('start registers a connection and stop releases the runtime and disables it
   const provider = f.providers.get('remote_gpu');
   assert.equal(provider.enabled, true);
   assert.match(provider.baseUrl, /^http:\/\/127\.0\.0\.1:\d+\/v1$/);
-  assert.equal(f.calls.find(call => call[1] === 'new').at(-1), 'T4');
+  assert.equal(f.calls.find(call => call[1] === 'new').at(-1), 'L4');
   await assert.rejects(f.manager.configure({ gpu: 'L4' }), /Stop the remote GPU/);
   await f.manager.stop();
   assert.equal(f.manager.state, 'stopped');
