@@ -2,6 +2,15 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.170 - Goal turns keep working, and free models ride out hiccups
+
+- **Fewer Goal turns**: An automatic Goal turn now recovers from one refused browser step after productive work, and does work its reply had postponed to a later turn.
+- **Usage-limit notices**: An Antigravity usage-limit notice is now a rate limit, so the Goal waits (up to 15 minutes at a time) instead of starting a new turn every few seconds.
+- **Idle turns**: Repeated turns that call no tools are spaced further apart.
+- **OpenRouter free models**: A momentary rate limit or gateway error is retried up to three times within the turn. Daily-quota rejections and waits over 30 seconds are not retried.
+- **Cut emoji**: Requests to API providers are sent as well-formed text even when a shortened result split an emoji.
+- **Profile backup**: The Windows account check no longer picks up another program named `whoami` from PATH.
+
 ## BLACKICE 2.40.169 - Claude Code account, keep-awake, Goal notifications, and a quit that finishes
 
 - **Claude Code account**: Use a signed-in Claude Code installation as a model provider under Config, with BLACKICE tools. Sign in with `claude auth login`. Image attachments are not supported.

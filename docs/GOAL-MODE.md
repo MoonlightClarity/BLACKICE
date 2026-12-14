@@ -52,6 +52,10 @@ At the deadline, BLACKICE saves the goal as paused, requests cancellation of its
 
 If the computer sleeps, BLACKICE checks overdue deadlines when it wakes. It cannot execute work or cancel it while powered down.
 
+## How long a turn lasts
+
+An automatic goal keeps working inside one turn while it is getting new results. If a reply only postpones open work to a later turn, BLACKICE asks for that work in the same turn. A turn ends when the agent finishes or waits, needs you with nothing else to do, or stops producing new results.
+
 ## Set a turn limit
 
 The default is **unlimited**. A turn is one agent run, which can contain many tool calls and messages.
