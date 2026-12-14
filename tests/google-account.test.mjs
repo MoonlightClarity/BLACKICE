@@ -359,3 +359,12 @@ test('Antigravity recovers in-session when built-in tool rejection or pre-tool c
     err => /find_by_name/.test(err.message) && !/\(end_turn\)/.test(err.message),
   );
 });
+
+test('an exhausted Antigravity quota notice is a rate limit, not an answer', async () => {
+  const { accountLimitNotice } = await import('../lib/google-account-chat.mjs');
+  const limit = accountLimitNotice('[BLACKICE agent] ⚠ 5-hour third-party usage limit reached. Switch to Gemini models or wait for your limit to reset. Resets in 4h52m15s.');
+  assert.equal(limit.code, 'PROVIDER_RATE_LIMIT');
+  assert.match(limit.message, /Wait 17535 seconds before trying again\./);
+  assert.equal(accountLimitNotice('The report explains what happens when a usage limit reached state appears.'), null);
+  assert.equal(accountLimitNotice('⚠ Build finished with one warning.'), null);
+});

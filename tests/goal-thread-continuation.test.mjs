@@ -909,3 +909,39 @@ test('automatic objective sessions and deterministic non-browser errors continue
   assert.match(failRecovery.prompt, /COMMAND_FAILED/);
   assert.equal(controller.beforeFinal({ turnId: 'repeat-same-fail', output: 'Still exited 1.' }), null, 'unchanged repeated error stops cleanly');
 });
+
+const automaticSession = () => {
+  const f = fixture('objective');
+  f.run.goal.automatic = true;
+  f.run.goalDispatch = { conversationId: 't', goalId: 'g', generation: 2, epoch: 0 };
+  return f;
+};
+
+test('one refused browser step does not end a productive automatic turn', () => {
+  const refusal = () => observed('press', { tool: 'relay_browser', action: 'press', success: false,
+    actionDispatched: false, kind: 'recoverable_no_dispatch', code: 'BROWSER_REOBSERVE_REQUIRED' });
+  const productive = automaticSession(), controller = productive.bind();
+  productive.run.goalEvidence.push(observed('page'), refusal());
+  assert.match(controller.beforeFinal({ turnId: '1', output: 'Pressing Enter was refused.' }).prompt, /BROWSER_REOBSERVE_REQUIRED/);
+  productive.run.goalEvidence.push(refusal());
+  assert.equal(controller.beforeFinal({ turnId: '2', output: 'Refused again.' }), null, 'the same refusal without new results stops');
+  const idle = automaticSession(), idleController = idle.bind();
+  idle.run.goalEvidence.push(refusal());
+  assert.equal(idleController.beforeFinal({ turnId: '1', output: 'Refused.' }), null);
+});
+
+test('an automatic Goal does postponed work in the same turn instead of starting another', () => {
+  const f = automaticSession(), controller = f.bind();
+  const output = 'I need you to enter the emailed code for one application. Scanning other postings can proceed next turn.';
+  const decision = controller.beforeFinal({ turnId: '1', output });
+  assert.ok(decision?.isStillAdmitted());
+  assert.match(decision.prompt, /do that work now/);
+  assert.match(decision.prompt, /needs the owner as waiting/);
+  assert.equal(controller.beforeFinal({ turnId: '2', output }), null, 'a repeated deferral with no new results stops');
+  f.run.goalEvidence.push(observed('more'));
+  assert.equal(controller.beforeFinal({ turnId: '3', output })?.continue, true, 'new results allow another push');
+  for (const final of ['I need you to provide the code before anything else.', 'If nothing changes I will check next turn.']) {
+    const held = automaticSession();
+    assert.equal(held.bind().beforeFinal({ turnId: '1', output: final }), null, final);
+  }
+});
