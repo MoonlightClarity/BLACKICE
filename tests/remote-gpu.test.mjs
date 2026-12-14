@@ -20,7 +20,8 @@ test('the runtime script uses the GPU driver path and a port Colab leaves free',
   assert.match(script, /--port 8091/);
   assert.match(script, /--alias 'qwen4-35b-a3b-ud-iq4_xs' -c 65536/);
   // Both halves of the split default are fetched, and it is started with what makes it fit 24 GB.
-  assert.match(script, /00001-of-00002\.gguf' &/); assert.match(script, /00002-of-00002\.gguf' &/);
+  assert.match(script, /allow_patterns=\['[^']*00001-of-00002\.gguf', '[^']*00002-of-00002\.gguf'\]/);
+  assert.match(script, /-m '\/content\/model\/UD-IQ4_XS\/[^']*00001-of-00002\.gguf'/);
   assert.match(script, /-ot per_layer_token_embd=CPU -ctk q8_0 -ctv q8_0/);
   const small = remoteSetupScript(validateSettings({ modelRepo: 'unsloth/Qwen3.5-9B-GGUF', modelFile: 'Qwen3.5-9B-Q4_K_M.gguf' }));
   assert.doesNotMatch(small, /per_layer_token_embd/);
