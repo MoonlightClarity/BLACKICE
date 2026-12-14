@@ -51,7 +51,7 @@ test('same synthetic handoff separates actual evidence, skill delivery, and call
           let pdf,docx;
           if (inline) [pdf,docx] = fixture.inlinePrompt.split(/\n(?:PDF|DOCX):\n/).slice(1);
           else {
-            const found = await call('relay_find_files',{query:'Orchard handoff',path:cwd});
+            const found = await call('relay_find_files',{query:'Orchard handoff',path:cwd,timeoutMs:10000});
             const matches = found.matches.map(row => row.path);
             assert.deepEqual([...matches].sort(),Object.values(targets).sort());
             events.push({op:'files.find',success:true,matches});

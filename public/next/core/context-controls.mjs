@@ -67,6 +67,18 @@ export function contextBudgetPreview(options={},info={}){
     estimated:!!(window&&info.percent),capped:!!(window&&requested>window)};
 }
 
+// The server's defaults (lib/context.mjs), shown so the summary point is never silent.
+export const DEFAULT_SUMMARY_TOKENS=160_000,UNKNOWN_CAPACITY_SUMMARY_TOKENS=96_000;
+const summaryPresets=[64_000,128_000,256_000,512_000];
+/** Choices for when older history is summarized. Blank keeps the default. */
+export function summaryPointChoices(inputBudget){
+  const near=inputBudget?Math.floor(inputBudget*.8):null;
+  const standard=near?Math.min(near,DEFAULT_SUMMARY_TOKENS):UNKNOWN_CAPACITY_SUMMARY_TOKENS;
+  const choices=[{value:'',label:tokens(standard)+' tokens (default)'}];
+  for(const size of summaryPresets)if(!inputBudget||size<=inputBudget)choices.push({value:String(size),label:tokens(size)+' tokens'});
+  if(near&&near>standard&&!summaryPresets.includes(near))choices.push({value:String(near),label:tokens(near)+' tokens (near the model limit)'});
+  return choices;
+}
 function contextInputBudget(options,info){
   if(info.automaticOnly)return null;
   const usable=contextBudgetPreview(options,info).usable;
@@ -195,7 +207,7 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
   mount.dataset.contextMode=calculatedOnly?'model-derived':'editable';
   mount.innerHTML=[
     calculatedOnly&&defaults?'<p class="next-help">Context budgets and automatic compression follow the selected model’s capacity. No token settings are needed.</p>':'',
-    defaults?'':'<div class="next-context-meter" id="'+id+'-meter"><meter id="'+id+'-gauge" min="0" max="1" value="0" aria-hidden="true" hidden></meter><span id="'+id+'-usage"></span><span id="'+id+'-meter-budget"></span><span id="'+id+'-meter-compression" class="next-context-meter-compression" role="status" hidden></span></div>',
+    defaults?'':'<div class="next-context-meter" id="'+id+'-meter"><meter id="'+id+'-gauge" min="0" max="1" value="0" aria-hidden="true" hidden></meter><span id="'+id+'-usage"></span><span id="'+id+'-meter-budget"></span><span id="'+id+'-meter-compression" class="next-context-meter-compression" role="status" hidden></span><label id="'+id+'-meter-summary-point" class="next-context-meter-point" hidden>Summarize at <select id="'+id+'-meter-point"></select></label><span id="'+id+'-meter-last" hidden></span></div>',
     '<div class="next-context-heading" id="'+id+'-heading"><button type="button" id="'+id+'-toggle" aria-expanded="false" aria-controls="'+id+'-body">Context settings</button>',
     '<span id="'+id+'-summary" class="next-help"></span>',
     '</div><div id="'+id+'-body" class="next-context-body" hidden>',
@@ -218,7 +230,7 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
     '</div>',
   ].join('');
   const $=suffix=>mount.querySelector('#'+id+'-'+suffix);
-  const f={meter:$('meter'),gauge:$('gauge'),usage:$('usage'),meterBudget:$('meter-budget'),meterCompression:$('meter-compression'),budgetControls:$('budget-controls'),apiOptions:$('api-options'),autoRow:$('auto-row'),nativeReset:$('native-reset'),heading:$('heading'),toggle:$('toggle'),body:$('body'),summary:$('summary'),compressNow:$('compress-now'),stop:$('stop'),preset:$('preset'),window:$('window'),windowLabel:$('window-label'),capacity:$('capacity'),budgetNote:$('budget-note'),auto:$('auto'),autoLabel:$('auto-label'),autoHelp:$('auto-help'),triggerLabel:$('trigger-label'),triggerHelp:$('trigger-help'),recentLabel:$('recent-label'),trigger:$('trigger'),recent:$('recent'),advanced:$('advanced'),reserve:$('reserve'),headroom:$('headroom'),saved:$('saved'),warnings:$('warnings'),feedback:$('feedback'),result:$('result')};
+  const f={meter:$('meter'),gauge:$('gauge'),usage:$('usage'),meterBudget:$('meter-budget'),meterCompression:$('meter-compression'),pointLabel:$('meter-summary-point'),point:$('meter-point'),meterLast:$('meter-last'),budgetControls:$('budget-controls'),apiOptions:$('api-options'),autoRow:$('auto-row'),nativeReset:$('native-reset'),heading:$('heading'),toggle:$('toggle'),body:$('body'),summary:$('summary'),compressNow:$('compress-now'),stop:$('stop'),preset:$('preset'),window:$('window'),windowLabel:$('window-label'),capacity:$('capacity'),budgetNote:$('budget-note'),auto:$('auto'),autoLabel:$('auto-label'),autoHelp:$('auto-help'),triggerLabel:$('trigger-label'),triggerHelp:$('trigger-help'),recentLabel:$('recent-label'),trigger:$('trigger'),recent:$('recent'),advanced:$('advanced'),reserve:$('reserve'),headroom:$('headroom'),saved:$('saved'),warnings:$('warnings'),feedback:$('feedback'),result:$('result')};
   // Most Chat models use the picker or their native context manager. When
   // an API endpoint has no verified context capacity, expose the existing
   // custom-window editor instead of trapping the user at the 192k fallback.
@@ -251,7 +263,13 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
   const draft=()=>{
     // Standard Chat and Runtime Settings never inherit obsolete manual token
     // overrides. Named native Long Context choices remain model-derived.
-    if(calculatedOnly)return {preset:f.preset.value==='extended'?'extended':'model',windowTokens:null,autoCompact:true};
+    if(calculatedOnly){
+      const value={preset:f.preset.value==='extended'?'extended':'model',windowTokens:null,autoCompact:true};
+      // Only a preset that fits this model counts; hidden manual overrides from older versions do not.
+      const chosen=!defaults&&offeredSummaryPoint(value);
+      if(chosen)value.compactAtTokens=chosen;
+      return value;
+    }
     const value={...base,preset:f.preset.value,windowTokens:f.preset.value==='custom'?(f.window.value.trim()?Number(f.window.value):null):null,autoCompact:automaticCompaction||f.auto.checked};
     for(const [element,key]of [[f.trigger,'compactAtTokens'],[f.recent,'keepRecentTokens'],[f.reserve,'outputReserveTokens'],[f.headroom,'headroomTokens']]){
       const text=element.value.trim();
@@ -259,6 +277,10 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
       else delete value[key];
     }
     return contextOptions(value);
+  };
+  const offeredSummaryPoint=value=>{
+    const wanted=f.trigger.value;
+    return wanted&&summaryPointChoices(contextInputBudget({...value,compactAtTokens:undefined},info)).some(choice=>choice.value===wanted)?Number(wanted):null;
   };
   const canEditUnverifiedWindow=()=>!info.native&&!info.automaticOnly&&
     (!info.defaultWindow||!['provider-reported','runtime-reported'].includes(info.source)||draft().preset==='custom');
@@ -323,6 +345,22 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
       f.meterCompression.hidden=!compressionFeedback;
       f.meterCompression.dataset.error=String(compression==='failed');
       f.meterCompression.title=compressionFeedback?reason:'';
+      if(f.point){
+        const hidden=info.automaticOnly===true||!target&&!info.defaultWindow;
+        f.pointLabel.hidden=hidden;
+        if(!hidden){
+          const chosen=offeredSummaryPoint(value);
+          const choices=summaryPointChoices(contextInputBudget({...value,compactAtTokens:undefined},info));
+          const markup=choices.map(choice=>'<option value="'+choice.value+'">'+choice.label+'</option>').join('');
+          if(f.point.dataset.choices!==markup){f.point.innerHTML=markup;f.point.dataset.choices=markup;}
+          f.point.value=chosen?String(chosen):'';
+          f.point.disabled=snapshot.readonly===true||snapshot.loading===true;
+        }
+        const previous=snapshot.lastCompaction||current.lastCompaction;
+        const before=positive(previous?.beforeTokens),after=positive(previous?.afterTokens);
+        f.meterLast.hidden=!(before&&after);
+        f.meterLast.textContent=before&&after?'Last summarized '+tokens(before)+' → '+tokens(after):'';
+      }
       if(compression==='failed'||compression==='skipped')parts.push((compression==='failed'?'Automatic compression failed':'Automatic compression skipped')+(reason?': '+reason:'.'));
       if(positive(current.nativeConfiguredWindowTokens))parts.push('Saved configured window: '+tokens(current.nativeConfiguredWindowTokens));
       if(positive(current.nativeObservedWindowTokens))parts.push('Runtime-reported usable window: '+tokens(current.nativeObservedWindowTokens));
@@ -361,10 +399,11 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
     f.toggle.setAttribute('aria-expanded',String(expanded));
     mount.dataset.expanded=String(expanded);mount.hidden=false;
   }
-  function load(value){base=contextOptions(calculatedOnly?{preset:!defaults&&value?.preset==='extended'?'extended':'model',autoCompact:true}:automaticCompaction?{...value,autoCompact:true}:value);f.preset.value=base.preset;f.window.value=base.preset==='custom'?String(base.windowTokens??''):'';f.auto.checked=base.autoCompact;f.trigger.value=String(base.compactAtTokens??'');f.recent.value=String(base.keepRecentTokens??'');f.reserve.value=String(base.outputReserveTokens??'');f.headroom.value=String(base.headroomTokens??'');f.advanced.open=base.outputReserveTokens!==undefined||base.headroomTokens!==undefined;dirty=false;revision++;draw();}
+  function load(value){base=contextOptions(calculatedOnly?{preset:!defaults&&value?.preset==='extended'?'extended':'model',autoCompact:true,...(!defaults&&value?.compactAtTokens?{compactAtTokens:value.compactAtTokens}:{})}:automaticCompaction?{...value,autoCompact:true}:value);f.preset.value=base.preset;f.window.value=base.preset==='custom'?String(base.windowTokens??''):'';f.auto.checked=base.autoCompact;f.trigger.value=String(base.compactAtTokens??'');f.recent.value=String(base.keepRecentTokens??'');f.reserve.value=String(base.outputReserveTokens??'');f.headroom.value=String(base.headroomTokens??'');f.advanced.open=base.outputReserveTokens!==undefined||base.headroomTokens!==undefined;dirty=false;revision++;draw();}
   function changed(){dirty=true;revision++;draw();persistDrafts();onChange(draft(),revision);}
   function setExpanded(value,{focus=false}={}){expanded=!calculatedOnly&&Boolean(value)&&(!meterOnly||defaults||canEditUnverifiedWindow());draw();if(focus&&expanded)(info.automaticOnly?(f.nativeReset.hidden?f.toggle:f.nativeReset):f.preset).focus();if(!expanded&&!defaults)onClose();}
   f.toggle.addEventListener('click',()=>setExpanded(!expanded));
+  f.point?.addEventListener('change',()=>{f.trigger.value=f.point.value;changed();});
   f.nativeReset.addEventListener('click',()=>{if(destroyed||!info.automaticOnly||f.nativeReset.hidden||f.nativeReset.disabled)return;load({});changed();});
   for(const input of [f.preset,f.auto])input.addEventListener('change',changed);
   for(const input of [f.window,f.trigger,f.recent,f.reserve,f.headroom])input.addEventListener('input',changed);

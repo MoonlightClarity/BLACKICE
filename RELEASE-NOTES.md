@@ -5,6 +5,10 @@ This file lists Windows releases. Published installers and release evidence are 
 ## BLACKICE 2.40.177 - Run a model on a Google Colab GPU
 
 - **Long runs**: The local history limit that ended long runs for good is gone. Older history moves to a file beside the conversation, and runs that already hit the limit can be resumed.
+- **Stuck tool calls warn instead of ending the run**: Repeated tool failures and malformed calls now send the model a warning and the run continues.
+- **Summary point in chat**: Chat shows a "Summarize at" menu with presets, the default preselected, and the size of the last summary.
+- **Long chats**: A "Long" or "Very long" tag appears beside the chat name.
+- **Smaller tab results**: Closing a tab no longer repeats a long list of every open tab into the conversation.
 - **Remote GPU**: Config → Models → Local models can start a Colab GPU, run a GGUF model on it and add it to Chat. You choose the GPU and see its VRAM; it stops when idle, when units run low, and when BLACKICE closes. A paid Google AI plan includes compute units. See [REMOTE-GPU.md](REMOTE-GPU.md).
 
 ## BLACKICE 2.40.176 - Read pages that keep changing underneath

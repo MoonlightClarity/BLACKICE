@@ -1078,3 +1078,25 @@ test('Antigravity shows Native automatic context before reporting runtime usage,
   assert.equal(f.calls.length,1);
   assert.equal(f.calls[0][0],'/api/runs/agy/compact');
 });
+
+test('Chat shows when history is summarized and offers presets for it',t=>{
+  const f=controls(t,{meterOnly:true,automaticCompaction:true,calculatedOnly:true});
+  f.control.select('saved-chat',{preset:'model'});
+  f.control.update({status:info(),model:'gpt-6-luna'});
+  assert.equal(f.$('#fixture-context-meter-summary-point').hidden,false);
+  assert.match(f.$('#fixture-context-meter-point').innerHTML,/\(default\)/);
+  assert.equal(f.control.read().compactAtTokens,undefined);
+  f.control.select('other-chat',{preset:'model',compactAtTokens:64000});
+  assert.equal(f.control.read().compactAtTokens,64000,'A chosen preset is kept with the conversation.');
+  f.control.update({lastCompaction:{beforeTokens:160273,afterTokens:107592}});
+  assert.equal(f.$('#fixture-context-meter-last').textContent,'Last summarized 160,273 → 107,592');
+});
+
+test('summary presets fit the model and default to what the server does',async()=>{
+  const {summaryPointChoices,DEFAULT_SUMMARY_TOKENS,UNKNOWN_CAPACITY_SUMMARY_TOKENS}=await import('../public/next/core/context-controls.mjs');
+  const server=await import('../lib/context.mjs');
+  assert.equal(DEFAULT_SUMMARY_TOKENS,server.DEFAULT_MODEL_AUTO_COMPACT_MAX_TOKENS);
+  assert.equal(UNKNOWN_CAPACITY_SUMMARY_TOKENS,server.UNRESOLVED_CAPACITY_COMPACT_AT_TOKENS);
+  assert.deepEqual(summaryPointChoices(1032192).map(choice=>choice.value),['','64000','128000','256000','512000','825753']);
+  assert.deepEqual(summaryPointChoices(100000).map(choice=>choice.value),['','64000']);
+});

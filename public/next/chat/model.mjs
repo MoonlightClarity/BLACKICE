@@ -358,6 +358,14 @@ export function conversationGoalStatus(goal,run) {
     interrupted:'Goal interrupted',budget_exhausted:'Goal turn limit reached'}[value.status];
 }
 
+/** A quiet label beside the chat name, never a warning: how often its history has been summarized. Turn counts mislead; a few long turns can be enormous. */
+export function chatLengthTag(runs=[]) {
+  const summaries=Math.max(0,...runs.flatMap(run=>Object.values(run?.nodes||{}).map(node=>Number(node?.contextStatus?.compactionCount)||0)));
+  if(summaries>=25)return 'Very long';
+  if(summaries>=5)return 'Long';
+  return '';
+}
+
 export function chatHeaderStatus(run,goal=run?.goal) {
   const goalStatus=conversationGoalStatus(goal,run);if(goalStatus)return goalStatus;
   if (!run) return 'Local workspace';

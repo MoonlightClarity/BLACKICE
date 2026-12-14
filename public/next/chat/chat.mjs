@@ -6,7 +6,7 @@ import { createChatFrame, paintIndex, paintIntroduction, paintHistory, paintMode
 import { createConversationFolderUI, placeNewConversation } from './folders.mjs';
 import { createGroupedModelPicker } from '../core/model-picker.mjs';
 import { enableProviderForModel } from '../../provider-availability.mjs';
-import { summaries, filterSummaries, conversationRuns, rootId, lastRunId, running, planningProgressForRun, CHAT_INDEX_BATCH, CHAT_MESSAGE_BATCH, messageLimitsAfterRefresh, conversationBucket, conversationActionState, conversationManagementTarget, resolveConversationSelection, resolveConversationPurgeSelection, selectionActionSupport, selectionOlderThanDays, mergeChatRunUpdate, applyChatSkillLoadEvent, mergeChatSkillLoadReceipts, applyChatPlanningModuleEvent, mergeChatPlanningModuleReceipts, chatHeaderStatus, projectConversationGoal, displayChatRequest, messagesOfRun } from './model.mjs';
+import { summaries, filterSummaries, conversationRuns, rootId, lastRunId, running, planningProgressForRun, CHAT_INDEX_BATCH, CHAT_MESSAGE_BATCH, messageLimitsAfterRefresh, conversationBucket, conversationActionState, conversationManagementTarget, resolveConversationSelection, resolveConversationPurgeSelection, selectionActionSupport, selectionOlderThanDays, mergeChatRunUpdate, applyChatSkillLoadEvent, mergeChatSkillLoadReceipts, applyChatPlanningModuleEvent, mergeChatPlanningModuleReceipts, chatHeaderStatus,chatLengthTag, projectConversationGoal, displayChatRequest, messagesOfRun } from './model.mjs';
 import { submitChat, replyState } from './send.mjs';
 import {createGoalControls,parseGoalCommand} from './goals.mjs';
 import { createConversationReader } from './reader-client.mjs';
@@ -191,6 +191,8 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     executionNotice.hidden=Boolean(item)||root()!=='new'||bucket!=='active'||state.options.planningExecutionMode!=='plan_only';
     enableAutomatic.disabled=busy||state.loading||state.attachmentsPending;
     view.title.textContent=item?.rootTitle||item?.title||(newFolderId?'New chat in '+(folderUI.folderNames().get(newFolderId)||'removed folder'):'New conversation · Unfiled');
+    const lengthTag=item?chatLengthTag(state.runs):'';
+    view.length.textContent=lengthTag;view.length.hidden=!lengthTag;
     view.browser.hidden = !item || bucket !== 'active' || typeof globalThis.window?.relayDesktop?.browserConversation !== 'function';
     view.browser.disabled = browserLaunching;
     view.goalCard.setAttribute('aria-label','Persistent Goal Mode');
