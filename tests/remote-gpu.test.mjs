@@ -18,12 +18,16 @@ test('the runtime script uses the GPU driver path and a port Colab leaves free',
   const script = remoteSetupScript(validateSettings());
   assert.match(script, /\/usr\/lib64-nvidia/);
   assert.match(script, /--port 8091/);
-  assert.match(script, /--alias 'qwen4-35b-a3b-abliterated-ud-iq4_xs' -c 65536/);
-  // Both halves of the split default are fetched, and it is started with what makes it fit 24 GB.
+  // The default is 6-bit at 272k, fetched in both halves, with a full-precision context cache.
+  assert.match(script, /--alias 'qwen4-35b-a3b-abliterated-ud-q6_k_xl' -c 278528/);
   assert.match(script, /allow_patterns=\['[^']*00001-of-00002\.gguf', '[^']*00002-of-00002\.gguf'\]/);
+  assert.match(script, /-m '\/content\/model\/UD-Q6_K_XL\/[^']*00001-of-00002\.gguf'/);
   assert.match(script, /--temp 1\.0 --top-p 0\.95 --top-k 20 --min-p 0/);
-  assert.match(script, /-m '\/content\/model\/UD-IQ4_XS\/[^']*00001-of-00002\.gguf'/);
-  assert.match(script, /-ot per_layer_token_embd=CPU -ctk q8_0 -ctv q8_0/);
+  assert.match(script, /-ot per_layer_token_embd=CPU/);
+  assert.doesNotMatch(script, /-ctk/);
+  // The 4-bit build needs an 8-bit context cache to fit 24 GB.
+  const four = remoteSetupScript(validateSettings({ modelFile: 'UD-IQ4_XS/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf', contextLength: 65536 }));
+  assert.match(four, /-ctk q8_0 -ctv q8_0/);
   const small = remoteSetupScript(validateSettings({ modelRepo: 'unsloth/Qwen3.5-9B-GGUF', modelFile: 'Qwen3.5-9B-Q4_K_M.gguf' }));
   assert.doesNotMatch(small, /per_layer_token_embd/);
   assert.ok(script.indexOf('/completion') > script.indexOf('/health'), 'the GPU is warmed up once the server answers');
@@ -75,8 +79,8 @@ test('start registers a connection and stop releases the runtime and disables it
   const provider = f.providers.get('remote_gpu');
   assert.equal(provider.enabled, true);
   assert.match(provider.baseUrl, /^http:\/\/127\.0\.0\.1:\d+\/v1$/);
-  assert.equal(f.calls.find(call => call[1] === 'new').at(-1), 'L4');
-  await assert.rejects(f.manager.configure({ gpu: 'L4' }), /Stop the remote GPU/);
+  assert.equal(f.calls.find(call => call[1] === 'new').at(-1), 'A100');
+  await assert.rejects(f.manager.configure({ gpu: 'T4' }), /Stop the remote GPU/);
   await f.manager.stop();
   assert.equal(f.manager.state, 'stopped');
   assert.equal(f.providers.get('remote_gpu').enabled, false);
