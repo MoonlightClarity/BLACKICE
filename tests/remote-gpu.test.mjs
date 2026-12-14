@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { access, mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { RemoteGpuManager, remoteGpuHTTP, validateSettings, remoteSetupScript, parseUsage, parseGpuLine, stopReason } from '../lib/remote-gpu.mjs';
@@ -124,4 +124,17 @@ test('a remote session cannot manage the GPU', async () => {
 test('a closed dialog stays hidden whatever layout classes it carries', async () => {
   const css = await (await import('node:fs/promises')).readFile(new URL('../public/next/base.css', import.meta.url), 'utf8');
   assert.match(css, /dialog:not\(\[open\]\)\{display:none!important\}/);
+});
+
+test('the tunnel never carries an old runtime host key into a new session', async () => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'relay-gpu-hosts-'));
+  const manager = new RemoteGpuManager({ dataDir, platform: 'win32', fetchImpl: async () => ({ ok: true }),
+    spawnImpl: () => Object.assign(new EventEmitter(), { stderr: new EventEmitter(), kill() {} }) });
+  await mkdir(manager.root, { recursive: true });
+  await writeFile(manager.knownHosts, 'colab ssh-ed25519 old-key\n');
+  await manager.openTunnel('next-session');
+  await assert.rejects(access(manager.knownHosts), 'the old key is gone');
+  const option = manager.sshArgs('next-session').find(arg => arg.startsWith('UserKnownHostsFile='));
+  assert.equal(option, `UserKnownHostsFile="${manager.knownHosts.replaceAll('\\', '/')}"`);
+  await rm(dataDir, { recursive: true, force: true });
 });
