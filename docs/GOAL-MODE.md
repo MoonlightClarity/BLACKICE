@@ -83,9 +83,9 @@ Other states explain why work is not currently advancing:
 | **Waiting** | BLACKICE waits for a known active run or a saved retry time, then continues without spending model turns just to poll. |
 | **Needs attention** | Three consecutive execution failures with the same recorded error can pause progress. Review the error, make the needed change, and turn the goal on again. |
 | A sign-in or other human step is needed | Complete the stated step, then resume. The agent should recheck the current state and continue from the first unfinished step. |
-| **Interrupted** after restart | Review the saved results, then resume. BLACKICE does not automatically repeat an action that may already have happened. |
+| **Interrupted** after restart | BLACKICE ended without quitting normally during a turn. Review the saved results, then resume. |
 
-A goal can recover automatically after an app restart when its previous run ended successfully at a known stopping point. A still-enabled goal with unfinished, failed, cancelled, or uncertain work instead becomes Interrupted; a missing wait dependency can have the same result. A valid saved completion report can also be recovered.
+Quitting or restarting BLACKICE during a Goal turn records that turn, and the next start continues that Goal; saved results are checked before an uncertain action is repeated. Goals that were paused, stopped, blocked, or already Interrupted do not start. A goal also recovers when its previous run ended successfully at a known stopping point. Other unfinished, failed, cancelled, or uncertain work, such as after a crash, becomes Interrupted; a missing wait dependency can have the same result. A valid saved completion report can also be recovered.
 
 Goals handle ongoing work. The old Cronjobs executor is retired; saved schedules and results are available under **Config → Storage & Data → Open saved schedule history**. Goals do not launch a closed app or recreate old calendar, interval, or webhook triggers. Use a new chat for unrelated work.
 

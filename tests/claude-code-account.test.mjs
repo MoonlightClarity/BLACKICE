@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { CLAUDE_ACCOUNT, claudeCodeCatalog, claudeCodePickerRows, claudeCodeThread, runClaudeCodeAgent } from '../lib/claude-code-account.mjs';
+import { CLAUDE_ACCOUNT, claudeCodeCatalog, claudeCodePickerRows, claudeCodeThread, claudeLimitError, runClaudeCodeAgent } from '../lib/claude-code-account.mjs';
 import { nativeThreadModel } from '../lib/native-accounts.mjs';
 
 const catalog = {source:'Claude Code', models:[{id:'sonnet', name:'Sonnet', effortOptions:['low','high']}]};
@@ -63,4 +63,13 @@ test('the Claude Code catalog needs sign-in and lists the CLI models', async () 
   const rows = claudeCodePickerRows(await claudeCodeCatalog({run}));
   assert.deepEqual(rows.map(row => [row.id, row.supportsReasoningSelection]),
     [[CLAUDE_ACCOUNT + '::sonnet', true], [CLAUDE_ACCOUNT + '::haiku', false]]);
+});
+
+test('a spent Claude plan limit is a rate limit that waits until the reset', () => {
+  const now = Date.parse('2026-12-14T01:10:00Z'); // 8:10pm in New York
+  const limit = claudeLimitError("You've hit your 5-hour limit \u00b7 resets 8:20pm (America/New_York) \u00b7 out of usage credits", now);
+  assert.equal(limit.code, 'PROVIDER_RATE_LIMIT');
+  assert.match(limit.message, /Wait 600 seconds before trying again\./);
+  assert.match(claudeLimitError("Prompt is too long \u00b7 automatic compaction failed: You've hit your weekly limit \u00b7 resets Dec 18, 3pm (America/New_York)", now).message, /Wait 900 seconds/);
+  assert.equal(claudeLimitError('API Error: 500 internal server error', now), null);
 });

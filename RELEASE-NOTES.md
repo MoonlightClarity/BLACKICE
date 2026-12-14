@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.171 - Goals carry on after a restart
+
+- **Restart**: Quitting or restarting BLACKICE during a Goal turn now continues that Goal at the next start. Paused, stopped, blocked and already-interrupted Goals stay as they were, and a Goal cut off by a crash still waits for you.
+- **Claude Code plan limits**: A spent plan limit is now a rate limit, so the Goal waits until the reset (up to 15 minutes at a time) instead of retrying as an outage.
+
 ## BLACKICE 2.40.170 - Goal turns keep working, and free models ride out hiccups
 
 - **Fewer Goal turns**: An automatic Goal turn now recovers from one refused browser step after productive work, and does work its reply had postponed to a later turn.

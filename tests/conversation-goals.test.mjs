@@ -905,18 +905,53 @@ for(const reviewRequired of [false,true])test('durable completion replay preserv
   finally {await goals2.close();await engine2.close();await archive2.close();}
 });
 
-test('an interrupted goal survives restart without replaying uncertain work', async t => {
+async function restartedMidTurn(t, between) {
   const {engine,goals,conversations,dataDir,cwd,runtime}=await fixture(t,async(options,n)=>{
     await report(options,'progress'); if(!options.signal.aborted)await new Promise(resolve=>options.signal.addEventListener('abort',resolve,{once:true})); return output(n);
   });
   const first=engine.startRun({workflow:graph(),input:{task:'Do work',goal:{objective:'Do work'}}});
-  await waitFor(()=>runtime.calls.length===1); await goals.close(); await engine.close(); await conversations.close();
-  const runtime2=new Runtime(async()=>{assert.fail('Interrupted work must not replay.');});
-  const engine2=await new HarnessEngine({runtime:runtime2,dataDir,defaultCwd:cwd}).init();
-  const archive2=await new ConversationArchive({dataDir,engine:engine2}).init();
-  const goals2=await new ConversationGoals({engine:engine2,conversations:archive2,continuationDelayMs:10}).init();
-  try {assert.equal((await goals2.get(first.id)).status,'interrupted');await new Promise(done=>setTimeout(done,40));assert.equal(runtime2.calls.length,0);}
-  finally {await goals2.close();await engine2.close();await archive2.close();}
+  await waitFor(()=>runtime.calls.length===1);
+  await between?.({goals,engine,first});
+  await goals.close(); await engine.close(); await conversations.close();
+  const open=async()=>{
+    const runtime2=new Runtime(async(options,n)=>{if(!options.signal.aborted)await new Promise(resolve=>options.signal.addEventListener('abort',resolve,{once:true}));return output(n);});
+    const engine2=await new HarnessEngine({runtime:runtime2,dataDir,defaultCwd:cwd}).init();
+    const archive2=await new ConversationArchive({dataDir,engine:engine2}).init();
+    const goals2=await new ConversationGoals({engine:engine2,conversations:archive2,continuationDelayMs:10,autoStart:false}).init();
+    return {runtime:runtime2,goals:goals2,conversations:archive2,close:async()=>{await goals2.close();await engine2.close();await archive2.close();}};
+  };
+  return {first,open};
+}
+
+test('a restart continues the Goal whose turn it interrupted', async t => {
+  const {first,open}=await restartedMidTurn(t);
+  const next=await open();
+  try {
+    assert.equal((await next.goals.get(first.id)).status,'active');
+    next.goals.start(); await waitFor(()=>next.runtime.calls.length===1);
+  } finally {await next.close();}
+});
+
+test('a restart leaves a paused Goal paused', async t => {
+  const {first,open}=await restartedMidTurn(t,({goals,first})=>goals.control(first.id,{action:'pause'}));
+  const next=await open();
+  try {
+    assert.equal((await next.goals.get(first.id)).status,'paused');
+    next.goals.start(); await new Promise(done=>setTimeout(done,40)); assert.equal(next.runtime.calls.length,0);
+  } finally {await next.close();}
+});
+
+test('a Goal cut off without a clean shutdown stays interrupted', async t => {
+  const {first,open}=await restartedMidTurn(t);
+  const crashed=await open();
+  // Drop the continued turn's record before closing, as a crash would.
+  crashed.goals.closed=true;
+  await crashed.close();
+  const next=await open();
+  try {
+    assert.equal((await next.goals.get(first.id)).status,'interrupted');
+    next.goals.start(); await new Promise(done=>setTimeout(done,40)); assert.equal(next.runtime.calls.length,0);
+  } finally {await next.close();}
 });
 
 test('dispatch storage errors produce a visible blocked reason instead of an idle active goal', async t => {
