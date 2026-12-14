@@ -470,25 +470,27 @@ test('Chat explains a rejected native variant on the saved selection and default
   assert.ok(apiRows.every(row=>!row.disabled&&!row.availabilityReason));
 });
 
-test('the rented GPU is listed apart, is visible while stopped and never starts or enables from the picker',async t=>{
+test('the rented GPU is an ordinary group, visible while stopped, and never starts or enables from the picker',async t=>{
   const opened=[],enabled=[],local=model('zeta::local'),cloud=model('remote_gpu::qwen',{available:false});
   const provider={id:'remote_gpu',name:'Remote GPU',enabled:false,credentialsReady:true,models:[{id:'qwen'}]};
   const f=fixture(t,{models:[local,cloud],selected:local.id,modelProviders:[provider,...providers],onSetupProvider:async id=>{opened.push(id);},onEnableProvider:async id=>{enabled.push(id);}});
   f.update({remoteGpu:{model:'Qwen4 35B Uncensored',gpu:'A100',running:false}});await f.open();
-  assert.equal(f.panel().querySelector('details[data-model-provider="remote_gpu"]'),null,'it is not one of the connection groups');
+  const group=f.panel().querySelector('details[data-model-provider="remote_gpu"]');
+  assert.equal(group.open,false,'collapsed like every other connection');
+  await f.expand('remote_gpu');
   assert.equal(f.panel().querySelector('[data-model-value="remote_gpu::qwen"]'),null,'a stopped runtime offers no stale model to enable');
   const row=f.panel().querySelector('[data-model-setup-provider="remote-gpu"]');
-  assert.match(row.textContent,/Qwen4 35B Uncensored.*Start or check it/);
+  assert.match(row.textContent,/Qwen4 35B Uncensored.*start or check it/);
   await row.dispatch('click',{},true);
   assert.deepEqual(opened,['remote-gpu']);assert.deepEqual(enabled,[]);assert.deepEqual(f.changes,[]);assert.equal(f.select.value,local.id);
 });
 
-test('a running rented GPU model is chosen from its own section',async t=>{
+test('a running rented GPU model is chosen from its group',async t=>{
   const local=model('zeta::local'),cloud=model('remote_gpu::qwen');
   const f=fixture(t,{models:[local,cloud],selected:local.id,modelProviders:[{id:'remote_gpu',name:'Remote GPU',enabled:true},...providers],onSetupProvider:async()=>{}});
-  f.update({remoteGpu:{model:'Qwen4 35B Uncensored',gpu:'A100',running:true}});await f.open();
+  f.update({remoteGpu:{model:'Qwen4 35B Uncensored',gpu:'A100',running:true}});await f.open();await f.expand('remote_gpu');
   const row=f.panel().querySelector('[data-model-value="remote_gpu::qwen"]');
-  assert.ok(row,'listed without opening a connection group');
+  assert.ok(row);
   await row.dispatch('click',{},true);
   assert.deepEqual(f.changes,['remote_gpu::qwen']);
 });

@@ -3,7 +3,7 @@ import { readyDisabledProvider, retiredAccountModel, retiredAccountProvider } fr
 import { PROVIDER_PRESETS, getProviderPreset } from '../../provider-catalog.mjs';
 
 const PAGE=80;
-// The rented GPU bills while it runs, so it is listed apart from connections and only started from its settings.
+// The rented GPU bills while it runs, so it is only ever started from its settings.
 const CLOUD='remote_gpu',CLOUD_SETUP='remote-gpu';
 const accountModelRoutes=new Map([
   ['google-account','/api/providers/gemini-account/models'],
@@ -38,7 +38,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
   const hiddenProviders=()=>Array.isArray(status.runtimeSettings?.hiddenModelProviders)?status.runtimeSettings.hiddenModelProviders.filter(id=>!retiredAccountProvider(status,id)):[];
   let pendingAction=false,actionMessage='',visibilityRevision=0;
   const visibilityKey=()=>JSON.stringify([...hiddenProviders()].sort());
-  const providerLabel=id=>id==='codex'?'Codex':providerOptions().providers.find(p=>p.id===id)?.name||id;
+  const providerLabel=id=>id===CLOUD?'Remote GPU':id==='codex'?'Codex':providerOptions().providers.find(p=>p.id===id)?.name||id;
   const accountModelRoute=id=>(status.providers||[]).some(provider=>provider.id===id)?undefined:accountModelRoutes.get(id);
   function refreshProvider(id){
     if(id==='codex')return api('/api/codex/models?refresh=true','GET',undefined,{deadlineMs:120000});
@@ -194,29 +194,22 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     const query=search.value.trim().toLowerCase().split(/\s+/).filter(Boolean),connections=setupProviders().filter(provider=>query.every(word=>(provider.name+' '+provider.id+(provider.cloud?' remote cloud gpu google colab':'')).toLowerCase().includes(word)));
     const setupRow=provider=>{
       const row=button('next-model-picker-option'),body=create('span','next-model-picker-option-body');row.dataset.modelSetupProvider=provider.id;row.disabled=Boolean(activating);
-      const description=provider.localSetup?'Verified model setup':provider.localEndpoint?'Local model endpoint':provider.requiresApiKey?'API connection · API key required':'API connection';
+      const description=provider.cloud?'Uses Colab units · start or check it in Models settings':provider.localSetup?'Verified model setup':provider.localEndpoint?'Local model endpoint':provider.requiresApiKey?'API connection · API key required':'API connection';
       body.append(create('strong','',`Set up ${provider.name}`),create('small','',description));row.append(body);
-      row.setAttribute('aria-description',provider.localSetup?'Open local model settings without changing the selected model.':'Open API connection settings without changing the selected model.');
+      if(provider.cloud)body.children[0].textContent=provider.name;
+      row.setAttribute('aria-description',provider.cloud?'Open remote GPU settings without changing the selected model.':provider.localSetup?'Open local model settings without changing the selected model.':'Open API connection settings without changing the selected model.');
       row.addEventListener('click',event=>{event.preventDefault();return setupProvider(provider.id);});return row;
     };
     const localSetups=connections.filter(provider=>provider.localSetup),apiSetups=connections.filter(provider=>!provider.localSetup&&!provider.cloud);
-    const cloudSetup=connections.find(provider=>provider.cloud),running=cloud.filter(available);
-    if(running.length||cloudSetup){
-      const section=create('div','next-model-picker-aliases next-model-picker-cloud');section.setAttribute('aria-label','Remote GPU');
-      section.append(create('small','next-model-picker-cloud-title','Remote GPU · Google Colab · uses compute units'));
-      if(running.length)for(const model of running)section.append(modelRow(model));
-      else{
-        const row=button('next-model-picker-option'),body=create('span','next-model-picker-option-body');row.dataset.modelSetupProvider=CLOUD_SETUP;row.disabled=Boolean(activating);
-        body.append(create('strong','',cloudSetup.name),create('small','','Start or check it in Models settings'));row.append(body);
-        row.addEventListener('click',event=>{event.preventDefault();return setupProvider(CLOUD_SETUP);});section.append(row);
-      }
-      results.append(section);
-    }
+    // A group like any other connection, in its alphabetical place, whether or not the GPU is running.
+    const cloudSetup=connections.find(provider=>provider.cloud),running=cloud.filter(available),listed=[...groups];
+    if(running.length||cloudSetup){const at=listed.findIndex(group=>group.label.localeCompare('Remote GPU')>0);listed.splice(at<0?listed.length:at,0,{id:CLOUD,label:'Remote GPU',models:running,setup:running.length?null:cloudSetup});}
     if(localSetups.length){const section=create('div','next-model-picker-aliases');section.setAttribute('aria-label','Local model setup');for(const provider of localSetups)section.append(setupRow(provider));results.append(section);}
-    for(const group of groups){
-      const details=create('details','next-model-picker-group'),caption=create('summary','next-model-picker-group-title'),name=create('span','',group.label),count=create('span','next-model-picker-count',`${group.models.length} model${group.models.length===1?'':'s'}`),body=create('div','next-model-picker-group-models');caption.dataset.modelProvider=group.id;caption.append(name,count);details.append(caption,body);details.dataset.modelProvider=group.id;if(api)caption.append(providerActions(group.id));
+    for(const group of listed){
+      const details=create('details','next-model-picker-group'),caption=create('summary','next-model-picker-group-title'),name=create('span','',group.label),count=create('span','next-model-picker-count',group.setup?'Off':`${group.models.length} model${group.models.length===1?'':'s'}`),body=create('div','next-model-picker-group-models');caption.dataset.modelProvider=group.id;caption.append(name,count);details.append(caption,body);details.dataset.modelProvider=group.id;if(api)caption.append(group.id===CLOUD?actionButton(CLOUD,'hide','Hide'):providerActions(group.id));
       const populate=()=>{
         setChildren(body);if(!details.open)return;const limit=limits.get(group.id)||PAGE;
+        if(group.setup)body.append(setupRow(group.setup));
         for(const model of group.models.slice(0,limit))body.append(modelRow(model));
         if(group.models.length>limit){
           const more=button('next-model-picker-more',`Show more (${group.models.length-limit} remaining)`);
@@ -235,7 +228,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
       details.open=expanded.has(group.id)?expanded.get(group.id):Boolean(search.value.trim());details.addEventListener('toggle',event=>{if(event.target!==details)return;expanded.set(group.id,details.open);populate();position();});results.append(details);populate();
     }
     if(api){
-      const shown=new Set(groups.map(group=>group.id)),withModels=new Set(allGroups.map(group=>group.id));
+      const shown=new Set(listed.map(group=>group.id)),withModels=new Set(allGroups.map(group=>group.id));
       for(const provider of [{id:'codex',name:'Codex'},...(status.subscriptionProviders||[]),...(status.providers||[])]){
         if(provider.id===CLOUD||retiredAccountProvider(status,provider.id)||shown.has(provider.id)||hiddenProviders().includes(provider.id)||!query.every(word=>(providerLabel(provider.id)+' '+provider.id).toLowerCase().includes(word)))continue;
         if(provider.id!=='codex'&&!canRefresh(provider.id)&&!withModels.has(provider.id))continue;
