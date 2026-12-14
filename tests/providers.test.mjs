@@ -1254,6 +1254,7 @@ test('a parsed OpenRouter upstream service rejection stays with its model and ne
     if (request.body.model === 'restricted:free') return json(response, { error: { message: 'Provider returned error', metadata: { provider_name: 'AtlasCloud', raw: JSON.stringify({ error: { code: 'upstream_unavailable', type: 'server_error', status: 503, message: `${payload} ${secret}`, request: request.body }, request: request.body }) } } }, 502);
     return json(response, { choices: [{ message: { role: 'assistant', content: 'Healthy sibling reply.' }, finish_reason: 'stop' }] });
   });
+  runtime.freeRetryDelays = [1, 1, 1];
   await runtime.saveProvider({ id: 'router-diagnostic', preset: 'openrouter', baseUrl, apiKey: secret, models: ['restricted:free', 'healthy:free'] });
   await assert.rejects(runtime.runAgent({ cwd, model: 'router-diagnostic::restricted:free', prompt: payload }), cause => cause.code === 'PROVIDER_SERVICE' && cause.httpStatus === 502 && cause.upstreamStatus === 503 && cause.upstreamCode === 'upstream_unavailable' && /HTTP 502/.test(cause.message) && !cause.message.includes(payload) && !cause.message.includes(secret));
   const provider = runtime.listProviders()[0], receipt = provider.modelChecks['restricted:free'].lastFailure;
@@ -1261,8 +1262,8 @@ test('a parsed OpenRouter upstream service rejection stays with its model and ne
   assert.equal((await runtime.runAgent({ cwd, model: 'router-diagnostic::healthy:free', prompt: 'Use the sibling explicitly.' })).output, 'Healthy sibling reply.');
   assert.equal(runtime.listProviders()[0].modelChecks['restricted:free'].lastFailure.code, 'PROVIDER_SERVICE');
   assert.ok(!JSON.stringify(runtime.status()).includes(payload)); assert.ok(!JSON.stringify(runtime.status()).includes(secret));
-  assert.equal(requests.length, 3);
-  assert.deepEqual(requests.map(request => request.body.model), ['restricted:free', 'restricted:free', 'healthy:free']);
+  assert.equal(requests.length, 5);
+  assert.deepEqual(requests.map(request => request.body.model), [...Array(4).fill('restricted:free'), 'healthy:free']);
   assert.deepEqual(requests[1].body, requests[0].body, 'recovery repeats the rejected request before the explicit sibling run');
 });
 
