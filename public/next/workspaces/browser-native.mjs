@@ -498,6 +498,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
       selectionRevision:options.newTab?.revision??selectionRevision,newTab:options.newTab||null};
     activeOperation=operation;pendingNavigation=navigation?operation:null;refreshSequence++;
     const closingSelected=action==='close'&&selected===tabId;
+    const closingURL=action==='close'?tabs.find(tab=>tab.tabId===tabId)?.url:null;
     const closeIntent=action==='close'?beginClosing([tabId]):null;
     busy=true;ui.status.dataset.error='false';render();
     try{
@@ -514,6 +515,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
 
       }else if(action==='navigate'&&addressDrafts.get(key)?.revision===submittedAddressRevision)addressDrafts.delete(key);
       if(closeIntent)settleClosing(closeIntent,[tabId]);
+      if(/^https?:/i.test(closingURL||'')){closedPages.push(closingURL);if(closedPages.length>25)closedPages.shift();}
       refreshSequence++;
       if(active){
         await refresh(action==='open'&&ownsSelection?{preferred:selected}:{});
@@ -597,8 +599,11 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     }catch(error){notice(error.message,true);}
   });
   ui.page.addEventListener('focus',()=>surface.focus());
+  // Addresses of pages closed here this session, newest last, for Ctrl+Shift+T.
+  const closedPages=[];
   function shortcut(kind){
     if(!active||mount.hidden)return;
+    if(kind==='reopen-tab'){if(!busy&&closedPages.length)void operate('open',{url:closedPages.pop()});return;}
     if(personal.shortcut(kind))return;
     if(kind==='address'){ui.url.focus({preventScroll:true});ui.url.select();}
     if(kind==='new-tab')ui.newTab.click();
@@ -626,6 +631,9 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     if((event.ctrlKey||event.metaKey)&&!event.altKey&&personal.enabled){
       const key=event.key.toLowerCase(),kind=key==='+'||key==='='?'zoom-in':key==='-'?'zoom-out':key==='0'?'zoom-reset':!event.shiftKey?{f:'find',d:'bookmark',j:'downloads'}[key]:null;
       if(kind&&!inDialog){event.preventDefault();shortcut(kind);return;}
+    }
+    if((event.ctrlKey||event.metaKey)&&event.shiftKey&&!event.altKey&&event.key.toLowerCase()==='t'){
+      if(!inDialog){event.preventDefault();shortcut('reopen-tab');}return;
     }
     if((!event.ctrlKey&&!event.metaKey)||event.altKey||event.shiftKey)return;
     const key=event.key.toLowerCase();
