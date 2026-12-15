@@ -304,3 +304,9 @@ test('a dropped setup connection is retried once on the same machine', async t =
   assert.equal(f.manager.state, 'running'); assert.equal(setups, 2);
   assert.equal(f.calls.filter(call => call[1] === 'new').length, 1);
 });
+
+test('a busy GPU is explained plainly', async t => {
+  const f = await fixture(t, { respond: args => args[0] === 'new' ? new Error('[colab] Backend returned HTTP 503 while allocating A100. If this is a newly entitled account, open the site.') : undefined });
+  await f.manager.start(); await f.manager.operation?.done;
+  assert.equal(f.manager.error, 'Colab did not provide the A100. It may be busy: try again, or choose another GPU. No units were used.');
+});
