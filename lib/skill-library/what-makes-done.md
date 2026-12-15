@@ -46,15 +46,11 @@ For an email verification code or confirmation link, start a **minimum 90-second
 - Missing nonessential details and preferences are not automatic exclusions. A hard requirement imposed by the user remains distinct from a counterparty preference or screening question; record whether it was satisfied.
 - A failed candidate closes that candidate, not the whole search. Continue to the next promising source or item while useful work remains.
 
-## When Directory is active
+## Evidence
 
-Use the attached Directory tool's current schema and returned state. Record each requested result as an observable check, such as “the export contains the January sheet.”
+Record each requested result as an observable check, such as “the export contains the January sheet.”
 
-Record the current working route and reasons for replacing it in Directory, preserving earlier results.
-
-Record each observation with the actual supporting receipt when the tool accepts it. “Not established” is different from “confirmed failure.” A successful receipt must support the specific claim; a child's status or a worker's “done” message does not replace the original result. Leave the final chat reply outside the action outline; requested file delivery or sending remains work.
-
-Do not copy Directory action names or argument fields from old examples or source files. The current attached tool definition determines how to call it.
+Check each result against the actual supporting receipt. “Not established” is different from “confirmed failure.” A successful receipt must support the specific claim; a child's status or a worker's “done” message does not replace the original result. Requested file delivery or sending remains work.
 
 ## Effects that may already have happened
 
