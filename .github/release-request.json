@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.194",
+  "version": "2.40.195",
   "publish": true,
-  "appFingerprint": "e4ce89f1c839d6684d257da66f0efc2170a7dfa6750a479f96d50e3196f2e174",
-  "sourceTestReceipt": "verification/windows-2.40.194.json",
+  "appFingerprint": "bfa43bcba8239756fd639972eda1eca4c83d86105eb08f70ef637bd381f58ad7",
+  "sourceTestReceipt": "verification/windows-2.40.195.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.194",
-    "reviewedAppFingerprint": "e4ce89f1c839d6684d257da66f0efc2170a7dfa6750a479f96d50e3196f2e174",
+    "reviewedVersion": "2.40.195",
+    "reviewedAppFingerprint": "bfa43bcba8239756fd639972eda1eca4c83d86105eb08f70ef637bd381f58ad7",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.194 lets the browser fill date, time, date-and-time and week fields."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.195 stops the live reply preview from freezing the chat while a reply streams."
   }
 }
