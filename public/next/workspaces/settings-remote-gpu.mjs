@@ -107,6 +107,7 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     const units = value.usage ? ` ${value.usage.balance.toFixed(2)} compute units left${value.usage.ratePerHour ? `, using ${value.usage.ratePerHour} an hour` : ''}.` : '';
     if (value.state === 'running') return `Running on ${value.gpu ? `${value.gpu.name} with ${(value.gpu.vramMiB / 1024).toFixed(0)} GB VRAM` : value.settings.gpu}: ${value.model}.${units}`;
     if (value.state !== 'stopped') return `${value.detail || 'Working'}…`;
+    if (value.session) return `Not connected. Your GPU may still be running and using units.${units}`;
     if (!value.signedIn) return 'Sign in to see your compute units.';
     return `${value.detail || 'Stopped.'}${units}`;
   }

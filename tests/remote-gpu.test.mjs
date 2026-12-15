@@ -48,6 +48,7 @@ test('usage, GPU and automatic stop readings', () => {
 async function fixture(t, { respond } = {}) {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'relay-remote-gpu-'));
   const calls = [], providers = new Map();
+  let listed = '';
   const manager = new RemoteGpuManager({ dataDir, platform: 'linux', fetchImpl: async () => ({ ok: true, text: async () => '' }),
     runtime: { listProviders: () => [...providers.values()], saveProvider: async value => { providers.set(value.id, { ...providers.get(value.id), ...value }); } },
     spawnImpl(command, args) {
@@ -55,9 +56,11 @@ async function fixture(t, { respond } = {}) {
       child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.stdin = new PassThrough();
       child.kill = () => setImmediate(() => child.emit('close', 1));
       calls.push([path.basename(command), ...args]);
+      if (args[0] === 'new') listed = `[${args[2]}] T4`;
+      if (args[0] === 'stop') listed = '';
       if (command !== 'ssh') setImmediate(() => {
         const reply = respond?.(args, calls) ?? (args[0] === 'usage' ? 'Current balance: 200.00 compute units\nUsage rate: 0.00/hr\n'
-          : args[0] === 'ssh' ? 'BLACKICE_GPU,Tesla T4, 15360, 6349\n' : '');
+          : args[0] === 'ssh' ? 'BLACKICE_GPU,Tesla T4, 15360, 6349\n' : args[0] === 'sessions' ? listed : '');
         const failed = reply instanceof Error;
         child.stdout.write(failed ? reply.message : reply);
         setImmediate(() => child.emit('close', failed ? 1 : 0));
@@ -249,4 +252,55 @@ test('a person can add their own model, keep it, and remove it', async t => {
   assert.notEqual(removed.settings.modelRepo, mine.modelRepo);
   await assert.rejects(next.addModel({ ...mine, modelFile: 'x.gguf; rm -rf /' }), /gguf/);
   assert.equal((await next.refresh()).signedIn, true);
+});
+
+const until = async done => { for (let i = 0; i < 400 && !done(); i++) await new Promise(resolve => setTimeout(resolve, 5)); };
+
+test('Stop while Colab is still handing over the machine waits and then ends it', async t => {
+  let stopping;
+  const f = await fixture(t, { respond: args => { if (args[0] === 'new') stopping = f.manager.stop(); return undefined; } });
+  await f.manager.start();
+  await until(() => stopping); await stopping;
+  assert.equal(f.manager.state, 'stopped'); assert.equal(f.manager.session, null);
+  const names = f.calls.map(call => call[1]);
+  assert.ok(names.indexOf('stop') > names.indexOf('new'));
+  assert.ok(!f.calls.some(call => call[1] === 'ssh' && call.join(' ').includes('base64 -d')), 'setup never began');
+});
+
+test('an empty session list while signed out does not forget a running machine', async t => {
+  let signedIn = true;
+  const f = await fixture(t, { respond: args => {
+    if (signedIn) return undefined;
+    if (args[0] === 'usage' || args[0] === 'stop') return new Error('not signed in');
+    return args[0] === 'sessions' ? '[colab] No active sessions found on server.' : undefined;
+  } });
+  await f.manager.start(); await f.manager.operation?.done;
+  const session = f.manager.session; signedIn = false;
+  await assert.rejects(f.manager.stop(), /may still be running/);
+  assert.equal(f.manager.session, session);
+});
+
+test('a runtime Colab ended is noticed without trying the tunnel, and a failed reconnect is retried', async t => {
+  const f = await fixture(t);
+  await f.manager.start(); await f.manager.operation?.done;
+  await f.manager.close();
+  const make = () => new f.manager.constructor({ dataDir: f.dataDir, platform: 'linux', runtime: f.manager.runtime, spawnImpl: f.manager.spawnImpl, fetchImpl: f.manager.fetch, retryMs: 10 });
+  const offline = make(); let attempts = 0;
+  offline.openTunnel = async () => { if (++attempts < 3) throw new Error('network down'); return 1234; };
+  await offline.init(); await until(() => offline.state === 'running');
+  assert.equal(offline.state, 'running'); assert.equal(attempts, 3);
+  await offline.close();
+  const gone = await fixture(t, { respond: args => args[0] === 'sessions' ? '[colab] No active sessions found on server.' : undefined });
+  gone.manager.session = 'blackice-old'; gone.manager.openTunnel = async () => { throw new Error('must not be tried'); };
+  gone.manager.reconnect(); await gone.manager.operation?.done;
+  assert.equal(gone.manager.session, null); assert.match(gone.manager.error, /already ended/);
+});
+
+test('a dropped setup connection is retried once on the same machine', async t => {
+  let setups = 0;
+  const f = await fixture(t, { respond: args => args[0] === 'ssh' && ++setups === 1 ? new Error('Connection closed by remote host') : undefined });
+  f.manager.tunnelRetryMs = 1;
+  await f.manager.start(); await f.manager.operation?.done;
+  assert.equal(f.manager.state, 'running'); assert.equal(setups, 2);
+  assert.equal(f.calls.filter(call => call[1] === 'new').length, 1);
 });

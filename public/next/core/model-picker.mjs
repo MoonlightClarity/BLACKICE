@@ -80,7 +80,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     return Boolean(preset.baseUrl)&&provider.type===preset.type&&String(provider.baseUrl||'').replace(/\/+$/,'')===preset.baseUrl.replace(/\/+$/,'');
   });
   const setupProviders=()=>typeof onSetupProvider==='function'?[
-    ...(status.remoteGpu&&!hiddenProviders().includes(CLOUD)?[{id:CLOUD_SETUP,name:status.remoteGpu.model,cloud:true}]:[]),
+    ...(status.remoteGpu&&!hiddenProviders().includes(CLOUD)?[{id:CLOUD_SETUP,name:status.remoteGpu.model,cloud:true,disconnected:status.remoteGpu.disconnected===true}]:[]),
     ...(status.localModelProfile?.available&&status.localModelProfile.offerSetup&&!hiddenProviders().includes(status.localModelProfile.providerId||'local_llamacpp')?[{id:'local',name:'MiniCPM for Local',localSetup:true}]:[]),
     ...PROVIDER_PRESETS.filter(preset=>!preset.hidden&&!preset.deprecated&&(preset.id==='compatible'||!hasPreset(preset)))
       .map(preset=>({id:'preset:'+preset.id,name:preset.name,requiresApiKey:preset.requiresApiKey,localEndpoint:/^http:\/\/127\.0\.0\.1(?::|\/)/.test(preset.baseUrl)})),
@@ -207,7 +207,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     if(running.length||cloudSetup){const at=listed.findIndex(group=>group.label.localeCompare('Remote GPU')>0);listed.splice(at<0?listed.length:at,0,{id:CLOUD,label:'Remote GPU',models:running,setup:running.length?null:cloudSetup});}
     if(localSetups.length){const section=create('div','next-model-picker-aliases');section.setAttribute('aria-label','Local model setup');for(const provider of localSetups)section.append(setupRow(provider));results.append(section);}
     for(const group of listed){
-      const details=create('details','next-model-picker-group'),caption=create('summary','next-model-picker-group-title'),name=create('span','',group.label),count=create('span','next-model-picker-count',group.setup?'Off':`${group.models.length} model${group.models.length===1?'':'s'}`),body=create('div','next-model-picker-group-models');caption.dataset.modelProvider=group.id;caption.append(name,count);details.append(caption,body);details.dataset.modelProvider=group.id;if(api)caption.append(providerActions(group.id));
+      const details=create('details','next-model-picker-group'),caption=create('summary','next-model-picker-group-title'),name=create('span','',group.label),count=create('span','next-model-picker-count',group.setup?(group.setup.disconnected?'Not connected':'Off'):`${group.models.length} model${group.models.length===1?'':'s'}`),body=create('div','next-model-picker-group-models');caption.dataset.modelProvider=group.id;caption.append(name,count);details.append(caption,body);details.dataset.modelProvider=group.id;if(api)caption.append(providerActions(group.id));
       const populate=()=>{
         setChildren(body);if(!details.open)return;const limit=limits.get(group.id)||PAGE;
         if(group.setup)body.append(setupRow(group.setup));

@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.179 - Steadier rented GPU
+
+- **No untracked machines**: Stop pressed while Colab is still handing over a GPU now waits and then ends it. An empty session list while signed out no longer counts as stopped.
+- **Recovery**: A failed reconnect keeps trying, a model server that stops answering is reconnected, a GPU that Colab ended is noticed right away, and a setup whose connection drops is tried once more.
+- **Status**: A GPU that BLACKICE cannot reach shows as not connected, not as stopped.
+
 ## BLACKICE 2.40.178 - Keep a rented GPU running when reconnecting fails
 
 - **Remote GPU**: If BLACKICE could not reconnect to a runtime you left running, closing BLACKICE stopped it even with that setting off. It now stays running. A Stop that could not be confirmed is retried the next time BLACKICE opens. The card now says that starting takes several minutes, and has Refresh, Add model and Remove model.
