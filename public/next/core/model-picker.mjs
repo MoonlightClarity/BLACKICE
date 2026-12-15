@@ -41,6 +41,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
   const providerLabel=id=>id===CLOUD?'Remote GPU':id==='codex'?'Codex':providerOptions().providers.find(p=>p.id===id)?.name||id;
   const accountModelRoute=id=>(status.providers||[]).some(provider=>provider.id===id)?undefined:accountModelRoutes.get(id);
   function refreshProvider(id){
+    if(id===CLOUD)return api('/api/remote-gpu/refresh','POST',{});
     if(id==='codex')return api('/api/codex/models?refresh=true','GET',undefined,{deadlineMs:120000});
     const accountRoute=accountModelRoute(id);
     if(accountRoute)return api(accountRoute,'POST',{});
@@ -66,7 +67,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     finally{pendingAction=false;if(!destroyed)render();}
   }
   function actionButton(id,action,label){const control=button('next-model-picker-provider-action',label);control.dataset.providerAction=action;control.dataset.providerId=id;control.disabled=pendingAction||Boolean(activating);control.setAttribute('aria-label',label+' '+providerLabel(id));control.addEventListener('click',event=>{event.preventDefault();event.stopPropagation?.();return providerAction(id,action);});return control;}
-  const canRefresh=id=>id==='codex'||accountModelRoute(id)||(status.providers||[]).some(p=>p.id===id&&!['llamacpp','ollama','lmstudio'].includes(p.preset));
+  const canRefresh=id=>id===CLOUD||id==='codex'||accountModelRoute(id)||(status.providers||[]).some(p=>p.id===id&&!['llamacpp','ollama','lmstudio'].includes(p.preset));
   function providerActions(id){const actions=create('span','next-model-picker-provider-actions');if(canRefresh(id))actions.append(actionButton(id,'refresh','Refresh'));actions.append(actionButton(id,'hide','Hide'));return actions;}
   const options=()=>({...providerOptions(),query:search.value,hiddenModelProviders:hiddenProviders()});
   const localReason=model=>unavailable[model?.id==='default'?status.defaultModel:model?.id];
@@ -206,7 +207,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     if(running.length||cloudSetup){const at=listed.findIndex(group=>group.label.localeCompare('Remote GPU')>0);listed.splice(at<0?listed.length:at,0,{id:CLOUD,label:'Remote GPU',models:running,setup:running.length?null:cloudSetup});}
     if(localSetups.length){const section=create('div','next-model-picker-aliases');section.setAttribute('aria-label','Local model setup');for(const provider of localSetups)section.append(setupRow(provider));results.append(section);}
     for(const group of listed){
-      const details=create('details','next-model-picker-group'),caption=create('summary','next-model-picker-group-title'),name=create('span','',group.label),count=create('span','next-model-picker-count',group.setup?'Off':`${group.models.length} model${group.models.length===1?'':'s'}`),body=create('div','next-model-picker-group-models');caption.dataset.modelProvider=group.id;caption.append(name,count);details.append(caption,body);details.dataset.modelProvider=group.id;if(api)caption.append(group.id===CLOUD?actionButton(CLOUD,'hide','Hide'):providerActions(group.id));
+      const details=create('details','next-model-picker-group'),caption=create('summary','next-model-picker-group-title'),name=create('span','',group.label),count=create('span','next-model-picker-count',group.setup?'Off':`${group.models.length} model${group.models.length===1?'':'s'}`),body=create('div','next-model-picker-group-models');caption.dataset.modelProvider=group.id;caption.append(name,count);details.append(caption,body);details.dataset.modelProvider=group.id;if(api)caption.append(providerActions(group.id));
       const populate=()=>{
         setChildren(body);if(!details.open)return;const limit=limits.get(group.id)||PAGE;
         if(group.setup)body.append(setupRow(group.setup));

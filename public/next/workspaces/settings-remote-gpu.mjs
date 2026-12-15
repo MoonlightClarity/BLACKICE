@@ -50,7 +50,7 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
   step('Install ', link('Python 3.10+', 'https://www.python.org/downloads/'), '.');
   step('Press Install Colab tool.');
   step('Press Sign in, tick every permission, and paste the code back here.');
-  step('Choose a GPU and press Start.');
+  step('Choose a GPU and press Start. Getting ready usually takes 3 to 10 minutes.');
   step('In Chat, pick the Remote GPU model. Press Stop when done.');
   guide.append(node('summary', 'Setup guide'), steps);
 
@@ -73,14 +73,19 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
   const guard = field('next-remote-gpu-stop-before-free', 'checkbox'), onClose = field('next-remote-gpu-stop-on-close', 'checkbox');
   const stopAt = field('next-remote-gpu-stop-at', 'time');
   const more = node('details', '', 'next-provider-advanced', 'next-remote-gpu-options');
-  more.append(node('summary', 'Model and automatic stops'),
-    label('Hugging Face repository', repo), label('GGUF file in that repository', file), label('Context length (tokens)', context),
+  const add = button('Add model', 'next-remote-gpu-add'), remove = button('Remove model', 'next-remote-gpu-remove'), refreshNow = button('Refresh', 'next-remote-gpu-refresh');
+  const models = node('details', '', 'next-provider-advanced', 'next-remote-gpu-add-models');
+  const addRow = node('div', '', 'next-row'); addRow.append(add, remove);
+  models.append(node('summary', 'Add models'),
+    label('Hugging Face repository', repo), label('GGUF file in that repository', file), label('Context length (tokens)', context), addRow);
+  more.append(node('summary', 'Automatic stops'),
     label('Stop after this many idle minutes (0 = never)', idle), toggle('Stop when BLACKICE closes', onClose), toggle('Stop before units run out, so it never continues on the free tier', guard), label('Minutes of units to keep in reserve', reserve));
   const start = button('Start', 'next-remote-gpu-start', 'next-primary');
   const stop = button('Stop', 'next-remote-gpu-stop');
-  const run = node('div', '', 'next-row'); run.append(label('GPU', gpu), label('Model', model), start, stop, label('Stop at (optional)', stopAt));
+  const run = node('div', '', 'next-row'); run.append(label('GPU', gpu), label('Model', model), start, stop, label('Stop at (optional)', stopAt), refreshNow);
   const feedback = node('p', '', 'next-help', 'next-remote-gpu-feedback'); feedback.setAttribute('role', 'alert');
-  card.append(guide, status, install, signIn, signInBox, run, table, more, feedback);
+  const patience = node('p', 'Start usually takes 3 to 10 minutes before the model is ready. Keep BLACKICE open until it says Running.', 'next-help', 'next-remote-gpu-wait');
+  card.append(guide, status, install, signIn, signInBox, run, patience, table, models, more, feedback);
   mount.append(card);
 
   const fields = { gpu, modelRepo: repo, modelFile: file, contextLength: context };
@@ -124,7 +129,7 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
       offered = key; model.textContent = '';
       for (const item of list) {
         const speed = item.tested[gpu.value];
-        const option = node('option', `${item.name} · ${speed || 'not tested on this GPU'}`); option.setAttribute('value', item.id); model.append(option);
+        const option = node('option', `${item.name} · ${item.own ? 'added by you' : speed || 'not tested on this GPU'}`); option.setAttribute('value', item.id); model.append(option);
       }
       if (!current) { const option = node('option', 'Your own model'); option.setAttribute('value', 'own'); model.append(option); }
     }
@@ -169,7 +174,8 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     install.hidden = value.installed; install.disabled = busy || working;
     signIn.hidden = !value.installed; signIn.disabled = busy || working || live;
     signIn.textContent = value.signedIn ? 'Sign in again' : 'Sign in';
-    run.hidden = !value.installed; more.hidden = !value.installed;
+    run.hidden = !value.installed; patience.hidden = !value.installed || live; more.hidden = !value.installed; models.hidden = !value.installed;
+    add.disabled = busy || working || live; remove.disabled = busy || working || live || !chosen(value)?.own; refreshNow.disabled = busy || working;
     model.disabled = working || live;
     start.disabled = busy || working || live || value.session === true || !value.signedIn;
     stop.disabled = busy || !(live || value.session === true || value.state === 'starting');
@@ -230,6 +236,13 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     if (choice !== 'stop' && !destroyed) await act('start', { acceptTerms: true, rememberTerms: choice === 'never' });
   });
   stop.addEventListener('click', () => void act('stop'));
+  refreshNow.addEventListener('click', () => void act('refresh'));
+  const typed = () => ({ modelRepo: repo.value.trim(), modelFile: file.value.trim(), contextLength: Number(context.value) });
+  add.addEventListener('click', async () => {
+    // Selected as well, so Start runs what was just added.
+    if (await act('add-model', typed()) && await act('settings', typed())) { edited.clear(); await refresh(); }
+  });
+  remove.addEventListener('click', async () => { if (await act('remove-model', typed())) { edited.clear(); await refresh(); } });
 
   return {
     enter() { if (destroyed || active) return; active = true; void refresh(); },

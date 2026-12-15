@@ -232,3 +232,21 @@ test('closing after a reconnect that failed leaves the runtime running, unless S
   for (let i = 0; i < 200 && last.session; i++) await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(last.session, null);
 });
+
+test('a person can add their own model, keep it, and remove it', async t => {
+  const f = await fixture(t);
+  const mine = { modelRepo: 'someone/Model-GGUF', modelFile: 'Model-Q4_K_M.gguf', contextLength: 32768 };
+  const added = await f.manager.addModel(mine);
+  assert.equal(added.models.filter(item => item.own).length, 1);
+  await f.manager.addModel(mine);
+  await f.manager.configure(mine);
+  const next = new f.manager.constructor({ dataDir: f.dataDir, platform: 'linux', runtime: f.manager.runtime, spawnImpl: f.manager.spawnImpl });
+  await next.init();
+  assert.equal(next.models().filter(item => item.own).length, 1, 'added once and remembered');
+  assert.equal(next.summary().model, 'model-q4_k_m');
+  const removed = await next.removeModel(mine);
+  assert.ok(!removed.models.some(item => item.own));
+  assert.notEqual(removed.settings.modelRepo, mine.modelRepo);
+  await assert.rejects(next.addModel({ ...mine, modelFile: 'x.gguf; rm -rf /' }), /gguf/);
+  assert.equal((await next.refresh()).signedIn, true);
+});

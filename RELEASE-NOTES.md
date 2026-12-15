@@ -4,7 +4,7 @@ This file lists Windows releases. Published installers and release evidence are 
 
 ## BLACKICE 2.40.178 - Keep a rented GPU running when reconnecting fails
 
-- **Remote GPU**: If BLACKICE could not reconnect to a runtime you left running, closing BLACKICE stopped it even with that setting off. It now stays running. A Stop that could not be confirmed is retried the next time BLACKICE opens.
+- **Remote GPU**: If BLACKICE could not reconnect to a runtime you left running, closing BLACKICE stopped it even with that setting off. It now stays running. A Stop that could not be confirmed is retried the next time BLACKICE opens. The card now says that starting takes several minutes, and has Refresh, Add model and Remove model.
 
 ## BLACKICE 2.40.177 - Run a model on a Google Colab GPU
 

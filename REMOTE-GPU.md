@@ -28,13 +28,13 @@ H100 and G4 are not tested.
 
 Keep reasoning on with the uncensored build: its author measures more refusals with it off. It runs with the model card's sampling settings.
 
-Each Start sets up a blank Colab machine, so llama.cpp and the model download there again, not to your computer. It stays set up until it is stopped.
+Start usually takes 3 to 10 minutes. It sets up a blank Colab machine, so llama.cpp and the model download there again, not to your computer. It stays set up until it is stopped.
 
 In the model picker the rented model is listed in its own **Remote GPU** group, apart from local and API models. While it is stopped, choosing it opens these settings; nothing spends units until you press **Start**.
 
-You can also enter any GGUF model from Hugging Face under **Model and automatic stop**. For a split model, name its first file.
+Add any GGUF model from Hugging Face under **Add models**; **Remove model** takes yours off the list again. For a split model, name its first file. **Refresh** asks Colab again and reconnects to a runtime that could not be reached.
 
-A runtime runs, and uses units, until you press **Stop**. Set **Stop at** to have it stopped at a time on your computer's clock. Under **Model and automatic stops** you can also have it stopped after some idle minutes or when BLACKICE closes; both are off unless you turn them on. Left running, it is picked up again when you reopen BLACKICE, and **Stop at** still applies while BLACKICE is closed, as long as the computer is on. Colab can also reclaim a runtime itself.
+A runtime runs, and uses units, until you press **Stop**. Set **Stop at** to have it stopped at a time on your computer's clock. Under **Automatic stops** you can also have it stopped after some idle minutes or when BLACKICE closes; both are off unless you turn them on. Left running, it is picked up again when you reopen BLACKICE, and **Stop at** still applies while BLACKICE is closed, as long as the computer is on. Colab can also reclaim a runtime itself.
 
 One stop is on to begin with: when about 10 minutes of units remain. Without it, a lower-tier GPU can carry on into the free tier without saying so.
 
