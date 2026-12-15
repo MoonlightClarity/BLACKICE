@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.182",
+  "version": "2.40.183",
   "publish": true,
-  "appFingerprint": "f4cd5c7bb6f6d6b7b20bc7421cc2d6ecb740a883c84258a3754c033f2f706042",
-  "sourceTestReceipt": "verification/windows-2.40.182.json",
+  "appFingerprint": "49427dd60e995fe7bb8564a11da0f5ca2514de7eb5fdbe4f06d7b3fdc8c1c3e7",
+  "sourceTestReceipt": "verification/windows-2.40.183.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.182",
-    "reviewedAppFingerprint": "f4cd5c7bb6f6d6b7b20bc7421cc2d6ecb740a883c84258a3754c033f2f706042",
+    "reviewedVersion": "2.40.183",
+    "reviewedAppFingerprint": "49427dd60e995fe7bb8564a11da0f5ca2514de7eb5fdbe4f06d7b3fdc8c1c3e7",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.182 stops a machine Colab leaves behind after refusing a GPU request."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.183 adds F5, Alt+D and Ctrl+1 to 9 to the browser."
   }
 }
