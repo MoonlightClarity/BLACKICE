@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.193",
+  "version": "2.40.194",
   "publish": true,
-  "appFingerprint": "1a19a1526d63b6aece59a74624906b04ba7acbb383478d48ff8188a1ff6fafc2",
-  "sourceTestReceipt": "verification/windows-2.40.193.json",
+  "appFingerprint": "e4ce89f1c839d6684d257da66f0efc2170a7dfa6750a479f96d50e3196f2e174",
+  "sourceTestReceipt": "verification/windows-2.40.194.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.193",
-    "reviewedAppFingerprint": "1a19a1526d63b6aece59a74624906b04ba7acbb383478d48ff8188a1ff6fafc2",
+    "reviewedVersion": "2.40.194",
+    "reviewedAppFingerprint": "e4ce89f1c839d6684d257da66f0efc2170a7dfa6750a479f96d50e3196f2e174",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.193 stops a browser read of a page that only advanced a revision from failing with a false page-changed error."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.194 lets the browser fill date, time, date-and-time and week fields."
   }
 }
