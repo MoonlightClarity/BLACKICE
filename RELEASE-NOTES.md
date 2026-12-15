@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.191 - GPU reserve when usage is unavailable
+
+- **Remote GPU**: if the Colab usage check keeps failing, a paid runtime still stops at your unit reserve. The remaining balance is now counted down from the last reading instead of staying frozen.
+
 ## BLACKICE 2.40.190 - Cleaner What Makes Done
 
 - **Skills**: What Makes Done no longer carries instructions for the retired Directory tool; its evidence rules now apply to any run.
