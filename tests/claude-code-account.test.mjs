@@ -65,6 +65,24 @@ test('the Claude Code catalog needs sign-in and lists the CLI models', async () 
     [[CLAUDE_ACCOUNT + '::sonnet', true], [CLAUDE_ACCOUNT + '::haiku', false]]);
 });
 
+test('the Claude Code catalog carries each model\'s real window so compaction is not guessed', async () => {
+  const windows = {sonnet:1000000, haiku:200000};
+  let model;
+  const run = async ({args, onMessage, exchange}) => {
+    if (args[0] === 'auth') return {code:0, stdout:'{"loggedIn":true}', stderr:''};
+    onMessage({type:'control_response', response:{request_id:'models', response:{models:[
+      {value:'sonnet', displayName:'Sonnet'}, {value:'haiku', displayName:'Haiku'}, {value:'mystery', displayName:'Mystery'}]}}});
+    await exchange({ask:async (id, request) => {
+      if (request.subtype === 'set_model') { model = request.model; return {subtype:model === 'mystery' ? 'error' : 'success'}; }
+      return {subtype:'success', response:{maxTokens:windows[model], rawMaxTokens:windows[model]}};
+    }});
+    return {code:0, stdout:'', stderr:''};
+  };
+  const rows = claudeCodePickerRows(await claudeCodeCatalog({run}));
+  assert.deepEqual(rows.map(row => [row.displayName, row.contextWindowTokens, row.contextWindowSource]),
+    [['Sonnet', 1000000, 'runtime-reported'], ['Haiku', 200000, 'runtime-reported'], ['Mystery', undefined, undefined]]);
+});
+
 test('a spent Claude plan limit is a rate limit that waits until the reset', () => {
   const now = Date.parse('2026-12-14T01:10:00Z'); // 8:10pm in New York
   const limit = claudeLimitError("You've hit your 5-hour limit \u00b7 resets 8:20pm (America/New_York) \u00b7 out of usage credits", now);

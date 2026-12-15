@@ -77,6 +77,8 @@ export function summaryPointChoices(inputBudget){
   const choices=[{value:'',label:tokens(standard)+' tokens (default)'}];
   for(const size of summaryPresets)if(!inputBudget||size<=inputBudget)choices.push({value:String(size),label:tokens(size)+' tokens'});
   if(near&&near>standard&&!summaryPresets.includes(near))choices.push({value:String(near),label:tokens(near)+' tokens (near the model limit)'});
+  // The ceiling is the model's own usable input; nothing below it is withheld.
+  if(inputBudget&&inputBudget>(near||0)&&!summaryPresets.includes(inputBudget))choices.push({value:String(inputBudget),label:tokens(inputBudget)+' tokens (the model limit)'});
   return choices;
 }
 function contextInputBudget(options,info){

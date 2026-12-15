@@ -1097,6 +1097,6 @@ test('summary presets fit the model and default to what the server does',async()
   const server=await import('../lib/context.mjs');
   assert.equal(DEFAULT_SUMMARY_TOKENS,server.DEFAULT_MODEL_AUTO_COMPACT_MAX_TOKENS);
   assert.equal(UNKNOWN_CAPACITY_SUMMARY_TOKENS,server.UNRESOLVED_CAPACITY_COMPACT_AT_TOKENS);
-  assert.deepEqual(summaryPointChoices(1032192).map(choice=>choice.value),['','64000','128000','256000','512000','825753']);
-  assert.deepEqual(summaryPointChoices(100000).map(choice=>choice.value),['','64000']);
+  assert.deepEqual(summaryPointChoices(1032192).map(choice=>choice.value),['','64000','128000','256000','512000','825753','1032192']);
+  assert.deepEqual(summaryPointChoices(100000).map(choice=>choice.value),['','64000','100000']);
 });
