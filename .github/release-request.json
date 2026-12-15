@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.177",
+  "version": "2.40.178",
   "publish": true,
-  "appFingerprint": "331d634190dc239e6c629e82daf0968ded84240aeab9b8f4ca893ae239672b66",
-  "sourceTestReceipt": "verification/windows-2.40.177.json",
+  "appFingerprint": "72985ef3c7201ec0ce672aca894231df70b40090293aa8018e3d769cf0f01046",
+  "sourceTestReceipt": "verification/windows-2.40.178.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.177",
-    "reviewedAppFingerprint": "331d634190dc239e6c629e82daf0968ded84240aeab9b8f4ca893ae239672b66",
+    "reviewedVersion": "2.40.178",
+    "reviewedAppFingerprint": "72985ef3c7201ec0ce672aca894231df70b40090293aa8018e3d769cf0f01046",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.177 adds a rented Colab GPU as a model connection."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.178 keeps a rented GPU running when reconnecting fails and adds its usual connection controls."
   }
 }
