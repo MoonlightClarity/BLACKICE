@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.180 - More open pages, reopen closed tabs
+
+- **Open pages**: How many browser pages can stay live now follows your computer's memory, so new work no longer fails because finished conversations are holding pages.
+- **Reopen a tab**: Ctrl+Shift+T brings back the tab you just closed.
+
 ## BLACKICE 2.40.179 - Steadier rented GPU
 
 - **No untracked machines**: Stop pressed while Colab is still handing over a GPU now waits and then ends it. An empty session list while signed out no longer counts as stopped.
