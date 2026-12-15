@@ -730,7 +730,9 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     // Raw deltas can be interim planning text. Keep their transient preview
     // small; the accepted message event renders the complete chat response and
     // retains interim messages in Details, without promoting them to answers.
-    if(marker.dataset.streaming!=='true'){marker.dataset.streaming='true';marker.dataset.streamPreview='';marker.classList?.add('next-chat-live-stream');}
+    // The raw token preview changes about twelve times a second. As an atomic live region it makes
+    // assistive technology re-read up to 2,000 characters on every tick and can stall the page.
+    if(marker.dataset.streaming!=='true'){marker.dataset.streaming='true';marker.dataset.streamPreview='';marker.classList?.add('next-chat-live-stream');marker.setAttribute('aria-live','off');marker.removeAttribute('aria-atomic');}
     marker.dataset.streamPreview=(marker.dataset.streamPreview+append).slice(-2000);
     marker.textContent=marker.dataset.streamPreview;
     marker.scrollTop=marker.scrollHeight;
