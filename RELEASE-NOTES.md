@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.192 - Retired Directory wording removed
+
+- **Instructions**: three sentences that told the model what to do when the retired Directory tool is on are gone from the workspace, verification and paging guidance.
+
 ## BLACKICE 2.40.191 - GPU reserve when usage is unavailable
 
 - **Remote GPU**: if the Colab usage check keeps failing, a paid runtime still stops at your unit reserve. The remaining balance is now counted down from the last reading instead of staying frozen.
