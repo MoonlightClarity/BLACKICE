@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.184 - Ask about this page
+
+- **Browser**: Tools has Ask about this page. It opens a new chat with the page title and address in the message box, ready for you to add to and send.
+
 ## BLACKICE 2.40.183 - Familiar browser keys
 
 - **Keys**: F5 reloads, Alt+D goes to the address bar, and Ctrl+1 to Ctrl+9 switch tabs (9 is the last one).
