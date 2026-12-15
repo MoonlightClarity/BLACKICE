@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.195",
+  "version": "2.40.196",
   "publish": true,
-  "appFingerprint": "bfa43bcba8239756fd639972eda1eca4c83d86105eb08f70ef637bd381f58ad7",
-  "sourceTestReceipt": "verification/windows-2.40.195.json",
+  "appFingerprint": "31574b8698c93e24f83c1020b2968cf8d9cb9ac4664f540fa3c4dd31a05e8381",
+  "sourceTestReceipt": "verification/windows-2.40.196.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.195",
-    "reviewedAppFingerprint": "bfa43bcba8239756fd639972eda1eca4c83d86105eb08f70ef637bd381f58ad7",
+    "reviewedVersion": "2.40.196",
+    "reviewedAppFingerprint": "31574b8698c93e24f83c1020b2968cf8d9cb9ac4664f540fa3c4dd31a05e8381",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.195 stops the live reply preview from freezing the chat while a reply streams."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.196 makes typing into a focused date or time field set it or say why not."
   }
 }
