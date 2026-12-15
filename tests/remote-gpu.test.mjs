@@ -338,3 +338,21 @@ test('a paid runtime nobody can reach is stopped when the unit reserve is reache
   assert.ok(f.calls.some(call => call[1] === 'stop'));
   assert.match(f.manager.detail || '', /compute units left\. It could not be reached/);
 });
+
+test('a paid runtime is still stopped at the unit reserve when the usage check keeps failing', async t => {
+  let usageWorks = true;
+  const f = await fixture(t, { respond: args => {
+    if (args[0] !== 'usage') return undefined;
+    if (!usageWorks) return new Error('usage unavailable');
+    return 'Current balance: 200 compute units\nUsage rate: 1.32/hr\n';
+  } });
+  f.manager.pollMs = 20;
+  await f.manager.start(); await f.manager.operation?.done;
+  assert.equal(f.manager.state, 'running');
+  usageWorks = false;
+  const real = Date.now;
+  t.mock.method(Date, 'now', () => real() + 160 * 3600000);
+  await until(() => f.manager.session === null && f.manager.state === 'stopped');
+  assert.ok(f.calls.some(call => call[1] === 'stop'));
+  assert.match(f.manager.detail || '', /compute units left/);
+});
