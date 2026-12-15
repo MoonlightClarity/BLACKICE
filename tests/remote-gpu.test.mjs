@@ -324,3 +324,17 @@ test('a machine left behind by a refused request is stopped', async t => {
   assert.match(f.manager.error, /had started anyway was stopped/);
   assert.doesNotMatch(f.manager.error, /No units/);
 });
+
+test('a paid runtime nobody can reach is stopped when the unit reserve is reached, not retried forever', async t => {
+  let balance = 200;
+  const f = await fixture(t, { respond: args => args[0] === 'usage' ? `Current balance: ${balance} compute units\nUsage rate: 1.32/hr\n` : undefined });
+  await f.manager.start(); await f.manager.operation?.done;
+  assert.equal(f.manager.state, 'running');
+  f.manager.retryMs = 10;
+  f.manager.openTunnel = async () => { throw new Error('network down'); };
+  balance = 0.1;
+  f.manager.reconnect(); await f.manager.operation?.done.catch(() => {});
+  await until(() => f.manager.session === null && f.manager.state === 'stopped');
+  assert.ok(f.calls.some(call => call[1] === 'stop'));
+  assert.match(f.manager.detail || '', /compute units left\. It could not be reached/);
+});

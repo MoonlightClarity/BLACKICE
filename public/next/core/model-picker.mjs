@@ -38,7 +38,8 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
   const hiddenProviders=()=>Array.isArray(status.runtimeSettings?.hiddenModelProviders)?status.runtimeSettings.hiddenModelProviders.filter(id=>!retiredAccountProvider(status,id)):[];
   let pendingAction=false,actionMessage='',visibilityRevision=0;
   const visibilityKey=()=>JSON.stringify([...hiddenProviders()].sort());
-  const providerLabel=id=>id===CLOUD?'Remote GPU':id==='codex'?'Codex':providerOptions().providers.find(p=>p.id===id)?.name||id;
+  const cloudLabel=()=>status.remoteGpu?.label||(status.providers||[]).find(p=>p.id===CLOUD)?.name||'Remote GPU';
+  const providerLabel=id=>id===CLOUD?cloudLabel():id==='codex'?'Codex':providerOptions().providers.find(p=>p.id===id)?.name||id;
   const accountModelRoute=id=>(status.providers||[]).some(provider=>provider.id===id)?undefined:accountModelRoutes.get(id);
   function refreshProvider(id){
     if(id===CLOUD)return api('/api/remote-gpu/refresh','POST',{});
@@ -204,7 +205,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     const localSetups=connections.filter(provider=>provider.localSetup),apiSetups=connections.filter(provider=>!provider.localSetup&&!provider.cloud);
     // A group like any other connection, in its alphabetical place, whether or not the GPU is running.
     const cloudSetup=connections.find(provider=>provider.cloud),running=cloud.filter(available),listed=[...groups];
-    if(running.length||cloudSetup){const at=listed.findIndex(group=>group.label.localeCompare('Remote GPU')>0);listed.splice(at<0?listed.length:at,0,{id:CLOUD,label:'Remote GPU',models:running,setup:running.length?null:cloudSetup});}
+    if(running.length||cloudSetup){const at=listed.findIndex(group=>group.label.localeCompare(cloudLabel())>0);listed.splice(at<0?listed.length:at,0,{id:CLOUD,label:cloudLabel(),models:running,setup:running.length?null:cloudSetup});}
     if(localSetups.length){const section=create('div','next-model-picker-aliases');section.setAttribute('aria-label','Local model setup');for(const provider of localSetups)section.append(setupRow(provider));results.append(section);}
     for(const group of listed){
       const details=create('details','next-model-picker-group'),caption=create('summary','next-model-picker-group-title'),name=create('span','',group.label),count=create('span','next-model-picker-count',group.setup?(group.setup.disconnected?'Not connected':'Off'):`${group.models.length} model${group.models.length===1?'':'s'}`),body=create('div','next-model-picker-group-models');caption.dataset.modelProvider=group.id;caption.append(name,count);details.append(caption,body);details.dataset.modelProvider=group.id;if(api)caption.append(providerActions(group.id));
