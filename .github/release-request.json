@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.179",
+  "version": "2.40.180",
   "publish": true,
-  "appFingerprint": "f2dd658603f2e80d5a00bd8b20e51c1d96e00391142febe5cf6a40a8e65d4146",
-  "sourceTestReceipt": "verification/windows-2.40.179.json",
+  "appFingerprint": "547df4c2b5772152f28408744df164302d4055734c440ae5f8e3b4d148d5d80d",
+  "sourceTestReceipt": "verification/windows-2.40.180.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.179",
-    "reviewedAppFingerprint": "f2dd658603f2e80d5a00bd8b20e51c1d96e00391142febe5cf6a40a8e65d4146",
+    "reviewedVersion": "2.40.180",
+    "reviewedAppFingerprint": "547df4c2b5772152f28408744df164302d4055734c440ae5f8e3b4d148d5d80d",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.179 makes the rented GPU steadier and avoids machines that keep billing untracked."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.180 sizes the live browser page budget to memory and adds reopening a closed tab."
   }
 }
