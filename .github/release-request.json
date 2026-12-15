@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.176",
+  "version": "2.40.177",
   "publish": true,
-  "appFingerprint": "382094e0a305a0d6341bd0d9257d83aafbd8c0bca9a95cfe401774a2138d48eb",
-  "sourceTestReceipt": "verification/windows-2.40.176.json",
+  "appFingerprint": "331d634190dc239e6c629e82daf0968ded84240aeab9b8f4ca893ae239672b66",
+  "sourceTestReceipt": "verification/windows-2.40.177.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.176",
-    "reviewedAppFingerprint": "382094e0a305a0d6341bd0d9257d83aafbd8c0bca9a95cfe401774a2138d48eb",
+    "reviewedVersion": "2.40.177",
+    "reviewedAppFingerprint": "331d634190dc239e6c629e82daf0968ded84240aeab9b8f4ca893ae239672b66",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.176 retakes a snapshot of a page that moved while being read."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.177 adds a rented Colab GPU as a model connection."
   }
 }
