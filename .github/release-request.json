@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.185",
+  "version": "2.40.186",
   "publish": true,
-  "appFingerprint": "fd5335a8d3e5a3bdb5a799d64d9c43f64d23e66dab1b2b8b82bf254852aa3ab3",
-  "sourceTestReceipt": "verification/windows-2.40.185.json",
+  "appFingerprint": "feba99ca53c95e43231cae639a6268aa6a853f7d79d46f24d2361763a98386a3",
+  "sourceTestReceipt": "verification/windows-2.40.186.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.185",
-    "reviewedAppFingerprint": "fd5335a8d3e5a3bdb5a799d64d9c43f64d23e66dab1b2b8b82bf254852aa3ab3",
+    "reviewedVersion": "2.40.186",
+    "reviewedAppFingerprint": "feba99ca53c95e43231cae639a6268aa6a853f7d79d46f24d2361763a98386a3",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.185 hides the empty context line in a new chat."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.186 makes a mistyped tab id error name the closest current tab."
   }
 }
