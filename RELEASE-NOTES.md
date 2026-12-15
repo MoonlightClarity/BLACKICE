@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.185 - Cleaner new chat
+
+- **Chat**: a new chat no longer shows "Context not reported" and the budget figure before anything is sent. They appear once there is usage to show; the Summarize at setting stays.
+
 ## BLACKICE 2.40.184 - Ask about this page
 
 - **Browser**: Tools has Ask about this page. It opens a new chat with the page title and address in the message box, ready for you to add to and send.
