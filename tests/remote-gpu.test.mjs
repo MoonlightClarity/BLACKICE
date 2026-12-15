@@ -307,7 +307,20 @@ test('a dropped setup connection is retried once on the same machine', async t =
 });
 
 test('a busy GPU is explained plainly', async t => {
-  const f = await fixture(t, { respond: args => args[0] === 'new' ? new Error('[colab] Backend returned HTTP 503 while allocating A100. If this is a newly entitled account, open the site.') : undefined });
+  const f = await fixture(t, { respond: args => args[0] === 'new' ? new Error('[colab] Backend returned HTTP 503 while allocating A100. If this is a newly entitled account, open the site.') : args[0] === 'sessions' ? '[colab] No active sessions found on server.' : undefined });
   await f.manager.start(); await f.manager.operation?.done;
   assert.equal(f.manager.error, 'Colab did not provide the A100. It may be busy: try again, or choose another GPU. No units were used.');
+});
+
+test('a machine left behind by a refused request is stopped', async t => {
+  let name = '';
+  const f = await fixture(t, { respond: args => {
+    if (args[0] === 'new') { name = args[args.indexOf('-s') + 1]; return new Error('[colab] Backend returned HTTP 503 while allocating A100.'); }
+    return args[0] === 'sessions' && name ? `[${name}] m-s-x | Hardware: CPU` : undefined;
+  } });
+  f.manager.tunnelRetryMs = 1;
+  await f.manager.start(); await f.manager.operation?.done;
+  assert.ok(f.calls.some(call => call[1] === 'stop' && call.includes(name)));
+  assert.match(f.manager.error, /had started anyway was stopped/);
+  assert.doesNotMatch(f.manager.error, /No units/);
 });
