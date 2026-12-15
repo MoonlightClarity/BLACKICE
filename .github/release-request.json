@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.189",
+  "version": "2.40.190",
   "publish": true,
-  "appFingerprint": "ac168a06a41a037e55c4f14f19d8365f32b3b2651bb996c3504e6bcb88dbe78b",
-  "sourceTestReceipt": "verification/windows-2.40.189.json",
+  "appFingerprint": "12b970794e35784491b34b53c5c496ba2f2951fc9a962a12d8a560614ddb1111",
+  "sourceTestReceipt": "verification/windows-2.40.190.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.189",
-    "reviewedAppFingerprint": "ac168a06a41a037e55c4f14f19d8365f32b3b2651bb996c3504e6bcb88dbe78b",
+    "reviewedVersion": "2.40.190",
+    "reviewedAppFingerprint": "12b970794e35784491b34b53c5c496ba2f2951fc9a962a12d8a560614ddb1111",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.189 stops a paid GPU that cannot be reached at your unit reserve and names the GPU group from its backend."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.190 folds the retired Directory instructions in What Makes Done into its general evidence guidance."
   }
 }
