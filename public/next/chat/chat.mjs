@@ -1041,6 +1041,11 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       state.stream.length=0;
     },
     updateStatus(status) {if(status&&typeof status==='object'&&!Array.isArray(status)){runtimeStatus=status;if(root()==='new')restoreExecution('new');refreshChoices(status);updateHead();}},
+    startWithDraft(text){
+      // A page handed over from the Browser: a fresh chat with the message box filled in, never sent for the user.
+      if(typeof text!=='string'||!text||state.pending||state.managing)return;
+      startNew(null);view.input.value=text.slice(0,20000);state.inputRevision++;resize();saveDraft();updateHead();view.input.focus();
+    },
     openConversationId(id){if(!id)return;const item=state.list.find(row=>rootId(row)===id||lastRunId(row)===id)||{id,runId:id,title:'Conversation'};void open(item);},
     getState() {return {active:state.active,selected:root(),runCount:state.runs.length,listing:state.list.length,selectionCount:state.selection.size,managing:state.managing};},
     destroy(){this.leave();view.shell.ownerDocument.removeEventListener('keydown',onChatKeydown);state.destroyed=true;folderUI.destroy();goalControls.destroy();contextControls.destroy();activityInspector.destroy();turnReceiptsInspector.destroy();actionOutline.destroy();modelPicker.destroy();reader.close();artifacts.destroy();visuals.destroy();attachmentsUI.destroy();mount.innerHTML='';}

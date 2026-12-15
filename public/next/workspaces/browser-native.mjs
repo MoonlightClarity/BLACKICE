@@ -127,6 +127,7 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     '<button type="button" id="next-browser-tools-toggle" aria-expanded="false" aria-controls="next-browser-tools">Tools</button>',
     '</form>',
     '<div id="next-browser-tools" class="next-browser-tools" aria-label="Browser tools" hidden>',
+    '<button type="button" id="next-browser-ask" title="Start a chat about this page" hidden>Ask about this page</button>',
     '<button type="button" id="next-browser-downloads-toggle" aria-expanded="false" aria-controls="next-browser-downloads">Downloads</button>',
     '<button type="button" id="next-browser-devtools" title="Toggle Chrome DevTools for the current page">DevTools</button>',
     '<button type="button" id="next-browser-clear-data" title="Clear cookies, site storage, and cache">Clear site data</button>',
@@ -172,6 +173,12 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     ['close','close','Close tab'],['refresh','reload','Refresh tabs'],['inspect','read','Read page'],['shot','camera','Refresh view']
   ]){const button=$('next-browser-'+id);if(button)browserIconButton(button,icon,label,button.title||label);}
   $('next-browser-passwords').hidden=typeof onNavigate!=='function';
+  const askButton=$('next-browser-ask');askButton.hidden=typeof onNavigate!=='function';
+  askButton.addEventListener('click',()=>{
+    const tab=current();if(!tab||!tab.url||tab.url==='about:blank')return;
+    showTools(false);
+    onNavigate?.('chat',{draftText:`About this page, open it and help me with it:\n${tab.title?tab.title+'\n':''}${tab.url}\n\n`});
+  });
   $('next-browser-passwords').addEventListener('click',()=>onNavigate?.('settings',{settingsSection:'passwords'}));
   let active=false,destroyed=false,selected=null,tabs=[],downloads=[],busy=false,conversationNewTabBusy=false,openingBlank=null,
     generation=0,refreshSequence=0,pendingSelection=null,addressRevision=0,selectionRevision=0,unsubscribe=null,
