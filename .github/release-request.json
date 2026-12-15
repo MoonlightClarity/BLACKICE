@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.191",
+  "version": "2.40.192",
   "publish": true,
-  "appFingerprint": "eb809de11e3e43755c27ee022aca044a1a07b29fe0ce389bdd12c81679a74352",
-  "sourceTestReceipt": "verification/windows-2.40.191.json",
+  "appFingerprint": "7064b1c45371424c459aeaa38279eac3a63bffd6e1f83403969effb693da1cf6",
+  "sourceTestReceipt": "verification/windows-2.40.192.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.191",
-    "reviewedAppFingerprint": "eb809de11e3e43755c27ee022aca044a1a07b29fe0ce389bdd12c81679a74352",
+    "reviewedVersion": "2.40.192",
+    "reviewedAppFingerprint": "7064b1c45371424c459aeaa38279eac3a63bffd6e1f83403969effb693da1cf6",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.191 keeps counting a paid GPU's unit use when the Colab usage check fails, so the reserve stop still fires."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.192 removes retired Directory wording from the workspace, verification and paging instructions."
   }
 }
