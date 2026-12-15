@@ -14,7 +14,7 @@ const report = { fixtureOnly: true, liveUserBrowserAccessed: false, checks: [], 
 let driver, server;
 const markup = (frame = false) => `<!doctype html><title>Trusted fill fixture</title><style>body{padding:24px}input,textarea{display:block;margin:10px;width:260px}iframe{width:450px;height:220px}</style>
 <input aria-label="${frame ? 'Frame field' : 'Preferred Name'}" id="name" value="Initial text"><input aria-label="Address" id="address"><textarea aria-label="Notes" id="notes">Initial notes</textarea>
-<input aria-label="Start Month" id="startmonth" type="month" value="2020-01"><input aria-label="Email" id="email" type="email" required value="old@example.test"><input aria-label="Number" id="number" type="number" value="123"><input aria-label="Read only" id="readonly" readonly value="preserve"><input aria-label="Disabled" id="disabled" disabled value="preserve">
+<input aria-label="Start Month" id="startmonth" type="month" value="2020-01"><input aria-label="Start Date" id="startdate" type="date"><input aria-label="Delivery Time" id="deliverytime" type="time"><input aria-label="Meeting" id="meeting" type="datetime-local"><input aria-label="Week Of" id="weekof" type="week"><input aria-label="Email" id="email" type="email" required value="old@example.test"><input aria-label="Number" id="number" type="number" value="123"><input aria-label="Read only" id="readonly" readonly value="preserve"><input aria-label="Disabled" id="disabled" disabled value="preserve">
 <input aria-label="Navigate on focus" id="navigate" value="preserve"><input aria-label="Redirect on select" id="redirect" value="preserve">
 <input aria-label="Retire after focus" id="retire" value="preserve"><button id="commit">Commit fixture</button><div aria-label="Rich text" role="textbox" contenteditable="true" id="rich">Initial rich</div>
 ${frame ? '' : '<iframe title="Cross-origin fixture" src="http://localhost:PORT/frame"></iframe><iframe title="Empty embedded fixture" hidden src="http://localhost:PORT/empty"></iframe>'}
@@ -197,6 +197,15 @@ async function main() {
   check('native Chromium month clearing dispatches a synthetic change', () => {
     assert.equal(clearedMonth.value, ''); assert.deepEqual(clearedMonth.change, { value: '', trusted: false });
   });
+  for (const [label, id, value, type] of [['Start Date', 'startdate', '2026-12-15', 'date'], ['Delivery Time', 'deliverytime', '12:00', 'time'], ['Meeting', 'meeting', '2026-12-15T12:00', 'datetime-local'], ['Week Of', 'weekof', '2026-W51', 'week']]) {
+    const nativeFill = await fill(label, value);
+    const nativeState = await wc.executeJavaScript(`({value:document.getElementById('${id}').value})`);
+    check('native Chromium ' + type + ' fill sets the canonical value', () => {
+      assert.equal(nativeFill.receipt.filled, true);
+      assert.equal(nativeFill.receipt.input, 'browser-native-' + type);
+      assert.equal(nativeState.value, value);
+    });
+  }
   await fresh(); await assert.rejects(driver.perform({ action: 'fill', tabId: tab.id, ref: ref('Start Month'), text: '2021-13', expectedUrl: snapshot.url, expectedDocumentId: snapshot.documentId }), error => {
     assert.equal(error.code, 'BROWSER_VALIDATION');
     assert.equal(error.inputDispatched, false); return true;

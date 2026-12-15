@@ -997,23 +997,33 @@ function elementAction(key, ref, action, args, scrollPage, inspectOperation, des
   }
   if (action === 'fill') {
     if (el.readOnly) return { __blackiceElementError: { message: 'This field is read only. Inspect the form instead of forcing a value.', code: 'BROWSER_FIELD_READ_ONLY', inputDispatched: false } };
-    if (el.tagName === 'INPUT' && el.type === 'month') {
-      // Chromium's segmented month control does not accept ordinary text
-      // replacement. Set only canonical YYYY-MM values through its native
-      // value setter; unlike text fill, this path emits synthetic form events.
-      // Never report a no-input failure after focus or a possible value write.
-      if (args.text !== '' && (!/^\d{4}-(0[1-9]|1[0-2])$/.test(args.text) || args.text.slice(0, 4) === '0000')) {
-        return { __blackiceElementError: { message: 'Month input requires YYYY-MM (or an empty string to clear).', code: 'BROWSER_VALIDATION', inputDispatched: false } };
+    const nativeFormats = {
+      month: [/^\d{4}-(0[1-9]|1[0-2])$/, 'YYYY-MM'],
+      date: [/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'YYYY-MM-DD'],
+      time: [/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?$/, 'HH:MM (24-hour)'],
+      'datetime-local': [/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?$/, 'YYYY-MM-DDTHH:MM'],
+      week: [/^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/, 'YYYY-Www'],
+    };
+    if (el.tagName === 'INPUT' && Object.prototype.hasOwnProperty.call(nativeFormats, el.type)) {
+      // Chromium's segmented date and time controls do not accept ordinary text
+      // replacement. Set only canonical values through the native value setter;
+      // unlike text fill, this path emits synthetic form events. Never report a
+      // no-input failure after focus or a possible value write.
+      const nativeType = el.type, [pattern, format] = nativeFormats[nativeType];
+      if (args.text !== '' && (!pattern.test(args.text) || nativeType !== 'time' && args.text.slice(0, 4) === '0000')) {
+        return { __blackiceElementError: { message: nativeType + ' input requires ' + format + ' (or an empty string to clear).', code: 'BROWSER_VALIDATION', inputDispatched: false } };
       }
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-      if (typeof setter !== 'function') throw new Error('Native month input is unavailable. Inspect the field before continuing.');
+      if (typeof setter !== 'function') throw new Error('Native ' + nativeType + ' input is unavailable. Inspect the field before continuing.');
       el.focus({ preventScroll: true });
-      if (!el.isConnected || el.type !== 'month' || document.activeElement !== el && el.getRootNode()?.activeElement !== el) throw new Error('The month field changed before input. Take a fresh snapshot.');
+      if (!el.isConnected || el.type !== nativeType || document.activeElement !== el && el.getRootNode()?.activeElement !== el) throw new Error('The ' + nativeType + ' field changed before input. Take a fresh snapshot.');
       setter.call(el, args.text);
-      if (el.value !== args.text) throw new Error('The month field did not retain its value. Inspect the field before continuing.');
+      // Chromium may normalize an accepted value (for example dropping zero
+      // seconds), so check for retention rather than exact equality.
+      if (args.text === '' ? el.value !== '' : el.value === '') throw new Error('The ' + nativeType + ' field did not retain its value. Inspect the field before continuing.');
       el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
       el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
-      return { filled: true, characters: args.text.length, input: 'browser-native-month' };
+      return { filled: true, characters: args.text.length, input: 'browser-native-' + nativeType };
     }
     if (!isEditingHost?.(el) && (!['INPUT', 'TEXTAREA'].includes(el.tagName) || el.tagName === 'INPUT' && !['text','search','tel','url','email','password','number'].includes(el.type)))
       return { __blackiceElementError: { message: 'Choose an editable text field to fill. Use the page controls for dates, colors, files or other non-text inputs.', code: 'BROWSER_FIELD_NOT_EDITABLE', inputDispatched: false } };

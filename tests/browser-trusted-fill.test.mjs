@@ -179,8 +179,44 @@ test('native month fill accepts a canonical YYYY-MM value, clears explicitly, an
   }
 });
 
+test('native date, time, datetime-local and week fill accept canonical values, clear explicitly, and reject invalid values before focus', () => {
+  const cases = {
+    date: { good: ['2026-12-15', '2000-02-29'], bad: ['12/15/2026', '2026-13-01', '2026-12-32', '0000-01-01', 'tomorrow', '2026-12'] },
+    time: { good: ['12:00', '00:00', '23:59:59'], bad: ['12:00 PM', '24:00', '12:60', '1200', 'noon', '12'] },
+    'datetime-local': { good: ['2026-12-15T12:00', '2026-12-15T12:00:30'], bad: ['2026-12-15 12:00', '2026-12-15', '2026-12-15T25:00', '0000-01-01T00:00'] },
+    week: { good: ['2026-W51', '2026-W01'], bad: ['2026-W54', '2026-W00', '2026-51', 'W51'] },
+  };
+  for (const [type, { good, bad }] of Object.entries(cases)) {
+    class NativeField {
+      constructor() { this.tagName = 'INPUT'; this.type = type; this.isConnected = true; this._value = ''; this.events = []; this.focused = 0; }
+      get value() { return this._value; }
+      set value(value) { this._value = value; }
+      getAttribute() { return null; }
+      getRootNode() { return {}; }
+      focus() { this.focused++; context.document.activeElement = this; }
+      dispatchEvent(event) { this.events.push(event.type); }
+    }
+    const context = vm.createContext({ fixture: { elements: new Map() }, document: { activeElement: null }, HTMLInputElement: NativeField, Event: class { constructor(kind) { this.type = kind; } } });
+    const perform = text => vm.runInContext('(' + elementSource + ')("fixture","field","fill",' + JSON.stringify({ text }) + ')', context);
+    for (const value of [...good, '']) {
+      const field = new NativeField(); field._value = value === '' ? good[0] : ''; context.fixture.elements.set('field', field); context.document.activeElement = null;
+      const result = perform(value);
+      assert.equal(result.filled, true, type + ' ' + value); assert.equal(result.characters, value.length);
+      assert.equal(result.input, 'browser-native-' + type);
+      assert.equal(field.value, value); assert.equal(field.focused, 1); assert.deepEqual(field.events, ['input', 'change']);
+    }
+    for (const value of bad) {
+      const field = new NativeField(); field._value = good[0]; context.fixture.elements.set('field', field); context.document.activeElement = null;
+      const result = perform(value);
+      assert.equal(result.__blackiceElementError.code, 'BROWSER_VALIDATION', type + ' ' + value);
+      assert.equal(result.__blackiceElementError.inputDispatched, false);
+      assert.equal(field.value, good[0]); assert.equal(field.focused, 0); assert.deepEqual(field.events, []);
+    }
+  }
+});
+
 test('non-text native controls fail before focus rather than claim a text fill', () => {
-  for (const type of ['file', 'checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'date', 'color', 'range', 'hidden']) {
+  for (const type of ['file', 'checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'color', 'range', 'hidden']) {
     let focused = false; const field = { isConnected: true, tagName: 'INPUT', type, getAttribute: () => null, focus() { focused = true; } };
     const context = vm.createContext({ fixture: { elements: new Map([['field', field]]) } });
     const result=vm.runInContext(`(${elementSource})('fixture','field','fill',{text:'must not write'})`, context);
