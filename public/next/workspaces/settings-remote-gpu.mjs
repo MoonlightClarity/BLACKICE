@@ -176,11 +176,13 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     signIn.hidden = !value.installed; signIn.disabled = busy || working || live;
     signIn.textContent = value.signedIn ? 'Sign in again' : 'Sign in';
     run.hidden = !value.installed; patience.hidden = !value.installed || live; more.hidden = !value.installed; models.hidden = !value.installed;
-    add.disabled = busy || working || live; remove.disabled = busy || working || live || !chosen(value)?.own; refreshNow.disabled = busy || working;
+    // The list of models can be edited at any time; only the running choice is held.
+    add.disabled = busy; remove.disabled = busy || !chosen(value)?.own; refreshNow.disabled = busy || working;
     model.disabled = working || live;
     start.disabled = busy || working || live || value.session === true || !value.signedIn;
     stop.disabled = busy || !(live || value.session === true || value.state === 'starting');
-    for (const control of Object.values(fields)) control.disabled = working || live;
+    gpu.disabled = working || live;
+    for (const control of [repo, file, context]) control.disabled = false;
     if (value.signedIn) signInBox.hidden = true;
     if (!value.installed) guide.open = true;
     if (lastState && lastState !== value.state && (live || lastState === 'running')) onChanged();
@@ -240,8 +242,11 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
   refreshNow.addEventListener('click', () => void act('refresh'));
   const typed = () => ({ modelRepo: repo.value.trim(), modelFile: file.value.trim(), contextLength: Number(context.value) });
   add.addEventListener('click', async () => {
-    // Selected as well, so Start runs what was just added.
-    if (await act('add-model', typed()) && await act('settings', typed())) { edited.clear(); await refresh(); }
+    // Selected as well, so Start runs what was just added. While a GPU is loading or running it is only listed.
+    const held = snapshot && (snapshot.session === true || ['installing', 'starting', 'stopping', 'running'].includes(snapshot.state));
+    if (!await act('add-model', typed())) return;
+    if (held) { feedback.textContent = 'Added. It can be chosen once the GPU is stopped.'; return; }
+    if (await act('settings', typed())) { edited.clear(); await refresh(); }
   });
   remove.addEventListener('click', async () => { if (await act('remove-model', typed())) { edited.clear(); await refresh(); } });
 
