@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.189 - GPU reserve and naming
+
+- **Remote GPU**: a paid runtime that cannot be reached is now stopped when it reaches your unit reserve, instead of being retried indefinitely while it keeps using units.
+- **Model menu**: the GPU group is named by its backend (Colab GPU) instead of a fixed "Remote GPU", so another backend can name itself.
+
 ## BLACKICE 2.40.188 - Fewer false page-changed errors
 
 - **Browser**: filling a saved login no longer fails with "page changed" when an unrelated frame (a captcha or ad) loads on the same page. The "page changed before input" message now says nothing was sent and to take a fresh snapshot.
