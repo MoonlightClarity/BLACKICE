@@ -206,6 +206,21 @@ async function main() {
       assert.equal(nativeState.value, value);
     });
   }
+  // Typing into a focused segmented date or time field must either set the value or fail honestly, never report success while the field stays empty.
+  for (const [label, id, value, type] of [['Start Date', 'startdate', '2027-01-02', 'date'], ['Delivery Time', 'deliverytime', '09:30', 'time'], ['Meeting', 'meeting', '2027-01-02T09:30', 'datetime-local'], ['Week Of', 'weekof', '2027-W02', 'week']]) {
+    await fresh(); await wc.executeJavaScript(`document.getElementById('${id}').focus()`); assert.equal(await wc.executeJavaScript('document.activeElement.id'), id);
+    const typed = await driver.perform({ action: 'type', tabId: tab.id, text: value, expectedUrl: snapshot.url, expectedDocumentId: snapshot.documentId });
+    const typedState = await wc.executeJavaScript(`document.getElementById('${id}').value`);
+    check('typing a canonical value into a focused native ' + type + ' field sets it', () => {
+      assert.equal(typedState, value); assert.equal(typed.receipt.typed, true); assert.equal(typed.receipt.input, 'browser-native-' + type);
+    });
+    await fresh(); await wc.executeJavaScript(`document.getElementById('${id}').focus()`); assert.equal(await wc.executeJavaScript('document.activeElement.id'), id);
+    await assert.rejects(driver.perform({ action: 'type', tabId: tab.id, text: 'not-a-value', expectedUrl: snapshot.url, expectedDocumentId: snapshot.documentId }), error => {
+      assert.equal(error.code, 'BROWSER_VALIDATION'); assert.equal(error.inputDispatched, false); return true;
+    });
+    const keptState = await wc.executeJavaScript(`document.getElementById('${id}').value`);
+    check('typing an invalid value into a native ' + type + ' field is refused and leaves the value', () => assert.equal(keptState, value));
+  }
   await fresh(); await assert.rejects(driver.perform({ action: 'fill', tabId: tab.id, ref: ref('Start Month'), text: '2021-13', expectedUrl: snapshot.url, expectedDocumentId: snapshot.documentId }), error => {
     assert.equal(error.code, 'BROWSER_VALIDATION');
     assert.equal(error.inputDispatched, false); return true;

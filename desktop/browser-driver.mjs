@@ -819,6 +819,36 @@ async function smoothPageScroll(target, top, left, inspectDiagnostics) {
     ...(scrollTarget ? {scrollTarget} : {}),...inspect('scroll-after',{before,top,left})};
 }
 
+// Typing reaches a segmented date or time field as nothing: Chromium ignores inserted text there and the
+// caller would be told it succeeded. Evaluated in the page; null means the focused element is not such a field.
+function typeIntoFocusedNativeInput(text) {
+  const formats = {
+    month: [/^\d{4}-(0[1-9]|1[0-2])$/, 'YYYY-MM'],
+    date: [/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'YYYY-MM-DD'],
+    time: [/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?$/, 'HH:MM (24-hour)'],
+    'datetime-local': [/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?$/, 'YYYY-MM-DDTHH:MM'],
+    week: [/^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/, 'YYYY-Www'],
+  };
+  let doc = document, el = doc.activeElement;
+  for (let depth = 0; depth < 8 && el; depth++) {
+    if (el.shadowRoot?.activeElement) { el = el.shadowRoot.activeElement; continue; }
+    if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') { try { const inner = el.contentDocument; if (!inner?.activeElement) break; doc = inner; el = inner.activeElement; continue; } catch { return null; } }
+    break;
+  }
+  if (!el || el.tagName !== 'INPUT' || !Object.prototype.hasOwnProperty.call(formats, el.type)) return null;
+  const type = el.type, [pattern, format] = formats[type];
+  if (el.readOnly || el.disabled) return { error: { message: 'The ' + type + ' field is read only or disabled.', code: 'BROWSER_FIELD_NOT_EDITABLE' } };
+  if (!pattern.test(text) || type !== 'time' && text.slice(0, 4) === '0000')
+    return { error: { message: type + ' input requires ' + format + ' (typed text cannot be entered into its segments).', code: 'BROWSER_VALIDATION' } };
+  const setter = Object.getOwnPropertyDescriptor(el.ownerDocument.defaultView.HTMLInputElement.prototype, 'value')?.set;
+  if (typeof setter !== 'function') return { error: { message: 'Native ' + type + ' input is unavailable. Inspect the field before continuing.', code: 'BROWSER_ELEMENT_ACTION_FAILED' } };
+  setter.call(el, text);
+  if (el.value === '') return { error: { message: 'The ' + type + ' field did not retain its value. Inspect the field before continuing.', code: 'BROWSER_ELEMENT_ACTION_FAILED' } };
+  el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+  return { input: 'browser-native-' + type };
+}
+
 function elementAction(key, ref, action, args, scrollPage, inspectOperation, describeControl, pointerHitMatches, associatedFileInput, inspectDiagnostics, checkableLabel, isEditingHost, visuallyHiddenCheckable) {
   // This function runs in the renderer, so reject malformed fill preparation
   // here as well as at the host boundary, before focus or selection can change.
@@ -4078,6 +4108,10 @@ export class ElectronBrowserDriver extends EventEmitter {
     }
     let receipt;
     if (args.action === 'type') {
+      // A person's keystrokes are streamed without page work; only an agent's text needs the native-field check.
+      const nativeField = source === 'user' ? null : await this.pageWork(tab, tab.window.webContents.executeJavaScript('(' + typeIntoFocusedNativeInput.toString() + ')(' + JSON.stringify(args.text) + ')'), signal).catch(() => null);
+      if (nativeField?.error) throw Object.assign(error(nativeField.error.message), { code: nativeField.error.code, status: 400, actionDispatched: false, inputDispatched: false });
+      if (nativeField?.input) { cancel(signal); return { ...this.interactionReceipt(tab), receipt: { typed: true, characters: args.text.length, input: nativeField.input } }; }
       try { await this.cdp(tab, 'Input.insertText', { text: args.text }, signal, args); }
       catch (reason) {
         if (unpreparedKeyboard && !releaseInputFocus && !tab.popupViewport && reason?.[commandDispatched] === false) reason.actionDispatched = false;

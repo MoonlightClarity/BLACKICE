@@ -237,6 +237,7 @@ test('actual hidden Chromium fill commits trusted form state across replacement 
   const code = await new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', resolve); }).finally(() => clearTimeout(timer));
   const report = JSON.parse(await fs.readFile(path.join(directory, 'result.json'), 'utf8'));
   assert.equal(code, 0, report.error || output); assert.equal(report.ok, true, report.error); assert.equal(report.closedWindows, true); assert.ok(report.checks.length >= 10);
+  for (const type of ['date', 'time', 'datetime-local', 'week']) for (const name of ['typing a canonical value into a focused native ' + type + ' field sets it', 'typing an invalid value into a native ' + type + ' field is refused and leaves the value']) assert.ok(report.checks.includes(name), 'missing check: ' + name);
 });
 
 test('renderer stale diagnostics distinguish fixed causes and redact control contents', () => {
