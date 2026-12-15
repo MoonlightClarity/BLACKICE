@@ -1,3 +1,4 @@
+import { livePageBudget } from './browser-page-budget.mjs';
 import { createQuitWindowGate } from './quit-window-gate.mjs';
 import { pickLocalModelFile } from './local-model-picker.mjs';
 import { app, BrowserWindow, BaseWindow, WebContentsView, Menu, dialog, globalShortcut, ipcMain, nativeTheme, screen, shell, safeStorage, session, clipboard, crashReporter, powerSaveBlocker, Notification } from 'electron';
@@ -378,7 +379,7 @@ async function startLocalHarness(dataDir, defaultCwd) {
   let port = 0;
   try { const saved = JSON.parse(await fs.readFile(portFile, 'utf8')); if (Number.isInteger(saved.port) && saved.port >= 1024 && saved.port <= 65535) port = saved.port; } catch {}
   const createInstance = async selectedPort => {
-    const independent = await startupPhase(diagnostics, 'browser', () => new ElectronBrowserDriver({ dataDir, downloadDir: path.join(app.getPath('userData'), 'downloads'), liveSurface: true, handoffToUser: (tab,args,{signal}={}) => requestBrowserHandoff({driver:independent,host:mainWindow,tab,args,signal}), openExternal: url => shell.openExternal(url),
+    const independent = await startupPhase(diagnostics, 'browser', () => new ElectronBrowserDriver({ dataDir, maxLiveTabs: livePageBudget(), maxSavedTabs: 1024, downloadDir: path.join(app.getPath('userData'), 'downloads'), liveSurface: true, handoffToUser: (tab,args,{signal}={}) => requestBrowserHandoff({driver:independent,host:mainWindow,tab,args,signal}), openExternal: url => shell.openExternal(url),
       createSurfaceWindow: (options, tab) => createLiveBrowserWindow({ WebContentsView, BaseWindow, options,
         homeHost: tab?.owner?.taskId ? mainWindow : null,
         onShortcut: (action, host) => {

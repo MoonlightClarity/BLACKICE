@@ -127,3 +127,8 @@ test('a ninth open and a tabs read carry no obsolete task ceiling or warning', a
   assert.equal(inventory.taskCapacity, undefined);
   assert.equal(inventory.capacityHint, undefined);
 });
+
+test('the live page budget follows the computer\'s memory', async () => {
+  const { livePageBudget } = await import('../desktop/browser-page-budget.mjs');
+  assert.deepEqual([8, 16, 32, 64, 256].map(gb => livePageBudget(gb * 2 ** 30)), [32, 48, 96, 192, 192]);
+});
