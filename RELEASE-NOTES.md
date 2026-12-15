@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.197 - Claude models use their real context window
+
+- **Claude Code**: each model's real context window is now read from Claude Code, so automatic summarizing no longer starts at a guessed 96,000 tokens. Sonnet 5.5 and the other 1M models default to 160,000, and the "Summarize at" choices go up to the model's limit instead of stopping at 512k. Models whose window Claude Code does not report keep the old behavior.
+
 ## BLACKICE 2.40.196 - Typing into date and time fields
 
 - **Browser**: typing into a focused date, time, date-and-time or week field no longer reports success while the field stays empty. A value in the standard format is set like a real edit; anything else is refused with the format to use. A person typing in the browser is unaffected.
