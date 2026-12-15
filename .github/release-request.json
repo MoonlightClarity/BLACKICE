@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.181",
+  "version": "2.40.182",
   "publish": true,
-  "appFingerprint": "952df31a5354d71a54499baada65eefda4342a7b9b85d868a4283e1a77017e35",
-  "sourceTestReceipt": "verification/windows-2.40.181.json",
+  "appFingerprint": "f4cd5c7bb6f6d6b7b20bc7421cc2d6ecb740a883c84258a3754c033f2f706042",
+  "sourceTestReceipt": "verification/windows-2.40.182.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.181",
-    "reviewedAppFingerprint": "952df31a5354d71a54499baada65eefda4342a7b9b85d868a4283e1a77017e35",
+    "reviewedVersion": "2.40.182",
+    "reviewedAppFingerprint": "f4cd5c7bb6f6d6b7b20bc7421cc2d6ecb740a883c84258a3754c033f2f706042",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.181 restores clicking by locator or screenshot mark and takes over a dropped GPU setup session on retry."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.182 stops a machine Colab leaves behind after refusing a GPU request."
   }
 }
