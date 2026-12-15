@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.178",
+  "version": "2.40.179",
   "publish": true,
-  "appFingerprint": "72985ef3c7201ec0ce672aca894231df70b40090293aa8018e3d769cf0f01046",
-  "sourceTestReceipt": "verification/windows-2.40.178.json",
+  "appFingerprint": "f2dd658603f2e80d5a00bd8b20e51c1d96e00391142febe5cf6a40a8e65d4146",
+  "sourceTestReceipt": "verification/windows-2.40.179.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.178",
-    "reviewedAppFingerprint": "72985ef3c7201ec0ce672aca894231df70b40090293aa8018e3d769cf0f01046",
+    "reviewedVersion": "2.40.179",
+    "reviewedAppFingerprint": "f2dd658603f2e80d5a00bd8b20e51c1d96e00391142febe5cf6a40a8e65d4146",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.178 keeps a rented GPU running when reconnecting fails and adds its usual connection controls."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.179 makes the rented GPU steadier and avoids machines that keep billing untracked."
   }
 }
