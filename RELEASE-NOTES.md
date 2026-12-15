@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.186 - Clearer tab errors
+
+- **Browser**: when a model retypes a tab id wrongly, the error now says the id looks mistyped, that the tab still exists, and names the closest current tab to copy. Before, it read as if the tab had gone.
+
 ## BLACKICE 2.40.185 - Cleaner new chat
 
 - **Chat**: a new chat no longer shows "Context not reported" and the budget figure before anything is sent. They appear once there is usage to show; the Summarize at setting stays.
