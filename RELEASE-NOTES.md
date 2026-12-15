@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.183 - Familiar browser keys
+
+- **Keys**: F5 reloads, Alt+D goes to the address bar, and Ctrl+1 to Ctrl+9 switch tabs (9 is the last one).
+
 ## BLACKICE 2.40.182 - No leftover GPU machines
 
 - **Remote GPU**: Colab can answer that a GPU is busy and still leave a machine assigned. It is now looked for and stopped.
