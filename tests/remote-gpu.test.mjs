@@ -303,6 +303,7 @@ test('a dropped setup connection is retried once on the same machine', async t =
   await f.manager.start(); await f.manager.operation?.done;
   assert.equal(f.manager.state, 'running'); assert.equal(setups, 2);
   assert.equal(f.calls.filter(call => call[1] === 'new').length, 1);
+  assert.deepEqual(f.calls.filter(call => call[1] === 'ssh' && call.join(' ').includes('base64 -d')).map(call => call.includes('--force')), [false, true]);
 });
 
 test('a busy GPU is explained plainly', async t => {

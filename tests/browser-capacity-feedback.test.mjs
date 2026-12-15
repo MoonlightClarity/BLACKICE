@@ -132,3 +132,14 @@ test('the live page budget follows the computer\'s memory', async () => {
   const { livePageBudget } = await import('../desktop/browser-page-budget.mjs');
   assert.deepEqual([8, 16, 32, 64, 256].map(gb => livePageBudget(gb * 2 ** 30)), [32, 48, 96, 192, 192]);
 });
+
+test('click and hover by locator or screenshot mark reach the driver without coordinates', async t => {
+  for (const action of ['click', 'hover']) {
+    for (const target of [{ locator: { role: 'button', name: 'Save' } }, { mark: 1, expectedDocumentId: 'saved-owned:1', expectedUrl: 'https://example.invalid/' }]) {
+      const f = fixture(t);
+      const response = await f.call({ action, tabId: 'saved-owned', ...target });
+      assert.equal(response.success, true, JSON.stringify(response));
+      assert.equal(f.calls.filter(call => call.action === action).length, 1);
+    }
+  }
+});
