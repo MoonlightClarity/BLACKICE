@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.186",
+  "version": "2.40.187",
   "publish": true,
-  "appFingerprint": "feba99ca53c95e43231cae639a6268aa6a853f7d79d46f24d2361763a98386a3",
-  "sourceTestReceipt": "verification/windows-2.40.186.json",
+  "appFingerprint": "906986a17db3d1279956d3bbbcbe1bed76bf1f0ab85aa84bb996ad5beae0ef28",
+  "sourceTestReceipt": "verification/windows-2.40.187.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.186",
-    "reviewedAppFingerprint": "feba99ca53c95e43231cae639a6268aa6a853f7d79d46f24d2361763a98386a3",
+    "reviewedVersion": "2.40.187",
+    "reviewedAppFingerprint": "906986a17db3d1279956d3bbbcbe1bed76bf1f0ab85aa84bb996ad5beae0ef28",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.186 makes a mistyped tab id error name the closest current tab."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.187 keeps the Add models fields editable while a GPU loads."
   }
 }
