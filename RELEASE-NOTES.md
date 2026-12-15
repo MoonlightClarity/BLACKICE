@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.181 - Click by name
+
+- **Browser**: Clicking or hovering a control by its role and name, or by a screenshot mark, works again. Both were refused before reaching the page.
+- **Remote GPU**: When the connection drops during setup, the second try now takes over the dropped session.
+
 ## BLACKICE 2.40.180 - More open pages, reopen closed tabs
 
 - **Open pages**: How many browser pages can stay live now follows your computer's memory, so new work no longer fails because finished conversations are holding pages.
