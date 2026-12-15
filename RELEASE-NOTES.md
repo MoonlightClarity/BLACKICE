@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.182 - No leftover GPU machines
+
+- **Remote GPU**: Colab can answer that a GPU is busy and still leave a machine assigned. It is now looked for and stopped.
+
 ## BLACKICE 2.40.181 - Click by name
 
 - **Browser**: Clicking or hovering a control by its role and name, or by a screenshot mark, works again. Both were refused before reaching the page.
