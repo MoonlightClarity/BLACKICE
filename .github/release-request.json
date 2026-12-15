@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.183",
+  "version": "2.40.184",
   "publish": true,
-  "appFingerprint": "49427dd60e995fe7bb8564a11da0f5ca2514de7eb5fdbe4f06d7b3fdc8c1c3e7",
-  "sourceTestReceipt": "verification/windows-2.40.183.json",
+  "appFingerprint": "0a2d3da1e1bec918a795ba3c60ea040a61909d4c7c6ba04556ec8ce801b4e7ad",
+  "sourceTestReceipt": "verification/windows-2.40.184.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.183",
-    "reviewedAppFingerprint": "49427dd60e995fe7bb8564a11da0f5ca2514de7eb5fdbe4f06d7b3fdc8c1c3e7",
+    "reviewedVersion": "2.40.184",
+    "reviewedAppFingerprint": "0a2d3da1e1bec918a795ba3c60ea040a61909d4c7c6ba04556ec8ce801b4e7ad",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.183 adds F5, Alt+D and Ctrl+1 to 9 to the browser."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.184 adds Ask about this page to the browser tools."
   }
 }
