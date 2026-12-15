@@ -332,6 +332,9 @@ export function createContextControls({mount,id='next-context',scope='chat',auto
       if(f.meterBudget.textContent!==reading.budget)f.meterBudget.textContent=reading.budget;
       if(calculatedOnly&&!reading.budget&&info.source==='unknown')f.meterBudget.textContent=info.automaticOnly?'Native automatic context':'Model context capacity unavailable';
       f.meterBudget.hidden=!(reading.budget||calculatedOnly&&info.source==='unknown');
+      // Before anything is sent there is no usage to show: keep the line out of the empty chat. The text stays for when it matters.
+      const idle=calculatedOnly&&reading.used===null&&!snapshot.loading;
+      f.usage.hidden=idle;if(idle)f.meterBudget.hidden=true;
       f.meter.title=reading.reported==null?'':'Last reported input: '+reading.reported.toLocaleString('en-US')+' tokens';
       f.gauge.hidden=reading.used===null||reading.limit===null;
       if(!f.gauge.hidden){
