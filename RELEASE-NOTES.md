@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.195 - Chat no longer freezes while a reply streams
+
+- **Chat**: the live preview of a reply as it streams no longer makes the app stop responding until the turn ends. The preview looks the same.
+
 ## BLACKICE 2.40.194 - Date and time fields can be filled
 
 - **Browser**: filling a date, time, date-and-time or week field no longer fails with "use the page controls". Give the value in the standard format (for example 2026-12-15, 12:00, 2026-12-15T12:00 or 2026-W51); the field changes like a real edit and an invalid value is refused before anything is touched.
