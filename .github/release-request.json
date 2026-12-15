@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.184",
+  "version": "2.40.185",
   "publish": true,
-  "appFingerprint": "0a2d3da1e1bec918a795ba3c60ea040a61909d4c7c6ba04556ec8ce801b4e7ad",
-  "sourceTestReceipt": "verification/windows-2.40.184.json",
+  "appFingerprint": "fd5335a8d3e5a3bdb5a799d64d9c43f64d23e66dab1b2b8b82bf254852aa3ab3",
+  "sourceTestReceipt": "verification/windows-2.40.185.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.184",
-    "reviewedAppFingerprint": "0a2d3da1e1bec918a795ba3c60ea040a61909d4c7c6ba04556ec8ce801b4e7ad",
+    "reviewedVersion": "2.40.185",
+    "reviewedAppFingerprint": "fd5335a8d3e5a3bdb5a799d64d9c43f64d23e66dab1b2b8b82bf254852aa3ab3",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.184 adds Ask about this page to the browser tools."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.185 hides the empty context line in a new chat."
   }
 }
