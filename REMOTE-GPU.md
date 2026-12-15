@@ -12,7 +12,7 @@ A paid Google AI plan (the one behind higher Antigravity limits) includes Colab 
 4. Press **Install Colab tool**.
 5. Press **Sign in**, tick every permission, and paste the code back.
 6. Choose a GPU and press **Start**.
-7. In Chat, pick the **Remote GPU** model. Press **Stop** when done.
+7. In Chat, pick the **Colab GPU** model. Press **Stop** when done.
 
 ## GPUs and models
 
@@ -30,7 +30,7 @@ Keep reasoning on with the uncensored build: its author measures more refusals w
 
 Start usually takes 3 to 10 minutes. It sets up a blank Colab machine, so llama.cpp and the model download there again, not to your computer. It stays set up until it is stopped.
 
-In the model picker the rented model is listed in its own **Remote GPU** group, apart from local and API models. While it is stopped, choosing it opens these settings; nothing spends units until you press **Start**.
+In the model picker the rented model is listed in its own **Colab GPU** group, apart from local and API models. While it is stopped, choosing it opens these settings; nothing spends units until you press **Start**.
 
 Add any GGUF model from Hugging Face under **Add models**; **Remove model** takes yours off the list again. For a split model, name its first file. **Refresh** asks Colab again and reconnects to a runtime that could not be reached.
 

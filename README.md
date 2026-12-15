@@ -69,6 +69,9 @@ Open **Browser** and enter any URL or search query in the address bar. Agent bro
 | --- | --- |
 | Save bookmark | Star button or **Ctrl+D** (**Tools → Bookmarks**) |
 | Find on page | **Ctrl+F** or **Tools** |
+| New, reopen, or switch tabs | **Ctrl+T**, **Ctrl+Shift+T** (reopen the last closed tab), **Ctrl+1–9** (jump to a tab) |
+| Reload, or focus the address bar | **F5** or **Ctrl+R**, **Alt+D** |
+| Chat about the open page | **Tools → Ask about this page** (opens a new chat with the page filled in; nothing is sent until you send it) |
 | Zoom | **Ctrl+Plus / Minus / 0** or **Tools** |
 | View downloads | Downloads button or **Ctrl+J** |
 | Change search engine | **Tools** |
