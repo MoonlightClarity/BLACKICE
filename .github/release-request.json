@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.192",
+  "version": "2.40.193",
   "publish": true,
-  "appFingerprint": "7064b1c45371424c459aeaa38279eac3a63bffd6e1f83403969effb693da1cf6",
-  "sourceTestReceipt": "verification/windows-2.40.192.json",
+  "appFingerprint": "1a19a1526d63b6aece59a74624906b04ba7acbb383478d48ff8188a1ff6fafc2",
+  "sourceTestReceipt": "verification/windows-2.40.193.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.192",
-    "reviewedAppFingerprint": "7064b1c45371424c459aeaa38279eac3a63bffd6e1f83403969effb693da1cf6",
+    "reviewedVersion": "2.40.193",
+    "reviewedAppFingerprint": "1a19a1526d63b6aece59a74624906b04ba7acbb383478d48ff8188a1ff6fafc2",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.192 removes retired Directory wording from the workspace, verification and paging instructions."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.193 stops a browser read of a page that only advanced a revision from failing with a false page-changed error."
   }
 }
