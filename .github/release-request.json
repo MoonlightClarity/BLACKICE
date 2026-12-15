@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.180",
+  "version": "2.40.181",
   "publish": true,
-  "appFingerprint": "547df4c2b5772152f28408744df164302d4055734c440ae5f8e3b4d148d5d80d",
-  "sourceTestReceipt": "verification/windows-2.40.180.json",
+  "appFingerprint": "952df31a5354d71a54499baada65eefda4342a7b9b85d868a4283e1a77017e35",
+  "sourceTestReceipt": "verification/windows-2.40.181.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.180",
-    "reviewedAppFingerprint": "547df4c2b5772152f28408744df164302d4055734c440ae5f8e3b4d148d5d80d",
+    "reviewedVersion": "2.40.181",
+    "reviewedAppFingerprint": "952df31a5354d71a54499baada65eefda4342a7b9b85d868a4283e1a77017e35",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.180 sizes the live browser page budget to memory and adds reopening a closed tab."
+    "note": "The candidate includes accepted-development and the local canonical checkout HEAD, which was clean. Release 2.40.181 restores clicking by locator or screenshot mark and takes over a dropped GPU setup session on retry."
   }
 }
