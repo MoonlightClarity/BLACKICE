@@ -181,6 +181,18 @@ test('missing-tab recovery exposes current owned choices without choosing or rep
  assert.equal(f.calls.length,0);
 });
 
+test('a mistyped tab id names the closest current tab and still dispatches nothing',async t=>{
+ const f=fixture(t),real='96bcda8b-8627-4b2a-8bc1-65411fa44f75',spliced='bb060556-8627-4b2a-8bc1-65411fa44f75';
+ f.state.tabs.push({...f.tab,tabId:real,documentId:real+':1',url:'https://example.test/real',title:'Real page'});
+ const failed=await f.handler({name:'relay_browser',callId:'typo',arguments:{action:'read',browser:'relay',tabId:spliced,query:'Name'}});
+ assert.equal(failed.code,'BROWSER_TAB_NOT_FOUND');
+ assert.equal(body(failed).recovery.likelyIntended.tabId,real);
+ assert.match(body(failed).error,/looks mistyped.*closest current tab is 96bcda8b-8627-4b2a-8bc1-65411fa44f75 \(Real page\)/);
+ assert.equal(f.calls.length,0);
+ const unrelated=await f.handler({name:'relay_browser',callId:'other',arguments:{action:'read',browser:'relay',tabId:'ffffffff-0000-1111-2222-333333333333',query:'Name'}});
+ assert.equal(body(unrelated).recovery.likelyIntended,undefined);
+});
+
 test('a large restored workspace retains exact page identities before detailed tab metadata',async t=>{
  const f=fixture(t,args=>args.action==='tabs' ? {tabs:f.state.tabs} : {});
  const extra=Array.from({length:18},(_,i)=>({...f.tab,tabId:'restored-'+i,
