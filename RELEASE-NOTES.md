@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.196 - Typing into date and time fields
+
+- **Browser**: typing into a focused date, time, date-and-time or week field no longer reports success while the field stays empty. A value in the standard format is set like a real edit; anything else is refused with the format to use. A person typing in the browser is unaffected.
+
 ## BLACKICE 2.40.195 - Chat no longer freezes while a reply streams
 
 - **Chat**: the live preview of a reply as it streams no longer makes the app stop responding until the turn ends. The preview looks the same.
