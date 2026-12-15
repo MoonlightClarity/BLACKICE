@@ -5094,7 +5094,7 @@ test('diagnostic producer preserves host credential causes without trusting rend
       return {filled:false};
     };
     const fill=await driver.prepareCredentialFill(args);
-    if(mode==='host-document')tab.revision++;
+    if(mode==='host-document'){tab.revision++;driver.retireAllReferences(tab);}
     await assert.rejects(fill({username:'PRIVATE_USERNAME',password:'PRIVATE_PASSWORD'}),cause=>{
       assert.equal(cause.code,'BROWSER_CREDENTIAL_FILL_UNCONFIRMED');
       assert.equal(cause.credentialStage,'field-fill');assert.equal(cause.credentialCause,'fill-unconfirmed');
@@ -5908,3 +5908,14 @@ for(const kind of ['form','closed-shadow','editable','partial','wrong-url','pinn
   assert.equal(driver.tabs.size,1);
  });
 }
+
+test('another frame loading does not fail a credential fill on the same page', async t => {
+  const { driver } = await fixture(t), tab = driver.newTab('https://login.example.test/signup'); await tab.loading;
+  const main = tab.window.webContents.mainFrame; main.url = tab.window.webContents.getURL();
+  const args = { browser: 'relay', tabId: tab.id, credentialId: 'credential_fixture', revision: 1,
+    origin: 'https://login.example.test', expectedUrl: main.url, expectedDocumentId: tab.id + ':' + tab.revision, passwordRef: 'password-ref' };
+  rememberFixtureRef(driver, tab, args.passwordRef);
+  main.executeJavaScript = async () => ({ valid: true });
+  tab.revision += 12;
+  await driver.prepareCredentialFill(args);
+});

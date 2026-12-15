@@ -2775,12 +2775,15 @@ export class ElectronBrowserDriver extends EventEmitter {
       throw capacityError('The current form changed before input; inspect it before another attempt.', 'OPERATION_DESCRIPTOR_CHANGED');
   }
   providerKeySource(value, options) { return performProviderKeySource(this, value, options); }
+  // A known, current password field makes the check about that field, so unrelated frames loading do not fail it.
+  credentialScope(tab, args) { return this.referenceCurrent(tab, args.passwordRef) ? { ...args, action: 'fill', ref: args.passwordRef } : args; }
   async prepareCredentialFill(value, { signal, source = 'agent', owner: context } = {}) {
     const args = browserCredentialTarget({ browser: 'relay', ...value }), tab = this.tab(args.tabId);
     const owner = browserOwner(context);
     const unavailable = () => Object.assign(error('The protected password target changed or could not be verified.'), { code: 'BROWSER_CREDENTIAL_TARGET_CHANGED', credentialStage: 'target-inspection', credentialCause: 'target-invalid' });
     const assertDocument = () => {
-      try { this.assertInputDocument(tab, args); }
+      // Other frames loading bumps the revision; the same URL with the same password field still current is the same page.
+      try { this.assertInputDocument(tab, this.credentialScope(tab, args)); }
       catch (cause) {
         if (cause?.code === 'BROWSER_INPUT_DOCUMENT_CHANGED') Object.assign(cause, { credentialStage: 'target-inspection', credentialCause: 'page-identity-changed' });
         throw cause;
@@ -2830,7 +2833,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     const tab = this.tab(fill.tabId), frame = tab.refs.get(fill.passwordRef), args = { ...fill, intent, submitRef, requestId };
     const check = () => {
       cancel(options.signal);
-      try { this.assertInputDocument(tab, fill); }
+      try { this.assertInputDocument(tab, this.credentialScope(tab, fill)); }
       catch (cause) {
         if (cause?.code === 'BROWSER_INPUT_DOCUMENT_CHANGED') Object.assign(cause, { credentialStage: 'submit-validation', credentialCause: 'page-identity-changed' });
         throw cause;
@@ -3009,7 +3012,7 @@ export class ElectronBrowserDriver extends EventEmitter {
       browserReferenceDiagnostic.requestedRevision = Number(suffix);
     throw Object.assign(error(expected.action==='read'
       ? 'The observed page changed before this guarded read. Take a fresh snapshot, then retry the read with the current URL and document identity.'
-      : 'The page changed before keyboard or pointer input. Refresh the preview and click the intended field again.'), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED', browserReferenceDiagnostic, [pointerIdentityGuard]:true });
+      : 'The page changed before keyboard or pointer input, so nothing was sent. Take a fresh snapshot, then act on the field again with its new ref.'), { code: 'BROWSER_INPUT_DOCUMENT_CHANGED', browserReferenceDiagnostic, [pointerIdentityGuard]:true });
   }
   async cdp(tab, method, params = {}, signal, expected, sessionId) {
     let dispatched = false;
