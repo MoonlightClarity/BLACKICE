@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.193 - Fewer false page-changed read errors
+
+- **Browser**: reading or taking a snapshot of a page no longer fails when the page only advanced a revision (an embedded frame loaded) since the identity you passed. The read is taken again against the current page. A different page or address is still refused.
+
 ## BLACKICE 2.40.192 - Retired Directory wording removed
 
 - **Instructions**: three sentences that told the model what to do when the retired Directory tool is on are gone from the workspace, verification and paging guidance.
