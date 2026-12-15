@@ -1,4 +1,4 @@
-name: Verify BLACKICE 2.40.189 source candidate (no publication)
+name: Verify BLACKICE 2.40.190 source candidate (no publication)
 
 on:
   workflow_dispatch:
@@ -53,20 +53,20 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $env:PLANNING_BEHAVIOR_PYTHON = (Get-Command python).Source
-          $evidence = Join-Path $env:RUNNER_TEMP 'blackice-2.40.189-source-evidence'
+          $evidence = Join-Path $env:RUNNER_TEMP 'blackice-2.40.190-source-evidence'
           node scripts/source-suite-receipt.mjs $evidence
           if ($LASTEXITCODE -ne 0) { throw 'Canonical Windows source suite failed; no release qualification.' }
-          $receipt = Get-Content -Raw (Join-Path $evidence 'windows-2.40.189.json') | ConvertFrom-Json
-          if ($receipt.passed -ne $true -or $receipt.version -cne '2.40.189' -or $receipt.tests.failed -ne 0 -or $receipt.tests.requiredSkipped -ne 0 -or $receipt.tests.cancelled -ne 0) { throw 'Source qualification receipt failed its binding checks.' }
+          $receipt = Get-Content -Raw (Join-Path $evidence 'windows-2.40.190.json') | ConvertFrom-Json
+          if ($receipt.passed -ne $true -or $receipt.version -cne '2.40.190' -or $receipt.tests.failed -ne 0 -or $receipt.tests.requiredSkipped -ne 0 -or $receipt.tests.cancelled -ne 0) { throw 'Source qualification receipt failed its binding checks.' }
           Write-Output ('Verified Windows source tests: ' + $receipt.tests.passed + '/' + $receipt.tests.total)
       - name: Preserve source qualification receipt only
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: blackice-2.40.189-source-qualification
+          name: blackice-2.40.190-source-qualification
           path: |
-            ${{ runner.temp }}/blackice-2.40.189-source-evidence/windows-2.40.189.json
-            ${{ runner.temp }}/blackice-2.40.189-source-evidence/inventory.json
+            ${{ runner.temp }}/blackice-2.40.190-source-evidence/windows-2.40.190.json
+            ${{ runner.temp }}/blackice-2.40.190-source-evidence/inventory.json
           if-no-files-found: warn
           retention-days: 7
 

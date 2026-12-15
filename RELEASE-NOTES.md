@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.190 - Cleaner What Makes Done
+
+- **Skills**: What Makes Done no longer carries instructions for the retired Directory tool; its evidence rules now apply to any run.
+
 ## BLACKICE 2.40.189 - GPU reserve and naming
 
 - **Remote GPU**: a paid runtime that cannot be reached is now stopped when it reaches your unit reserve, instead of being retried indefinitely while it keeps using units.
