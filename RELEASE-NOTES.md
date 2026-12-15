@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.188 - Fewer false page-changed errors
+
+- **Browser**: filling a saved login no longer fails with "page changed" when an unrelated frame (a captcha or ad) loads on the same page. The "page changed before input" message now says nothing was sent and to take a fresh snapshot.
+
 ## BLACKICE 2.40.187 - Add models while loading
 
 - **Remote GPU**: the Add models fields and the Add and Remove buttons stay editable while a GPU is loading or running. A model added then is listed and can be chosen once the GPU is stopped.
