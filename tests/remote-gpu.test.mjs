@@ -203,3 +203,32 @@ test('closing stops the runtime when that is turned on, and a stop time is honor
   assert.equal(f.manager.session, null);
   await assert.rejects(f.manager.setStopAt('25:00'), /23:30/);
 });
+
+test('closing after a reconnect that failed leaves the runtime running, unless Stop was pressed', async t => {
+  let session, online = true;
+  const f = await fixture(t, { respond: args => {
+    if (args[0] === 'new') session = args[2];
+    if (!online && args[0] === 'sessions') return new Error('network down');
+    if (!online && args[0] === 'stop') return new Error('network down');
+    return undefined;
+  } });
+  await f.manager.start(); await f.manager.operation?.done;
+  await f.manager.close();
+  const answer = f.manager.fetch;
+  const next = new f.manager.constructor({ dataDir: f.dataDir, platform: 'linux', runtime: f.manager.runtime, spawnImpl: f.manager.spawnImpl,
+    fetchImpl: async () => { throw new Error('offline'); } });
+  next.tunnelRetryMs = 1; online = false;
+  next.openTunnel = async () => { throw new Error('offline'); };
+  await next.init(); await next.operation?.done;
+  assert.match(next.error, /could not reconnect/);
+  await next.close();
+  assert.ok(!f.calls.some(call => call[1] === 'stop'), 'closing must not stop it');
+  assert.equal(next.session, session);
+  // A Stop that could not be confirmed is retried rather than forgotten.
+  await assert.rejects(next.stop(), /may still be running/);
+  online = true;
+  const last = new f.manager.constructor({ dataDir: f.dataDir, platform: 'linux', runtime: f.manager.runtime, spawnImpl: f.manager.spawnImpl, fetchImpl: answer });
+  await last.init();
+  for (let i = 0; i < 200 && last.session; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(last.session, null);
+});

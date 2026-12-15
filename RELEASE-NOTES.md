@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.178 - Keep a rented GPU running when reconnecting fails
+
+- **Remote GPU**: If BLACKICE could not reconnect to a runtime you left running, closing BLACKICE stopped it even with that setting off. It now stays running. A Stop that could not be confirmed is retried the next time BLACKICE opens.
+
 ## BLACKICE 2.40.177 - Run a model on a Google Colab GPU
 
 - **Long runs**: The local history limit that ended long runs for good is gone. Older history moves to a file beside the conversation, and runs that already hit the limit can be resumed.
