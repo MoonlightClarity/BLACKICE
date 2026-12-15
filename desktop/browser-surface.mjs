@@ -106,7 +106,9 @@ export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, 
   view.webContents.on('before-input-event', (event, input) => {
     if (!attached || input.type !== 'keyDown') return;
     const modified = input.control || input.meta, key = String(input.key || '').toLowerCase();
-    const action = input.alt && !modified && !input.shift ? { arrowleft: 'back', arrowright: 'forward' }[key]
+    const action = input.alt && !modified && !input.shift ? { arrowleft: 'back', arrowright: 'forward', d: 'address' }[key]
+      : key === 'f5' && !input.alt ? 'reload'
+      : modified && !input.alt && !input.shift && /^[1-9]$/.test(key) ? `tab-${key}`
       : modified && !input.alt && key === 'tab' ? input.shift ? 'previous-tab' : 'next-tab'
       : modified && !input.alt && ['+', '='].includes(key) ? 'zoom-in'
       : modified && !input.alt && input.shift && key === 't' ? 'reopen-tab'

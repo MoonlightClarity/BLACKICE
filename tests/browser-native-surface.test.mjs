@@ -132,6 +132,10 @@ test('the native adapter retains one WebContents while reparenting and routes br
   assert.equal(parent.children.has(page.view), true); assert.equal(windows[0].children.has(page.view), false);
   contents.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', control: true, shift: true, key: 'T' });
   assert.equal(shortcuts.at(-1), 'reopen-tab');
+  for (const [input, expected] of [[{ key: 'F5' }, 'reload'], [{ alt: true, key: 'd' }, 'address'], [{ control: true, key: '3' }, 'tab-3']]) {
+    contents.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', ...input });
+    assert.equal(shortcuts.at(-1), expected);
+  }
   page.hide(); assert.equal(page.webContents, contents); assert.equal(parent.children.size, 0); assert.equal(windows[0].children.has(page.view), true);
   assert.deepEqual(rendering, [false, false, false], 'Reparenting must preserve active rendering.');
   contents.emit('dom-ready'); contents.emit('did-stop-loading');

@@ -610,6 +610,12 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
     if(kind==='close-tab'){if(!openingBlank&&selected)void operate('close');}
     if(kind==='reload')ui.reload.click();
     if(kind==='back')ui.back.click();
+    if(/^tab-[1-9]$/.test(kind)&&!busy){
+      // As in other browsers, 1 to 8 pick that position and 9 picks the last tab.
+      const choices=usage.visible(tabs).map(tab=>tab.tabId),number=Number(kind.slice(4));
+      const choice=number===9?choices.at(-1):choices[number-1];
+      if(choice)select(choice);
+    }
     if(kind==='forward')ui.forward.click();
     if((kind==='next-tab'||kind==='previous-tab')&&!busy){
       const choices=usage.visible(tabs).map(tab=>tab.tabId);
@@ -625,6 +631,10 @@ export function createNativeBrowserWorkspace({mount,api,events,notify=()=>{},onN
       if(inDialog||inField)return;
       event.preventDefault();shortcut(event.key==='ArrowLeft'?'back':'forward');return;
     }
+    const inOpenDialog=Boolean(event.target?.closest?.('dialog[open]'));
+    if(event.key==='F5'&&!event.altKey){if(!inOpenDialog){event.preventDefault();shortcut('reload');}return;}
+    if(event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&event.key.toLowerCase()==='d'){if(!inOpenDialog){event.preventDefault();shortcut('address');}return;}
+    if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&/^[1-9]$/.test(event.key)){if(!inOpenDialog){event.preventDefault();shortcut('tab-'+event.key);}return;}
     if((event.ctrlKey||event.metaKey)&&!event.altKey&&event.key==='Tab'){
       event.preventDefault();shortcut(event.shiftKey?'previous-tab':'next-tab');return;
     }
