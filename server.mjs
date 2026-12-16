@@ -218,6 +218,8 @@ export async function createHarnessServer(options = {}) {
   engine.applicationWorkspace=applicationWorkspace;
   engine.nativeWindows=nativeWindows;
   const conversations=await startupPhase(diagnostics, 'conversations', () => new ConversationArchive({dataDir,engine}).init());
+  // A chat that is still running has no saved file yet. Its artifacts are not leftovers.
+  const liveChatIds=()=>{const ids=new Set();try{const runs=engine.runs instanceof Map?[...engine.runs.values()]:engine.listRuns();for(const run of runs){if(typeof run?.taskId==='string')ids.add(run.taskId);if(typeof run?.id==='string')ids.add(run.id);}}catch{}return[...ids];};
   engine.historySource=createConversationHistorySource(conversations);
   const contextRetention = new ContextArchiveRetention({dataDir,
     getProtectedNames: createArchiveReferenceReader(conversations,engine,path.resolve(dataDir,'context-archives'))});
@@ -1171,8 +1173,8 @@ export async function createHarnessServer(options = {}) {
       if (pathname === '/api/storage/cleanup' && req.method === 'POST') return json(res, 202, await mutateStorage(async () => storageManager.schedule(await body(req, 8192))));
       if (pathname === '/api/storage/cleanup/cancel' && req.method === 'POST') { const outcome = await mutateStorage(async () => { await body(req, 8192); return storageManager.cancel(); }); storageStartupWarning = null; return json(res, 200, outcome); }
       if (pathname === '/api/storage/policy' && req.method === 'POST') return json(res, 200, await mutateStorage(async () => storageManager.configurePolicy(await body(req, 8192))));
-      if (pathname === '/api/storage/reclaim' && req.method === 'GET') return json(res, 200, await new StorageReclaimer({ dataDir: path.resolve(dataDir), jobs: directExecution?.jobs || null }).overview());
-      if (pathname === '/api/storage/reclaim' && req.method === 'POST') { const value = await body(req, 8192); return json(res, 200, await mutateStorage(async () => new StorageReclaimer({ dataDir: path.resolve(dataDir), jobs: directExecution?.jobs || null }).apply(value?.scope))); }
+      if (pathname === '/api/storage/reclaim' && req.method === 'GET') return json(res, 200, await new StorageReclaimer({ dataDir: path.resolve(dataDir), jobs: directExecution?.jobs || null, liveIds: liveChatIds() }).overview());
+      if (pathname === '/api/storage/reclaim' && req.method === 'POST') { const value = await body(req, 8192); return json(res, 200, await mutateStorage(async () => new StorageReclaimer({ dataDir: path.resolve(dataDir), jobs: directExecution?.jobs || null, liveIds: liveChatIds() }).apply(value?.scope))); }
       if (pathname === '/api/execution/settings' && req.method === 'GET') return json(res, 200, engine.executionSettings());
       if (pathname === '/api/execution/settings' && req.method === 'POST') return json(res, 200, await engine.updateExecutionSettings(await body(req)));
       if (pathname === '/api/attachments' && req.method === 'GET') return json(res, 200, await attachments.list());

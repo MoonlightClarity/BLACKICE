@@ -6,7 +6,8 @@ import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { ConversationReclaimer, liveChatIds } from '../lib/conversation-reclaim.mjs';
 import { StorageReclaimer } from '../lib/storage-reclaim.mjs';
-import { effectLedgers, reclaimEffectReceipts } from '../lib/operational-effect-retention.mjs';
+import { effectLedgers, effectReceiptOwners, reclaimEffectReceipts } from '../lib/operational-effect-retention.mjs';
+import { DirectExecutionJobs } from '../lib/direct-execution-jobs.mjs';
 
 const LEDGER = 'native-effects-' + 'a'.repeat(32) + '.json.effects';
 
@@ -92,6 +93,38 @@ test('a receipt of a live chat survives the reclaim of another chat', async () =
   assert.equal(summary.receipts, 1);
 });
 
+test('an empty selection never removes every receipt in the profile', async () => {
+  const { dataDir } = await fixture();
+  await writeChat(dataDir, 'chat-live');
+  const { sha, results } = await writeLedger(dataDir, { taskId: 'chat-live' });
+  const summary = await reclaimEffectReceipts({ dataDir, taskIds: [] });
+  assert.equal(summary.receipts, 0, 'nothing was removed');
+  assert.equal(summary.sidecars, 0);
+  // The live chat keeps its receipt and its result.
+  const ledgers = await effectLedgers(dataDir);
+  const owners = effectReceiptOwners(ledgers[0].sqlite);
+  assert.equal(owners.length, 1);
+  assert.equal(owners[0].task_id, 'chat-live');
+  await fs.stat(path.join(results, sha + '.json'));
+});
+
+test('a result another receipt still points at is not removed', async () => {
+  const { dataDir } = await fixture();
+  await writeChat(dataDir, 'chat-gone');
+  await writeChat(dataDir, 'chat-live');
+  const { sha, results } = await writeLedger(dataDir, { taskId: 'chat-live' });
+  // A second chat points at the same captured result.
+  const ledgers = await effectLedgers(dataDir);
+  const db = new DatabaseSync(ledgers[0].sqlite);
+  db.prepare('INSERT INTO receipts(operation_id,task_id,node_id,adapter,state,payload) VALUES(?,?,?,?,?,?)').run('op-2', 'chat-gone', 'node-1', 'relay_workspace', 'unknown',
+    JSON.stringify({ operationId: 'op-2', taskId: 'chat-gone', nodeId: 'node-1', runId: 'run-1', adapter: 'relay_workspace', state: 'unknown', resources: [], resultRef: { sha256: sha, bytes: 20 } }));
+  db.close();
+  const reclaimer = new ConversationReclaimer({ dataDir });
+  await reclaimer.purge(['chat-gone']);
+  // The live chat still needs that result.
+  await fs.stat(path.join(results, sha + '.json'));
+});
+
 test('artifacts of a chat that no longer exists are reported as reclaimable', async () => {
   const { dataDir } = await fixture();
   await writeChat(dataDir, 'chat-live');
@@ -101,8 +134,10 @@ test('artifacts of a chat that no longer exists are reported as reclaimable', as
   assert.equal(live.has('chat-gone'), false);
   const reclaimer = new ConversationReclaimer({ dataDir });
   const dead = await reclaimer.deadArtifacts({ live });
-  assert.equal(dead.length, 3);
-  assert.ok(dead.every(item => item.id === 'chat-gone'));
+  const kinds = dead.filter(item => item.id === 'chat-gone').map(item => item.kind);
+  assert.ok(kinds.includes('externalContext'));
+  assert.ok(kinds.includes('outcomeReviews'));
+  assert.ok(kinds.includes('modularOutcomes'));
   const overview = await new StorageReclaimer({ dataDir }).overview();
   const bucket = overview.buckets.find(item => item.id === 'deadChatArtifacts');
   assert.ok(bucket, 'the removed chat is listed');
@@ -121,6 +156,29 @@ test('reclaiming removed chat artifacts frees the disk', async () => {
   assert.equal(again.buckets.find(item => item.id === 'deadChatArtifacts'), undefined);
 });
 
+test('a chat that is still running is not treated as a removed chat', async () => {
+  const { dataDir } = await fixture();
+  await writeChat(dataDir, 'chat-running');
+  await fs.rm(path.join(dataDir, 'conversations', 'chat-running.json'));
+  const reclaimer = new StorageReclaimer({ dataDir, liveIds: ['chat-running'] });
+  const dead = await reclaimer.deadArtifacts();
+  assert.equal(dead.filter(item => item.id === 'chat-running').length, 0, 'a running chat keeps its artifacts');
+});
+
+test('task continuity of a removed chat is reclaimable', async () => {
+  const { dataDir } = await fixture();
+  await writeChat(dataDir, 'chat-gone');
+  await fs.rm(path.join(dataDir, 'conversations', 'chat-gone.json'));
+  const reclaimer = new StorageReclaimer({ dataDir });
+  const dead = await reclaimer.deadArtifacts();
+  const kinds = dead.filter(item => item.id === 'chat-gone').map(item => item.kind);
+  assert.ok(kinds.includes('taskState'), 'the task continuity file is listed');
+  assert.ok(kinds.includes('taskStateArchives'), 'the task continuity archive is listed');
+  const result = await reclaimer.apply('deadChatArtifacts');
+  assert.ok(result.bytes > 0);
+  await assert.rejects(fs.stat(path.join(dataDir, 'task-state', 'chat-gone.json')), { code: 'ENOENT' });
+});
+
 test('a leftover temporary file from an interrupted save is reclaimable', async () => {
   const { dataDir } = await fixture();
   const stale = path.join(dataDir, 'runs.json.11111111-2222-3333-4444-555555555555.tmp');
@@ -135,6 +193,21 @@ test('a leftover temporary file from an interrupted save is reclaimable', async 
   const result = await reclaimer.apply('staleTemporaryFiles');
   assert.equal(result.files, 1);
   await assert.rejects(fs.stat(stale), { code: 'ENOENT' });
+});
+
+test('only settled direct action records are reclaimed', async () => {
+  const { dataDir } = await fixture();
+  const jobs = new DirectExecutionJobs({ dataDir });
+  await jobs.init();
+  const insert = (id, owner, terminal, status) => jobs.db.prepare('INSERT INTO jobs(id,owner_id,request_id,request_digest,status,terminal,created_at,metadata,browser_owner) VALUES(?,?,?,?,?,?,?,?,?)')
+    .run(id, 'owner', 'req-' + id, 'a'.repeat(64), status, terminal, new Date().toISOString(), '{}', owner);
+  insert('done', 'connector-1', 1, 'succeeded');
+  insert('busy', 'connector-1', 0, 'running');
+  const result = await jobs.reclaimOwners(['connector-1']);
+  assert.equal(result.rows, 1, 'only the settled record was removed');
+  const left = jobs.db.prepare('SELECT id FROM jobs').all().map(row => row.id);
+  assert.deepEqual(left, ['busy']);
+  await jobs.close();
 });
 
 test('an unsupported reclaim scope is refused', async () => {
