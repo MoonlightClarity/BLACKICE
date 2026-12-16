@@ -131,6 +131,16 @@ test('an ordinary chat is offered the tool without naming the Analysis tab', asy
   const exported = await fetch(base + '/api/analysis/' + made.id + '/export?format=markdown', { headers: { cookie } });
   assert.match(exported.headers.get('content-disposition'), /attachment; filename="Server\.md"/);
   assert.match(await exported.text(), /- \*\*1 From the tab\*\*/);
+
+  const saved = await request('/api/analysis/' + made.id + '/checkpoints', 'POST', { label: 'before' });
+  await request('/api/analysis/' + made.id + '/ops', 'POST', { op: 'remove', address: 'O 1' });
+  assert.equal((await request('/api/analysis/' + made.id + '/checkpoints')).checkpoints.length, 1);
+  assert.equal((await request('/api/analysis/' + made.id + '/restore', 'POST', { checkpoint: saved.checkpoint })).outline.length, 1);
+  const copied = await request('/api/analysis/' + made.id + '/copy', 'POST', {});
+  assert.match(copied.title, /^Copy of /);
+  const json = await (await fetch(base + '/api/analysis/' + made.id + '/export?format=json', { headers: { cookie } })).text();
+  assert.equal((await request('/api/analysis/import', 'POST', { json })).outline.length, 1);
+  assert.match((await request('/api/analysis/import', 'POST', { json: '{"nope":1}' })).error, /not an analysis export/);
   assert.equal((await fetch(base + '/next/workspaces/analysis.mjs')).status, 200);
 
   const run = async task => {
@@ -151,4 +161,31 @@ test('finishing a method sends the model back to the outline, and untested branc
   assert.equal(body(await call({ action: 'method_respond', method: 'M 1', step: 1, note: 'x' })).next, undefined);
   assert.match(body(await call({ action: 'method_respond', method: 'M 1', step: 2, note: 'y' })).next, /back|outline/);
   assert.deepEqual(body(await call({ action: 'open' })).untested, ['O 2']);
+});
+
+test('an analysis belongs to the chat that made it: nothing is picked up by default, copying leaves the original, and a foreign edit is checkpointed', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const chat = taskId => { const handle = createAnalysisToolHandler({ store, taskId, guide: async () => 'G' }); return async args => { const result = await handle({ arguments: args }); return result.success === false ? result : body(result); }; };
+  const one = chat('chat-1'), two = chat('chat-2');
+  assert.equal((await one({ action: 'open' })).code, 'ANALYSIS_CHOOSE');
+  const made = await one({ action: 'create', title: 'First' });
+  await one({ action: 'add', items: [{ title: 'Claim' }] });
+  // A second chat is not handed the first chat's work, and is told what exists.
+  const refused = await two({ action: 'open' });
+  assert.equal(refused.code, 'ANALYSIS_CHOOSE');
+  assert.match(refused.contentItems[0].text, /First \(.*1 items.*another chat/);
+  assert.equal((await two({ action: 'add', items: [{ title: 'x' }] })).code, 'ANALYSIS_CHOOSE');
+  // Building on it is a copy; the original does not change.
+  const copy = await two({ action: 'copy', workspace: made.workspace, title: 'Second' });
+  await two({ action: 'add', items: [{ title: 'More' }] });
+  assert.equal((await two({ action: 'open' })).outline.length, 2);
+  assert.equal((await one({ action: 'open' })).outline.length, 1);
+  assert.notEqual(copy.workspace, made.workspace);
+  // Editing another chat's analysis on purpose saves its earlier state first, and it can be restored.
+  await two({ action: 'edit', workspace: made.workspace, address: 'O 1', title: 'Changed' });
+  const saved = (await two({ action: 'checkpoints', workspace: made.workspace })).checkpoints;
+  assert.equal(saved.length, 1);
+  await two({ action: 'restore', workspace: made.workspace, checkpoint: saved[0].checkpoint });
+  assert.equal((await one({ action: 'open' })).outline[0].title, 'Claim');
+  assert.equal((await two({ action: 'restore', workspace: made.workspace, checkpoint: 99 })).code, 'ANALYSIS_CHECKPOINT');
 });

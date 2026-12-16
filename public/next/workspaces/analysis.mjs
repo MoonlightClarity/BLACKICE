@@ -21,7 +21,10 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   const newButton = button('+ New', { title: 'New analysis', id: 'next-analysis-new', className: 'next-primary' });
   const folderButton = button('+ Folder', { id: 'next-analysis-new-folder' });
   const exportMarkdown = el('a', { textContent: 'Markdown', download: '' }), exportJson = el('a', { textContent: 'JSON (with source text)', download: '' });
-  const exportMenu = el('details', { className: 'next-analysis-export' }, el('summary', { textContent: 'Export' }), el('div', {}, exportMarkdown, exportJson));
+  const saveCheckpoint = button('Save checkpoint', { id: 'next-analysis-checkpoint' }), duplicate = button('Duplicate', { id: 'next-analysis-duplicate' });
+  const importFile = el('input', { type: 'file', accept: '.json,application/json', hidden: true, id: 'next-analysis-import' });
+  const importButton = button('Import file…', { id: 'next-analysis-import-button' }), restoreList = el('div', { className: 'next-analysis-restore' });
+  const exportMenu = el('details', { className: 'next-analysis-export' }, el('summary', { textContent: 'File' }), el('div', {}, saveCheckpoint, restoreList, duplicate, importButton, importFile, el('hr'), exportMarkdown, exportJson));
   const titleInput = el('input', { className: 'next-analysis-title', id: 'next-analysis-title', ariaLabel: 'Workspace title', maxLength: 200 });
   const counts = el('span', { className: 'next-analysis-counts' });
   const mapButton = button('Map', { id: 'next-analysis-map' }), outlineButton = button('Outline', { id: 'next-analysis-outline-view' });
@@ -377,6 +380,24 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   titleInput.onchange = () => titleInput.value.trim() && op({ op: 'rename', title: titleInput.value });
   sees.onchange = () => op({ op: 'settings', picture: sees.checked });
   newButton.onclick = () => create();
+  const closeMenu = () => { exportMenu.open = false; };
+  saveCheckpoint.onclick = async () => { closeMenu(); try { const saved = await api('/api/analysis/' + view.id + '/checkpoints', 'POST', {}); notify('Saved checkpoint ' + saved.checkpoint + '.'); } catch (error) { fail(error); } };
+  duplicate.onclick = async () => { closeMenu(); try { const made = await api('/api/analysis/' + view.id + '/copy', 'POST', {}); await load(made.id, true); } catch (error) { fail(error); } };
+  importButton.onclick = () => importFile.click();
+  importFile.onchange = async () => {
+    const file = importFile.files[0]; importFile.value = ''; closeMenu();
+    if (!file) return;
+    try { const made = await api('/api/analysis/import', 'POST', { json: await file.text() }, { deadlineMs: 300000 }); await load(made.id, true); } catch (error) { fail(error); }
+  };
+  exportMenu.addEventListener('toggle', async () => {
+    restoreList.replaceChildren();
+    if (!exportMenu.open || !view) return;
+    try {
+      const { checkpoints } = await api('/api/analysis/' + view.id + '/checkpoints');
+      if (!checkpoints.length) return;
+      restoreList.append(el('small', { textContent: 'Return to' }), ...checkpoints.slice().reverse().map(item => button(`${item.checkpoint} · ${item.label} · ${item.items} items`, { title: 'The present state is saved first, so this can be undone.', onclick: async () => { closeMenu(); try { await api('/api/analysis/' + view.id + '/restore', 'POST', { checkpoint: item.checkpoint }); await load(view.id, true); } catch (error) { fail(error); } } })));
+    } catch (error) { fail(error); }
+  });
   folderButton.onclick = () => { naming = { parent: null }; if (!view) root.classList.remove('blank'); drawList(); };
   for (const link of [exportMarkdown, exportJson]) link.addEventListener('click', () => { exportMenu.open = false; });
   addTop.onclick = () => addItem(undefined);

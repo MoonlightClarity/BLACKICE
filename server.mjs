@@ -1237,7 +1237,8 @@ export async function createHarnessServer(options = {}) {
         const ids = new Set((await analysis.list()).map(item => item.id));
         return json(res, 200, { folderOrganization: await analysisFolders.edit(await body(req, 32768), { exists: id => ids.has(id) }) });
       }
-      const analysisMatch = /^\/api\/analysis(?:\/([0-9a-f-]{36})(?:\/(ops|picture|sources|sources\/(\d+)\/(\d+)|methods|export))?)?$/.exec(pathname);
+      if (pathname === '/api/analysis/import' && req.method === 'POST') return json(res, 200, await analysis.import((await body(req, 40 * 1024 * 1024)).json));
+      const analysisMatch = /^\/api\/analysis(?:\/([0-9a-f-]{36})(?:\/(ops|picture|sources|sources\/(\d+)\/(\d+)|methods|export|checkpoints|restore|copy))?)?$/.exec(pathname);
       if (analysisMatch) {
         const [, analysisId, analysisPart, sourceNumber, pageNumber] = analysisMatch;
         if (req.method === 'GET') {
@@ -1251,9 +1252,13 @@ export async function createHarnessServer(options = {}) {
           if (!analysisPart) return json(res, 200, await analysis.get(analysisId));
           if (sourceNumber) return json(res, 200, await analysis.readSource(analysisId, sourceNumber, Number(pageNumber)));
           if (analysisPart === 'picture') return json(res, 200, analysisPicture(await analysis.get(analysisId)));
+          if (analysisPart === 'checkpoints') return json(res, 200, { checkpoints: await analysis.checkpoints(analysisId) });
           if (analysisPart === 'methods') return json(res, 200, searchMethods(new URL(req.url, 'http://local').searchParams.get('q') || '', 30));
         }
         if (req.method === 'POST' && pathname === '/api/analysis') return json(res, 200, await analysis.create((await body(req)).title));
+        if (req.method === 'POST' && analysisPart === 'checkpoints') return json(res, 200, await analysis.checkpoint(analysisId, (await body(req)).label));
+        if (req.method === 'POST' && analysisPart === 'restore') return json(res, 200, await analysis.restore(analysisId, (await body(req)).checkpoint));
+        if (req.method === 'POST' && analysisPart === 'copy') return json(res, 200, await analysis.copy(analysisId, { title: (await body(req)).title }));
         if (req.method === 'POST' && analysisPart === 'ops') return json(res, 200, await analysis.apply(analysisId, await body(req)));
         if (req.method === 'POST' && analysisPart === 'sources') {
           const value = await body(req, 15 * 1024 * 1024);
