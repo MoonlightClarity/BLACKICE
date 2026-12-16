@@ -1683,7 +1683,7 @@ export async function createHarnessServer(options = {}) {
         'chat/chat.mjs','chat/folders.mjs','chat/visuals.mjs','chat/model.mjs','chat/model-context-options.mjs','chat/render.mjs','chat/svg-previews.mjs','chat/send.mjs','chat/goals.mjs','chat/planning-timeline.mjs',
         'chat/activity-inspector.mjs','chat/turn-receipts-inspector.mjs','chat/action-directory.mjs','chat/effort-selection.mjs','chat/options-model.mjs','chat/artifacts.mjs','parity.css',
         'chat/reader-model.mjs','chat/reader-worker.mjs','chat/reader-client.mjs','chat/tool-failure.mjs','chat/browser-failure-diagnostic.mjs',
-        'chat/prompt-templates.mjs','chat/inbox-status.mjs',
+        'chat/prompt-templates.mjs',
         // Native hosting UI assets are registered at the public root below.
         'workspaces/planning.mjs','workspaces/planning-browser.mjs','workspaces/planning-current.mjs','workspaces/planning-current-model.mjs','workspaces/response-cycle-ui.mjs','workspaces/tradecraft-timeline.mjs','workspaces/planning-visual.mjs','workspaces/intelligence-planning-model.mjs','workspaces/intelligence-planning-ui.mjs','workspaces/intelligence-map-model.mjs','workspaces/intelligence-map-ui.mjs','workspaces/tasks.mjs','workspaces/schedule-history.mjs','workspaces/schedule-folders.mjs','workspaces/schedule-inspection-model.mjs','workspaces/tasks-visual-model.mjs','workspaces/task-lifecycle.mjs','workspaces/workflow-execution.mjs',
         'workspaces/workflow-editor.mjs','workspaces/workflow-edit-model.mjs',

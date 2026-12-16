@@ -20,7 +20,6 @@ import { modelContextSelection } from './model-context-options.mjs';
 import { createConversationModelSelection, concreteChatModel } from './model.mjs';
 import { createArtifactViewer } from './artifacts.mjs';
 import { createPromptTemplates } from './prompt-templates.mjs';
-import { createInboxStatus } from './inbox-status.mjs';
 import { planningActivityForEvent, mergePlanningActivity, chatProgressPreview } from './planning-timeline.mjs';
 import { createContextControls, conversationContext, contextStatistics, compactionStatistics } from '../core/context-controls.mjs';
 
@@ -275,7 +274,6 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   const promptTemplates=createPromptTemplates({mount:view.form,api,notify,onInsert:prompt=>{
     view.input.value=prompt;state.inputRevision++;resize();saveDraft();updateHead();view.input.focus({preventScroll:true});
   }});
-  const inboxStatus=createInboxStatus({mount:view.form.parentElement,before:view.form,api,events,notify});
   function indexPaint() {
     const query=view.search.value;
     if(query!==state.indexQuery){state.indexQuery=query;state.indexLimit=CHAT_INDEX_BATCH;}
@@ -1029,7 +1027,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       restoreExecution(root(),state.runs);
       refreshChoices();
       view.bucket.value=state.bucket;attachmentsUI.refreshEditability();
-      promptTemplates.enter();inboxStatus.enter();
+      promptTemplates.enter();
       if(state.selected){
         if(!state.runs.length||state.runs.some(running)||Date.now()-state.lastLoadedAt>30000)void open(state.selected,{refresh:!state.loadError&&state.runs.length>0});
         void loadList();
@@ -1039,7 +1037,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     },
     leave() {
 
-      promptTemplates.leave();inboxStatus.leave();
+      promptTemplates.leave();
       goalControls.close();
       modelPicker.close({restoreFocus:false});
       state.active=false;turnReceiptsInspector.refresh(null);actionOutline.refresh(null);folderUI.stop();state.generation++;state.listRead++;state.unsubscribe?.();state.unsubscribe=null;
@@ -1051,7 +1049,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       clearTimeout(draftTimer);saveDraft();
       state.stream.length=0;
     },
-    updateStatus(status) {if(status&&typeof status==='object'&&!Array.isArray(status)){runtimeStatus=status;if(root()==='new')restoreExecution('new');inboxStatus.updateStatus(status);promptTemplates.updateStatus(status);refreshChoices(status);updateHead();}},
+    updateStatus(status) {if(status&&typeof status==='object'&&!Array.isArray(status)){runtimeStatus=status;if(root()==='new')restoreExecution('new');promptTemplates.updateStatus(status);refreshChoices(status);updateHead();}},
     startWithDraft(text){
       // A page handed over from the Browser: a fresh chat with the message box filled in, never sent for the user.
       if(typeof text!=='string'||!text||state.pending||state.managing)return;
@@ -1059,6 +1057,6 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     },
     openConversationId(id){if(!id)return;const item=state.list.find(row=>rootId(row)===id||lastRunId(row)===id)||{id,runId:id,title:'Conversation'};void open(item);},
     getState() {return {active:state.active,selected:root(),runCount:state.runs.length,listing:state.list.length,selectionCount:state.selection.size,managing:state.managing};},
-    destroy(){this.leave();view.shell.ownerDocument.removeEventListener('keydown',onChatKeydown);state.destroyed=true;folderUI.destroy();goalControls.destroy();contextControls.destroy();activityInspector.destroy();turnReceiptsInspector.destroy();actionOutline.destroy();modelPicker.destroy();reader.close();artifacts.destroy();visuals.destroy();attachmentsUI.destroy();promptTemplates.destroy();inboxStatus.destroy();mount.innerHTML='';}
+    destroy(){this.leave();view.shell.ownerDocument.removeEventListener('keydown',onChatKeydown);state.destroyed=true;folderUI.destroy();goalControls.destroy();contextControls.destroy();activityInspector.destroy();turnReceiptsInspector.destroy();actionOutline.destroy();modelPicker.destroy();reader.close();artifacts.destroy();visuals.destroy();attachmentsUI.destroy();promptTemplates.destroy();mount.innerHTML='';}
   };
 }

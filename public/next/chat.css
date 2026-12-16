@@ -302,23 +302,29 @@
 .next-chat-live-stream{contain:content;white-space:pre-wrap;max-height:200px;overflow:auto;padding:10px 12px;border:1px solid #2c4358;border-radius:6px;background:#0e1926;color:#d4e4f2;font-family:Consolas,monospace;font-size:12px;line-height:1.55}
 .next-context-meter-point{display:inline-flex;align-items:center;gap:5px;margin:0}.next-context-meter-point select{font:inherit;color:var(--text,#e1e7ee);background:var(--surface,#1a222b);border:1px solid var(--muted,#a4b5c5);border-radius:4px;padding:1px 4px;min-height:0;width:auto}
 .next-chat-title-row{display:flex;align-items:center;gap:8px;min-width:0}.next-chat-title-row strong{min-width:0}.next-chat-length{flex:none;font-size:10px;line-height:1.6;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 6px}
-/* Composer overlays: the prompt picker and the inbox status never resize the message box. */
+/* Composer overlays: the prompt picker opens over the message box and never
+   resizes it. The controls reuse the application's own palette, border and
+   type scale so they read as part of the composer, not as a separate widget. */
 .next-chat-compose{position:relative}
 .next-chat-compose.next-chat-picker-open,.next-chat-compose.next-chat-creator-open{overflow:visible}
-.next-chat-prompt-templates{position:relative;margin:0 0 6px}
-.next-chat-prompt-templates .next-row{gap:8px;align-items:center;flex-wrap:wrap}
-.next-chat-prompt-templates .next-help{margin:0;font-size:11px}
-.next-chat-prompt-templates [hidden],.next-chat-inbox-status [hidden]{display:none!important}
-#next-chat-prompt-panel,#next-chat-prompt-creator{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 8px);width:min(840px,calc(100% - 40px));max-height:min(46vh,360px);overflow:hidden;overscroll-behavior:contain;z-index:8;margin:0;padding:12px;background:#16283a;border:1px solid #3d5a72;border-radius:9px;box-shadow:0 14px 30px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:10px}
+.next-chat-prompt-templates{display:flex;align-items:center;gap:6px;margin:0 0 6px}
+.next-chat-prompt-templates .next-row{gap:6px;align-items:center;flex-wrap:nowrap}
+.next-chat-prompt-templates button{background:transparent;border:1px solid transparent;border-radius:5px;color:#c2d6e4;font-size:11px;padding:4px 9px;white-space:nowrap}
+.next-chat-prompt-templates button:hover:not(:disabled){background:var(--raised);border-color:var(--line);color:#e0e8f2}
+.next-chat-prompt-templates button[aria-expanded="true"]{background:var(--raised);border-color:var(--line);color:#e0e8f2}
+.next-chat-prompt-templates .next-help{margin:0;font-size:11px;color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis}
+.next-chat-prompt-templates [hidden]{display:none!important}
+#next-chat-prompt-panel,#next-chat-prompt-creator{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 8px);width:min(840px,calc(100% - 40px));max-height:min(46vh,360px);overflow:hidden;overscroll-behavior:contain;z-index:8;margin:0;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 14px 30px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:10px}
 #next-chat-prompt-panel[hidden],#next-chat-prompt-creator[hidden],.next-chat-prompt-overlay [hidden]{display:none!important}
 #next-chat-prompt-creator{width:min(520px,calc(100% - 40px));overflow:auto;gap:8px}
 .next-chat-prompt-head{align-items:center;gap:8px;flex-wrap:nowrap}
-.next-chat-prompt-head strong{flex:1;min-width:0}
+.next-chat-prompt-head strong{flex:1;min-width:0;font-size:13px}
 .next-chat-prompt-body{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px;flex:1;min-height:0;overflow:hidden}
 #next-chat-prompt-list,#next-chat-prompt-preview{min-height:0;overflow:auto;overscroll-behavior:contain;padding-right:4px}
-#next-chat-prompt-list{display:grid;gap:6px;align-content:start}
-.next-prompt-template{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:8px 10px}
-.next-prompt-template[aria-pressed="true"]{border-color:#6f9bb8;background:#203a52}
+#next-chat-prompt-list{display:grid;gap:4px;align-content:start}
+.next-prompt-template{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:transparent;border:1px solid transparent;border-radius:6px;padding:7px 9px;font-size:12px}
+.next-prompt-template:hover:not(:disabled){background:var(--raised);border-color:var(--line)}
+.next-prompt-template[aria-pressed="true"]{background:var(--raised);border-color:#4f829f}
 .next-prompt-template .next-help{margin:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #next-chat-prompt-preview h3{margin:0;font-size:13px}
 #next-chat-prompt-preview pre{max-height:170px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -326,9 +332,4 @@
 #next-chat-prompt-creator .next-help,#next-chat-prompt-creator .next-label{margin:0}
 #next-chat-prompt-creator .next-field{width:100%;min-width:0}
 @media(max-width:650px){.next-chat-prompt-body{grid-template-columns:1fr;grid-template-rows:auto auto;overflow:auto}#next-chat-prompt-list{max-height:min(22vh,160px)}#next-chat-prompt-preview{max-height:min(24vh,180px)}}
-.next-chat-inbox-status{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px;padding:7px 11px}
-.next-chat-inbox-status>h3{margin:0;font-size:12px;flex:none}
-.next-chat-inbox-status>p{margin:0;min-width:0}
-.next-chat-inbox-status .next-help{margin:0;font-size:11px}
-.next-chat-inbox-status .next-row{margin:0;gap:8px}
 
