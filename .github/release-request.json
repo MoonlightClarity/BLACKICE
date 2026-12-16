@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.199",
+  "version": "2.40.200",
   "publish": true,
-  "appFingerprint": "919c0bdcd049ee559c45d1b570f8c36f195216c4627bb1211c08cfe1264e3ca9",
-  "sourceTestReceipt": "verification/windows-2.40.199.json",
+  "appFingerprint": "237676716826b40fb9547dec04ffd53c39626e2e90ae86f5e7de5d830402c7a2",
+  "sourceTestReceipt": "verification/windows-2.40.200.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.199",
-    "reviewedAppFingerprint": "919c0bdcd049ee559c45d1b570f8c36f195216c4627bb1211c08cfe1264e3ca9",
+    "reviewedVersion": "2.40.200",
+    "reviewedAppFingerprint": "237676716826b40fb9547dec04ffd53c39626e2e90ae86f5e7de5d830402c7a2",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes the independently accepted development tip 15d9927a. Release 2.40.199 starts the app from a cache of unchanged chats, fetches the chat list as a small index, frees what a permanently deleted chat left behind, and adds the missing Config, composer and storage surfaces."
+    "note": "The candidate includes the independently accepted development tip 15d9927a. Release 2.40.200 makes the new surfaces usable: file changes can be searched, paged and undone only while that is safe, Storage shows the whole cleanup picture, Remote access says plainly whether it works and how to pair a device, prompt templates separate creating a template from browsing and inserting one, and the read-only Methods card is gone because the Runtime tab already owns methods."
   }
 }
