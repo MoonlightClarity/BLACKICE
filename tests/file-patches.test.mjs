@@ -140,3 +140,29 @@ test('history cancellation propagates during reads and is never counted as damag
   await handler({name:'relay_workspace',arguments:{action:'patch_history',patchId:applied.id}});
   assert.equal(observed.length,2);assert.ok(observed.every(signal=>signal instanceof AbortSignal));
 });
+
+test('history search, filters and undo state report what can be undone right now',async t=>{
+  const{cwd,store}=await fixture(t),report=path.join(cwd,'report.txt'),notes=path.join(cwd,'notes.md');
+  await writeFile(report,'alpha beta');await writeFile(notes,'one');
+  const first=await store.patch({cwd,path:report,oldText:'alpha',newText:'A'});
+  const second=await store.patch({cwd,path:report,oldText:'beta',newText:'B'});
+  const other=await store.patch({cwd,path:notes,oldText:'one',newText:'two'});
+  assert.equal((await store.list({cwd})).total,3);
+  const found=await store.list({cwd,q:'REPORT'});
+  assert.equal(found.total,2);assert.ok(found.patches.every(entry=>entry.path===report));
+  const blocked=(await store.list({cwd})).patches.find(entry=>entry.id===first.id);
+  assert.equal(blocked.undoable,false);assert.match(blocked.undoBlockedReason,/newer change/);
+  const undoable=await store.list({cwd,undoable:true});
+  assert.equal(undoable.total,2);
+  const ready=new Map(undoable.patches.map(entry=>[entry.id,entry]));
+  assert.equal(ready.get(second.id).undoable,true);assert.equal(ready.get(other.id).undoable,true);
+  const ascending=await store.list({cwd,order:'asc'});
+  assert.ok(ascending.patches.every((entry,index)=>index===0||ascending.patches[index-1].at<=entry.at));
+  await store.undo(second.id);
+  const after=(await store.list({cwd})).patches;
+  assert.equal(after.find(entry=>entry.id===first.id).undoable,true);
+  assert.equal(after.find(entry=>entry.id===second.id).undoable,false);
+  assert.match(after.find(entry=>entry.id===second.id).undoBlockedReason,/already undone/);
+  assert.equal(after.find(entry=>entry.undoOf===second.id).undoable,false);
+  assert.equal((await store.list({cwd,action:'undo'})).total,1);
+});
