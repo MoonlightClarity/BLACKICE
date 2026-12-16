@@ -95,12 +95,12 @@ test('unavailable, historical, and internal models receive no selectable variant
   }
 });
 
-test('API models preserve context and automatic-only native models explicitly choose normal', () => {
+test('choosing an API or automatic-only native model returns to its own default context', () => {
   const result = choices('api::model', { preset: 'custom', windowTokens: 64000 });
   const api = result.models.find(item => item.id === 'api::model');
-  assert.equal(api.contextPreset, null);
+  assert.equal(api.contextPreset, 'model');
   assert.equal(result.models.filter(item => item.modelId === api.id).length, 1);
-  assert.deepEqual(modelContextSelection(result, api.id), { model: api.id, contextPreset: null });
+  assert.deepEqual(modelContextSelection(result, api.id), { model: api.id, contextPreset: 'model' });
   const nativeId = 'mistral-vibe::devstral';
   const runtime = { ...status,
     providers: [...status.providers, { id: 'mistral-vibe', type: 'subscription-cli' }],

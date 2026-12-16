@@ -17,7 +17,7 @@ export function modelContextChoices(status = {}, choices = {}, context = {}) {
     const label = choice.label || metadata.displayName || choice.id;
     const normal = {
       ...metadata, ...choice, id: choice.id, value: choice.id,
-      modelId: choice.id, contextPreset: info.native ? 'model' : null,
+      modelId: choice.id, contextPreset: 'model',
       label, displayName: label,
     };
     const canExtend = info.native && !info.automaticOnly && choice.disabled !== true &&
