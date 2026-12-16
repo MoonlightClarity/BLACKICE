@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.202 - Access codes you can revoke, and skills that survive long runs
+
+- **Remote access**: create as many access codes as you like, each with an optional note and an optional expiry. Revoking a code signs out every browser that used it and leaves the others alone. A code still works on any number of browsers until you revoke it or it expires.
+- **Long runs**: with API providers, skills the agent has loaded are now carried through context compaction instead of being summarized away. When one does not fit, the drop is recorded.
+- **SOUL.md**: it is now sent as the system prompt. The Runtime settings can move it back into the message or turn it off.
+- **Model switching**: picking a different model in Chat now applies that model's own context settings instead of keeping the previous model's.
+
 ## BLACKICE 2.40.201 - The chat composer gets out of the way, and a code from your email is fetched for you
 
 - **Chat**: the task inbox strip is gone from the composer. It reported queue counts over a message box that needed the room, and the same state is already managed in the Runtime task screen, so nothing was lost by removing it.
