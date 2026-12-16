@@ -298,3 +298,25 @@ test('revoking an access code ends the sessions it opened at the gateway, open s
   assert.equal((await request('/api/events', { headers: { Cookie: cookie } })).status, 401);
   assert.notEqual((await signIn()).status, 200);
 });
+
+test('an agent token and a one-time paired browser stop working the moment their device is revoked, and a used one-time code cannot be reused', async t => {
+  const { manager, request } = await fixture(t), host = new URL(manager.status().url).host;
+  const agent = await manager.createAgent({ label: 'External agent' }), bearer = { Authorization: 'Bearer ' + agent.token };
+  assert.equal((await request('/api/agent/status', { headers: bearer })).status === 401, false);
+  const stream = await new Promise((resolve, reject) => { const req = http.get({ hostname: '127.0.0.1', port: manager.gateway.port, path: '/api/events', headers: { Host: host, ...bearer } }, res => resolve({ req, res })); req.on('error', reject); });
+  stream.res.on('error', () => {}); const closed = new Promise(resolve => stream.res.once('close', resolve));
+  await manager.revoke(agent.device.id);
+  await Promise.race([closed, new Promise(resolve => { const timer = setTimeout(resolve, 2000); timer.unref(); })]);
+  assert.equal((await request('/api/agent/status', { headers: bearer })).status, 401);
+  assert.equal((await request('/mcp', { method: 'POST', headers: bearer, body: {} })).status, 401);
+  // A one-time code is consumed by its first use; cancelling afterwards changes nothing, and the code cannot sign in again.
+  const issued = manager.pair(), pairBody = { code: issued.code, label: 'Guest' };
+  const first = await request('/remote/pair', { method: 'POST', headers: { Origin: manager.status().url }, body: pairBody });
+  assert.equal(first.status, 200);
+  const cookie = first.headers['set-cookie'][0].split(';')[0];
+  manager.cancelCode();
+  assert.equal((await request('/remote/session', { headers: { Cookie: cookie } })).status, 200);
+  assert.notEqual((await request('/remote/pair', { method: 'POST', headers: { Origin: manager.status().url }, body: pairBody })).status, 200);
+  await manager.revoke(first.value.device.id);
+  assert.equal((await request('/remote/session', { headers: { Cookie: cookie } })).status, 401);
+});
