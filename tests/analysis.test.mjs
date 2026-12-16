@@ -75,7 +75,7 @@ test('the tool teaches the routine on open, honours the picture switch and read-
   const handle = createAnalysisToolHandler({ store, renderPicture: async compiled => { drawn.push(compiled); return { imageUrl: 'data:image/png;base64,AA==' }; } });
   const call = args => handle({ name: 'relay_analysis', arguments: args });
   assert.equal((await call({ action: 'open' })).code, 'ANALYSIS_NOT_FOUND');
-  assert.match(body(await call({ action: 'create', title: 'Fox' })).routine, /Support each and then try to falsify it/);
+  assert.match(body(await call({ action: 'create', title: 'Fox' })).routine, /Support it as if it were true\. Then try to falsify it/);
   assert.equal((await call({ action: 'add', title: 'Eyes' })).success, true);
   assert.equal((await call({ action: 'picture' })).contentItems[1].type, 'inputImage');
   assert.equal(drawn[0].trusted, true);
@@ -139,4 +139,16 @@ test('an ordinary chat is offered the tool without naming the Analysis tab', asy
     return calls.at(-1).dynamicTools.map(tool => tool.name);
   };
   assert.equal((await run('Why did sales fall last quarter?')).includes('relay_analysis'), true);
+});
+
+test('finishing a method sends the model back to the outline, and untested branches are named', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const handle = createAnalysisToolHandler({ store, guide: async () => 'OWNER EDITED' });
+  const call = args => handle({ arguments: args });
+  assert.equal(body(await call({ action: 'create', title: 'Loop' })).routine, 'OWNER EDITED');
+  await call({ action: 'add', items: [{ title: 'A' }, { title: 'B' }] });
+  await call({ action: 'method_add', title: 'Check', steps: ['one', 'two'], under: 'O 1' });
+  assert.equal(body(await call({ action: 'method_respond', method: 'M 1', step: 1, note: 'x' })).next, undefined);
+  assert.match(body(await call({ action: 'method_respond', method: 'M 1', step: 2, note: 'y' })).next, /back|outline/);
+  assert.deepEqual(body(await call({ action: 'open' })).untested, ['O 2']);
 });

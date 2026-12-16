@@ -1,6 +1,7 @@
 import {ToolDescriptionOverrides} from './lib/tool-description-overrides.mjs';
 import { AnalysisStore, searchMethods } from './lib/analysis-store.mjs';
 import { analysisPicture } from './lib/analysis-picture.mjs';
+import { ANALYSIS_SKILL } from './lib/analysis-tool.mjs';
 import {ExecutionLayerOverrides} from './lib/execution-layer-overrides.mjs';
 import {handleTaskActionDirectoryHttp} from './lib/task-action-directory-http.mjs';
 import {handleTurnReceiptsHttp} from './lib/turn-receipts-http.mjs';
@@ -498,6 +499,7 @@ export async function createHarnessServer(options = {}) {
   engine.nativeVisualTools=nativeVisualTools(visuals,{isClosing:connectorClosing});
   const analysis = new AnalysisStore({ dataDir: path.resolve(dataDir), onChange: sendEvent });
   engine.analysis = analysis;
+  engine.analysisGuide = async () => (await skillsCatalog.detail({ id: ANALYSIS_SKILL })).content;
   // Analyses are filed the same way chats are, in their own tree.
   const analysisFolders = await new ConversationFolders({ dataDir, file: 'analysis-folders-v1.json' }).init();
   engine.renderPicture = options.visualPreview;

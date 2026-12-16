@@ -11,11 +11,11 @@ import {createRetrievalToolHandler} from '../lib/retrieval-tools.mjs';
 import {SkillFolderStore} from '../lib/skill-folders.mjs';
 import {CHAT_PLANNING_MODULES} from '../lib/chat-planning-pass.mjs';
 import {createChatPlanningProviderInvoker} from '../lib/chat-planning-provider.mjs';
-const ids=['builtin-decomposition','builtin-task-grounding','builtin-structured-analysis'];
-test('the three revised inline definitions are preserved; removed defaults are not fallback content',async()=>{
+const ids=['builtin-decomposition','builtin-task-grounding','builtin-structured-analysis','builtin-analysis-workspace'];
+test('the inline definitions are preserved; removed defaults are not fallback content',async()=>{
  assert.deepEqual(searchReleaseSkills().map(x=>x.id),ids);
  // Pin the actual approved critical-path and completion revisions as well as the scoped anti-overalignment skill.
- const hashes=["0ceb99d89d9c40ebd6e37f0e816bf2c88e713016f3af3ef09c57f36b7bd5be6a","0c1007f84d199546b6614f8fc46054aa7e9e0208cce0356a711229cdf2092025","52822f308c06cda6c65e31f8b745d60cf1ce4cc2b45763bb73c99fc37b3ca13f"];
+ const hashes=["0ceb99d89d9c40ebd6e37f0e816bf2c88e713016f3af3ef09c57f36b7bd5be6a","0c1007f84d199546b6614f8fc46054aa7e9e0208cce0356a711229cdf2092025","52822f308c06cda6c65e31f8b745d60cf1ce4cc2b45763bb73c99fc37b3ca13f","f0cdbcf1b05d7e9be87c9db7406501580a53c74cdd51f1f581937bab223412b4"];
  assert.deepEqual(ids.map(id=>createHash('sha256').update(readReleaseSkill(id).content).digest('hex')),hashes);
  assert.match(readReleaseSkill('builtin-task-grounding').content,/cwd.*default for relative paths, not a boundary on file discovery/);
  assert.match(readReleaseSkill('builtin-task-grounding').content,/search likely personal or project folders/);
