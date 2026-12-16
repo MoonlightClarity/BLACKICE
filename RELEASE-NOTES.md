@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.201 - The chat composer gets out of the way, and a code from your email is fetched for you
+
+- **Chat**: the task inbox strip is gone from the composer. It reported queue counts over a message box that needed the room, and the same state is already managed in the Runtime task screen, so nothing was lost by removing it.
+- **Prompt templates**: the two template buttons now look like the rest of the composer. They use the application's own colors, borders and type size instead of standing out as foreign buttons, and the picker and the creator keep the app's card look.
+- **Remote access**: only browsers are paired from the settings screen now. An agent that connects to BLACKICE already creates its own pairing code while it connects, so the second button duplicated a path that already worked.
+- **Verification codes**: when a site asks for a code that was sent to your email address, the agent now opens your mailbox in the browser, waits for the message, reads the code and enters it itself, instead of handing the problem back to you. The step is treated as pending until the message could reasonably have arrived, and a new code is never requested while the first one may still be on its way.
+
 ## BLACKICE 2.40.200 - The new screens can be searched, paged and used
 
 - **File changes**: the recorded file changes can now be searched by path, filtered and paged through, so a history of thousands of changes is usable instead of one endless list. Every entry says whether it can still be undone, and why not when it cannot.
