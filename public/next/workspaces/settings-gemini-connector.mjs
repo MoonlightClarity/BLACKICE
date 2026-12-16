@@ -67,6 +67,7 @@ export function createGeminiConnectorSettings({ mount, api, notify = () => {} } 
         + '<p class="next-help">Grant: <code>' + escape(grant.id) + '</code><br>Last used: ' + escape(readableTime(grant.lastUsedAt))
         + '<br>Grant expires: ' + escape(readableTime(grant.expiresAt)) + '</p>'
         + '<p class="next-help">Connection access: All BLACKICE MCP tools.</p>'
+        + '<p class="next-help">Remote-access codes and paired devices do not control this connection. Only Disconnect ends it.</p>'
         + '<div class="next-row"><button type="button" data-gemini-action="disconnect" data-gemini-grant="' + escape(grant.id) + '"' + (locked ? ' disabled' : '') + '>'
         + (confirmRevoke === grant.id ? 'Keep Gemini connected' : 'Disconnect Gemini only') + '</button>'
         + (confirmRevoke === grant.id ? '<button type="button" data-gemini-action="confirm-disconnect" data-gemini-grant="' + escape(grant.id) + '"' + (locked ? ' disabled' : '') + '>Confirm disconnect Gemini</button>' : '')
