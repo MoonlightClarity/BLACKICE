@@ -1,7 +1,8 @@
 /** Saved prompt templates in the composer. Loading reads GET /api/prompts;
  * detail reads GET /api/prompts/:id. Saving posts POST /api/prompts/save and
  * deleting posts POST /api/prompts/:id/delete. Inserting edits only the draft;
- * nothing sends.
+ * nothing sends. Browsing and creating are separate journeys: the picker
+ * overlays the composer, and the creator has its own button and overlay.
  */
 
 export function promptPreviewText(template) {
@@ -23,60 +24,99 @@ const templateFromText = (title, text) => ({
   sections: [{ id: 'body', title: '', content: String(text || ''), level: 0 }],
 });
 
+const isBuiltin = template => template?.builtin === true || String(template?.id || '').startsWith('builtin_');
+
 export function createPromptTemplates({ mount, api, onInsert = () => {}, notify = () => {} } = {}) {
   if (!mount || typeof mount.querySelector !== 'function') throw Error('Prompt templates need a composer mount.');
   const doc = mount.ownerDocument;
-  const section = doc.createElement('section');
+  const el = (tag, className, text) => {
+    const node = doc.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  const section = el('section', 'next-chat-prompt-templates');
   section.id = 'next-chat-prompt-templates';
-  section.className = 'next-chat-prompt-templates';
   section.setAttribute('aria-label', 'Saved prompt templates');
-  const row = doc.createElement('div'); row.className = 'next-row';
-  const toggle = doc.createElement('button');
+  const row = el('div', 'next-row');
+  const toggle = el('button', '', 'Prompt templates');
   toggle.type = 'button'; toggle.id = 'next-chat-prompt-toggle';
   toggle.setAttribute('aria-expanded', 'false');
   toggle.setAttribute('aria-controls', 'next-chat-prompt-panel');
-  toggle.textContent = 'Prompt templates'; toggle.disabled = true;
-  const retry = doc.createElement('button');
+  toggle.disabled = true;
+  const createToggle = el('button', '', 'Save as template');
+  createToggle.type = 'button'; createToggle.id = 'next-chat-prompt-create-toggle';
+  createToggle.setAttribute('aria-expanded', 'false');
+  createToggle.setAttribute('aria-controls', 'next-chat-prompt-creator');
+  createToggle.disabled = true;
+  const retry = el('button', '', 'Retry');
   retry.type = 'button'; retry.id = 'next-chat-prompt-retry';
-  retry.textContent = 'Retry'; retry.hidden = true;
-  const statusNode = doc.createElement('span');
-  statusNode.id = 'next-chat-prompt-status'; statusNode.className = 'next-help';
-  statusNode.setAttribute('role', 'status'); statusNode.setAttribute('aria-live', 'polite');
-  row.append(toggle, retry, statusNode);
-  const panel = doc.createElement('section');
-  panel.id = 'next-chat-prompt-panel'; panel.className = 'next-card next-stack'; panel.hidden = true;
-  panel.setAttribute('aria-label', 'Prompt template picker');
-  const list = doc.createElement('div'); list.id = 'next-chat-prompt-list'; list.className = 'next-stack';
-  const preview = doc.createElement('div'); preview.id = 'next-chat-prompt-preview'; preview.className = 'next-stack';
-  const saveRow = doc.createElement('div'); saveRow.id = 'next-chat-prompt-save-row'; saveRow.className = 'next-row';
-  const saveButton = doc.createElement('button');
-  saveButton.type = 'button'; saveButton.id = 'next-chat-prompt-save'; saveButton.textContent = 'Save this message as a template';
-  saveButton.disabled = true;
-  const saveForm = doc.createElement('div'); saveForm.id = 'next-chat-prompt-save-form'; saveForm.className = 'next-row'; saveForm.hidden = true;
-  const saveTitle = doc.createElement('input');
-  saveTitle.type = 'text'; saveTitle.id = 'next-chat-prompt-save-title'; saveTitle.className = 'next-field';
-  saveTitle.placeholder = 'Template name'; saveTitle.maxLength = 120;
-  const saveConfirm = doc.createElement('button');
-  saveConfirm.type = 'button'; saveConfirm.id = 'next-chat-prompt-save-confirm'; saveConfirm.className = 'next-primary';
-  saveConfirm.textContent = 'Save template';
-  const saveCancel = doc.createElement('button');
-  saveCancel.type = 'button'; saveCancel.id = 'next-chat-prompt-save-cancel'; saveCancel.textContent = 'Cancel';
-  saveForm.append(saveTitle, saveConfirm, saveCancel);
-  panel.append(list, preview, saveRow, saveForm);
-  saveRow.append(saveButton);
+  retry.hidden = true;
+  const statusNode = el('span', 'next-help');
+  statusNode.id = 'next-chat-prompt-status';
+  statusNode.setAttribute('role', 'status');
+  statusNode.setAttribute('aria-live', 'polite');
+  row.append(toggle, createToggle, retry, statusNode);
   section.append(row);
-  // The picker opens above the message box. It stays inside the composer box
-  // and out of the layout flow, so it can never resize the message box or push
-  // it out of the viewport; the box only stops clipping while it is open.
+
+  const panel = el('section', 'next-card next-stack next-chat-prompt-overlay');
+  panel.id = 'next-chat-prompt-panel';
+  panel.hidden = true;
+  panel.setAttribute('aria-label', 'Prompt template picker');
+  const panelHead = el('div', 'next-row next-chat-prompt-head');
+  const closeButton = el('button', '', 'Close');
+  closeButton.type = 'button'; closeButton.id = 'next-chat-prompt-close';
+  panelHead.append(el('strong', '', 'Prompt templates'), el('span', 'next-chat-spacer'), closeButton);
+  const panelBody = el('div', 'next-chat-prompt-body');
+  const list = el('div', 'next-stack');
+  list.id = 'next-chat-prompt-list';
+  const preview = el('div', 'next-stack');
+  preview.id = 'next-chat-prompt-preview';
+  panelBody.append(list, preview);
+  panel.append(panelHead, panelBody);
+
+  const creator = el('section', 'next-card next-stack next-chat-prompt-overlay next-chat-prompt-creator');
+  creator.id = 'next-chat-prompt-creator';
+  creator.hidden = true;
+  creator.setAttribute('aria-label', 'Save as template');
+  creator.setAttribute('role', 'dialog');
+  creator.setAttribute('aria-modal', 'false');
+  const creatorHead = el('div', 'next-row next-chat-prompt-head');
+  creatorHead.append(el('strong', '', 'Save as template'), el('span', 'next-chat-spacer'));
+  const creatorHint = el('p', 'next-help', 'Saves the text currently in the message box as one of your templates.');
+  creatorHint.id = 'next-chat-prompt-creator-hint';
+  const titleLabel = el('label', 'next-label', 'Template name');
+  titleLabel.setAttribute('for', 'next-chat-prompt-creator-title');
+  const saveTitle = el('input', 'next-field');
+  saveTitle.type = 'text'; saveTitle.id = 'next-chat-prompt-creator-title';
+  saveTitle.placeholder = 'Template name'; saveTitle.maxLength = 120;
+  saveTitle.setAttribute('autocomplete', 'off');
+  const creatorStatus = el('p', 'next-help next-chat-error');
+  creatorStatus.id = 'next-chat-prompt-creator-status';
+  creatorStatus.setAttribute('role', 'status');
+  creatorStatus.hidden = true;
+  const creatorActions = el('div', 'next-row next-chat-prompt-actions');
+  const saveConfirm = el('button', 'next-primary', 'Save template');
+  saveConfirm.type = 'button'; saveConfirm.id = 'next-chat-prompt-creator-confirm';
+  const saveCancel = el('button', '', 'Cancel');
+  saveCancel.type = 'button'; saveCancel.id = 'next-chat-prompt-creator-cancel';
+  creatorActions.append(saveConfirm, saveCancel);
+  creator.append(creatorHead, creatorHint, titleLabel, saveTitle, creatorStatus, creatorActions);
+
   const options = mount.querySelector('.next-chat-options');
   if (options && options.parentElement === mount) mount.insertBefore(section, options);
   else mount.append(section);
-  mount.append(panel);
+  // Both overlays are siblings inside the composer box and out of the layout
+  // flow, so they can never resize the message box; the box only stops
+  // clipping while one of them is open.
+  mount.append(panel, creator);
 
   let active = false, destroyed = false, loading = false, reloadQueued = false;
   let templates = null, loadError = '', open = false, notice = '';
-  let selectedId = null, detail = null, detailLoading = false, detailError = '', busy = false;
-  let detailToken = 0, saving = false, savingRequest = false;
+  let selectedId = null, detail = null, detailLoading = false, detailError = '';
+  let busy = false, savingRequest = false, creatorOpen = false, creatorError = '';
+  let detailToken = 0;
   const details = new Map();
 
   const composerText = () => {
@@ -84,112 +124,133 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
     return typeof field?.value === 'string' ? field.value : '';
   };
 
+  function closePicker() {
+    open = false; detailToken++;
+    selectedId = null; detail = null; detailError = ''; detailLoading = false;
+  }
+
+  function closeCreator() {
+    creatorOpen = false; creatorError = ''; saveTitle.value = '';
+  }
+
+  function openPicker() {
+    if (destroyed || !active) return;
+    closeCreator();
+    detailToken++;
+    selectedId = null; detail = null; detailError = ''; detailLoading = false;
+    open = true; notice = '';
+    paint();
+  }
+
+  function openCreator() {
+    if (destroyed || !active) return;
+    closePicker();
+    creatorOpen = true; creatorError = ''; saveTitle.value = ''; notice = '';
+    paint();
+    if (!creator.hidden) saveTitle.focus();
+  }
+
   function paint() {
     if (destroyed) return;
-    const hasTemplates = Array.isArray(templates) && templates.length > 0;
-    toggle.disabled = loading || busy || savingRequest || Boolean(loadError) || !hasTemplates;
-    toggle.setAttribute('aria-expanded', String(open && hasTemplates));
+    const loaded = Array.isArray(templates) && !loadError;
+    const hasTemplates = loaded && templates.length > 0;
+    toggle.disabled = !active || loading || busy || savingRequest || Boolean(loadError);
     toggle.textContent = hasTemplates ? 'Prompt templates (' + templates.length + ')' : 'Prompt templates';
+    createToggle.disabled = !active || busy || savingRequest;
     retry.hidden = !loadError;
     retry.disabled = loading;
+    panel.hidden = !(open && loaded);
+    creator.hidden = !creatorOpen;
+    toggle.setAttribute('aria-expanded', String(!panel.hidden));
+    createToggle.setAttribute('aria-expanded', String(!creator.hidden));
+    mount.classList.toggle('next-chat-picker-open', !panel.hidden);
+    mount.classList.toggle('next-chat-creator-open', !creator.hidden);
+
     if (loadError) statusNode.textContent = 'Saved prompt templates are unavailable: ' + loadError;
     else if (loading && templates === null) statusNode.textContent = 'Loading saved prompt templates…';
-    else if (templates && !templates.length) statusNode.textContent = 'No saved prompt templates are available.';
+    else if (templates && !templates.length) statusNode.textContent = notice || 'No saved prompt templates yet.';
     else if (notice) statusNode.textContent = notice;
-    else if (hasTemplates) statusNode.textContent = 'Choose a template to review its text before inserting.';
     else statusNode.textContent = '';
 
-    panel.hidden = !(open && hasTemplates && !loadError);
-    mount.classList.toggle('next-chat-picker-open', !panel.hidden);
+    saveConfirm.disabled = savingRequest || busy;
+    saveConfirm.textContent = savingRequest ? 'Saving…' : 'Save template';
+    saveCancel.disabled = savingRequest;
+    creatorStatus.hidden = !creatorError;
+    creatorStatus.textContent = creatorError;
+
+    const focused = doc.activeElement;
+    const preserveId = !panel.hidden && focused && typeof list.contains === 'function' && list.contains(focused) ? focused.id : '';
     list.replaceChildren();
     preview.replaceChildren();
-    const draft = composerText();
-    saveButton.disabled = busy || savingRequest || !draft.trim();
-    saveButton.title = draft.trim() ? 'Save the message box text as your own template.' : 'Type a message first, then save it as a template.';
-    saveForm.hidden = !saving;
-    saveButton.hidden = saving;
-    if (!panel.hidden && saving) saveTitle.focus();
     if (panel.hidden) return;
 
+    if (!hasTemplates) {
+      const empty = el('p', 'next-help', 'No saved prompt templates yet. Write a message and choose Save as template to create one.');
+      empty.id = 'next-chat-prompt-empty';
+      list.append(empty);
+      preview.append(el('p', 'next-help', 'Choose a template to review its text before inserting.'));
+      return;
+    }
+
     for (const template of templates) {
-      const button = doc.createElement('button');
-      button.type = 'button'; button.className = 'next-prompt-template';
+      const button = el('button', 'next-prompt-template');
+      button.type = 'button';
       button.id = 'next-chat-prompt-template-' + template.id;
       button.setAttribute('data-template-id', template.id);
       button.setAttribute('aria-pressed', String(selectedId === template.id));
-      button.disabled = busy || detailLoading || saving || savingRequest;
-      const title = doc.createElement('strong');
-      title.textContent = template.title + (template.builtin ? ' · Built-in' : ' · Yours');
-      button.append(title);
-      if (template.description) {
-        const description = doc.createElement('span');
-        description.className = 'next-help';
-        description.textContent = ' ' + template.description;
-        button.append(description);
-      }
+      button.disabled = busy || savingRequest;
+      button.append(el('strong', '', template.title + (isBuiltin(template) ? ' · Built-in' : ' · Yours')));
+      if (template.description) button.append(el('span', 'next-help', template.description));
       button.addEventListener('click', () => void choose(template));
+      button.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); void choose(template); }
+      });
       list.append(button);
+    }
+    if (preserveId) {
+      const next = Array.from(list.children).find(child => child.id === preserveId && !child.disabled);
+      if (next) next.focus();
     }
 
     if (!selectedId) {
-      const hint = doc.createElement('p');
-      hint.className = 'next-help';
-      hint.textContent = 'Choose a template to review its text before inserting.';
-      preview.append(hint);
+      preview.append(el('p', 'next-help', 'Choose a template to review its text before inserting.'));
       return;
     }
     if (detailLoading) {
-      const loadingNode = doc.createElement('p');
-      loadingNode.className = 'next-help'; loadingNode.setAttribute('role', 'status');
-      loadingNode.textContent = 'Loading template…';
+      const loadingNode = el('p', 'next-help', 'Loading template…');
+      loadingNode.setAttribute('role', 'status');
       preview.append(loadingNode);
       return;
     }
     if (detailError) {
-      const errorNode = doc.createElement('p');
-      errorNode.className = 'next-help next-chat-error'; errorNode.setAttribute('role', 'status');
-      errorNode.textContent = 'This template could not be loaded: ' + detailError;
+      const errorNode = el('p', 'next-help next-chat-error', 'This template could not be loaded: ' + detailError);
+      errorNode.setAttribute('role', 'status');
       preview.append(errorNode);
       return;
     }
     if (!detail) return;
-    const heading = doc.createElement('h3');
-    heading.textContent = detail.title;
-    preview.append(heading);
-    if (detail.description) {
-      const description = doc.createElement('p');
-      description.className = 'next-help'; description.textContent = detail.description;
-      preview.append(description);
-    }
-    const summary = Array.isArray(templates) ? templates.find(item => item.id === detail.id) : null;
+    preview.append(el('h3', '', detail.title));
+    if (detail.description) preview.append(el('p', 'next-help', detail.description));
+    const summary = templates.find(item => item.id === detail.id) || null;
     const fields = Array.isArray(summary?.fields) ? summary.fields : [];
     if (fields.length) {
-      const fieldList = doc.createElement('p');
-      fieldList.className = 'next-help';
-      fieldList.textContent = 'Fields: ' + fields.map(field => field.label + (field.required ? ' (required)' : '')).join(', ');
-      preview.append(fieldList);
+      preview.append(el('p', 'next-help', 'Fields: ' + fields.map(field => field.label + (field.required ? ' (required)' : '')).join(', ')));
     }
-    const note = doc.createElement('p');
-    note.className = 'next-help';
-    note.textContent = 'Review the prompt text below. Inserting replaces the message box text; nothing is sent until you press Send. Keep {{placeholder}} fields and edit them before sending.';
-    preview.append(note);
+    preview.append(el('p', 'next-help', 'Inserting only fills the message box; nothing is sent until you press Send.'));
     const text = promptPreviewText(detail);
-    const pre = doc.createElement('pre');
-    pre.id = 'next-chat-prompt-text'; pre.className = 'next-help';
-    pre.textContent = text;
+    const pre = el('pre', 'next-help', text);
+    pre.id = 'next-chat-prompt-text';
     preview.append(pre);
-    const actions = doc.createElement('div'); actions.className = 'next-row';
-    const insert = doc.createElement('button');
-    insert.type = 'button'; insert.id = 'next-chat-prompt-insert'; insert.className = 'next-primary';
-    insert.textContent = busy ? 'Inserting…' : 'Insert into message';
+    const actions = el('div', 'next-row next-chat-prompt-actions');
+    const insert = el('button', 'next-primary', busy ? 'Inserting…' : 'Insert into message');
+    insert.type = 'button'; insert.id = 'next-chat-prompt-insert';
     insert.disabled = busy || !text.trim();
     insert.addEventListener('click', () => void insertTemplate());
     actions.append(insert);
     // Built-in outlines are read-only; only the user's own template can be removed.
-    if (summary && summary.builtin !== true) {
-      const remove = doc.createElement('button');
+    if (summary && !isBuiltin(summary) && !isBuiltin(detail)) {
+      const remove = el('button', '', 'Delete template');
       remove.type = 'button'; remove.id = 'next-chat-prompt-delete';
-      remove.textContent = 'Delete this template';
       remove.disabled = busy || savingRequest;
       remove.addEventListener('click', () => void deleteTemplate(summary));
       actions.append(remove);
@@ -210,10 +271,9 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
       if (selectedId && !templates.some(template => template.id === selectedId)) {
         selectedId = null; detail = null; detailError = '';
       }
-      if (!templates.length) open = false;
     } catch (error) {
       if (!destroyed) {
-        templates = null; open = false; selectedId = null; detail = null; detailError = '';
+        templates = null; open = false; selectedId = null; detail = null; detailError = ''; detailLoading = false;
         loadError = String(error?.message || error || 'Saved prompt templates could not be loaded.');
       }
     } finally {
@@ -225,7 +285,8 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
   }
 
   async function choose(template) {
-    if (destroyed || busy || detailLoading || saving || !template?.id) return;
+    if (destroyed || busy || savingRequest || !template?.id) return;
+    if (selectedId === template.id && detailLoading) return;
     selectedId = template.id; notice = ''; detailError = '';
     const token = ++detailToken;
     const cached = details.get(template.id);
@@ -248,7 +309,7 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
   }
 
   async function insertTemplate() {
-    if (destroyed || busy || !detail) return;
+    if (destroyed || busy || !detail || detailError) return;
     const text = promptPreviewText(detail);
     if (!text.trim()) { detailError = 'This template has no text to insert.'; paint(); return; }
     busy = true; paint();
@@ -256,7 +317,7 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
       await onInsert(text);
       if (destroyed) return;
       notice = 'Template inserted into the message box. Edit it before sending.';
-      open = false; selectedId = null; detail = null; detailError = '';
+      closePicker();
     } catch (error) {
       if (!destroyed) detailError = String(error?.message || error || 'The template could not be inserted.');
     } finally {
@@ -265,38 +326,46 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
   }
 
   async function saveTemplate() {
-    if (destroyed || savingRequest || busy) return;
+    if (destroyed || savingRequest || busy || !creatorOpen) return;
     const text = composerText();
     const title = String(saveTitle.value || '').trim();
-    if (!text.trim()) { notice = 'Type a message before saving it as a template.'; paint(); return; }
-    if (!title) { notice = 'Give the template a name before saving it.'; paint(); saveTitle.focus(); return; }
+    if (!text.trim()) { creatorError = 'Type a message before saving it as a template.'; paint(); return; }
+    if (!title) { creatorError = 'Give the template a name before saving it.'; paint(); saveTitle.focus(); return; }
+    creatorError = '';
     savingRequest = true; notice = ''; paint();
     try {
       const result = await api('/api/prompts/save', 'POST', { template: templateFromText(title, text) });
       if (destroyed) return;
       const saved = result?.template;
-      notice = saved?.title ? 'Saved "' + saved.title + '" to your templates.' : 'Template saved.';
-      savingRequest = false; saving = false; saveTitle.value = '';
+      savingRequest = false;
+      closeCreator();
       details.clear();
       await load();
-      if (!destroyed) { notice = 'Saved "' + (saved?.title || title) + '" to your templates.'; paint(); }
+      if (!destroyed) {
+        notice = 'Saved "' + (saved?.title || title) + '" to your templates.';
+        paint();
+      }
     } catch (error) {
-      if (!destroyed) { savingRequest = false; saving = false; notice = 'The template could not be saved: ' + String(error?.message || error); paint(); }
+      if (!destroyed) {
+        savingRequest = false;
+        creatorError = 'The template could not be saved: ' + String(error?.message || error);
+        paint();
+      }
     }
   }
 
   async function deleteTemplate(summary) {
-    if (destroyed || busy || savingRequest || !summary?.id || summary.builtin === true) return;
+    if (destroyed || busy || savingRequest || !summary?.id || isBuiltin(summary)) return;
     busy = true; paint();
     try {
       const body = Number.isFinite(summary.revision) ? { expectedRevision: summary.revision } : {};
       await api('/api/prompts/' + encodeURIComponent(summary.id) + '/delete', 'POST', body);
       if (destroyed) return;
-      selectedId = null; detail = null; detailError = '';
+      closePicker();
       details.clear();
-      notice = 'Template deleted. Restore it from the prompt history if you want it back.';
+      const message = 'Template deleted. Restore it from the prompt history if you want it back.';
       await load();
-      if (!destroyed) { notice = 'Template deleted. Restore it from the prompt history if you want it back.'; paint(); }
+      if (!destroyed) { notice = message; paint(); }
     } catch (error) {
       if (!destroyed) { notice = 'The template could not be deleted: ' + String(error?.message || error); paint(); }
     } finally {
@@ -306,18 +375,55 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
 
   toggle.addEventListener('click', () => {
     if (destroyed || toggle.disabled) return;
-    open = !open; notice = '';
-    if (!open) {
-      detailToken++;
-      selectedId = null; detail = null; detailError = ''; detailLoading = false;
-    }
-    paint();
+    if (open) { closePicker(); paint(); toggle.focus(); }
+    else openPicker();
+  });
+  createToggle.addEventListener('click', () => {
+    if (destroyed || createToggle.disabled) return;
+    if (creatorOpen) { closeCreator(); paint(); createToggle.focus(); }
+    else openCreator();
+  });
+  closeButton.addEventListener('click', () => {
+    if (destroyed) return;
+    closePicker(); paint();
+    if (!toggle.disabled) toggle.focus();
+  });
+  panel.addEventListener('keydown', event => {
+    if (destroyed || event.key !== 'Escape') return;
+    event.preventDefault();
+    closePicker(); paint();
+    if (!toggle.disabled) toggle.focus();
+  });
+  toggle.addEventListener('keydown', event => {
+    if (destroyed || event.key !== 'Escape' || !open) return;
+    event.preventDefault();
+    closePicker(); paint(); toggle.focus();
+  });
+  creator.addEventListener('keydown', event => {
+    if (destroyed || event.key !== 'Escape') return;
+    event.preventDefault();
+    closeCreator(); paint();
+    if (!createToggle.disabled) createToggle.focus();
+  });
+  createToggle.addEventListener('keydown', event => {
+    if (destroyed || event.key !== 'Escape' || !creatorOpen) return;
+    event.preventDefault();
+    closeCreator(); paint(); createToggle.focus();
   });
   retry.addEventListener('click', () => void load());
-  saveButton.addEventListener('click', () => { if (destroyed || saving) return; saving = true; notice = ''; paint(); });
-  saveCancel.addEventListener('click', () => { if (destroyed) return; saving = false; saveTitle.value = ''; paint(); });
+  saveCancel.addEventListener('click', () => {
+    if (destroyed || savingRequest) return;
+    closeCreator(); paint();
+    if (!createToggle.disabled) createToggle.focus();
+  });
   saveConfirm.addEventListener('click', () => void saveTemplate());
-  saveTitle.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); void saveTemplate(); } });
+  saveTitle.addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); void saveTemplate(); }
+  });
+  saveTitle.addEventListener('input', () => {
+    if (!creatorError || destroyed) return;
+    creatorError = ''; paint();
+  });
 
   return {
     enter() {
@@ -327,9 +433,10 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
     },
     leave() {
       active = false; detailToken++;
-      open = false; selectedId = null; detail = null; detailError = ''; detailLoading = false;
-      busy = false; loading = false; reloadQueued = false; notice = ''; saving = false; savingRequest = false;
-      saveTitle.value = '';
+      open = false; creatorOpen = false;
+      selectedId = null; detail = null; detailError = ''; detailLoading = false;
+      busy = false; loading = false; reloadQueued = false; notice = '';
+      savingRequest = false; creatorError = ''; saveTitle.value = '';
       paint();
     },
     updateStatus() {},
@@ -341,9 +448,11 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
       }
     },
     destroy() {
-      this.leave(); destroyed = true;
-      section.remove();
-      panel.remove();
+      if (destroyed) return;
+      this.leave();
+      destroyed = true;
+      section.remove(); panel.remove(); creator.remove();
+      mount.classList.remove('next-chat-picker-open', 'next-chat-creator-open');
     },
   };
 }
