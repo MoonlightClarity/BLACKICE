@@ -11,6 +11,7 @@ const signInTool = {
 
 test('An emailed verification code is a route the agent takes itself, not a prerequisite for the user', () => {
   assert.match(BROWSER_VERIFICATION_GUIDANCE, /mailbox/i);
+  assert.match(BROWSER_VERIFICATION_GUIDANCE, /a gmail\.com address is mail\.google\.com/i);
   assert.match(BROWSER_VERIFICATION_GUIDANCE, /90-second delivery window/i);
   assert.match(BROWSER_VERIFICATION_GUIDANCE, /do not hand a code back to the user/i);
   assert.match(BROWSER_VERIFICATION_GUIDANCE, /never request a new code/i);
