@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { AnalysisStore, searchMethods } from '../lib/analysis-store.mjs';
 import { analysisPicture } from '../lib/analysis-picture.mjs';
-import { createAnalysisToolHandler, wantsAnalysis } from '../lib/analysis-tool.mjs';
+import { createAnalysisToolHandler } from '../lib/analysis-tool.mjs';
 import { createHarnessServer } from '../server.mjs';
 
 async function temporary(t) {
@@ -86,8 +86,7 @@ test('the tool teaches the routine on open, honours the picture switch and read-
   assert.equal((await reader({ arguments: { action: 'open' } })).success, true);
 });
 
-test('the tool is attached only to requests that mention the Analysis workspace', async t => {
-  assert.equal(wantsAnalysis('Run a market analysis'), false);
+test('an ordinary chat is offered the tool without naming the Analysis tab', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'blackice-analysis-server-')), cwd = path.join(dir, 'workspace'); await mkdir(cwd);
   const calls = [];
   class Runtime extends EventEmitter {
@@ -113,6 +112,5 @@ test('the tool is attached only to requests that mention the Analysis workspace'
     await app.engine.executions.get(started.id);
     return calls.at(-1).dynamicTools.map(tool => tool.name);
   };
-  assert.equal((await run('Say hello.')).includes('relay_analysis'), false);
-  assert.equal((await run('In the Analysis workspace "Server": add a finding.')).includes('relay_analysis'), true);
+  assert.equal((await run('Why did sales fall last quarter?')).includes('relay_analysis'), true);
 });
