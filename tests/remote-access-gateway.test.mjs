@@ -283,3 +283,18 @@ for (const httpsPort of [443, 8443]) test('gateway preserves strict HTTPS author
   }
   assert.deepEqual(requests, [], 'No unauthenticated request may reach the local application.');
 });
+
+test('revoking an access code ends the sessions it opened at the gateway, open streams included, and the code stops working', async t => {
+  const { manager, request } = await fixture(t), code = await manager.createCode({ note: 'Guest' });
+  const signIn = async () => request('/remote/pair', { method: 'POST', headers: { Origin: manager.status().url }, body: { code: code.code, label: 'Guest browser' } });
+  const first = await signIn(); assert.equal(first.status, 200);
+  const cookie = first.headers['set-cookie'][0].split(';')[0], host = new URL(manager.status().url).host;
+  assert.equal((await request('/remote/session', { headers: { Cookie: cookie } })).status, 200);
+  const stream = await new Promise((resolve, reject) => { const req = http.get({ hostname: '127.0.0.1', port: manager.gateway.port, path: '/api/events', headers: { Host: host, Cookie: cookie } }, res => resolve({ req, res })); req.on('error', reject); });
+  stream.res.on('error', () => {}); await once(stream.res, 'data'); const closed = new Promise(resolve => stream.res.once('close', resolve));
+  await manager.revokeCode(code.id);
+  await Promise.race([closed, new Promise((_, reject) => { const timer = setTimeout(() => reject(new Error('A revoked code left its stream open.')), 2000); timer.unref(); })]);
+  assert.equal((await request('/remote/session', { headers: { Cookie: cookie } })).status, 401);
+  assert.equal((await request('/api/events', { headers: { Cookie: cookie } })).status, 401);
+  assert.notEqual((await signIn()).status, 200);
+});
