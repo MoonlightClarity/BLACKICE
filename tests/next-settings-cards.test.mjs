@@ -10,7 +10,7 @@ const until = async (predicate, attempts = 80) => {
   throw Error('Timed out waiting for the Config card.');
 };
 
-test('Config registers remote access, file changes, custom methods and troubleshooting diagnostics', async t => {
+test('Config registers remote access, file changes and troubleshooting diagnostics', async t => {
   const dom = planningDOM(t);
   const calls = [];
   const status = { connected: true, authenticated: true, models: [], execution: { activeCount: 0 }, version: 'test' };
@@ -22,8 +22,6 @@ test('Config registers remote access, file changes, custom methods and troublesh
     if (route === '/api/owner-recovery') return { localManagement: true, requests: [] };
     if (route === '/api/remote-access') return remote;
     if (route.startsWith('/api/file-patches?')) return { patches: [], total: 0, hasMore: false, damaged: 0, contentIntegrity: 'not-checked', diagnostics: [] };
-    if (route.startsWith('/api/methods')) return { status: { count: 2, builtin: 2, custom: 0 }, ontology: {}, methods: [] };
-    if (route === '/api/capabilities') return { status: { count: 0, healthy: true, error: null }, capabilities: [] };
     if (route === '/api/diagnostics/export') return { format: 'relay-support', schemaVersion: 1 };
     throw Error('Unexpected route ' + route + ' ' + method);
   };
@@ -32,7 +30,7 @@ test('Config registers remote access, file changes, custom methods and troublesh
   workspace.enter();
   await flush();
 
-  for (const [id, card] of [['remoteaccess', '#next-remote-access-card'], ['filechanges', '#next-file-changes-card'], ['methods', '#next-custom-methods-card']]) {
+  for (const [id, card] of [['remoteaccess', '#next-remote-access-card'], ['filechanges', '#next-file-changes-card']]) {
     assert.ok(dom.$('#next-settings-section-' + id), 'section tab for ' + id);
     assert.equal(dom.$('#next-settings-' + id).getAttribute('aria-labelledby'), 'next-settings-section-' + id);
     await dom.click('#next-settings-section-' + id);
@@ -43,10 +41,9 @@ test('Config registers remote access, file changes, custom methods and troublesh
     assert.equal(dom.$('#next-settings-general').hidden, true);
     assert.equal(dom.$('#next-settings-troubleshooting').hidden, true);
   }
+  assert.equal(dom.$('#next-settings-section-methods'), null, 'the Runtime tab already owns methods, so Config no longer lists them');
   assert.ok(calls.some(call => call.route === '/api/remote-access'));
   assert.ok(calls.some(call => call.route.startsWith('/api/file-patches?')));
-  assert.ok(calls.some(call => call.route.startsWith('/api/methods')));
-  assert.ok(calls.some(call => call.route === '/api/capabilities'));
   assert.ok(calls.every(call => call.method === 'GET'));
 
   // Diagnostics lives inside Troubleshooting and loads lazily when it opens.

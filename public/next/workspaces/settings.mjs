@@ -17,7 +17,7 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     '<header class="next-panel-head"><div><h1>Config</h1><p>Models, tools and app preferences.</p></div>',
     '<button type="button" id="next-settings-refresh">Refresh</button></header>',
     '<nav class="next-settings-sections" role="tablist" aria-label="Config sections">',
-    ...[['general','General'],['identity','Behavior & profile'],['models','Models'],['github','GitHub'],['passwords','Passwords'],['storage','Storage & Data'],['remoteaccess','Remote access'],['filechanges','File changes'],['methods','Methods'],['troubleshooting','Troubleshooting'],['apps','App connections']].map(([id,label])=>
+    ...[['general','General'],['identity','Behavior & profile'],['models','Models'],['github','GitHub'],['passwords','Passwords'],['storage','Storage & Data'],['remoteaccess','Remote access'],['filechanges','File changes'],['troubleshooting','Troubleshooting'],['apps','App connections']].map(([id,label])=>
       '<button type="button" id="next-settings-section-'+id+'" data-settings-section="'+id+'" role="tab" aria-controls="next-settings-'+id+'" aria-selected="'+(id==='general')+'" tabindex="'+(id==='general'?'0':'-1')+'">'+label+'</button>'),
     '</nav><div id="next-settings-general" role="tabpanel" aria-labelledby="next-settings-section-general">',
     '<div id="next-review-notice" hidden><p id="next-review-count"></p><button type="button" id="next-review-open">Review paused actions</button></div>',
@@ -62,7 +62,7 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     '<div id="next-settings-apps" role="tabpanel" aria-labelledby="next-settings-section-apps" hidden><h2>Use BLACKICE from another app</h2><p class="next-help">Connect another app to BLACKICE. Keep BLACKICE online.</p><details class="next-card"><summary>How connections work</summary><ol><li>Prepare the shared HTTPS endpoint in the ChatGPT guide. Keep BLACKICE and its connection online.</li><li>Add the MCP URL in your app’s remote MCP setup.</li><li>Match the request code and callback here before approving access to files, browser, commands and plans.</li><li>Ask the app to call blackice_direct_status with a fresh nonce and check the returned nonce.</li></ol><p class="next-help">Setup support depends on the app and account. Each app has a separate grant.</p></details><nav class="next-settings-sections" role="tablist" aria-label="App setup guides">',
     ...appGuides.map(([id,label])=>'<button type="button" id="next-settings-section-'+id+'" data-settings-section="'+id+'" role="tab" aria-controls="next-settings-'+id+'" aria-selected="false" tabindex="-1">'+label+'</button>'),
     '</nav></div>',
-    ...['identity','models','github','passwords','storage','recovery','remoteaccess','filechanges','methods',...appSections].map(id=>'<div id="next-settings-'+id+'" role="tabpanel" aria-labelledby="next-settings-section-'+id+'" hidden></div>'),
+    ...['identity','models','github','passwords','storage','recovery','remoteaccess','filechanges',...appSections].map(id=>'<div id="next-settings-'+id+'" role="tabpanel" aria-labelledby="next-settings-section-'+id+'" hidden></div>'),
     '</div></div>',
   ].join('');
   const $=id=>mount.querySelector('#'+id);
@@ -127,7 +127,6 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     storage:()=>import('./settings-storage.mjs').then(module=>module.createStorageSettings),
     remoteaccess:()=>import('./settings-remote-access.mjs').then(module=>module.createRemoteAccessSettings),
     filechanges:()=>import('./settings-file-changes.mjs').then(module=>module.createFileChangesSettings),
-    methods:()=>import('./settings-methods.mjs').then(module=>module.createCustomMethodsSettings),
     recovery:()=>import('../../owner-recovery-ui.mjs').then(module=>props=>module.mountOwnerRecovery({...props,autoStart:false})),
     gemini:()=>import('./settings-gemini-connector.mjs').then(module=>module.createGeminiConnectorSettings),
     claude:()=>import('./settings-claude-connector.mjs').then(module=>module.createClaudeConnectorSettings),

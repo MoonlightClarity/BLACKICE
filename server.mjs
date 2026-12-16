@@ -1694,7 +1694,7 @@ export async function createHarnessServer(options = {}) {
         'settings.css','settings-passwords.css','settings-identity.css','settings-providers.css',
         'workspaces/settings-identity.mjs','workspaces/applications.mjs','workspaces/settings-subscriptions.mjs','workspaces/settings-local-models.mjs','workspaces/settings-remote-gpu.mjs','workspaces/llama-launch-settings.mjs','workspaces/settings-providers.mjs','workspaces/settings-github.mjs','workspaces/native-write-recovery.mjs',
         'workspaces/settings-remote-access.mjs','workspaces/settings-file-changes.mjs',
-        'workspaces/settings-methods.mjs','workspaces/settings-diagnostics.mjs'];
+        'workspaces/settings-diagnostics.mjs'];
       for (const file of nextFiles) files['/next/' + file] = 'next/' + file;
       files['/next'] = 'next/index.html'; files['/next/'] = 'next/index.html';
       files['/browser-personal-address.mjs'] = 'browser-personal-address.mjs';
