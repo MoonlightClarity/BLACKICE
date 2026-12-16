@@ -190,7 +190,7 @@ test('Remote access card reports a plain working status and explains why it is n
   assert.match(dom.$('#next-remote-access-summary').textContent, /The tailnet route could not be started\./);
 });
 
-test('Remote access card pairs a browser and an agent and shows the returned code and link', async t => {
+test('Remote access card pairs a browser and shows the returned code and link', async t => {
   const dom = planningDOM(t);
   const calls = [];
   const status = baseStatus();
@@ -205,15 +205,6 @@ test('Remote access card pairs a browser and an agent and shows the returned cod
         expiresAt: '2026-12-16T05:00:00.000Z',
         sessionExpiresAt: '2027-01-15T05:00:00.000Z',
         pairUrl: 'https://host.tailnet.ts.net/#code=AAAA-BBBB-CCCC-DDDD',
-        status,
-      };
-      if (body.kind === 'agent') return {
-        code: 'EEEE-FFFF-0000-1111',
-        kind: 'agent',
-        scopes: ['read', 'write'],
-        expiresAt: '2026-12-16T05:00:00.000Z',
-        sessionExpiresAt: '2027-01-15T05:00:00.000Z',
-        redeemUrl: 'https://host.tailnet.ts.net/remote/agent/pair',
         status,
       };
     }
@@ -242,17 +233,13 @@ test('Remote access card pairs a browser and an agent and shows the returned cod
   assert.doesNotMatch(dom.$('#next-remote-access-status').textContent, /paired/i);
   assert.equal(calls.filter(call => call.route === '/api/remote-access' && call.method === 'GET').length, getsBefore + 1);
 
-  await dom.click('#next-remote-access-pair-agent');
-  await flush();
+  // An agent creates its own pairing code while it connects, so the card only
+  // offers the browser code that no other flow can create.
+  assert.equal(dom.$('#next-remote-access-pair-agent'), null);
   const pairCalls = calls.filter(call => call.route === '/api/remote-access/pair');
-  assert.deepEqual(pairCalls.map(call => call.body), [{ kind: 'browser' }, { kind: 'agent' }]);
+  assert.deepEqual(pairCalls.map(call => call.body), [{ kind: 'browser' }]);
   assert.ok(pairCalls.every(call => call.method === 'POST'));
-  assert.equal(dom.$('#next-remote-access-pairing').hidden, false);
-  assert.match(dom.$('#next-remote-access-pairing-instructions').textContent, /agent device/i);
-  assert.match(dom.$('#next-remote-access-pairing-instructions').textContent, /enter the pairing code/i);
-  assert.equal(dom.$('#next-remote-access-pairing-url').value, 'https://host.tailnet.ts.net/remote/agent/pair');
-  assert.equal(dom.$('#next-remote-access-pairing-code').value, 'EEEE-FFFF-0000-1111');
-  assert.match(dom.$('#next-remote-access-status').textContent, /Pairing code created/);
+  assert.match(dom.$('#next-remote-access-pairing-instructions').textContent, /other device/i);
 });
 
 test('Remote access card reports a pairing failure with the server message and clears a stale code', async t => {

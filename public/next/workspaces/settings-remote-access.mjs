@@ -33,10 +33,9 @@ export function createRemoteAccessSettings({ mount, api, notify = () => {} }) {
     '<h2>Remote access</h2>',
     '<p class="next-help"><span class="next-status-pill" id="next-remote-access-readiness">Checking…</span> <span id="next-remote-access-summary">Checking remote access…</span></p>',
     '<h3>Connect another device</h3>',
-    '<p class="next-help">Create a pairing code here, then use it on the other device. A paired device is listed below once it has used the code.</p>',
+    '<p class="next-help">Create a pairing code for a browser here, then use it on the other device. An agent that connects to BLACKICE creates its own pairing code while it connects, so only browsers need a code from here. A paired device is listed below once it has used the code.</p>',
     '<div class="next-row">',
     '<button type="button" class="next-primary" id="next-remote-access-pair-browser">Create a code for a browser</button>',
-    '<button type="button" id="next-remote-access-pair-agent">Create a code for an agent</button>',
     '</div>',
     '<div class="next-stack" id="next-remote-access-pairing" hidden>',
     '<p class="next-help" id="next-remote-access-pairing-instructions"></p>',
@@ -81,7 +80,7 @@ export function createRemoteAccessSettings({ mount, api, notify = () => {} }) {
   const enableButton = $('next-remote-access-enable'), disableButton = $('next-remote-access-disable');
   const refreshButton = $('next-remote-access-refresh'), publicConfirm = $('next-remote-access-public-confirm');
   const detailsEl = $('next-remote-access-details');
-  const pairBrowserButton = $('next-remote-access-pair-browser'), pairAgentButton = $('next-remote-access-pair-agent');
+  const pairBrowserButton = $('next-remote-access-pair-browser');
   const pairingEl = $('next-remote-access-pairing'), pairInstructions = $('next-remote-access-pairing-instructions');
   const pairUrlInput = $('next-remote-access-pairing-url'), pairCodeInput = $('next-remote-access-pairing-code');
   const pairExpiry = $('next-remote-access-pairing-expiry'), pairCopyButton = $('next-remote-access-pairing-copy');
@@ -99,7 +98,6 @@ export function createRemoteAccessSettings({ mount, api, notify = () => {} }) {
     modeSelect.disabled = busy;
     publicConfirm.disabled = busy;
     pairBrowserButton.disabled = busy;
-    pairAgentButton.disabled = busy;
     pairCopyButton.disabled = busy || !currentPairing;
     copyButton.disabled = busy || !urlInput.value;
   };
@@ -182,16 +180,12 @@ export function createRemoteAccessSettings({ mount, api, notify = () => {} }) {
     }
   }
 
-  function showPairing(kind, result, url, code) {
+  function showPairing(result, url, code) {
     currentPairing = { url, code };
     pairingEl.hidden = false;
-    pairInstructions.textContent = kind === 'browser'
-      ? (url
-        ? 'On the other device, open this pairing link in a browser' + (code ? ', or enter the pairing code on the remote access page.' : '.')
-        : 'On the other device, open the remote access page and enter the pairing code.')
-      : (url
-        ? 'On the agent device, open this redeem link and enter the pairing code.'
-        : 'On the agent device, enter the pairing code.');
+    pairInstructions.textContent = url
+      ? 'On the other device, open this pairing link in a browser' + (code ? ', or enter the pairing code on the remote access page.' : '.')
+      : 'On the other device, open the remote access page and enter the pairing code.';
     pairUrlInput.value = url;
     pairCodeInput.value = code;
     const expires = formatTime(result?.expiresAt);
@@ -248,17 +242,17 @@ export function createRemoteAccessSettings({ mount, api, notify = () => {} }) {
     }
   }
 
-  async function pair(kind) {
+  async function pair() {
     if (destroyed || !active || busy) return;
     busy = true;
     updateControls();
     const token = ++revision;
     clearPairing();
-    setStatus(kind === 'browser' ? 'Creating a pairing code for a browser…' : 'Creating a pairing code for an agent…');
+    setStatus('Creating a pairing code for a browser…');
     try {
-      const result = await api('/api/remote-access/pair', 'POST', { kind });
+      const result = await api('/api/remote-access/pair', 'POST', { kind: 'browser' });
       if (destroyed || token !== revision) return;
-      const url = text(result?.pairUrl) || text(result?.redeemUrl);
+      const url = text(result?.pairUrl);
       const code = text(result?.code);
       if (!url && !code) {
         const message = 'The server did not return a pairing code or link.';
@@ -266,13 +260,11 @@ export function createRemoteAccessSettings({ mount, api, notify = () => {} }) {
         notify(message, true);
         return;
       }
-      showPairing(kind, result, url, code);
+      showPairing(result, url, code);
       const info = await api('/api/remote-access', 'GET');
       if (destroyed || token !== revision) return;
       draw(info);
-      const done = kind === 'browser'
-        ? 'Pairing code created. Use it on the other device within about five minutes.'
-        : 'Pairing code created. Use it on the agent device within about five minutes.';
+      const done = 'Pairing code created. Use it on the other device within about five minutes.';
       setStatus(done);
       notify(done);
     } catch (error) {
@@ -334,8 +326,7 @@ export function createRemoteAccessSettings({ mount, api, notify = () => {} }) {
   enableButton.addEventListener('click', enable);
   disableButton.addEventListener('click', disable);
   copyButton.addEventListener('click', () => void copyUrl());
-  pairBrowserButton.addEventListener('click', () => void pair('browser'));
-  pairAgentButton.addEventListener('click', () => void pair('agent'));
+  pairBrowserButton.addEventListener('click', () => void pair());
   pairCopyButton.addEventListener('click', () => void copyPairing());
 
   return {
