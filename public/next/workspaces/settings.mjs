@@ -41,7 +41,9 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     '<section class="next-card"><h2>Runtime</h2><form id="next-runtime-settings-form" class="next-stack"><details class="next-compatibility"><summary>Task limits and access</summary><div class="next-settings-grid">',
     '<label class="next-label">Stop waiting after no model activity (minutes)<input class="next-field" type="number" id="next-runtime-idle" min="1" max="1440"></label>',
     '<label class="next-label">Maximum task runtime (minutes)<input class="next-field" type="number" id="next-runtime-timeout" min="1" max="1440" placeholder="No limit"></label>',
+    '<label class="next-label">Parallel subagents<input class="next-field" type="number" id="next-runtime-subagents" min="1" max="8"></label>',
     '</div>',
+    '<label class="next-checkbox-row"><input type="checkbox" id="next-runtime-subagents-enabled"><span>Allow subagents to run delegated work</span></label>',
     '<div id="next-runtime-context"></div></details>',
     '<div class="next-row"><button type="submit" class="next-primary">Save runtime settings</button>',
     '<span class="next-help" id="next-runtime-feedback" role="status"></span></div>',
@@ -79,6 +81,7 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     refresh:$('next-settings-refresh'),reconnect:$('next-settings-reconnect'),
     restartCard:$('next-settings-restart-card'),forceRestart:$('next-settings-force-restart'),checkRestart:$('next-settings-check-restart'),restartFeedback:$('next-settings-restart-feedback'),
     runtime:$('next-runtime-settings-form'),idle:$('next-runtime-idle'),timeout:$('next-runtime-timeout'),
+    subagents:$('next-runtime-subagents'),subagentsEnabled:$('next-runtime-subagents-enabled'),
     runtimeFeedback:$('next-runtime-feedback'),
   };
   let active=false,destroyed=false,generation=0,status=getStatus?.()||{},section='general',sectionRevision=0,
@@ -257,6 +260,8 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     contextDefaults.load(config.defaultContext);
     f.idle.value=Number.isFinite(config.providerIdleTimeoutMs)?String(config.providerIdleTimeoutMs/60000):'5';
     f.timeout.value=Number.isFinite(config.runTimeoutMs)?String(config.runTimeoutMs/60000):'';
+    f.subagents.value=Number.isFinite(config.maxSubagents)?String(config.maxSubagents):'3';
+    f.subagentsEnabled.checked=config.subagentsEnabled!==false;
     f.runtimeFeedback.textContent='';
   }
   async function load(){
@@ -364,10 +369,17 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     }
     let defaultContext;
     try{defaultContext=contextDefaults.read();}catch(error){f.runtimeFeedback.textContent=error.message;return;}
+    const subagents=Number(f.subagents.value);
+    if(!Number.isInteger(subagents)||subagents<1||subagents>8){
+      f.runtimeFeedback.textContent='Choose between 1 and 8 parallel subagents.';
+      return;
+    }
     const value={
       providerIdleTimeoutMs:Math.round(idle*60000),
       runTimeoutMs:timeout===null?null:Math.round(timeout*60000),
       defaultContext,
+      maxSubagents:subagents,
+      subagentsEnabled:f.subagentsEnabled.checked,
     };
     const revision=runtimeRevision;
     void mutate('runtime',f.runtime.querySelector('button[type="submit"]'),async()=>{
