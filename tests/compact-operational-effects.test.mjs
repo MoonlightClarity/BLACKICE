@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -61,4 +61,45 @@ test('compaction rewrites a corrupt sidecar instead of trusting its presence', a
   try { row = JSON.parse(db.prepare('SELECT payload FROM receipts').all()[0].payload); } finally { db.close(); }
   assert.equal(row.result, undefined, 'the inline result is dropped only after the sidecar verifies');
   assert.equal(row.resultRef.sha256, sha256);
+});
+
+test('compaction refuses to run while BLACKICE owns the profile', async t => {
+  const { profile, base } = await journal([oversized()]);
+  t.after(async () => { await rm(profile, { recursive: true, force: true }); });
+  await writeFile(path.join(profile, 'desktop-runtime.json'), JSON.stringify({ pid: process.pid, version: '2.40.197' }));
+  await assert.rejects(() => run(process.execPath, [script, profile], { timeout: 120000 }), /BLACKICE is running/);
+  const db = new DatabaseSync(base + '.sqlite');
+  let row;
+  try { row = JSON.parse(db.prepare('SELECT payload FROM receipts').all()[0].payload); } finally { db.close(); }
+  assert.ok(row.result, 'the receipt is untouched when the app still owns the journal');
+});
+
+test('prune keeps a referenced sidecar and removes an unreferenced one', async t => {
+  const { profile, base } = await journal([oversized()]);
+  t.after(async () => { await rm(profile, { recursive: true, force: true }); });
+  await run(process.execPath, [script, profile], { timeout: 120000 });
+  const directory = base + '.results';
+  const referenced = (await readdir(directory)).find(name => name.endsWith('.json'));
+  assert.ok(referenced, 'the migrated result has a sidecar');
+  const orphan = path.join(directory, 'f'.repeat(64) + '.json');
+  await writeFile(orphan, 'orphan');
+  await run(process.execPath, [script, profile, '--prune'], { timeout: 120000 });
+  assert.ok((await readdir(directory)).includes(referenced), 'a referenced sidecar survives the prune');
+  assert.ok(!(await readdir(directory)).includes(path.basename(orphan)), 'an unreferenced sidecar is removed');
+});
+
+test('a legacy patch refusal keeps its inline result', async t => {
+  const record = oversized();
+  record.adapter = 'relay_workspace';
+  record.action = 'patch';
+  record.effect = 'interact';
+  record.deliveryState = 'returned';
+  const { profile, base } = await journal([record]);
+  t.after(async () => { await rm(profile, { recursive: true, force: true }); });
+  await run(process.execPath, [script, profile], { timeout: 120000 });
+  const db = new DatabaseSync(base + '.sqlite');
+  let row;
+  try { row = JSON.parse(db.prepare('SELECT payload FROM receipts').all()[0].payload); } finally { db.close(); }
+  assert.ok(row.result, 'the legacy refusal result stays inline');
+  assert.equal(row.resultRef, undefined, 'it is not moved into a sidecar');
 });
