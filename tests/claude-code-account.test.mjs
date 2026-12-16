@@ -11,7 +11,8 @@ function cli(turns, seen = []) {
   return async ({args, input, onMessage}) => {
     const call = {args, input};
     if (args.includes('--mcp-config')) call.mcp = JSON.parse(await readFile(after(args, '--mcp-config'), 'utf8'));
-    if (args.includes('--append-system-prompt-file')) call.instructions = await readFile(after(args, '--append-system-prompt-file'), 'utf8');
+    const promptFlag = ['--system-prompt-file', '--append-system-prompt-file'].find(flag => args.includes(flag));
+    if (promptFlag) { call.promptFlag = promptFlag; call.instructions = await readFile(after(args, promptFlag), 'utf8'); }
     seen.push(call);
     for (const message of turns.shift()) onMessage(message);
     return {code:0, stdout:'', stderr:''};
@@ -37,11 +38,18 @@ test('a Claude Code turn runs with BLACKICE tools only and resumes its saved ses
   assert.equal(after(args, '--effort'), 'high');
   assert.match(mcp.mcpServers.blackice.headers.Authorization, /^Bearer /);
   assert.match(instructions, /Be brief\.[\s\S]*relay_echo = mcp__blackice__blackice_relay_echo_/);
+  assert.equal(seen[0].promptFlag, '--system-prompt-file');
   const {sessionId} = claudeCodeThread(first.threadId);
   assert.equal(after(args, '--session-id'), sessionId);
   assert.equal(nativeThreadModel(first.threadId), CLAUDE_ACCOUNT + '::sonnet');
   await runClaudeCodeAgent({...base, threadId:first.threadId, prompt:'More'}, {run, catalog});
   assert.equal(after(seen[1].args, '--resume'), sessionId);
+});
+
+test('BLACKICE instructions replace the CLI default prompt unless the run asks to keep it', async () => {
+  const seen = [], run = cli([[success]], seen);
+  await runClaudeCodeAgent({cwd:process.cwd(), model:'sonnet', prompt:'Hello', developerInstructions:'Be brief.', vendorPrompt:true}, {run, catalog});
+  assert.equal(seen[0].promptFlag, '--append-system-prompt-file');
 });
 
 test('a failed Claude Code result reports the CLI reason', async () => {

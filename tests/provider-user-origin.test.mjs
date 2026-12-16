@@ -544,7 +544,8 @@ test('PF2 rendered coordinator envelope survives host continuation, compaction a
   assert.equal(run.status, 'completed', run.error); assert.equal(run.settled, true); assert.equal(renderCalls, 1);
   assert.ok(rendered.startsWith('USER TASK\n' + task + '\n\nHOST TURN AUTHORITY\n'));
   assert.equal(rendered.split(task).length - 1, 1);
-  assert.equal(rendered.split(identitySnapshot.text).length - 1, 1);
+  // SOUL.md travels in the system instructions; the message keeps the rest of the identity block.
+  assert.equal(rendered.split(identitySnapshot.text.replace(/^SOUL_DOCUMENT=.*\n/m, '')).length - 1, 1);
   assert.match(rendered, /PF2_RENDER_NODE/);
   assert.match(rendered, /Only the current request and accepted live user directions authorize work/);
   const wide = { ...context, windowTokens: 65536 };

@@ -96,6 +96,8 @@ async function finish(engine, started) {
   assert.equal(result.settled, true);
   return result;
 }
+// SOUL.md travels in the system instructions; the message keeps the rest of the identity block.
+const messageIdentity = snapshot => snapshot.text.replace(/^SOUL_DOCUMENT=.*\n/m, '');
 function complete(run) {
   assert.equal(run.status, 'completed', run.error);
 }
@@ -117,13 +119,14 @@ test('PF2 fresh coordinator begins with the verbatim task before full authority,
   assert.ok(prompt.startsWith('USER TASK\n' + task + '\n\n' + ordinaryAuthority + '\n\n'));
   precedes(prompt, 'HOST TURN AUTHORITY\n', workflow.nodes[1].prompt);
   assert.equal(userBlock(prompt), task);
-  precedes(prompt, workflow.nodes[1].prompt, snapshot.text);
-  precedes(prompt, 'USER TASK\n' + task, snapshot.text);
+  precedes(prompt, workflow.nodes[1].prompt, messageIdentity(snapshot));
+  precedes(prompt, 'USER TASK\n' + task, messageIdentity(snapshot));
   assert.equal(count(prompt, task), 1);
-  assert.equal(count(prompt, snapshot.text), 1);
+  assert.equal(count(prompt, messageIdentity(snapshot)), 1);
   assert.deepEqual(run.nodes.agent.identity.revisions, snapshot.revisions);
   assert.equal(run.nodes.agent.identity.truncated, false);
-  assert.match(prompt, /PF1_SOUL_雪/);
+  assert.match(runtime.calls[0].developerInstructions, /PF1_SOUL_雪/);
+  assert.doesNotMatch(prompt, /PF1_SOUL_雪/);
   assert.match(prompt, /PF1_USER_λ/);
   const audit = run.nodes.agent.instructionAudit;
   assert.equal(audit.sections.find(item => item.id === 'soul').sourceHash, snapshot.documents.soul.hash);
@@ -161,10 +164,10 @@ test('PF1 native follow-up keeps its current instructions and task before identi
   assert.match(prompt, /CURRENT AGENT INSTRUCTIONS\nPF1_NATIVE_CURRENT_NODE/);
   assert.match(prompt, /USER FOLLOW-UP\nPF1_NATIVE_FOLLOWUP_TASK/);
   assert.doesNotMatch(prompt, /PF1_NATIVE_ORIGINAL_TASK|ORIGINAL USER TASK|RELAY CONTINUITY/);
-  precedes(prompt, 'CURRENT AGENT INSTRUCTIONS\nPF1_NATIVE_CURRENT_NODE', snapshot.text);
-  precedes(prompt, 'USER FOLLOW-UP\nPF1_NATIVE_FOLLOWUP_TASK', snapshot.text);
+  precedes(prompt, 'CURRENT AGENT INSTRUCTIONS\nPF1_NATIVE_CURRENT_NODE', messageIdentity(snapshot));
+  precedes(prompt, 'USER FOLLOW-UP\nPF1_NATIVE_FOLLOWUP_TASK', messageIdentity(snapshot));
   assert.equal(count(prompt, 'PF1_NATIVE_FOLLOWUP_TASK'), 1);
-  assert.equal(count(prompt, snapshot.text), 1);
+  assert.equal(count(prompt, messageIdentity(snapshot)), 1);
 });
 
 test('PF1 native retry retains original-task recovery semantics and the accepted thread before identity', {timeout:20000}, async t => {
@@ -184,7 +187,7 @@ test('PF1 native retry retains original-task recovery semantics and the accepted
   assert.match(prompt, /ORIGINAL USER TASK\nPF1_RETRY_ORIGINAL_TASK/);
   assert.match(prompt, /Preserve confirmed tool results, accepted directions and completed actions/);
   assert.match(prompt, /Verify the current workspace and any uncertain effects before continuing/);
-  precedes(prompt, 'ORIGINAL USER TASK\n' + task, snapshot.text);
+  precedes(prompt, 'ORIGINAL USER TASK\n' + task, messageIdentity(snapshot));
   assert.equal(count(prompt, task), 1);
   assert.equal(retried.nodeHandoffs, undefined);
 });
@@ -311,8 +314,8 @@ test('PF1 workflow nodes retain their own assignment and upstream evidence with 
   for (let i = 0; i < 2; i++) {
     const prompt = runtime.calls[i].prompt;
     assert.equal(userBlock(prompt), task);
-    precedes(prompt, workflow.nodes[i + 1].prompt, snapshot.text);
-    precedes(prompt, 'USER TASK\n' + task, snapshot.text);
+    precedes(prompt, workflow.nodes[i + 1].prompt, messageIdentity(snapshot));
+    precedes(prompt, 'USER TASK\n' + task, messageIdentity(snapshot));
   }
   assert.ok(runtime.calls[0].prompt.startsWith('USER TASK\n' + task + '\n\n' + ordinaryAuthority + '\n\n'));
   assert.ok(runtime.calls[1].prompt.startsWith(ordinaryAuthority + '\n\nYou are Consumer.\n\nAGENT INSTRUCTIONS\nPF1_CONSUMER_NODE_ONLY\n\nUSER TASK\n' + task + '\n\nUPSTREAM RESULTS (context from previous agents)\n'));
