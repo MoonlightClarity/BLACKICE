@@ -189,3 +189,19 @@ test('an analysis belongs to the chat that made it: nothing is picked up by defa
   assert.equal((await one({ action: 'open' })).outline[0].title, 'Claim');
   assert.equal((await two({ action: 'restore', workspace: made.workspace, checkpoint: 99 })).code, 'ANALYSIS_CHECKPOINT');
 });
+
+test('an item can be named by its exact title, and a missing method number is recovered or explained', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const handle = createAnalysisToolHandler({ store, guide: async () => 'G' });
+  const call = async args => { const result = await handle({ arguments: args }); return result.success === false ? result : body(result); };
+  await call({ action: 'create', title: 'Names' });
+  await call({ action: 'add', items: [{ title: 'Evidence base' }, { title: 'Twin' }, { title: 'Twin' }] });
+  assert.deepEqual((await call({ action: 'add', under: 'evidence base', items: [{ title: 'Child' }] })).added, ['O 1.1']);
+  const ambiguous = await call({ action: 'add', under: 'Twin', items: [{ title: 'x' }] });
+  assert.equal(ambiguous.code, 'ANALYSIS_ADDRESS');
+  assert.match(ambiguous.contentItems[0].text, /exact title if no other item has it/);
+  await call({ action: 'method_add', title: 'Check', steps: ['one'] });
+  assert.equal((await call({ action: 'method_respond', address: 'M 1', step: 1, note: 'done' })).revision > 0, true);
+  const missing = await call({ action: 'method_respond', step: 1, note: 'again' });
+  assert.match(missing.contentItems[0].text, /Give it as "M 1".*M 1 Check/);
+});
