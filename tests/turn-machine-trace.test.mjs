@@ -151,7 +151,7 @@ test('real conversation archive reopens the safe journal independently of retain
     const resolved=await realpath(dir);
     assert.equal(path.dirname(resolved),temp);
     assert.match(path.basename(resolved),/^blackice-machine-trace-/);
-    await rm(resolved,{recursive:true,force:true});
+    await rm(resolved,{recursive:true,force:true,maxRetries:10,retryDelay:100});
   });
   const run=fixture();const first=await new ConversationArchive({dataDir:dir,engine}).init();stores.push(first);
   retainRunEvent(run,wrap({type:'tool.result',tool:'relay_workspace',success:false,code:'TOOL_UNAVAILABLE',result:'never copied into trace'}));
