@@ -217,7 +217,7 @@ test('Remote access card pairs a browser and shows the returned code and link', 
   assert.equal(dom.$('#next-remote-access-pairing').hidden, true);
   const getsBefore = calls.filter(call => call.route === '/api/remote-access' && call.method === 'GET').length;
 
-  dom.$('#next-remote-access-code-note').value = 'Sam';
+  dom.$('#next-remote-access-code-recipient').value = 'Sam'; dom.$('#next-remote-access-code-note').value = 'Laptop';
   await dom.click('#next-remote-access-pair-browser');
   await flush();
   const browserPair = calls.find(call => call.route === '/api/remote-access/create-code');
@@ -238,7 +238,7 @@ test('Remote access card pairs a browser and shows the returned code and link', 
   // offers the browser code that no other flow can create.
   assert.equal(dom.$('#next-remote-access-pair-agent'), null);
   const pairCalls = calls.filter(call => call.route === '/api/remote-access/create-code');
-  assert.deepEqual(pairCalls.map(call => call.body), [{ note: 'Sam' }]);
+  assert.deepEqual(pairCalls.map(call => call.body), [{ recipient: 'Sam', note: 'Laptop' }]);
   assert.ok(pairCalls.every(call => call.method === 'POST'));
   assert.match(dom.$('#next-remote-access-pairing-instructions').textContent, /other device/i);
 });
@@ -266,13 +266,13 @@ test('Remote access card reports a pairing failure with the server message and c
   t.after(() => panel.destroy());
   panel.enter();
   await flush();
-  dom.$('#next-remote-access-code-note').value = 'Sam';
+  dom.$('#next-remote-access-code-recipient').value = 'Sam'; dom.$('#next-remote-access-code-note').value = 'Laptop';
   await dom.click('#next-remote-access-pair-browser');
   await flush();
   assert.equal(dom.$('#next-remote-access-pairing').hidden, false);
 
   fail = true;
-  dom.$('#next-remote-access-code-note').value = 'Sam';
+  dom.$('#next-remote-access-code-recipient').value = 'Sam'; dom.$('#next-remote-access-code-note').value = 'Laptop';
   await dom.click('#next-remote-access-pair-browser');
   await flush();
   assert.equal(dom.$('#next-remote-access-pairing').hidden, true);
