@@ -606,3 +606,14 @@ test('ChatGPT preparation supports free port 10000 while preserving existing 443
   assert.equal(f.app.remoteAccess.status().url, `https://${host}:10000`);
   assert.deepEqual(unrelatedRemoteConfig(f.transport.config, f.app.remoteAccess.config.ownership), existing);
 });
+
+test('the route a Disconnect button calls ends only that grant at once: its token is refused, the other grant keeps working', async t => {
+  const f = await fixture(t), [grant, other] = await approvedDirectGrants(f);
+  assert.equal((await connectorResponse(f, grant, 'blackice_run_command', { requestId: 'before-disconnect', command: 'echo ok' })).status === 401, false);
+  const disconnected = await f.request('/api/chatgpt-connector/revoke', { body: { id: grant.client.id } });
+  assert.equal(disconnected.status, 200);
+  const refused = await connectorResponse(f, grant, 'blackice_run_command', { requestId: 'after-disconnect', command: 'echo forbidden' });
+  assert.equal(refused.status, 401); assert.equal(refused.body.code, 'CHATGPT_AUTH_REQUIRED');
+  assert.equal((await connectorResponse(f, other, 'blackice_run_command', { requestId: 'other-still-works', command: 'echo ok' })).status === 401, false);
+  assert.equal(f.app.chatGPTOAuth.status().grants.some(value => value.id === grant.client.id), false);
+});
