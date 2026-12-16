@@ -488,3 +488,20 @@ test('a remembered unavailable native model keeps its exact reason for default, 
   await assert.rejects(runtime.setDefaultModel(route(other)),{code:'INVALID_DEFAULT_MODEL',message:reason});
   assert.equal(runtime.defaultModelStatus().defaultModelSelection,route(flash));
 });
+
+test('Windows discovery keeps working when an installer update changes the launcher format', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "MiniMax updated install-"));
+  t.after(() => rm(root,{recursive:true,force:true}));
+  const release = path.join(root,'releases','0.9.0-win-x64');
+  const pkg = path.join(release,'node_modules','@minimax-ai','code');
+  await mkdir(pkg,{recursive:true});
+  await writeFile(path.join(pkg,'package.json'),JSON.stringify({name:'@minimax-ai/code',bin:{mcode:'cli.js'}}));
+  const cli = path.join(pkg,'cli.js');
+  await writeFile(cli,'fixture');
+  const node = path.join(release,'node.exe');
+  await writeFile(node,'fixture');
+  await writeFile(path.join(release,'.mcode-launcher.ps1'),'\uFEFF#!/usr/bin/env pwsh\r\nWrite-Output \'new launcher format\'\r\n');
+  await writeFile(path.join(root,'current'),'0.9.0-win-x64\r\n');
+  await writeFile(path.join(root,'mcode.cmd'),'stable launcher fixture');
+  assert.deepEqual(await windowsMiniMaxCommand([root]),[node,[cli,'acp']]);
+});
