@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.198 - The app stays responsive while a reply is being written
+
+- **Chat**: BLACKICE no longer stops responding while the model is working. On a long conversation the app used to copy every saved run on every single model event, which made the whole window freeze until the turn ended. Turns are much shorter and the app uses far less memory now; the reply itself is unchanged.
+- **Saved results**: a large tool result is now kept beside the run instead of being copied into every saved run. The saved history file shrinks instead of growing without limit.
+- **MiniMax Code**: BLACKICE starts MiniMax Code from its own installed package when an update changes how the launcher is written, so MiniMax turns keep working after an update.
+
 ## BLACKICE 2.40.197 - Claude models use their real context window
 
 - **Claude Code**: each model's real context window is now read from Claude Code, so automatic summarizing no longer starts at a guessed 96,000 tokens. Sonnet 5.5 and the other 1M models default to 160,000, and the "Summarize at" choices go up to the model's limit instead of stopping at 512k. Models whose window Claude Code does not report keep the old behavior.
