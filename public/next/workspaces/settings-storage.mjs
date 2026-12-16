@@ -17,6 +17,10 @@ const categories = {
   workspaces: { title: 'Projects & schedules', detail: 'Project records, schedules, workflows, and inbox items.', removal: 'Deletes project and scheduling records. Workspace files remain.' },
   workspaceFiles: { title: 'Workspace files', detail: 'Documents, code, and other files in BLACKICE-managed workspaces.', removal: 'Permanently deletes files in BLACKICE-managed workspaces, including documents and source code.' },
   actions: { title: 'Action history & undo', detail: 'Saved action results and file-change undo records.', removal: 'Deletes undo records and information BLACKICE uses to recognize previous actions.' },
+  chatArtifacts: { title: 'Captured chat output', detail: 'Captured tool output, outcome reviews, and modular completion records of saved chats.', removal: 'Deletes captured output and outcome records of saved chats. The chats themselves stay readable.' },
+  contextArchives: { title: 'Saved context archives', detail: 'Large saved context files, including parts other chats still reference.', secondary: true },
+  localModels: { title: 'Local models & runtimes', detail: 'Downloaded local model weights and the local inference runtime.', removal: 'Deletes downloaded local models and the local runtime. BLACKICE downloads them again when you set up a local model.' },
+  remoteGpu: { title: 'Remote GPU helper files', detail: 'Downloaded helper files for remote GPU sessions.', removal: 'Deletes downloaded remote GPU helper files. They are fetched again when you start a remote GPU session.' },
   media: { title: 'Attachments & downloads', detail: 'Files, downloads, and recordings saved through BLACKICE.', removal: 'Deletes saved attachments, downloads, and recordings. Keep a separate copy of files you need.' },
   browserCredentials: { title: 'Saved passwords', detail: 'Passwords saved in BLACKICE.', removal: 'Deletes passwords saved in BLACKICE. Website sessions and browser profiles remain.' },
   browser: { title: 'Browser data', detail: 'Browser profiles, signed-in sessions, and website storage. Usage is shown here; browser data cannot be cleared from this screen.' },
@@ -70,6 +74,11 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
     '<div class="next-row"><button type="button" id="storage-save-policy">Save preference</button>',
     '<span class="next-help" id="storage-policy-feedback" role="status"></span></div></div></section>',
     '<section class="next-card" id="storage-context-cutoff"></section>',
+    '<section class="next-card" id="storage-reclaim-panel"><h3>Reclaim disk</h3>',
+    '<p class="next-help">Take back space now, without waiting for a restart. Each item shows what it holds and what removing it frees.</p>',
+    '<div id="storage-reclaim-list" class="storage-usage-list"></div>',
+    '<p id="storage-reclaim-status" class="next-help" role="status" aria-live="polite"></p>',
+    '<div class="next-row"><button type="button" id="storage-reclaim-refresh">Measure reclaimable space</button></div></section>',
     '<details class="next-card storage-delete" id="storage-delete"><summary>Delete saved data</summary>',
     '<div class="storage-delete-body"><p class="next-help">Choose categories or individual workspace items to remove. Their contents will be permanently deleted on the next startup of BLACKICE. You can cancel a scheduled cleanup before it starts.</p>',
     '<div id="storage-categories" class="storage-removal-list"></div>',
@@ -84,7 +93,7 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
   const $ = id => mount.querySelector('#' + id);
 
   // Each task gets a separate view. Navigation never selects data or writes a setting.
-  const sections=[['usage','Usage',['storage-overview','storage-saved-usage']],['workspace','Workspace files',['storage-workspace-panel']],['automatic','Automatic cleanup',['storage-automatic']],['delete','Delete saved data',['storage-context-cutoff','storage-delete']],['history','Cleanup history',['storage-history']]];
+  const sections=[['usage','Usage',['storage-overview','storage-saved-usage']],['workspace','Workspace files',['storage-workspace-panel']],['reclaim','Reclaim disk',['storage-reclaim-panel']],['automatic','Automatic cleanup',['storage-automatic']],['delete','Delete saved data',['storage-context-cutoff','storage-delete']],['history','Cleanup history',['storage-history']]];
   const contextCleanup = createContextCleanup({ mount: $('storage-context-cutoff'), api, formatSize: size, onDeleted: refresh });
   const navigation=mount.ownerDocument.createElement('nav');
   navigation.className='next-settings-sections';navigation.setAttribute('role','tablist');navigation.setAttribute('aria-label','Storage and data');
@@ -113,6 +122,7 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
     if(!views.has(id))return;
     for(const [name,panel] of views){panel.hidden=name!==id;const button=$('storage-tab-'+name);button.setAttribute('aria-selected',String(name===id));button.tabIndex=name===id?0:-1;}
     contextCleanup.setVisible(id === 'delete');
+    if (id === 'reclaim' && !reclaimSnapshot) void loadReclaim();
     if(id==='delete')$('storage-delete').open=true;
   }
   const reviewWorkspace=mount.ownerDocument.createElement('button');reviewWorkspace.type='button';reviewWorkspace.id='storage-review-workspace-selection';reviewWorkspace.textContent='Review selected files for deletion';
@@ -120,6 +130,56 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
   $('storage-workspace-browser').append(reviewWorkspace);
   selectView('usage');
   const refreshButton = $('storage-refresh'), list = $('storage-categories');
+  const reclaimList = $('storage-reclaim-list'), reclaimStatus = $('storage-reclaim-status'), reclaimRefresh = $('storage-reclaim-refresh');
+  let reclaimSnapshot = null, reclaimBusy = false;
+  const renderReclaim = result => {
+    const buckets = (result && result.buckets) || [];
+    reclaimList.replaceChildren();
+    if (!buckets.length) { reclaimList.append(element('p', 'next-help storage-empty', 'There is nothing to reclaim right now.')); return; }
+    for (const bucket of buckets) {
+      const row = element('div', 'storage-usage-row'), text = element('div');
+      text.append(element('strong', '', bucket.title), element('p', 'next-help', bucket.detail));
+      row.append(text, element('span', 'storage-size', size(bucket.bytes || 0)));
+      const button = element('button', '', 'Reclaim');
+      button.setAttribute('type', 'button');
+      button.disabled = reclaimBusy || !bucket.reclaimable;
+      button.addEventListener('click', () => { if (!button.disabled) void reclaimBucket(bucket.scope || bucket.id, button); });
+      row.append(button);
+      reclaimList.append(row);
+    }
+  };
+  const loadReclaim = async () => {
+    if (destroyed || !active) return;
+    reclaimStatus.textContent = 'Measuring reclaimable space…';
+    try {
+      const result = await api('/api/storage/reclaim', 'GET', undefined, { deadlineMs: 300000 });
+      if (destroyed || !active) return;
+      reclaimSnapshot = result;
+      renderReclaim(result);
+      reclaimStatus.textContent = result.at ? 'Measured ' + timestamp(result.at) : '';
+    } catch (error) {
+      if (!destroyed && active) reclaimStatus.textContent = 'Could not measure reclaimable space. ' + error.message;
+    }
+  };
+  const reclaimBucket = async (scope, button) => {
+    if (reclaimBusy || destroyed || !active) return;
+    reclaimBusy = true;
+    button.disabled = true;
+    reclaimStatus.textContent = 'Reclaiming…';
+    try {
+      const result = await api('/api/storage/reclaim', 'POST', { scope });
+      if (destroyed || !active) return;
+      reclaimStatus.textContent = 'Reclaimed ' + size(result.bytes || 0) + '.';
+      notify('Reclaimed ' + size(result.bytes || 0) + '.');
+      await loadReclaim();
+    } catch (error) {
+      if (!destroyed && active) reclaimStatus.textContent = 'Reclaim failed. ' + error.message;
+    } finally {
+      reclaimBusy = false;
+      if (!destroyed && active) renderReclaim(reclaimSnapshot);
+    }
+  };
+  reclaimRefresh.addEventListener('click', () => { if (!reclaimBusy) void loadReclaim(); });
   const confirm = $('storage-confirm'), schedule = $('storage-schedule'), cancel = $('storage-cancel');
   const auto = $('storage-auto'), savePolicy = $('storage-save-policy'), reviewTemporary = $('storage-review-temporary');
   let active = false, destroyed = false, busy = false, loading = false, scanFailed = false;
@@ -431,7 +491,7 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
     leave() {
       if (destroyed) return;
       active = false; lifecycle++; readSequence++; loading = false;
-      selected.clear(); selectedWorkspace.clear(); workspaceResult = null; workspaceSequence++; workspaceLoading = false; workspaceFailed = false; $('storage-workspace-browser').hidden = true; confirm.value = ''; snapshot = null; scanFailed = false;
+      selected.clear(); selectedWorkspace.clear(); workspaceResult = null; workspaceSequence++; workspaceLoading = false; workspaceFailed = false; $('storage-workspace-browser').hidden = true; confirm.value = ''; snapshot = null; scanFailed = false; reclaimSnapshot = null;
       $('storage-delete').open = false; selectView('usage');workspaceNotice.textContent='';workspaceNotice.hidden=true;
       $('storage-feedback').textContent = ''; $('storage-policy-feedback').textContent = '';
       updateControls();

@@ -17,7 +17,7 @@ test('web worker fetches and parses original full runs off the renderer thread, 
   await import('../public/run-index-worker.mjs?run-worker-test');
   await globalThis.self.onmessage({ data: { type: 'fetch', id: 42 } });
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].url, '/api/runs');
+  assert.equal(sent[0].url, '/api/runs?catalog=1');
   assert.equal(sent[0].options.credentials, 'same-origin');
   assert.equal(results.length, 1);
   assert.equal(results[0].id, 42);

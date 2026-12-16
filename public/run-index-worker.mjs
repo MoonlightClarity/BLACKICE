@@ -7,9 +7,10 @@ if (source) {
     if (event.data?.type !== 'fetch' || !Number.isSafeInteger(event.data.id)) return;
     const id = event.data.id;
     try {
-      // The transport, 70+MB JSON parse and event-array discard all occur
-      // outside the interactive renderer's main thread.
-      const response = await fetch('/api/runs', {
+      // The catalog is a bounded projection: no turn's event history and no
+      // captured instructions. The transport, the JSON parse and the discard
+      // all occur outside the interactive renderer's main thread.
+      const response = await fetch('/api/runs?catalog=1', {
         method: 'GET', credentials: 'same-origin', cache: 'no-store',
         signal: AbortSignal.timeout(60000),
       });

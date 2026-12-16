@@ -17,7 +17,7 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     '<header class="next-panel-head"><div><h1>Config</h1><p>Models, tools and app preferences.</p></div>',
     '<button type="button" id="next-settings-refresh">Refresh</button></header>',
     '<nav class="next-settings-sections" role="tablist" aria-label="Config sections">',
-    ...[['general','General'],['identity','Behavior & profile'],['models','Models'],['github','GitHub'],['passwords','Passwords'],['storage','Storage & Data'],['troubleshooting','Troubleshooting'],['apps','App connections']].map(([id,label])=>
+    ...[['general','General'],['identity','Behavior & profile'],['models','Models'],['github','GitHub'],['passwords','Passwords'],['storage','Storage & Data'],['remoteaccess','Remote access'],['filechanges','File changes'],['methods','Methods'],['troubleshooting','Troubleshooting'],['apps','App connections']].map(([id,label])=>
       '<button type="button" id="next-settings-section-'+id+'" data-settings-section="'+id+'" role="tab" aria-controls="next-settings-'+id+'" aria-selected="'+(id==='general')+'" tabindex="'+(id==='general'?'0':'-1')+'">'+label+'</button>'),
     '</nav><div id="next-settings-general" role="tabpanel" aria-labelledby="next-settings-section-general">',
     '<div id="next-review-notice" hidden><p id="next-review-count"></p><button type="button" id="next-review-open">Review paused actions</button></div>',
@@ -56,12 +56,13 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     '<div class="next-row"><button type="button" id="next-settings-force-restart">Force restart</button>',
     '<button type="button" id="next-settings-check-restart" hidden>Check restart</button></div>',
     '<p id="next-settings-restart-feedback" class="next-help" role="status" aria-live="polite"></p></section>',
+    '<div id="next-settings-diagnostics"></div>',
     '<section class="next-card"><h2>Connection status</h2><p class="next-help" id="next-settings-status" role="status">Checking BLACKICE…</p></section>',
     '</div>',
     '<div id="next-settings-apps" role="tabpanel" aria-labelledby="next-settings-section-apps" hidden><h2>Use BLACKICE from another app</h2><p class="next-help">Connect another app to BLACKICE. Keep BLACKICE online.</p><details class="next-card"><summary>How connections work</summary><ol><li>Prepare the shared HTTPS endpoint in the ChatGPT guide. Keep BLACKICE and its connection online.</li><li>Add the MCP URL in your app’s remote MCP setup.</li><li>Match the request code and callback here before approving access to files, browser, commands and plans.</li><li>Ask the app to call blackice_direct_status with a fresh nonce and check the returned nonce.</li></ol><p class="next-help">Setup support depends on the app and account. Each app has a separate grant.</p></details><nav class="next-settings-sections" role="tablist" aria-label="App setup guides">',
     ...appGuides.map(([id,label])=>'<button type="button" id="next-settings-section-'+id+'" data-settings-section="'+id+'" role="tab" aria-controls="next-settings-'+id+'" aria-selected="false" tabindex="-1">'+label+'</button>'),
     '</nav></div>',
-    ...['identity','models','github','passwords','storage','recovery',...appSections].map(id=>'<div id="next-settings-'+id+'" role="tabpanel" aria-labelledby="next-settings-section-'+id+'" hidden></div>'),
+    ...['identity','models','github','passwords','storage','recovery','remoteaccess','filechanges','methods',...appSections].map(id=>'<div id="next-settings-'+id+'" role="tabpanel" aria-labelledby="next-settings-section-'+id+'" hidden></div>'),
     '</div></div>',
   ].join('');
   const $=id=>mount.querySelector('#'+id);
@@ -82,6 +83,7 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
   };
   let active=false,destroyed=false,generation=0,status=getStatus?.()||{},section='general',sectionRevision=0,
     modelDirty=false,modelRevision=0,runtimeDirty=false,runtimeRevision=0,statusRead=0;
+  let diagnosticsPanel=null,diagnosticsLoading=null;
   const pending=new Set(),panels=new Map(),sectionButtons=[...mount.querySelectorAll('[data-settings-section]')];
   let runtimeSettings=status.runtimeSettings||{};
   const chatDefaultsControls=new Map(chatDefaultFields.map(([key])=>[key,$('next-chat-default-'+key)]));
@@ -123,6 +125,9 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
       props=>focus.createSubscriptionModelSettings(props,providers.createProviderSettings)),
     passwords:()=>import('./settings-passwords.mjs').then(module=>module.createPasswordSettings),
     storage:()=>import('./settings-storage.mjs').then(module=>module.createStorageSettings),
+    remoteaccess:()=>import('./settings-remote-access.mjs').then(module=>module.createRemoteAccessSettings),
+    filechanges:()=>import('./settings-file-changes.mjs').then(module=>module.createFileChangesSettings),
+    methods:()=>import('./settings-methods.mjs').then(module=>module.createCustomMethodsSettings),
     recovery:()=>import('../../owner-recovery-ui.mjs').then(module=>props=>module.mountOwnerRecovery({...props,autoStart:false})),
     gemini:()=>import('./settings-gemini-connector.mjs').then(module=>module.createGeminiConnectorSettings),
     claude:()=>import('./settings-claude-connector.mjs').then(module=>module.createClaudeConnectorSettings),
@@ -156,6 +161,7 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     if(destroyed||!['general','troubleshooting',...Object.keys(loaders)].includes(name))return;
     if(section!==name){
       panels.get(section)?.instance?.leave?.();
+      diagnosticsPanel?.leave?.();
       const scrollPanel=mount.querySelector('.next-panel');if(scrollPanel)scrollPanel.scrollTop=0;
     }
     if(name!=='general')modelPicker.close({restoreFocus:false});
@@ -169,7 +175,18 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     f.refresh.hidden=!['general','troubleshooting'].includes(name);
     if(!active)return;
     if(name==='general'||name==='troubleshooting'){
-      if(name==='troubleshooting')void restart.reconcile();
+      if(name==='troubleshooting'){
+        void restart.reconcile();
+        if(diagnosticsPanel){diagnosticsPanel.updateStatus?.(status);diagnosticsPanel.enter?.();}
+        else if(!diagnosticsLoading)diagnosticsLoading=import('./settings-diagnostics.mjs').then(module=>{
+          if(destroyed)return;
+          diagnosticsPanel=module.createDiagnosticsSettings({mount:$('next-settings-diagnostics'),api,notify});
+          if(active&&section==='troubleshooting')diagnosticsPanel.enter?.();
+        }).catch(error=>{
+          diagnosticsLoading=null;
+          if(active&&section==='troubleshooting')$('next-settings-diagnostics').textContent='Diagnostics export could not open. '+error.message;
+        });
+      }
       void load();return;
     }
     let panel=panels.get(name);
@@ -368,8 +385,8 @@ export function createSettingsWorkspace({mount,api,events,getStatus,notify=()=>{
     openModelProvider,
     openSection:selectSection,
     enter(){if(destroyed||active)return;active=true;drawStatus(getStatus?.()||status);void selectSection(section);},
-    leave(){modelPicker.close({restoreFocus:false});active=false;generation++;sectionRevision++;panels.get(section)?.instance?.leave?.();},
+    leave(){modelPicker.close({restoreFocus:false});active=false;generation++;sectionRevision++;panels.get(section)?.instance?.leave?.();diagnosticsPanel?.leave?.();},
     updateStatus(value){if(active&&value&&typeof value==='object'&&!Array.isArray(value)){statusRead++;drawStatus(value);}},
-    destroy(){this.leave();destroyed=true;nativeRecovery.destroy();contextDefaults.destroy();modelPicker.destroy();for(const panel of panels.values())panel.instance?.destroy?.();mount.innerHTML='';},
+    destroy(){this.leave();destroyed=true;nativeRecovery.destroy();contextDefaults.destroy();modelPicker.destroy();for(const panel of panels.values())panel.instance?.destroy?.();diagnosticsPanel?.destroy?.();diagnosticsPanel=null;mount.innerHTML='';},
   };
 }

@@ -53,7 +53,9 @@ test('boot reconciles only missing or different bytes and preserves update paylo
   engine.snapshots=0;
   await reopened.init();
   assert.equal(engine.snapshots,1);assert.equal(listCalls,0);
-  assert.deepEqual(writes.sort(),['bytes','child','lost-during-boot','missing']);
+  // Boot writes the conversation cache next to the archive, so it is one of the
+  // files created atomically during startup. The conversation files are unchanged.
+  assert.deepEqual(writes.sort(),['bytes','child','conversation-boot-cache-v1','lost-during-boot','missing']);
   assert.equal(notifications.length,5);assert.equal(notifications.at(-1).healthy,true);
   assert.equal(notifications.at(-1).conversations,reopened.list('all').length);
   assert.equal(notifications.at(-1).turns,5);

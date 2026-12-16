@@ -1,13 +1,14 @@
 import { projectRunCollection } from './run-index-model.mjs';
 
-/** A single in-flight run-index fetch; the 77MB JSON body never passes through
- * the Electron renderer main thread. Falls back to the existing API if browser
- * workers are unavailable, without changing the backend or stored history.
+/** A single in-flight run-index fetch; the bounded catalog body never passes
+ * through the Electron renderer main thread in a form the renderer cannot
+ * hold. Falls back to the same catalog endpoint if browser workers are
+ * unavailable, without changing the backend or stored history.
  */
 export function createRunIndexClient({ api, WorkerClass = globalThis.Worker, timeoutMs = 65000 } = {}) {
   if (typeof api !== 'function') throw Error('Run index requires the existing BLACKICE API.');
   let worker = null, pending = null, serial = 0, disabled = false, closed = false;
-  const fallback = async () => projectRunCollection(await api('/api/runs', { timeoutMs: 60000 }));
+  const fallback = async () => projectRunCollection(await api('/api/runs?catalog=1', { timeoutMs: 60000 }));
   const disable = error => {
     disabled = true;
     const p = pending; pending = null;

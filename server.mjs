@@ -96,6 +96,7 @@ import { ChatGPTSchedulesAPI } from './lib/chatgpt-schedules.mjs';
 import { ChatGPTSetup, CHATGPT_SETUP_URL } from './lib/chatgpt-setup.mjs';
 import { ChatGPTPlanningAPI } from './lib/chatgpt-planning.mjs';
 import { DirectExecutionAPI } from './lib/direct-execution-api.mjs';
+import { StorageReclaimer } from './lib/storage-reclaim.mjs';
 import { desktopRestartTool } from './lib/desktop-restart-tool.mjs';
 import { frontendDevtoolsTool } from './lib/frontend-devtools-tool.mjs';
 import { createDesktopRestartBarrier } from './lib/desktop-restart-barrier.mjs';
@@ -1170,6 +1171,8 @@ export async function createHarnessServer(options = {}) {
       if (pathname === '/api/storage/cleanup' && req.method === 'POST') return json(res, 202, await mutateStorage(async () => storageManager.schedule(await body(req, 8192))));
       if (pathname === '/api/storage/cleanup/cancel' && req.method === 'POST') { const outcome = await mutateStorage(async () => { await body(req, 8192); return storageManager.cancel(); }); storageStartupWarning = null; return json(res, 200, outcome); }
       if (pathname === '/api/storage/policy' && req.method === 'POST') return json(res, 200, await mutateStorage(async () => storageManager.configurePolicy(await body(req, 8192))));
+      if (pathname === '/api/storage/reclaim' && req.method === 'GET') return json(res, 200, await new StorageReclaimer({ dataDir: path.resolve(dataDir), jobs: directExecution?.jobs || null }).overview());
+      if (pathname === '/api/storage/reclaim' && req.method === 'POST') { const value = await body(req, 8192); return json(res, 200, await mutateStorage(async () => new StorageReclaimer({ dataDir: path.resolve(dataDir), jobs: directExecution?.jobs || null }).apply(value?.scope))); }
       if (pathname === '/api/execution/settings' && req.method === 'GET') return json(res, 200, engine.executionSettings());
       if (pathname === '/api/execution/settings' && req.method === 'POST') return json(res, 200, await engine.updateExecutionSettings(await body(req)));
       if (pathname === '/api/attachments' && req.method === 'GET') return json(res, 200, await attachments.list());
@@ -1546,7 +1549,12 @@ export async function createHarnessServer(options = {}) {
       const workflowMatch = pathname.match(/^\/api\/workflows\/([a-zA-Z0-9_-]+)$/);
       if (workflowMatch && req.method === 'GET') { const w = engine.getWorkflow(workflowMatch[1]); return json(res, w ? 200 : 404, w || { error: 'Workflow not found.' }); }
       if (workflowMatch && req.method === 'DELETE') { await body(req); await engine.deleteWorkflow(workflowMatch[1]); return json(res, 200, { ok: true }); }
-      if (pathname === '/api/runs' && req.method === 'GET') return json(res, 200, engine.listRuns());
+      if (pathname === '/api/runs' && req.method === 'GET') {
+        // The bounded catalog keeps the chat list cheap on a long profile.
+        // The complete turn is still readable from the single-run read.
+        const catalog = new URL(req.url, 'http://'+host).searchParams.get('catalog') === '1';
+        return json(res, 200, catalog ? engine.runCatalog() : engine.listRuns());
+      }
       if (pathname === '/api/runs' && req.method === 'POST') { const value=await body(req,Infinity);assertExecutablePlanningMode(value?.planningExecutionMode);assertExecutablePlanningMode(value?.input?.planningExecutionMode);assertExecutablePlanningMode(value?.workflow?.settings?.planningExecutionMode);await recoverClientRequest(value);return json(res,201,engine.startRun(value)); }
       if(pathname==='/api/runs/stop-all'&&req.method==='POST'){
         await body(req);
@@ -1673,6 +1681,7 @@ export async function createHarnessServer(options = {}) {
         'chat/chat.mjs','chat/folders.mjs','chat/visuals.mjs','chat/model.mjs','chat/model-context-options.mjs','chat/render.mjs','chat/svg-previews.mjs','chat/send.mjs','chat/goals.mjs','chat/planning-timeline.mjs',
         'chat/activity-inspector.mjs','chat/turn-receipts-inspector.mjs','chat/action-directory.mjs','chat/effort-selection.mjs','chat/options-model.mjs','chat/artifacts.mjs','parity.css',
         'chat/reader-model.mjs','chat/reader-worker.mjs','chat/reader-client.mjs','chat/tool-failure.mjs','chat/browser-failure-diagnostic.mjs',
+        'chat/prompt-templates.mjs','chat/inbox-status.mjs',
         // Native hosting UI assets are registered at the public root below.
         'workspaces/planning.mjs','workspaces/planning-browser.mjs','workspaces/planning-current.mjs','workspaces/planning-current-model.mjs','workspaces/response-cycle-ui.mjs','workspaces/tradecraft-timeline.mjs','workspaces/planning-visual.mjs','workspaces/intelligence-planning-model.mjs','workspaces/intelligence-planning-ui.mjs','workspaces/intelligence-map-model.mjs','workspaces/intelligence-map-ui.mjs','workspaces/tasks.mjs','workspaces/schedule-history.mjs','workspaces/schedule-folders.mjs','workspaces/schedule-inspection-model.mjs','workspaces/tasks-visual-model.mjs','workspaces/task-lifecycle.mjs','workspaces/workflow-execution.mjs',
         'workspaces/workflow-editor.mjs','workspaces/workflow-edit-model.mjs',
@@ -1681,7 +1690,9 @@ export async function createHarnessServer(options = {}) {
         'browser.css','skills.css','runtime.css','workspaces/runtime.mjs','core/folder-tree.mjs',
         'workspaces/browser.mjs','workspaces/activity.mjs','workspaces/activity-overview.mjs','workspaces/activity-model.mjs','activity.css','workspaces/settings.mjs','workspaces/instruction-audit.mjs','instruction-audit.css','workspaces/settings-passwords.mjs','workspaces/settings-storage.mjs','workspaces/settings-context-cleanup.mjs','workspaces/settings-gemini-connector.mjs','workspaces/settings-claude-connector.mjs','workspaces/settings-mcp-apps.mjs','workspaces/settings-restart.mjs',
         'settings.css','settings-passwords.css','settings-identity.css','settings-providers.css',
-        'workspaces/settings-identity.mjs','workspaces/applications.mjs','workspaces/settings-subscriptions.mjs','workspaces/settings-local-models.mjs','workspaces/settings-remote-gpu.mjs','workspaces/llama-launch-settings.mjs','workspaces/settings-providers.mjs','workspaces/settings-github.mjs','workspaces/native-write-recovery.mjs'];
+        'workspaces/settings-identity.mjs','workspaces/applications.mjs','workspaces/settings-subscriptions.mjs','workspaces/settings-local-models.mjs','workspaces/settings-remote-gpu.mjs','workspaces/llama-launch-settings.mjs','workspaces/settings-providers.mjs','workspaces/settings-github.mjs','workspaces/native-write-recovery.mjs',
+        'workspaces/settings-remote-access.mjs','workspaces/settings-file-changes.mjs',
+        'workspaces/settings-methods.mjs','workspaces/settings-diagnostics.mjs'];
       for (const file of nextFiles) files['/next/' + file] = 'next/' + file;
       files['/next'] = 'next/index.html'; files['/next/'] = 'next/index.html';
       files['/browser-personal-address.mjs'] = 'browser-personal-address.mjs';

@@ -76,7 +76,7 @@ test('existing API remains the compatibility fallback when workers cannot start'
   class BrokenWorker { constructor() { throw Error('Worker unavailable'); } }
   let requests = 0;
   const client = createRunIndexClient({
-    api: async path => { assert.equal(path, '/api/runs'); requests++; return [{
+    api: async path => { assert.equal(path, '/api/runs?catalog=1'); requests++; return [{
       id: 'existing', events: [{ data: { type: 'tool.result', large: 'x'.repeat(1000) } }],
     }]; }, WorkerClass: BrokenWorker,
   });

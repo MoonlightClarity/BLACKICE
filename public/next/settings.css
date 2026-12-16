@@ -101,3 +101,36 @@
 .next-llama-quick .next-row{gap:10px}
 .next-llama-quick button{min-height:40px}
 .next-llama-quick pre{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Config cards for remote access, file changes, custom methods and diagnostics. */
+#next-settings-remoteaccess,#next-settings-filechanges,#next-settings-methods,#next-settings-diagnostics{min-width:0}
+#next-settings-remoteaccess .next-help,#next-settings-filechanges .next-help,#next-settings-methods .next-help,#next-settings-diagnostics .next-help{overflow-wrap:anywhere;line-height:1.5}
+#next-settings-remoteaccess :is(h2,h3),#next-settings-filechanges h2,#next-settings-methods :is(h2,h3){margin:0 0 8px}
+.next-checkbox-row{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:8px 0;cursor:pointer;font-size:12px;color:var(--muted)}
+.next-checkbox-row>input[type=checkbox]{width:18px;height:18px;min-width:18px;flex:none;margin:2px 0 0;accent-color:var(--accent)}
+.next-checkbox-row>span{min-width:0;flex:1;line-height:1.5}
+#next-remote-access-card .next-row>input{flex:1;width:auto}
+#next-remote-access-devices .next-row{justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}
+#next-remote-access-devices .next-row:last-child{border-bottom:0}
+#next-remote-access-devices .next-row>span{min-width:0;flex:1}
+#next-file-changes-list{display:flex;flex-direction:column;gap:2px;margin:10px 0}
+.next-change-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}
+.next-change-row:last-child{border-bottom:0}
+.next-change-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 280px}
+.next-change-copy strong,.next-change-copy span{overflow-wrap:anywhere}
+.next-change-actions{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.next-change-actions .next-help{max-width:260px;text-align:right}
+#next-custom-methods-card #next-custom-methods-list,#next-custom-methods-card #next-custom-capabilities-list{display:flex;flex-direction:column;margin:6px 0 12px}
+.next-method-entry{padding:10px 0;border-bottom:1px solid var(--line);min-width:0}
+.next-method-entry:last-child{border-bottom:0}
+.next-method-entry>summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}
+.next-method-detail{display:flex;flex-direction:column;gap:4px;margin:8px 0 0;font-size:12px;color:var(--muted);min-width:0;overflow-wrap:anywhere}
+.next-method-detail h4{margin:10px 0 2px;font-size:12px;color:var(--text,inherit)}
+.next-method-detail pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0;font:inherit}
+.next-method-detail ul{margin:2px 0;padding-left:18px}
+#next-diagnostics-status[data-state=error],#next-file-changes-status[data-state=error],#next-remote-access-status[data-state=error],#next-custom-methods-status[data-state=error]{color:#e6af99}
+@media(max-width:640px){
+  .next-change-row{flex-direction:column}
+  .next-change-actions{align-items:flex-start;width:100%}
+  .next-change-actions .next-help{text-align:left;max-width:100%}
+}
