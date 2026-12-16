@@ -17,7 +17,7 @@ test('An emailed verification code is a route the agent takes itself, not a prer
   assert.match(BROWSER_VERIFICATION_GUIDANCE, /never request a new code/i);
   assert.match(BROWSER_VERIFICATION_GUIDANCE, /credential route there first/i);
   assert.match(BROWSER_SIGNIN_INSTRUCTIONS, /do not ask the user for the code/i);
-  assert.match(BROWSER_SIGNIN_INSTRUCTIONS, /open that mailbox in the contained browser/i);
+  assert.match(BROWSER_SIGNIN_INSTRUCTIONS, /read it from that mailbox in the contained browser/i);
   assert.match(BROWSER_SIGNIN_TOOL.description, /not a blocker to report/i);
 });
 
