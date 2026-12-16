@@ -280,6 +280,31 @@ test('the reclaim of a removed chat takes the lock the operational guard publish
   assert.ok(keys.includes('native-effects-' + 'a'.repeat(32)), 'the ledger lock was taken');
 });
 
+test('a sweep removes every unreferenced result even in small batches', async () => {
+  const { dataDir } = await fixture();
+  await writeChat(dataDir, 'chat-live');
+  await writeLedger(dataDir, { taskId: 'chat-live' });
+  const results = path.join(dataDir, 'task-state', LEDGER + '.results');
+  const orphans = [];
+  for (let index = 0; index < 5; index++) {
+    const file = path.join(results, String(index).repeat(64) + '.json');
+    await fs.writeFile(file, '{"result":"orphaned"}');
+    const old = new Date(Date.now() - 60 * 60 * 1000);
+    await fs.utimes(file, old, old);
+    orphans.push(file);
+  }
+  const summary = await reclaimOrphanSidecars({ dataDir, chunkSize: 2 });
+  assert.equal(summary.sidecars, 5, 'every unreferenced result was removed');
+  assert.equal(summary.locked, false, 'the report says the ledger lock was not available');
+  for (const file of orphans) await assert.rejects(fs.stat(file), { code: 'ENOENT' });
+});
+
+test('the storage report says when the ledger lock is not available', async () => {
+  const { dataDir } = await fixture();
+  const overview = await new StorageReclaimer({ dataDir }).overview();
+  assert.ok(overview.problems.some(item => item.scope === 'operationalLedgerLock'), 'the missing lock is reported');
+});
+
 test('an unsupported reclaim scope is refused', async () => {
   const { dataDir } = await fixture();
   await assert.rejects(new StorageReclaimer({ dataDir }).apply('everything'), { code: 'STORAGE_RECLAIM_INVALID' });
