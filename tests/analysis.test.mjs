@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { AnalysisStore, searchMethods } from '../lib/analysis-store.mjs';
@@ -86,6 +86,22 @@ test('the tool teaches the routine on open, honours the picture switch and read-
   assert.equal((await reader({ arguments: { action: 'open' } })).success, true);
 });
 
+test('the model can rename a workspace and attach a file or pasted text as a citable source', async t => {
+  const dir = await temporary(t), store = new AnalysisStore({ dataDir: dir });
+  const handle = createAnalysisToolHandler({ store });
+  const call = args => handle({ name: 'relay_analysis', arguments: args });
+  await call({ action: 'create' });
+  await call({ action: 'rename', title: 'Resume screen' });
+  const file = path.join(dir, 'memo.md');
+  await writeFile(file, 'page one\fpage two');
+  assert.equal(body(await call({ action: 'add_source', path: file })).pages, 2);
+  assert.equal(body(await call({ action: 'add_source', title: 'Web page', text: 'fetched text' })).pages, 1);
+  assert.equal((await call({ action: 'add_source', path: 'memo.md' })).code, 'ANALYSIS_SOURCE_PATH');
+  const view = body(await call({ action: 'open' }));
+  assert.equal(view.title, 'Resume screen');
+  assert.deepEqual(view.sources.map(source => source.name), ['memo.md', 'Web page']);
+});
+
 test('an ordinary chat is offered the tool without naming the Analysis tab', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'blackice-analysis-server-')), cwd = path.join(dir, 'workspace'); await mkdir(cwd);
   const calls = [];
@@ -105,6 +121,16 @@ test('an ordinary chat is offered the tool without naming the Analysis tab', asy
   assert.equal((await request('/api/analysis/' + made.id)).outline[0].title, 'From the tab');
   assert.match((await request('/api/analysis/' + made.id + '/picture')).svg, /From the tab/);
   assert.equal((await request('/api/analysis')).workspaces.length, 1);
+
+  const folders = async operations => request('/api/analysis/folders', 'POST', { expectedRevision: (await request('/api/analysis')).folderOrganization.revision, operations });
+  const folder = (await folders([{ type: 'create_folder', name: 'Job search' }])).folderOrganization.folders[0];
+  await folders([{ type: 'assign', rootId: made.id, folderId: folder.id }]);
+  assert.equal((await request('/api/analysis')).workspaces[0].folderId, folder.id);
+  assert.match((await folders([{ type: 'delete_folder', folderId: folder.id }])).error, /contents/);
+  assert.equal((await request('/api/conversation-folders')).folderOrganization.folders.length, 0);
+  const exported = await fetch(base + '/api/analysis/' + made.id + '/export?format=markdown', { headers: { cookie } });
+  assert.match(exported.headers.get('content-disposition'), /attachment; filename="Server\.md"/);
+  assert.match(await exported.text(), /- \*\*1 From the tab\*\*/);
   assert.equal((await fetch(base + '/next/workspaces/analysis.mjs')).status, 200);
 
   const run = async task => {

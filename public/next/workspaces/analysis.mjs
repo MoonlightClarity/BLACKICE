@@ -7,30 +7,54 @@ const el = (tag, props = {}, ...children) => {
 };
 const parentOf = address => { const parts = address.slice(2).split('.'); parts.pop(); return parts.length ? 'O ' + parts.join('.') : undefined; };
 const lastOf = address => Number(address.split('.').pop().replace('O ', ''));
+const BRANCH = ['#4fa8c4', '#a983dc', '#d99a4e', '#6cb47c', '#d97a8c', '#8d9ee0'];
+const branchColor = address => BRANCH[(Number(address.slice(2).split('.')[0]) - 1) % BRANCH.length];
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 export function createAnalysisWorkspace({ mount, api, events, notify = () => {}, onNavigate = () => {} }) {
-  let view = null, list = [], selected = null, side = 'methods', stale = false, focusAfter = null, sourcePage = null, showing = false, latest = 0;
+  let view = null, list = [], selected = null, side = 'item', stale = false, focusAfter = null, sourcePage = null, mode = 'map', latest = 0, zoom = 1;
+  const folded = new Set(), closed = new Set();
+  let organization = { revision: 0, folders: [] }, naming = null, moving = null;
 
-  const picker = el('select', { className: 'next-field', title: 'Workspace', id: 'next-analysis-picker' });
-  const titleInput = el('input', { className: 'next-field next-analysis-title', id: 'next-analysis-title', ariaLabel: 'Workspace title', maxLength: 200 });
-  const newButton = el('button', { type: 'button', id: 'next-analysis-new', textContent: 'New' });
-  const askButton = el('button', { type: 'button', className: 'next-primary', id: 'next-analysis-ask', textContent: 'Ask in chat' });
-  const pictureButton = el('button', { type: 'button', id: 'next-analysis-picture', textContent: 'Picture' });
+  const button = (text, props = {}) => el('button', { type: 'button', textContent: text, ...props });
+  const list_ = el('nav', { className: 'next-analysis-list', ariaLabel: 'Analyses' });
+  const newButton = button('+ New', { title: 'New analysis', id: 'next-analysis-new', className: 'next-primary' });
+  const folderButton = button('+ Folder', { id: 'next-analysis-new-folder' });
+  const exportMarkdown = el('a', { textContent: 'Markdown', download: '' }), exportJson = el('a', { textContent: 'JSON (with source text)', download: '' });
+  const exportMenu = el('details', { className: 'next-analysis-export' }, el('summary', { textContent: 'Export' }), el('div', {}, exportMarkdown, exportJson));
+  const titleInput = el('input', { className: 'next-analysis-title', id: 'next-analysis-title', ariaLabel: 'Workspace title', maxLength: 200 });
+  const counts = el('span', { className: 'next-analysis-counts' });
+  const mapButton = button('Map', { id: 'next-analysis-map' }), outlineButton = button('Outline', { id: 'next-analysis-outline-view' });
+  const pictureButton = button('Model view', { id: 'next-analysis-picture', title: 'The picture the model is given' });
+  const askButton = button('Ask in chat', { className: 'next-primary', id: 'next-analysis-ask' });
   const sees = el('input', { type: 'checkbox', id: 'next-analysis-sees' });
+  const map = el('div', { className: 'next-analysis-map' });
   const outline = el('div', { className: 'next-analysis-outline' });
-  const addTop = el('button', { type: 'button', id: 'next-analysis-add', textContent: 'Add item' });
-  const picture = el('div', { className: 'next-analysis-picture', hidden: true });
+  const picture = el('div', { className: 'next-analysis-picture' });
+  const addTop = button('+ Add item', { id: 'next-analysis-add', className: 'next-analysis-add' });
+  const zoomTo = next => { zoom = Math.min(1.6, Math.max(0.4, next)); map.style.zoom = zoom; zoomLevel.textContent = Math.round(zoom * 100) + '%'; };
+  const zoomLevel = button('100%', { title: 'Reset zoom', onclick: () => zoomTo(1) });
+  const zoomBar = el('div', { className: 'next-analysis-zoom', role: 'group', ariaLabel: 'Map zoom' },
+    button('−', { title: 'Zoom out', ariaLabel: 'Zoom out', onclick: () => zoomTo(zoom - 0.15) }), zoomLevel, button('+', { title: 'Zoom in', ariaLabel: 'Zoom in', onclick: () => zoomTo(zoom + 0.15) }));
   const sideBody = el('div', { className: 'next-analysis-side-body' });
-  const sideTab = (name, label) => el('button', { type: 'button', textContent: label, onclick: () => { side = name; drawSide(); } });
-  const methodsTab = sideTab('methods', 'Methods'), sourcesTab = sideTab('sources', 'Sources');
-  const empty = el('p', { className: 'next-help', textContent: 'Start a workspace to lay out what you know and analyze it. A chat that mentions the Analysis workspace can work in it too.' });
-  const columns = el('div', { className: 'next-analysis-columns' },
-    el('section', { className: 'next-card next-analysis-main' }, el('h2', { textContent: 'Outline' }), outline, picture, addTop),
-    el('section', { className: 'next-card next-analysis-side' }, el('div', { className: 'next-row' }, methodsTab, sourcesTab), sideBody));
-  mount.replaceChildren(el('div', { className: 'next-analysis' },
-    el('div', { className: 'next-analysis-bar' }, picker, titleInput, newButton, pictureButton,
-      el('label', { className: 'next-analysis-sees' }, sees, ' Model can see the picture'), askButton),
-    empty, columns));
+  const sideTab = (name, label) => button(label, { onclick: () => { side = name; drawSide(); } });
+  const tabs = { item: sideTab('item', 'Item'), methods: sideTab('methods', 'Methods'), sources: sideTab('sources', 'Sources') };
+  const empty = el('div', { className: 'next-analysis-empty' },
+    el('h2', { textContent: 'Lay it out, then take it apart' }),
+    el('p', { textContent: 'Map what you observe, test each branch with a method, and add the documents it rests on. A chat can create and work in one too.' }),
+    button('Start an analysis', { className: 'next-primary', onclick: () => newButton.click() }));
+  const main = el('div', { className: 'next-analysis-main' },
+    el('header', { className: 'next-analysis-head' },
+      el('div', { className: 'next-analysis-heading' }, titleInput, counts),
+      el('div', { className: 'next-analysis-switch', role: 'group', ariaLabel: 'View' }, mapButton, outlineButton, pictureButton),
+      el('label', { className: 'next-analysis-sees', title: 'Switch off to compare how the model does without the picture' }, sees, 'Model can see it'),
+      exportMenu, askButton),
+    el('div', { className: 'next-analysis-canvas' }, map, outline, picture, el('div', { className: 'next-analysis-foot' }, addTop, zoomBar)));
+  const panel = el('aside', { className: 'next-analysis-side' },
+    el('div', { className: 'next-analysis-tabs' }, tabs.item, tabs.methods, tabs.sources), sideBody);
+  const root = el('div', { className: 'next-analysis' },
+    el('div', { className: 'next-analysis-rail' }, el('div', { className: 'next-analysis-rail-head' }, newButton, folderButton), list_), main, panel, empty);
+  mount.replaceChildren(root);
 
   const fail = error => notify(error.message || String(error), true);
   const op = async value => {
@@ -41,13 +65,15 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   async function load(id, force = false) {
     const turn = ++latest;
     try {
-      list = (await api('/api/analysis')).workspaces;
+      const listed = await api('/api/analysis');
+      list = listed.workspaces; organization = listed.folderOrganization || organization;
+      if (turn === latest) drawList();
       const wanted = list.find(item => item.id === id)?.id || list[0]?.id;
       const next = wanted ? await api('/api/analysis/' + wanted) : null;
       if (turn !== latest) return;
       // The saved-change event and this reply often carry the same revision; drawing twice would drop focus.
       if (!force && next && next.id === view?.id && next.revision === view.revision) return;
-      if (next?.id !== view?.id) { selected = null; sourcePage = null; }
+      if (next?.id !== view?.id) { selected = null; sourcePage = null; folded.clear(); }
       view = next; draw();
     } catch (error) { fail(error); }
   }
@@ -56,44 +82,123 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     // Claim the focus target before any redraw: an added item takes the next free position.
     const siblings = view.outline.filter(item => parentOf(item.address) === under).length;
     focusAfter = (under ? under + '.' : 'O ') + Math.min(position ?? siblings + 1, siblings + 1);
+    selected = focusAfter; side = 'item';
+    if (under) folded.delete(under);
     if (!await op({ op: 'add', title: 'New item', under, position })) focusAfter = null;
   }
 
-  function row(item) {
+  function select(address) {
+    selected = address; side = 'item';
+    for (const node of mount.querySelectorAll('[data-address]')) node.classList.toggle('selected', node.dataset.address === address);
+    drawSide();
+  }
+
+  const hidden = address => { for (let up = parentOf(address); up; up = parentOf(up)) if (folded.has(up)) return true; return false; };
+  const fold = address => { folded.has(address) ? folded.delete(address) : folded.add(address); drawMain(); };
+  const runsAbout = address => view.methods.filter(run => run.about === address);
+
+  function chips(item) {
+    return runsAbout(item.address).map(run => {
+      const done = run.steps.filter(step => step.response).length;
+      return el('span', { className: 'next-analysis-chip', textContent: `${run.name} ${done}/${run.steps.length}` });
+    });
+  }
+
+  function actions(item) {
     const index = lastOf(item.address), parent = parentOf(item.address);
     const move = (under, position) => op({ op: 'move', address: item.address, under, position });
-    const indent = () => index > 1 && move(item.address.replace(/\d+$/, String(index - 1)), undefined);
-    const outdent = () => parent && move(parentOf(parent), lastOf(parent) + 1);
+    const act = (label, help, action, disabled = false) => button(label, { title: help, ariaLabel: help + ' ' + item.address, onclick: event => { event.stopPropagation(); action(); }, disabled });
+    return {
+      indent: () => index > 1 && move(item.address.replace(/\d+$/, String(index - 1)), undefined),
+      outdent: () => parent && move(parentOf(parent), lastOf(parent) + 1),
+      buttons() {
+        return [
+          act('+', 'Add child to', () => addItem(item.address)),
+          act('↑', 'Move up', () => move(parent, index - 1), index === 1),
+          act('↓', 'Move down', () => move(parent, index + 1)),
+          act('←', 'Outdent', this.outdent, !parent),
+          act('→', 'Indent', this.indent, index === 1),
+          act('×', 'Remove', () => (item.children ? confirm(`Remove ${item.address} and the items under it?`) : true) && op({ op: 'remove', address: item.address }))];
+      }
+    };
+  }
+
+  function fields(item, compact) {
+    const index = lastOf(item.address), parent = parentOf(item.address), moves = actions(item);
     const title = el('input', { className: 'next-analysis-item-title', value: item.title, maxLength: 500, ariaLabel: item.address + ' title' });
     title.onchange = () => title.value.trim() && op({ op: 'edit', address: item.address, title: title.value });
-    title.onfocus = () => { selected = item.address; };
     title.onkeydown = event => {
       if (event.key === 'Enter') { event.preventDefault(); addItem(parent, index + 1); }
-      else if (event.key === 'Tab' && !event.shiftKey && index > 1) { event.preventDefault(); indent(); }
-      else if (event.key === 'Tab' && event.shiftKey && parent) { event.preventDefault(); outdent(); }
+      else if (event.key === 'Tab' && !event.shiftKey && index > 1 && compact) { event.preventDefault(); moves.indent(); }
+      else if (event.key === 'Tab' && event.shiftKey && parent && compact) { event.preventDefault(); moves.outdent(); }
     };
-    const note = el('textarea', { className: 'next-analysis-note', value: item.note, rows: Math.min(6, Math.max(1, Math.ceil(item.note.length / 80))), placeholder: 'Note', ariaLabel: item.address + ' note' });
+    const note = el('textarea', { className: 'next-analysis-note', value: item.note, rows: compact ? Math.min(6, Math.max(1, Math.ceil(item.note.length / 80))) : Math.min(22, Math.max(6, Math.ceil(item.note.length / 36))),
+      placeholder: compact ? 'Note' : 'What is observed, and what supports or cuts against it', ariaLabel: item.address + ' note' });
     note.onchange = () => op({ op: 'edit', address: item.address, note: note.value });
-    note.onfocus = () => { selected = item.address; };
-    const button = (label, help, action, disabled = false) => el('button', { type: 'button', textContent: label, title: help, ariaLabel: help + ' ' + item.address, onclick: action, disabled });
+    if (focusAfter === item.address && (compact || mode !== 'outline')) queueMicrotask(() => { title.focus(); title.select(); focusAfter = null; });
+    return { title, note, moves };
+  }
+
+  function row(item) {
+    const { title, note, moves } = fields(item, true);
+    title.onfocus = note.onfocus = () => { if (selected !== item.address) select(item.address); };
     const node = el('div', { className: 'next-analysis-item' },
+      button(item.children ? (folded.has(item.address) ? '▸' : '▾') : '·', { className: 'next-analysis-fold', disabled: !item.children, ariaLabel: 'Fold ' + item.address, onclick: () => fold(item.address) }),
       el('span', { className: 'next-analysis-address', textContent: item.address.slice(2) }),
-      el('div', { className: 'next-analysis-text' }, title, note),
-      el('div', { className: 'next-analysis-actions' },
-        button('+', 'Add child to', () => addItem(item.address)),
-        button('↑', 'Move up', () => move(parent, index - 1), index === 1),
-        button('↓', 'Move down', () => move(parent, index + 1)),
-        button('←', 'Outdent', outdent, !parent),
-        button('→', 'Indent', indent, index === 1),
-        button('×', 'Remove', () => (item.children ? confirm(`Remove ${item.address} and the items under it?`) : true) && op({ op: 'remove', address: item.address }))));
-    node.style.marginLeft = item.depth * 22 + 'px';
-    if (focusAfter === item.address) queueMicrotask(() => { title.focus(); title.select(); focusAfter = null; });
+      el('div', { className: 'next-analysis-text' }, title, note, el('div', { className: 'next-analysis-chips' }, ...chips(item))),
+      el('div', { className: 'next-analysis-actions' }, ...moves.buttons()));
+    node.dataset.address = item.address;
+    node.classList.toggle('selected', selected === item.address);
+    node.style.marginLeft = item.depth * 24 + 'px';
+    node.style.setProperty('--branch', branchColor(item.address));
     return node;
   }
 
+  function card(item) {
+    const node = el('div', { className: 'next-analysis-node', tabIndex: 0, role: 'button', ariaLabel: item.address + ' ' + item.title },
+      el('span', { className: 'next-analysis-address', textContent: item.address.slice(2) }),
+      el('strong', { textContent: item.title }),
+      item.note ? el('p', { textContent: item.note }) : null,
+      el('div', { className: 'next-analysis-chips' }, ...chips(item)));
+    node.dataset.address = item.address;
+    node.classList.toggle('selected', selected === item.address);
+    node.classList.toggle('thin', !item.note && !item.children && !runsAbout(item.address).length);
+    node.onclick = () => select(item.address);
+    node.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(item.address); } };
+    const children = view.outline.filter(child => parentOf(child.address) === item.address);
+    const toggle = children.length ? button(folded.has(item.address) ? '+' + children.length : '−', { className: 'next-analysis-fold', ariaLabel: 'Fold ' + item.address, onclick: () => fold(item.address) }) : null;
+    const branch = el('div', { className: 'next-analysis-branch' }, node, toggle,
+      children.length && !folded.has(item.address) ? el('div', { className: 'next-analysis-children' }, ...children.map(card)) : null);
+    branch.style.setProperty('--branch', branchColor(item.address));
+    return branch;
+  }
+
+  function drawMap() {
+    const top = view.outline.filter(item => item.depth === 0);
+    map.replaceChildren(el('div', { className: 'next-analysis-branch' },
+      el('div', { className: 'next-analysis-node root' }, el('strong', { textContent: view.title })),
+      top.length ? el('div', { className: 'next-analysis-children' }, ...top.map(card)) : null));
+  }
+
   function drawOutline() {
-    outline.replaceChildren(...view.outline.map(row));
+    outline.replaceChildren(...view.outline.filter(item => !hidden(item.address)).map(row));
     if (!view.outline.length) outline.append(el('p', { className: 'next-help', textContent: 'Nothing here yet. Add what you observe; Enter adds another item and Tab nests it.' }));
+  }
+
+  function drawItem() {
+    const item = view.outline.find(entry => entry.address === selected);
+    if (!item) {
+      sideBody.replaceChildren(el('p', { className: 'next-help', textContent: 'Select an item to edit it, add under it, or test it with a method.' }));
+      return;
+    }
+    const { title, note, moves } = fields(item, false);
+    // In the outline view the row is where typing starts; the panel must not take the focus from it.
+    const runs = runsAbout(item.address);
+    sideBody.replaceChildren(
+      el('span', { className: 'next-analysis-address', textContent: 'Item ' + item.address.slice(2) }), title, note,
+      el('div', { className: 'next-analysis-moves' }, ...moves.buttons()),
+      button('Test with a method', { onclick: () => { side = 'methods'; drawSide(); sideBody.querySelector('input')?.focus(); } }),
+      ...runs.map(run => button(`${run.method} ${run.name}`, { className: 'next-analysis-result', onclick: () => { side = 'methods'; drawSide(); } })));
   }
 
   function drawMethods() {
@@ -119,6 +224,8 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
         return el('div', {}, el('div', { className: 'next-analysis-step', textContent: `${step.step}. ${step.title}` }),
           step.instructions ? el('div', { className: 'next-help', textContent: step.instructions }) : null, answer);
       })));
+    const about = view.outline.find(item => item.address === selected);
+    search.placeholder = about ? `Method to test ${about.address.slice(2)} ${about.title}` : 'Search the method catalog';
     sideBody.replaceChildren(search, results, ...runs, ...(runs.length ? [] : [el('p', { className: 'next-help', textContent: 'Methods ask what the outline means. Search 581 of them.' })]));
   }
 
@@ -154,39 +261,128 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   }
 
   function drawSide() {
-    methodsTab.setAttribute('aria-pressed', String(side === 'methods'));
-    sourcesTab.setAttribute('aria-pressed', String(side === 'sources'));
-    if (view) side === 'methods' ? drawMethods() : drawSources();
+    for (const [name, tab] of Object.entries(tabs)) tab.setAttribute('aria-pressed', String(side === name));
+    if (view) ({ item: drawItem, methods: drawMethods, sources: drawSources })[side]();
   }
 
-  async function drawPicture() {
-    picture.hidden = !showing; outline.hidden = showing; addTop.hidden = showing;
-    pictureButton.textContent = showing ? 'Edit outline' : 'Picture';
-    if (!showing || !view) return;
-    try {
+  async function drawMain() {
+    for (const [name, control] of [['map', mapButton], ['outline', outlineButton], ['picture', pictureButton]]) control.setAttribute('aria-pressed', String(mode === name));
+    map.hidden = mode !== 'map'; outline.hidden = mode !== 'outline'; picture.hidden = mode !== 'picture'; addTop.hidden = mode === 'picture'; zoomBar.hidden = mode !== 'map';
+    if (!view) return;
+    if (mode === 'map') drawMap();
+    else if (mode === 'outline') drawOutline();
+    else try {
       const drawn = await api('/api/analysis/' + view.id + '/picture');
       picture.replaceChildren(el('img', { alt: 'Picture of the outline and methods', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(drawn.svg) }));
     } catch (error) { fail(error); }
   }
 
-  function draw() {
-    stale = false;
-    empty.hidden = Boolean(view); columns.hidden = !view;
-    for (const control of [titleInput, pictureButton, askButton, sees]) control.disabled = !view;
-    picker.replaceChildren(...list.map(item => el('option', { value: item.id, textContent: item.title, selected: item.id === view?.id })));
-    picker.hidden = list.length < 2;
-    titleInput.value = view?.title || '';
-    sees.checked = view?.picture === true;
-    if (!view) return;
-    drawOutline(); drawSide(); drawPicture();
+  async function organize(operations) {
+    naming = null; moving = null;
+    try { await api('/api/analysis/folders', 'POST', { expectedRevision: organization.revision, operations }); }
+    catch (error) { fail(error); }
+    await load(view?.id);
+    drawList();
   }
 
-  picker.onchange = () => load(picker.value);
+  async function create(folderId = null) {
+    try {
+      const made = await api('/api/analysis', 'POST', { title: 'Untitled analysis' });
+      await load(made.id);
+      if (folderId) await organize([{ type: 'assign', rootId: made.id, folderId }]);
+      titleInput.focus(); titleInput.select();
+    } catch (error) { fail(error); }
+  }
+
+  const folderPath = folder => { const parent = organization.folders.find(item => item.id === folder.parentId); return parent ? folderPath(parent) + ' / ' + folder.name : folder.name; };
+  const small = (text, label, onclick) => button(text, { title: label, ariaLabel: label, onclick });
+
+  function nameField(value, done) {
+    const input = el('input', { className: 'next-analysis-naming', value, maxLength: 80, ariaLabel: 'Folder name', placeholder: 'Folder name' });
+    let finished = false;
+    const finish = save => { if (finished) return; finished = true; const name = input.value.trim(); naming = null; if (save && name && name !== value) done(name); else drawList(); };
+    input.onkeydown = event => { if (event.key === 'Enter') finish(true); else if (event.key === 'Escape') finish(false); };
+    input.onblur = () => finish(true);
+    queueMicrotask(() => input.focus());
+    return input;
+  }
+
+  function dropTarget(node, folderId) {
+    node.ondragover = event => { event.preventDefault(); event.stopPropagation(); };
+    node.ondrop = event => {
+      event.preventDefault(); event.stopPropagation();
+      const id = event.dataTransfer.getData('text/plain');
+      const found = list.find(item => item.id === id);
+      if (found && found.folderId !== folderId) organize([{ type: 'assign', rootId: id, folderId }]);
+    };
+  }
+
+  function entry(item) {
+    const open = button(item.title, { className: 'next-analysis-entry', title: item.title, onclick: () => load(item.id) });
+    open.setAttribute('aria-current', String(item.id === view?.id));
+    open.draggable = true;
+    open.ondragstart = event => event.dataTransfer.setData('text/plain', item.id);
+    const row = el('div', { className: 'next-analysis-entry-row' }, open,
+      small('⇄', 'Move ' + item.title, () => { moving = moving === item.id ? null : item.id; drawList(); }),
+      small('×', 'Delete ' + item.title, async () => {
+        if (!confirm(`Delete "${item.title}", including its methods and sources?`)) return;
+        try { await api('/api/analysis/' + item.id, 'DELETE'); if (item.id === view?.id) view = null; await load(view?.id, true); if (!view) draw(); } catch (error) { fail(error); }
+      }));
+    if (moving !== item.id) return row;
+    const choose = el('select', { className: 'next-field', ariaLabel: 'Folder for ' + item.title },
+      el('option', { value: '', textContent: 'No folder' }),
+      ...organization.folders.map(folder => el('option', { value: folder.id, textContent: folderPath(folder), selected: folder.id === item.folderId })));
+    choose.onchange = () => organize([{ type: 'assign', rootId: item.id, folderId: choose.value || null }]);
+    return el('div', {}, row, choose);
+  }
+
+  function tree(parentId) {
+    const nodes = organization.folders.filter(folder => (folder.parentId ?? null) === parentId).sort((a, b) => a.name.localeCompare(b.name)).map(folder => {
+      const shut = closed.has(folder.id);
+      const head = el('div', { className: 'next-analysis-folder' },
+        naming?.rename === folder.id
+          ? nameField(folder.name, name => organize([{ type: 'rename_folder', folderId: folder.id, name }]))
+          : button((shut ? '▸ ' : '▾ ') + folder.name, { className: 'next-analysis-entry', title: folderPath(folder), onclick: () => { shut ? closed.delete(folder.id) : closed.add(folder.id); drawList(); } }),
+        small('+', 'New analysis in ' + folder.name, () => { closed.delete(folder.id); create(folder.id); }),
+        small('▤', 'New folder in ' + folder.name, () => { closed.delete(folder.id); naming = { parent: folder.id }; drawList(); }),
+        small('✎', 'Rename ' + folder.name, () => { naming = { rename: folder.id }; drawList(); }),
+        small('×', 'Delete folder ' + folder.name, () => organize([{ type: 'delete_folder', folderId: folder.id }])));
+      dropTarget(head, folder.id);
+      return el('div', {}, head, shut ? null : el('div', { className: 'next-analysis-folder-body' }, ...tree(folder.id)));
+    });
+    if (naming && naming.parent === parentId) nodes.push(nameField('', name => organize([{ type: 'create_folder', name, parentId }])));
+    return [...nodes, ...list.filter(item => (item.folderId ?? null) === parentId).map(entry)];
+  }
+
+  function drawList() {
+    list_.replaceChildren(...tree(null));
+    dropTarget(list_, null);
+  }
+
+  function draw() {
+    stale = false;
+    root.classList.toggle('blank', !view);
+    empty.hidden = Boolean(view);
+    drawList();
+    titleInput.value = view?.title || '';
+    for (const [link, format] of [[exportMarkdown, 'markdown'], [exportJson, 'json']]) link.href = view ? `/api/analysis/${view.id}/export?format=${format}` : '';
+    sees.checked = view?.picture === true;
+    if (!view) return;
+    counts.textContent = [plural(view.outline.length, 'item'), plural(view.methods.length, 'method'), plural(view.sources.length, 'source')].join(' · ');
+    if (selected && !view.outline.some(item => item.address === selected)) selected = null;
+    drawMain();
+    drawSide();
+  }
+
   titleInput.onchange = () => titleInput.value.trim() && op({ op: 'rename', title: titleInput.value });
   sees.onchange = () => op({ op: 'settings', picture: sees.checked });
-  newButton.onclick = async () => { try { const made = await api('/api/analysis', 'POST', { title: 'Untitled analysis' }); await load(made.id); titleInput.focus(); titleInput.select(); } catch (error) { fail(error); } };
+  newButton.onclick = () => create();
+  folderButton.onclick = () => { naming = { parent: null }; if (!view) root.classList.remove('blank'); drawList(); };
+  for (const link of [exportMarkdown, exportJson]) link.addEventListener('click', () => { exportMenu.open = false; });
   addTop.onclick = () => addItem(undefined);
-  pictureButton.onclick = () => { showing = !showing; drawPicture(); };
+  mapButton.onclick = () => { mode = 'map'; drawMain(); };
+  outlineButton.onclick = () => { mode = 'outline'; drawMain(); };
+  pictureButton.onclick = () => { mode = 'picture'; drawMain(); };
   askButton.onclick = () => onNavigate('chat', { draftText: `In the Analysis workspace "${view.title}": ` });
   // Redrawing under the cursor would discard what is being typed, so wait for focus to leave.
   const typing = () => mount.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && !['file', 'checkbox'].includes(document.activeElement.type);

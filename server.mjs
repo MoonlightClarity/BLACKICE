@@ -498,6 +498,8 @@ export async function createHarnessServer(options = {}) {
   engine.nativeVisualTools=nativeVisualTools(visuals,{isClosing:connectorClosing});
   const analysis = new AnalysisStore({ dataDir: path.resolve(dataDir), onChange: sendEvent });
   engine.analysis = analysis;
+  // Analyses are filed the same way chats are, in their own tree.
+  const analysisFolders = await new ConversationFolders({ dataDir, file: 'analysis-folders-v1.json' }).init();
   engine.renderPicture = options.visualPreview;
   const emailClient = options.emailClient || null;
   directExecution = options.directExecution || await startupPhase(diagnostics, 'direct-jobs', () => new DirectExecutionAPI({
@@ -1229,11 +1231,21 @@ export async function createHarnessServer(options = {}) {
         if (artifactMatch[3] === 'preview') { const value = await tasks.previewArtifact(artifactMatch[1], artifactMatch[2]); if (value.previewKind === 'image') return json(res, 200, { artifact: value.artifact, previewKind: 'image', imageUrl: `data:${value.contentType};base64,${value.buffer.toString('base64')}` }); return json(res, 200, value); }
         const value = await tasks.readArtifact(artifactMatch[1], artifactMatch[2], { maxBytes: 128 * 1024 * 1024 }); res.writeHead(200, { 'Content-Type': value.contentType || 'application/octet-stream', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(value.fileName)}`, 'Cache-Control': 'no-store', 'Content-Length': value.buffer.length }); return res.end(value.buffer);
       }
-      const analysisMatch = /^\/api\/analysis(?:\/([0-9a-f-]{36})(?:\/(ops|picture|sources|sources\/(\d+)\/(\d+)|methods))?)?$/.exec(pathname);
+      if (pathname === '/api/analysis/folders' && req.method === 'POST') {
+        const ids = new Set((await analysis.list()).map(item => item.id));
+        return json(res, 200, { folderOrganization: await analysisFolders.edit(await body(req, 32768), { exists: id => ids.has(id) }) });
+      }
+      const analysisMatch = /^\/api\/analysis(?:\/([0-9a-f-]{36})(?:\/(ops|picture|sources|sources\/(\d+)\/(\d+)|methods|export))?)?$/.exec(pathname);
       if (analysisMatch) {
         const [, analysisId, analysisPart, sourceNumber, pageNumber] = analysisMatch;
         if (req.method === 'GET') {
-          if (pathname === '/api/analysis') return json(res, 200, { workspaces: await analysis.list() });
+          if (pathname === '/api/analysis') return json(res, 200, { workspaces: (await analysis.list()).map(item => ({ ...item, folderId: analysisFolders.forConversation(item.id).folderId })), folderOrganization: analysisFolders.snapshot() });
+          if (analysisPart === 'export') {
+            const format = new URL(req.url, 'http://local').searchParams.get('format') === 'json' ? 'json' : 'markdown';
+            const file = await analysis.export(analysisId, format);
+            res.writeHead(200, { 'Content-Type': (format === 'json' ? 'application/json' : 'text/markdown') + '; charset=utf-8', 'Content-Disposition': 'attachment; filename="' + file.name + '"', 'Cache-Control': 'no-store' });
+            return res.end(file.body);
+          }
           if (!analysisPart) return json(res, 200, await analysis.get(analysisId));
           if (sourceNumber) return json(res, 200, await analysis.readSource(analysisId, sourceNumber, Number(pageNumber)));
           if (analysisPart === 'picture') return json(res, 200, analysisPicture(await analysis.get(analysisId)));
@@ -1245,7 +1257,11 @@ export async function createHarnessServer(options = {}) {
           const value = await body(req, 15 * 1024 * 1024);
           return json(res, 200, await analysis.addSource(analysisId, { name: value.name, content: value.text, ...(typeof value.pdfBase64 === 'string' ? { pdf: Buffer.from(value.pdfBase64, 'base64') } : {}) }));
         }
-        if (req.method === 'DELETE' && analysisId && !analysisPart) return json(res, 200, await analysis.delete(analysisId));
+        if (req.method === 'DELETE' && analysisId && !analysisPart) {
+          const removed = await analysis.delete(analysisId);
+          await analysisFolders.removeAssignments([analysisId]).catch(() => {});
+          return json(res, 200, removed);
+        }
       }
       if (pathname === '/api/identity' && req.method === 'GET') return json(res, 200, await identity.readAll());
       const identityMatch = pathname.match(/^\/api\/identity\/(soul|user)(?:\/(versions|restore))?$/);
