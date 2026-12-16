@@ -2,6 +2,15 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.40.199 - The app starts faster and shows what it stores
+
+- **Startup**: BLACKICE no longer reads every saved chat again when it starts. Chats whose files have not changed are taken from a cache, so a profile with fifteen thousand saved chats spends about a second reading instead of about seventeen.
+- **Chat list**: the saved-run list is now fetched as a small index. The app asked for 190 MB of run data on every load; it now asks for 5 MB and loads far faster. The chats themselves are unchanged.
+- **Deleted chats**: permanently deleting a chat now also removes the output it captured, its outcome records, its task notes, and the record of the actions taken for it. Those used to stay on disk forever.
+- **Storage**: the Storage screen now lists what BLACKICE really keeps. Captured chat output, saved context archives, local models and remote GPU files were missing, which hid about 7 GB of a profile. A new "Reclaim disk" panel frees space right away: records of connections BLACKICE no longer offers, leftovers of interrupted saves, and anything left behind by chats already deleted.
+- **Config**: new cards for Remote access (the address other devices use to reach BLACKICE, with enable, disable and revoke), File changes (what BLACKICE changed in your files, with Undo), custom methods and capabilities, and a button that downloads diagnostics for support.
+- **Composer**: saved prompt templates can be inserted into the message box, and the task inbox now shows when queued work is paused after a forced restart, with a Resume button.
+
 ## BLACKICE 2.40.198 - The app stays responsive while a reply is being written
 
 - **Chat**: BLACKICE no longer stops responding while the model is working. On a long conversation the app used to copy every saved run on every single model event, which made the whole window freeze until the turn ended. Turns are much shorter and the app uses far less memory now; the reply itself is unchanged.
