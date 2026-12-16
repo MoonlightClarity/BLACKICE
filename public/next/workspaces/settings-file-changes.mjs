@@ -29,7 +29,7 @@ export function createFileChangesSettings({ mount, api, notify = () => {} }) {
   mount.innerHTML = [
     '<section class="next-card" id="next-file-changes-card">',
     '<h2>File changes</h2>',
-    '<p class="next-help">Every file change BLACKICE recorded. Search by path, narrow the list, and undo the newest change to a file. File contents are not shown here.</p>',
+    '<p class="next-help">Every file change BLACKICE recorded. Search by path, narrow the list, and undo the newest change to a file. Only changes from the past day can be undone, because undoing an older change can overwrite newer work. File contents are not shown here.</p>',
     '<div class="next-row next-file-changes-toolbar">',
     '<input type="search" id="next-file-changes-search" class="next-field" placeholder="Search by file path" aria-label="Search file changes by file path">',
     '<select id="next-file-changes-filter" class="next-field" aria-label="Filter file changes">',
@@ -130,7 +130,7 @@ export function createFileChangesSettings({ mount, api, notify = () => {} }) {
       undoButton.disabled = true;
       undoButton.title = reason;
     } else {
-      undoButton.title = 'Restore ' + name + ' to its content before this change.';
+      undoButton.title = 'Restore ' + name + ' to its content before this change. Only changes from the past day can be undone.';
     }
     undoButton.addEventListener('click', () => void undo(entry, undoButton));
     const rowStatus = doc.createElement('span');

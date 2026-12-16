@@ -182,6 +182,22 @@ test('File changes filters to the changes that can be undone and can change the 
   assert.ok(calls.some(call => paramsOf(call.route).get('order') === 'asc'));
 });
 
+test('File changes says why a change can no longer be undone', async t => {
+  const dom = planningDOM(t);
+  const api = async () => ({
+    ...emptyPage,
+    patches: [patch('patch-old', { undoable: false, undoBlockedReason: 'Only changes from the past day can be undone.' })],
+    total: 1,
+  });
+  const panel = createFileChangesSettings({ mount: dom.mount, api });
+  t.after(() => panel.destroy());
+  panel.enter();
+  await flush();
+  const row = dom.mount.querySelector('.next-change-row');
+  assert.match(row.textContent, /Undo unavailable: Only changes from the past day can be undone\./);
+  assert.equal(row.querySelector('button').disabled, true);
+});
+
 test('File changes surfaces an undo failure from the server and keeps the entry', async t => {
   const dom = planningDOM(t);
   const notified = [];

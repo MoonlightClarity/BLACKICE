@@ -141,6 +141,18 @@ test('history cancellation propagates during reads and is never counted as damag
   assert.equal(observed.length,2);assert.ok(observed.every(signal=>signal instanceof AbortSignal));
 });
 
+test('a change older than the undo window is kept as history but can no longer be undone',async t=>{
+  const{cwd,store}=await fixture(t),file=path.join(cwd,'file.txt');await writeFile(file,'before');
+  const receipt=await store.patch({cwd,path:file,oldText:'before',newText:'after'});
+  const record=await store.get(receipt.id);
+  await store.save({...record,at:new Date(Date.now()-2*24*60*60*1000).toISOString()});
+  await assert.rejects(store.undo(receipt.id),/older than a day/);
+  const entry=(await store.list({cwd})).patches.find(item=>item.id===receipt.id);
+  assert.equal(entry.undoable,false);
+  assert.match(entry.undoBlockedReason,/past day/);
+  assert.equal(await readFile(file,'utf8'),'after','an old change is never written back');
+});
+
 test('history search, filters and undo state report what can be undone right now',async t=>{
   const{cwd,store}=await fixture(t),report=path.join(cwd,'report.txt'),notes=path.join(cwd,'notes.md');
   await writeFile(report,'alpha beta');await writeFile(notes,'one');
