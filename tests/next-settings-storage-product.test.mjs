@@ -320,7 +320,7 @@ test('dated context cleanup previews local midnight and deletes only the reviewe
     if (route === previewRoute) return { ...result, beforeDate: body.beforeDate, previewId: 'review-3' };
     if (route === applyRoute) return { deletedCount: 2, deletedBytes: 3500, recoveredBytes: 1024, protectedCount: 2 };
   } });
-  await d.click('#storage-tab-delete');
+  await d.click('#storage-tab-cleanup');
   assert.equal(d.$('#context-cutoff-date').getAttribute('type'), 'date');
   assert.equal(d.$('#context-cutoff-preview').disabled, true);
   await d.input('#context-cutoff-date', '2020-02-31');
@@ -359,7 +359,7 @@ test('context cleanup includes today on request and discards stale previews and 
       throw Error('Preview expired.');
     }
   } });
-  await d.click('#storage-tab-delete');
+  await d.click('#storage-tab-cleanup');
   await d.click('#context-cutoff-today');
   const end = new Date();
   end.setDate(end.getDate() + 1);
@@ -386,4 +386,34 @@ test('context cleanup includes today on request and discards stale previews and 
   await d.click('#storage-tab-delete');
   assert.equal(d.$('#context-cutoff-apply').hidden, true);
   assert.equal(d.$('#context-cutoff-date').value, '');
+});
+
+test('the Clean up view shows what can be freed now, what waits for the next start and what BLACKICE clears itself', async t => {
+  const d = await setup(t, { beforeApi: async route => {
+    if (route !== '/api/storage/reclaim') return undefined;
+    return {
+      at: '2026-12-16T10:00:00.000Z',
+      buckets: [
+        { id: 'unlinkedJobRecords', scope: 'unlinkedJobRecords', title: 'Direct action records not linked to a saved chat', detail: 'Idempotency records.', bytes: 1024, files: 2, reclaimable: true },
+        { id: 'staleTemporaryFiles', scope: 'staleTemporaryFiles', title: 'Leftover temporary files', detail: 'Half-written files.', bytes: 512, files: 1, reclaimable: true },
+      ],
+      problems: [], total: 1536,
+    };
+  } });
+  await d.click('#storage-tab-cleanup');
+  await until(() => d.$('#storage-reclaim-list').children.length > 0);
+  const panel = d.$('#storage-cleanup-panel');
+  assert.match(panel.textContent, /Free space now/);
+  assert.match(panel.textContent, /Removed on the next start/);
+  assert.match(panel.textContent, /Cleaned automatically/);
+  assert.match(d.$('#storage-reclaim-list').textContent, /Direct action records/);
+  assert.match(d.$('#storage-cleanup-scheduled').textContent, /Chats & activity/);
+  assert.match(d.$('#storage-cleanup-scheduled').textContent, /2 KiB/);
+  assert.match(d.$('#storage-cleanup-automatic').textContent, /Temporary files are cleared when BLACKICE starts/);
+  assert.match(d.$('#storage-cleanup-automatic').textContent, /interrupted save/);
+  await d.click('#storage-cleanup-choose');
+  assert.equal(d.$('#storage-view-delete').hidden, false);
+  await d.click('#storage-tab-cleanup');
+  await d.click('#storage-cleanup-policy');
+  assert.equal(d.$('#storage-view-automatic').hidden, false);
 });

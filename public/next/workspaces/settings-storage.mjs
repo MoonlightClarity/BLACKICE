@@ -73,12 +73,22 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
     '<p class="next-help">Applies to temporary diagnostics and troubleshooting files. Your chats, workspace files, action history, passwords, and browser data stay saved.</p>',
     '<div class="next-row"><button type="button" id="storage-save-policy">Save preference</button>',
     '<span class="next-help" id="storage-policy-feedback" role="status"></span></div></div></section>',
-    '<section class="next-card" id="storage-context-cutoff"></section>',
-    '<section class="next-card" id="storage-reclaim-panel"><h3>Reclaim disk</h3>',
-    '<p class="next-help">Take back space now, without waiting for a restart. Each item shows what it holds and what removing it frees.</p>',
+    '<section class="next-card" id="storage-cleanup-panel"><h3>Clean up</h3>',
+    '<p class="next-help">Everything BLACKICE can clear: what you can free right now, what is removed the next time BLACKICE starts, and what BLACKICE clears for you.</p>',
+    '<h4>Free space now</h4>',
+    '<p class="next-help">Reclaimed as soon as you press Reclaim. Your chats and your workspace files are not touched.</p>',
     '<div id="storage-reclaim-list" class="storage-usage-list"></div>',
     '<p id="storage-reclaim-status" class="next-help" role="status" aria-live="polite"></p>',
-    '<div class="next-row"><button type="button" id="storage-reclaim-refresh">Measure reclaimable space</button></div></section>',
+    '<div class="next-row"><button type="button" id="storage-reclaim-refresh">Measure reclaimable space</button></div>',
+    '<div id="storage-context-cutoff"></div>',
+    '<h4>Removed on the next start</h4>',
+    '<p class="next-help">Saved data you choose is deleted the next time BLACKICE starts. You can cancel that before it runs.</p>',
+    '<div id="storage-cleanup-scheduled" class="storage-usage-list"></div>',
+    '<div class="next-row"><button type="button" id="storage-cleanup-choose">Choose what to remove</button></div>',
+    '<h4>Cleaned automatically</h4>',
+    '<div id="storage-cleanup-automatic" class="storage-usage-list"></div>',
+    '<div class="next-row"><button type="button" id="storage-cleanup-policy">Change the automatic rules</button></div>',
+    '</section>',
     '<details class="next-card storage-delete" id="storage-delete"><summary>Delete saved data</summary>',
     '<div class="storage-delete-body"><p class="next-help">Choose categories or individual workspace items to remove. Their contents will be permanently deleted on the next startup of BLACKICE. You can cancel a scheduled cleanup before it starts.</p>',
     '<div id="storage-categories" class="storage-removal-list"></div>',
@@ -93,7 +103,7 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
   const $ = id => mount.querySelector('#' + id);
 
   // Each task gets a separate view. Navigation never selects data or writes a setting.
-  const sections=[['usage','Usage',['storage-overview','storage-saved-usage']],['workspace','Workspace files',['storage-workspace-panel']],['reclaim','Reclaim disk',['storage-reclaim-panel']],['automatic','Automatic cleanup',['storage-automatic']],['delete','Delete saved data',['storage-context-cutoff','storage-delete']],['history','Cleanup history',['storage-history']]];
+  const sections=[['usage','Usage',['storage-overview','storage-saved-usage']],['workspace','Workspace files',['storage-workspace-panel']],['cleanup','Clean up',['storage-cleanup-panel']],['automatic','Automatic cleanup',['storage-automatic']],['delete','Delete saved data',['storage-delete']],['history','Cleanup history',['storage-history']]];
   const contextCleanup = createContextCleanup({ mount: $('storage-context-cutoff'), api, formatSize: size, onDeleted: refresh });
   const navigation=mount.ownerDocument.createElement('nav');
   navigation.className='next-settings-sections';navigation.setAttribute('role','tablist');navigation.setAttribute('aria-label','Storage and data');
@@ -121,8 +131,8 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
   function selectView(id){
     if(!views.has(id))return;
     for(const [name,panel] of views){panel.hidden=name!==id;const button=$('storage-tab-'+name);button.setAttribute('aria-selected',String(name===id));button.tabIndex=name===id?0:-1;}
-    contextCleanup.setVisible(id === 'delete');
-    if (id === 'reclaim' && !reclaimSnapshot) void loadReclaim();
+    contextCleanup.setVisible(id === 'cleanup');
+    if (id === 'cleanup' && !reclaimSnapshot) void loadReclaim();
     if(id==='delete')$('storage-delete').open=true;
   }
   const reviewWorkspace=mount.ownerDocument.createElement('button');reviewWorkspace.type='button';reviewWorkspace.id='storage-review-workspace-selection';reviewWorkspace.textContent='Review selected files for deletion';
@@ -131,6 +141,7 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
   selectView('usage');
   const refreshButton = $('storage-refresh'), list = $('storage-categories');
   const reclaimList = $('storage-reclaim-list'), reclaimStatus = $('storage-reclaim-status'), reclaimRefresh = $('storage-reclaim-refresh');
+  const cleanupScheduled = $('storage-cleanup-scheduled'), cleanupAutomatic = $('storage-cleanup-automatic');
   let reclaimSnapshot = null, reclaimBusy = false;
   const renderReclaim = result => {
     const buckets = (result && result.buckets) || [];
@@ -152,6 +163,33 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
       reclaimList.append(row);
     }
   };
+  const renderCleanupGroups = () => {
+    cleanupScheduled.replaceChildren();
+    const removable = (snapshot?.categories || []).filter(item => item.deletable && !item.unsafe && hasData(item) && item.id !== 'workspaceFiles');
+    if (!removable.length) cleanupScheduled.append(element('p', 'next-help storage-empty', 'There is no saved data waiting to be removed.'));
+    else for (const item of removable) {
+      const copy = describe(item), row = element('div', 'storage-usage-row'), text = element('div');
+      text.append(element('strong', '', copy.title), element('p', 'next-help', copy.removal || copy.detail));
+      row.append(text, element('span', 'storage-size', size(item.bytes)));
+      cleanupScheduled.append(row);
+    }
+    cleanupAutomatic.replaceChildren();
+    const categories = snapshot?.categories || [];
+    const temporary = categories.find(item => item.id === 'temporary');
+    const captured = categories.find(item => item.id === 'chatArtifacts');
+    const bucket = scope => (reclaimSnapshot?.buckets || []).find(item => item.scope === scope || item.id === scope);
+    const rules = [
+      { title: 'Temporary files are cleared when BLACKICE starts.', detail: snapshot?.policy?.autoClearTemporaryOnStartup === true ? 'This is on.' : 'This is off. You can turn it on in Automatic cleanup.', bytes: temporary?.bytes },
+      { title: 'Deleting a chat also removes what it captured.', detail: 'Captured output, outcome records, task notes and action records go with the chat.', bytes: captured?.bytes },
+      { title: 'A file left behind by an interrupted save is removed after six hours.', detail: 'Nothing reads these files.', bytes: bucket('staleTemporaryFiles')?.bytes },
+    ];
+    for (const rule of rules) {
+      const row = element('div', 'storage-usage-row'), text = element('div');
+      text.append(element('strong', '', rule.title), element('p', 'next-help', rule.detail));
+      row.append(text, element('span', 'storage-size', size(rule.bytes || 0)));
+      cleanupAutomatic.append(row);
+    }
+  };
   const loadReclaim = async () => {
     if (destroyed || !active) return;
     reclaimStatus.textContent = 'Measuring reclaimable space…';
@@ -160,6 +198,7 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
       if (destroyed || !active) return;
       reclaimSnapshot = result;
       renderReclaim(result);
+      renderCleanupGroups();
       reclaimStatus.textContent = result.at ? 'Measured ' + timestamp(result.at) : '';
     } catch (error) {
       if (!destroyed && active) reclaimStatus.textContent = 'Could not measure reclaimable space. ' + error.message;
@@ -184,6 +223,8 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
     }
   };
   reclaimRefresh.addEventListener('click', () => { if (!reclaimBusy) void loadReclaim(); });
+  $('storage-cleanup-choose').addEventListener('click', () => { selectView('delete'); $('storage-tab-delete').focus(); });
+  $('storage-cleanup-policy').addEventListener('click', () => { selectView('automatic'); $('storage-tab-automatic').focus(); });
   const confirm = $('storage-confirm'), schedule = $('storage-schedule'), cancel = $('storage-cancel');
   const auto = $('storage-auto'), savePolicy = $('storage-save-policy'), reviewTemporary = $('storage-review-temporary');
   let active = false, destroyed = false, busy = false, loading = false, scanFailed = false;
@@ -310,6 +351,7 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
     if (result.startupWarning) $('storage-pending').textContent += ' The last startup could not complete cleanup: ' + result.startupWarning;
     auto.checked = result.policy?.autoClearTemporaryOnStartup === true;
     $('storage-policy-feedback').textContent = '';
+    renderCleanupGroups();
     const report = result.lastCleanup;
     $('storage-report').textContent = report
       ? 'Completed ' + (timestamp(report.completedAt) || 'at an unavailable time') + ' · ' + pendingNames(report) + '. ' + size(report.bytesInspected) + ' measured before cleanup.'
