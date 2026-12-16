@@ -6,7 +6,7 @@ import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { ConversationReclaimer, liveChatIds } from '../lib/conversation-reclaim.mjs';
 import { StorageReclaimer } from '../lib/storage-reclaim.mjs';
-import { effectLedgers, effectReceiptOwners, reclaimEffectReceipts } from '../lib/operational-effect-retention.mjs';
+import { effectLedgers, effectReceiptOwners, reclaimEffectReceipts, reclaimOrphanSidecars } from '../lib/operational-effect-retention.mjs';
 import { DirectExecutionJobs } from '../lib/direct-execution-jobs.mjs';
 
 const LEDGER = 'native-effects-' + 'a'.repeat(32) + '.json.effects';
@@ -208,6 +208,76 @@ test('only settled direct action records are reclaimed', async () => {
   const left = jobs.db.prepare('SELECT id FROM jobs').all().map(row => row.id);
   assert.deepEqual(left, ['busy']);
   await jobs.close();
+});
+
+test('the execution journal of a removed chat is reclaimable', async () => {
+  const { dataDir } = await fixture();
+  await writeChat(dataDir, 'chat-gone');
+  await fs.writeFile(path.join(dataDir, 'task-state', 'chat-gone.execution.json'), '{"receipts":[]}');
+  await fs.rm(path.join(dataDir, 'conversations', 'chat-gone.json'));
+  const reclaimer = new StorageReclaimer({ dataDir });
+  const dead = await reclaimer.deadArtifacts();
+  const kinds = dead.filter(item => item.id === 'chat-gone').map(item => item.kind);
+  assert.ok(kinds.includes('taskState'), 'the execution journal is listed with the task continuity');
+  const result = await reclaimer.apply('deadChatArtifacts');
+  assert.ok(result.bytes > 0);
+  await assert.rejects(fs.stat(path.join(dataDir, 'task-state', 'chat-gone.execution.json')), { code: 'ENOENT' });
+});
+
+test('a live chat is honoured even when no conversation file is saved', async () => {
+  const { dataDir } = await fixture();
+  await fs.rm(path.join(dataDir, 'conversations'), { recursive: true, force: true });
+  const live = await liveChatIds(dataDir, fs, ['run-live']);
+  assert.equal(live.has('run-live'), true, 'the caller knew this chat was live');
+});
+
+test('a running chat keeps its artifacts even without a saved conversation', async () => {
+  const { dataDir } = await fixture();
+  await writeChat(dataDir, 'chat-running');
+  await fs.rm(path.join(dataDir, 'conversations', 'chat-running.json'));
+  const reclaimer = new StorageReclaimer({ dataDir, liveIds: ['chat-running'] });
+  const dead = await reclaimer.deadArtifacts();
+  assert.equal(dead.filter(item => item.id === 'chat-running').length, 0, 'a running chat keeps its artifacts');
+});
+
+test('a captured result nothing points at is removed by the sweep', async () => {
+  const { dataDir } = await fixture();
+  await writeChat(dataDir, 'chat-live');
+  await writeLedger(dataDir, { taskId: 'chat-live' });
+  const orphan = path.join(dataDir, 'task-state', LEDGER + '.results', 'c'.repeat(64) + '.json');
+  await fs.writeFile(orphan, '{"result":"orphaned"}');
+  const old = new Date(Date.now() - 60 * 60 * 1000);
+  await fs.utimes(orphan, old, old);
+  const reclaimer = new StorageReclaimer({ dataDir });
+  const overview = await reclaimer.overview();
+  assert.ok(overview.buckets.find(item => item.id === 'orphanSidecars'), 'the unreferenced result is listed');
+  const result = await reclaimer.apply('orphanSidecars');
+  assert.equal(result.removed, 1);
+  await assert.rejects(fs.stat(orphan), { code: 'ENOENT' });
+});
+
+test('a result that appeared during the sweep is left to a later sweep', async () => {
+  const { dataDir } = await fixture();
+  await writeChat(dataDir, 'chat-live');
+  await writeLedger(dataDir, { taskId: 'chat-live' });
+  const fresh = path.join(dataDir, 'task-state', LEDGER + '.results', 'd'.repeat(64) + '.json');
+  await fs.writeFile(fresh, '{"result":"in flight"}');
+  // The sweep began a second ago: this result appeared while it was running.
+  const result = await reclaimOrphanSidecars({ dataDir, startedAt: Date.now() - 1000 });
+  assert.equal(result.sidecars, 0, 'nothing was removed');
+  assert.equal(result.skipped, 1);
+  await fs.stat(fresh);
+});
+
+test('the reclaim of a removed chat takes the lock the operational guard publishes under', async () => {
+  const { dataDir } = await fixture();
+  await writeChat(dataDir, 'chat-gone');
+  await writeLedger(dataDir, { taskId: 'chat-gone' });
+  const keys = [];
+  const store = { enqueue: (key, operation) => { keys.push(key); return operation(); } };
+  const reclaimer = new ConversationReclaimer({ dataDir, store });
+  await reclaimer.purge(['chat-gone']);
+  assert.ok(keys.includes('native-effects-' + 'a'.repeat(32)), 'the ledger lock was taken');
 });
 
 test('an unsupported reclaim scope is refused', async () => {
