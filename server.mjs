@@ -808,7 +808,7 @@ export async function createHarnessServer(options = {}) {
       if(conversationMatch&&req.method==='GET')return await sendConversationFamily(res,conversations,conversationMatch[1]);
       if(pathname==='/api/methods'&&req.method==='GET'){
         const params=new URL(req.url,'http://'+host).searchParams;
-        if(params.get('compact')!=='true')return json(res,200,methods.snapshot());
+        if(params.get('compact')!=='true')return json(res,200,methods.snapshot({customOnly:params.get('custom')==='true'}));
         const options={};for(const key of ['query','domain','phase','output','effort','evidence','catalogRevision'])if(params.has(key))options[key]=params.get(key);
         for(const key of ['limit','offset'])if(params.has(key))options[key]=/^\d+$/.test(params.get(key))?Number(params.get(key)):NaN;
         return json(res,200,{...methods.search(options),ontology:methods.ontology()});
@@ -1183,7 +1183,7 @@ export async function createHarnessServer(options = {}) {
       }
       const attachmentMatch = pathname.match(/^\/api\/attachments\/(file_[a-zA-Z0-9_-]+)$/);
       if (attachmentMatch && req.method === 'GET') return json(res, 200, await attachments.get(attachmentMatch[1]));
-      if (pathname === '/api/inbox' && req.method === 'GET') return json(res, 200, inbox.snapshot({ cwd: new URL(req.url, `http://${host}`).searchParams.get('cwd') || undefined }));
+      if (pathname === '/api/inbox' && req.method === 'GET') { const params = new URL(req.url, `http://${host}`).searchParams; return json(res, 200, inbox.snapshot({ cwd: params.get('cwd') || undefined, includeItems: params.get('items') !== 'false' })); }
       if (pathname === '/api/inbox' && req.method === 'POST') { const value = await body(req,Infinity); attachments.validateIds(value.attachmentIds || []); return json(res, 201, await inbox.add(value)); }
       if (pathname === '/api/inbox/queue' && req.method === 'POST') { const value = await body(req,Infinity); attachments.validateIds(value.attachmentIds || []); return json(res, 201, await inbox.queue(value)); }
       if (pathname === '/api/inbox/settings' && req.method === 'POST') return json(res, 200, await inbox.configure(await body(req)));

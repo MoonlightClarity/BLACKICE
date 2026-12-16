@@ -57,7 +57,7 @@ test('paused inbox shows counts and pause reason, then resumes through POST /api
   const calls = [], notices = [];
   const api = async (route, method = 'GET', body) => {
     calls.push({ route, method, body });
-    if (route === '/api/inbox' && method === 'GET') return { status: current, settings: { paused: current.paused }, items: [] };
+    if (route.startsWith('/api/inbox') && method === 'GET') return { status: current, settings: { paused: current.paused }, items: [] };
     if (route === '/api/inbox/resume' && method === 'POST') { current = { ...current, paused: false, pauseReason: null }; return current; }
     throw Error('Unexpected fixture call ' + route + ' ' + method);
   };
@@ -91,7 +91,7 @@ test('inbox load failure is visible with retry, and a failed resume never claims
   const dom = planningDOM(t);
   let failLoad = true, failResume = true;
   const api = async (route, method = 'GET') => {
-    if (route === '/api/inbox' && method === 'GET') {
+    if (route.startsWith('/api/inbox') && method === 'GET') {
       if (failLoad) throw Error('Inbox storage is unavailable.');
       return { status: pausedStatus, settings: { paused: true }, items: [] };
     }
@@ -128,7 +128,7 @@ test('inbox status uses the existing event stream instead of polling', async t =
   const calls = [];
   const api = async (route, method = 'GET') => {
     calls.push({ route, method });
-    if (route === '/api/inbox') return { status: pausedStatus, settings: {}, items: [] };
+    if (route.startsWith('/api/inbox')) return { status: pausedStatus, settings: {}, items: [] };
     throw Error('Unexpected fixture call ' + route);
   };
   const events = { subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener); } };
@@ -161,7 +161,7 @@ test('chat workspace displays a paused inbox and resumes it through the real rou
     if (route.startsWith('/api/conversations?')) return { conversations: [], folderOrganization: { healthy: true, revision: 1, autoEnabled: false, folders: [], assignments: [] } };
     if (route === '/api/attachments') return [];
     if (route === '/api/prompts') return { templates: [] };
-    if (route === '/api/inbox' && method === 'GET') return { status: current, settings: { paused: current.paused }, items: [] };
+    if (route.startsWith('/api/inbox') && method === 'GET') return { status: current, settings: { paused: current.paused }, items: [] };
     if (route === '/api/inbox/resume' && method === 'POST') { current = { ...current, paused: false, pauseReason: null }; return current; }
     throw Error('Unexpected fixture call ' + route + ' ' + method);
   };

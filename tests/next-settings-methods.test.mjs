@@ -41,7 +41,7 @@ test('Custom methods card lists only custom methods and capabilities with expand
   const calls = [];
   const api = async (route, method = 'GET') => {
     calls.push({ route, method });
-    if (route === '/api/methods') return {
+    if (route.startsWith('/api/methods')) return {
       status: { count: 590, builtin: 589, custom: 1, customTypes: 0, healthy: true, error: null, recovered: false },
       ontology: {},
       methods: [builtin('builtin-1', 'Builtin alpha'), builtin('builtin-2', 'Builtin beta'), customMethod],
@@ -53,7 +53,7 @@ test('Custom methods card lists only custom methods and capabilities with expand
   t.after(() => panel.destroy());
   panel.enter();
   await flush();
-  assert.deepEqual(calls.map(call => call.route).sort(), ['/api/capabilities', '/api/methods']);
+  assert.deepEqual(calls.map(call => call.route).sort(), ['/api/capabilities', '/api/methods?custom=true']);
   assert.ok(calls.every(call => call.method === 'GET'));
   assert.match(dom.$('#next-custom-methods-count').textContent, /1 custom method/);
   assert.match(dom.$('#next-custom-methods-count').textContent, /589 built-in methods/);
@@ -87,7 +87,7 @@ test('Custom methods card lists only custom methods and capabilities with expand
 test('Custom methods card shows empty state with a large builtin count and no builtin DOM', async t => {
   const dom = planningDOM(t);
   const api = async route => {
-    if (route === '/api/methods') return { status: { count: 589, builtin: 589, custom: 0 }, ontology: {}, methods: [] };
+    if (route.startsWith('/api/methods')) return { status: { count: 589, builtin: 589, custom: 0 }, ontology: {}, methods: [] };
     if (route === '/api/capabilities') return { status: { count: 0, healthy: true, error: null }, capabilities: [] };
     throw Error('Unexpected route ' + route);
   };
@@ -106,7 +106,7 @@ test('Custom methods card keeps the available half when one endpoint fails', asy
   const dom = planningDOM(t);
   const notified = [];
   const api = async route => {
-    if (route === '/api/methods') throw Error('Method library is unavailable.');
+    if (route.startsWith('/api/methods')) throw Error('Method library is unavailable.');
     if (route === '/api/capabilities') return { status: { count: 1, healthy: true, error: null }, capabilities: [capability] };
     throw Error('Unexpected route ' + route);
   };
@@ -127,7 +127,7 @@ test('Custom methods card reports both endpoint failures and recovers on refresh
   let fail = true;
   const api = async route => {
     if (fail) throw Error('Library offline.');
-    if (route === '/api/methods') return { status: { count: 1, builtin: 1, custom: 0 }, ontology: {}, methods: [] };
+    if (route.startsWith('/api/methods')) return { status: { count: 1, builtin: 1, custom: 0 }, ontology: {}, methods: [] };
     if (route === '/api/capabilities') return { status: { count: 0, healthy: true, error: null }, capabilities: [] };
     throw Error('Unexpected route ' + route);
   };

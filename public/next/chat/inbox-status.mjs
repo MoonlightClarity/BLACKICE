@@ -117,7 +117,7 @@ export function createInboxStatus({ mount, before = null, api, events, notify = 
     const token = ++loadToken;
     loading = true; loadError = ''; notice = ''; resumeError = ''; paint();
     try {
-      const result = await api('/api/inbox');
+      const result = await api('/api/inbox?items=false');
       if (destroyed || token !== loadToken) return;
       const next = normalizeInboxStatus(result);
       if (!next) throw Error('Task inbox status could not be read.');

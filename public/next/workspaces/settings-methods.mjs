@@ -177,7 +177,7 @@ export function createCustomMethodsSettings({ mount, api, notify = () => {} }) {
     const summary = [];
     try {
       const [methodsResult, capabilitiesResult] = await Promise.allSettled([
-        api('/api/methods', 'GET'),
+        api('/api/methods?custom=true', 'GET'),
         api('/api/capabilities', 'GET'),
       ]);
       if (destroyed || token !== generation) return;

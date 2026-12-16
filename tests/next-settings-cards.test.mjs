@@ -22,7 +22,7 @@ test('Config registers remote access, file changes, custom methods and troublesh
     if (route === '/api/owner-recovery') return { localManagement: true, requests: [] };
     if (route === '/api/remote-access') return remote;
     if (route.startsWith('/api/file-patches?')) return { patches: [], total: 0, hasMore: false, damaged: 0, contentIntegrity: 'not-checked', diagnostics: [] };
-    if (route === '/api/methods') return { status: { count: 2, builtin: 2, custom: 0 }, ontology: {}, methods: [] };
+    if (route.startsWith('/api/methods')) return { status: { count: 2, builtin: 2, custom: 0 }, ontology: {}, methods: [] };
     if (route === '/api/capabilities') return { status: { count: 0, healthy: true, error: null }, capabilities: [] };
     if (route === '/api/diagnostics/export') return { format: 'relay-support', schemaVersion: 1 };
     throw Error('Unexpected route ' + route + ' ' + method);
@@ -45,7 +45,7 @@ test('Config registers remote access, file changes, custom methods and troublesh
   }
   assert.ok(calls.some(call => call.route === '/api/remote-access'));
   assert.ok(calls.some(call => call.route.startsWith('/api/file-patches?')));
-  assert.ok(calls.some(call => call.route === '/api/methods'));
+  assert.ok(calls.some(call => call.route.startsWith('/api/methods')));
   assert.ok(calls.some(call => call.route === '/api/capabilities'));
   assert.ok(calls.every(call => call.method === 'GET'));
 
