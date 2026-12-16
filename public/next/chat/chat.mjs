@@ -7,7 +7,7 @@ import { createConversationFolderUI, placeNewConversation } from './folders.mjs'
 import { createGroupedModelPicker } from '../core/model-picker.mjs';
 import { enableProviderForModel } from '../../provider-availability.mjs';
 import { summaries, filterSummaries, conversationRuns, rootId, lastRunId, running, planningProgressForRun, CHAT_INDEX_BATCH, CHAT_MESSAGE_BATCH, messageLimitsAfterRefresh, conversationBucket, conversationActionState, conversationManagementTarget, resolveConversationSelection, resolveConversationPurgeSelection, selectionActionSupport, selectionOlderThanDays, mergeChatRunUpdate, applyChatSkillLoadEvent, mergeChatSkillLoadReceipts, applyChatPlanningModuleEvent, mergeChatPlanningModuleReceipts, chatHeaderStatus,chatLengthTag, projectConversationGoal, displayChatRequest, messagesOfRun } from './model.mjs';
-import { submitChat, replyState, setConversationAnalysis } from './send.mjs';
+import { submitChat, replyState } from './send.mjs';
 import {createGoalControls,parseGoalCommand} from './goals.mjs';
 import { createConversationReader } from './reader-client.mjs';
 import {chatTurnMode,ordinaryChatRun} from '../../chat-turn-defaults.mjs';
@@ -102,7 +102,8 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   };
   const turnReceiptsInspector=createTurnReceiptsInspector({frame:view.shell,api,getRuns:()=>state.runs,showLauncher:false,onBack:()=>activityInspector.open()});
   const activityInspector=createActivityInspector({frame:view.shell,api,events,getRunId:()=>state.runs.at(-1)?.id||null,onTurnReceipts:()=>turnReceiptsInspector.open()});
-  const pastChatsDrafts=new Map();
+  const pastChatsDrafts=new Map(),analysisDrafts=new Map();
+  const selectedAnalysis=()=>analysisDrafts.get(root())||(state.runs.at(-1)?.analysis===true?'on':'off');
   const selectedPastChats=()=>selectedMode('pastChats',pastChatsDrafts);
   const visualMount=mount.ownerDocument.createElement('div');view.scroll.append(visualMount);
   const visuals=createVisualWorkspace({mount:visualMount,api,getConversationId:root,notify:message=>notify(message)});
@@ -186,6 +187,8 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     actionOutline.refresh(state.selected&&hasActionHistory?state.runs.at(-1)?.id:null);
     view.pastChats.value=selectedPastChats();
     view.pastChats.disabled=Boolean(busy||state.loading||bucket!=='active'||state.runs.some(running));
+    view.analysis.value=selectedAnalysis();
+    view.analysis.disabled=view.pastChats.disabled;
     view.debugTrace.value=selectedDebugTrace()?'on':'off';
     view.debugTrace.disabled=view.pastChats.disabled;
     goalControls?.update({conversationId:root(),running:state.runs.some(run=>run.status==='running'&&run.settled!==true),readonly:bucket!=='active',busy:state.pending||state.managing||state.loading});
@@ -664,14 +667,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       return;
     }
     const rawTask=String(taskOverride??view.input.value).trim();if(!rawTask)return;
-    // The analysis tool is expensive and shapes the model's reasoning, so only the user's own /analysis_on turns it on.
-    const analysisCommand=/^\/analysis_(on|off)(?:\s+|$)/i.exec(rawTask),task=analysisCommand?rawTask.slice(analysisCommand[0].length).trim():rawTask;
-    // /analysis_on lets this conversation use the tool from now on (with text after it, that text is sent too); /analysis_off takes it back.
-    if(analysisCommand&&(!task||analysisCommand[1].toLowerCase()==='off')){
-      const enabled=analysisCommand[1].toLowerCase()==='on';
-      setConversationAnalysis({api,runs:state.runs,enabled}).then(()=>{consumeInput(state.inputOwner,state.inputRevision);hint(enabled?'The model can use the analysis tool in this conversation. /analysis_off turns it off.':'Analysis tool off for this conversation.');},error=>hint(error.message||String(error)));
-      return;
-    }
+    const task=rawTask;
     if(!goal){
       let command;
       try{command=parseGoalCommand(task);}catch(error){showError(error);return;}
@@ -684,7 +680,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     const next=replyState(state.runs);
     if(running(next.run)&&!next.canSend){hint('Waiting for the agent to open or finish. Your draft is saved here.');return;}
     const submittedOwner=state.inputOwner,submittedRevision=state.inputRevision,submittedContextOwner=root();
-    state.pending=true;updateHead();hint(analysisCommand&&state.runs.length?'Analysis tool on. Earlier answers in this chat stay in context; start a new chat for a clean analysis.':'Sending your message…');
+    state.pending=true;updateHead();hint('Sending your message…');
     const previous=state.selected,current=state.runs,submittedFolder=newFolderId;
     const submittedEffort=currentEffort(),submittedTier=currentServiceTier();
     try {
@@ -695,7 +691,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       const options=active?normalizeChatOptions(selectedOptions):validateChatOptions(status||{},selectedOptions);
       const context=active?undefined:contextControls.read();
       const submittedContextRevision=contextControls.revision;
-      const result=await submitChat({api,runs:current,task,...(analysisCommand?{analysis:true}:{}),model:previous&&!submittedModel.explicit?undefined:options.model,
+      const result=await submitChat({api,runs:current,task,analysis:active?undefined:analysisDrafts.has(submittedContextOwner)?analysisDrafts.get(submittedContextOwner)==='on':(current.length?undefined:false),model:previous&&!submittedModel.explicit?undefined:options.model,
         effort:chatEffortRequest(submittedEffort,status,options.model),serviceTier:chatServiceTierRequest(submittedTier,options.serviceTier),context,goal,pastChats:active?undefined:pastChatsDrafts.get(submittedContextOwner),
         debugTrace:active?undefined:current.length?selectedDebugTrace(submittedContextOwner,current):debugTraceDrafts.get(submittedContextOwner),
         planningMode:options.planningMode,planningExecutionMode:options.planningExecutionMode,attachmentIds:[...(state.attachmentIds.get(root())||[])],
@@ -710,7 +706,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
         modelSelections.consume(submittedModel);
         effortSelections.consume(submittedEffort);
         tierSelections.consume(submittedTier);
-        pastChatsDrafts.delete(submittedContextOwner);debugTraceDrafts.delete(submittedContextOwner);
+        pastChatsDrafts.delete(submittedContextOwner);analysisDrafts.delete(submittedContextOwner);debugTraceDrafts.delete(submittedContextOwner);
         const run=result.run;
         if(context!==undefined)contextControls.commit(submittedContextOwner,context,submittedContextRevision);
         const item=previous ? {...previous,runId:run.id,latestRunId:run.id}
@@ -950,6 +946,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     state.bucket=view.bucket.value;state.list=[];state.indexLimit=CHAT_INDEX_BATCH;
       state.generation++;showNew({focus:false});void loadList();
   });
+  view.analysis.addEventListener('change',()=>{if(!view.analysis.disabled)analysisDrafts.set(root(),view.analysis.value);});
   view.pastChats.addEventListener('change',()=>{if(!view.pastChats.disabled)pastChatsDrafts.set(root(),view.pastChats.value);});
   view.debugTrace.addEventListener('change',()=>{if(!view.debugTrace.disabled)debugTraceDrafts.set(root(),view.debugTrace.value==='on');});
   view.form.addEventListener('submit',event=>{event.preventDefault();void send();});
@@ -1058,10 +1055,10 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       state.stream.length=0;
     },
     updateStatus(status) {if(status&&typeof status==='object'&&!Array.isArray(status)){runtimeStatus=status;if(root()==='new')restoreExecution('new');promptTemplates.updateStatus(status);refreshChoices(status);updateHead();}},
-    startWithDraft(text){
+    startWithDraft(text,{analysis}={}){
       // A page handed over from the Browser: a fresh chat with the message box filled in, never sent for the user.
       if(typeof text!=='string'||!text||state.pending||state.managing)return;
-      startNew(null);view.input.value=text.slice(0,20000);state.inputRevision++;resize();saveDraft();updateHead();view.input.focus();
+      startNew(null);if(analysis===true)analysisDrafts.set(root(),'on');view.input.value=text.slice(0,20000);state.inputRevision++;resize();saveDraft();updateHead();view.input.focus();
     },
     openConversationId(id){if(!id)return;const item=state.list.find(row=>rootId(row)===id||lastRunId(row)===id)||{id,runId:id,title:'Conversation'};void open(item);},
     getState() {return {active:state.active,selected:root(),runCount:state.runs.length,listing:state.list.length,selectionCount:state.selection.size,managing:state.managing};},

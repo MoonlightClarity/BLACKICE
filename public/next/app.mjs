@@ -47,8 +47,8 @@ events.subscribe(receipt=>{
 });
 function updateTabs(name){updateWorkspaceTabs(tabs,name);}
 function openWorkspaceTarget(space){
-  const {conversationId,requestId,nodeId,modelProviderId,knowledgeId,settingsSection,browserTabId,draftText}=space?.navigation||{};
-  if(draftText){space?.instance?.startWithDraft?.(draftText);return;}
+  const {conversationId,requestId,nodeId,modelProviderId,knowledgeId,settingsSection,browserTabId,draftText,analysis}=space?.navigation||{};
+  if(draftText){space?.instance?.startWithDraft?.(draftText,{analysis});return;}
   if(browserTabId){space?.instance?.openTabId?.(browserTabId);return;}
   if(settingsSection){space?.instance?.openSection?.(settingsSection);return;}
   if(knowledgeId!==undefined){space?.instance?.openSkillId?.(knowledgeId);return;}
@@ -56,14 +56,14 @@ function openWorkspaceTarget(space){
   if(requestId)space?.instance?.openRequestId?.(requestId,{nodeId});
   else if(conversationId)space?.instance?.openConversationId?.(conversationId);
 }
-async function show(name,{conversationId,requestId,nodeId,modelProviderId,knowledgeId,settingsSection,browserTabId,draftText}={}){
+async function show(name,{conversationId,requestId,nodeId,modelProviderId,knowledgeId,settingsSection,browserTabId,draftText,analysis}={}){
   // Retired scheduling links retain access to the saved records.
   if(name==='activity'||name==='tasks'||name==='cronjobs'){name='schedule-history';try{history.replaceState(null,'','#schedule-history');}catch{}}
   // Old Skills bookmarks and deep links resolve to the single Runtime editor.
   if(name==='skills'){name='runtime';try{history.replaceState(null,'','#runtime');}catch{}}
   if(!modules[name])return;
   const previous=current;const target=++revision;
-  const navigation={conversationId,requestId,nodeId,modelProviderId,knowledgeId,settingsSection,browserTabId,draftText};
+  const navigation={conversationId,requestId,nodeId,modelProviderId,knowledgeId,settingsSection,browserTabId,draftText,analysis};
   const openProviderTarget=async space=>{
     await space.loading;
     if(current!==name||target!==revision)return false;

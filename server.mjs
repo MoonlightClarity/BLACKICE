@@ -1684,13 +1684,12 @@ export async function createHarnessServer(options = {}) {
           nodeId,name:names.get(nodeId)||nodeId,status:node.status,audit:node.instructionAudit||null
         }))});
       }
-      const runMatch = pathname.match(/^\/api\/runs\/([a-zA-Z0-9_-]+)(\/(?:cancel|retry|continue|steer|compact|analysis))?$/);
+      const runMatch = pathname.match(/^\/api\/runs\/([a-zA-Z0-9_-]+)(\/(?:cancel|retry|continue|steer|compact))?$/);
       if (runMatch && req.method === 'GET' && !runMatch[2]) return json(res, 200, await conversations.get(runMatch[1]));
       if (runMatch?.[2] && req.method === 'POST') {
         const releaseGoalInput = goals.holdForUserInput(runMatch[1]);
         try {
         const value = await body(req,['/continue','/steer'].includes(runMatch[2])?Infinity:undefined);
-        if(runMatch[2]==='/analysis'){if(!engine.runs.has(runMatch[1]))engine.restoreArchivedRun(await conversations.get(runMatch[1]));return json(res,200,engine.setAnalysis(runMatch[1],value?.enabled));}
         if(runMatch[2]==='/continue'){assertExecutablePlanningMode(value.planningExecutionMode);await recoverClientRequest(value);}
         if (runMatch[2] === '/compact') {const family=await conversations.family(runMatch[1]);return json(res,200,await engine.compactRun(runMatch[1],value,{historyRuns:family.runs}));}
         if(['/continue','/retry'].includes(runMatch[2])&&!engine.runs.has(runMatch[1]))engine.restoreArchivedRun(await conversations.get(runMatch[1]));

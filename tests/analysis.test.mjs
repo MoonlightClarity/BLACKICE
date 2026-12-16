@@ -102,7 +102,7 @@ test('the model can rename a workspace and attach a file or pasted text as a cit
   assert.deepEqual(view.sources.map(source => source.name), ['memo.md', 'Web page']);
 });
 
-test('the tool exists only in chats the user started with /analysis, and the choice carries through replies', async t => {
+test('the tool exists only where the user turned the Analysis tool on, and the choice carries through replies', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'blackice-analysis-server-')), cwd = path.join(dir, 'workspace'); await mkdir(cwd);
   const calls = [];
   class Runtime extends EventEmitter {
@@ -150,20 +150,18 @@ test('the tool exists only in chats the user started with /analysis, and the cho
     lastRun = started.id;
     return calls.at(-1).dynamicTools.map(tool => tool.name);
   };
-  // An ordinary chat is not handed the tool, however analytical the question; only the user's own command does that.
+  // An ordinary chat is not handed the tool, however analytical the question; only the user's own setting does that.
   assert.equal((await run('Why did sales fall last quarter?')).includes('relay_analysis'), false);
   assert.equal((await run('Why did sales fall last quarter?', true)).includes('relay_analysis'), true);
   // Replies in that chat keep it; replies in an ordinary chat never gain it.
-  const reply = async id => { app.engine.continueRun(id, { nodeId: 'agent', message: 'And next quarter?' }); await app.engine.executions.get(id); for (let i = 0; i < 200 && app.engine.conversationBusy(app.engine.runs.get(id)); i++) await new Promise(resolve => setTimeout(resolve, 25)); return calls.at(-1).dynamicTools.map(tool => tool.name); };
+  const reply = async (id, analysis) => { app.engine.continueRun(id, { nodeId: 'agent', message: 'And next quarter?', ...(analysis === undefined ? {} : { analysis }) }); await app.engine.executions.get(id); for (let i = 0; i < 200 && app.engine.conversationBusy(app.engine.runs.get(id)); i++) await new Promise(resolve => setTimeout(resolve, 25)); lastRun = [...app.engine.runs.values()].at(-1).id; return calls.at(-1).dynamicTools.map(tool => tool.name); };
   assert.equal((await reply(lastRun)).includes('relay_analysis'), true);
   await run('Why did sales fall?');
   assert.equal((await reply(lastRun)).includes('relay_analysis'), false);
-  // The user can let an ordinary conversation use it from then on, and take it back.
-  app.engine.setAnalysis(lastRun, true);
+  // The Analysis tool toggle: on lets an ordinary conversation use it from then on; off takes it back.
+  assert.equal((await reply(lastRun, true)).includes('relay_analysis'), true);
   assert.equal((await reply(lastRun)).includes('relay_analysis'), true);
-  const latest = [...app.engine.runs.values()].at(-1).id;
-  app.engine.setAnalysis(latest, false);
-  assert.equal((await reply(latest)).includes('relay_analysis'), false);
+  assert.equal((await reply(lastRun, false)).includes('relay_analysis'), false);
 });
 
 test('finishing a method sends the model back to the outline, and untested branches are named', async t => {
