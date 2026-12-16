@@ -35,7 +35,7 @@ export function createRemoteAccessSettings({ mount, api, notify = () => {} }) {
     '<h3>Access codes</h3>',
     '<p class="next-help">Anyone with an access code and your link can sign in from a browser. A code keeps working, on any number of browsers, until you revoke it or it expires. Give each person their own code so you can revoke one without affecting the others.</p>',
     '<div class="next-row">',
-    '<label class="next-label" for="next-remote-access-code-note">Note<input class="next-field" id="next-remote-access-code-note" maxlength="80" placeholder="Optional"></label>',
+    '<label class="next-label" for="next-remote-access-code-note">Description<input class="next-field" id="next-remote-access-code-note" maxlength="80" placeholder="Who or what it is for" required></label>',
     '<label class="next-label" for="next-remote-access-code-expiry">Expires<select class="next-field" id="next-remote-access-code-expiry"><option value="">Never</option><option value="1">In 1 hour</option><option value="24">In 1 day</option><option value="168">In 7 days</option><option value="720">In 30 days</option></select></label>',
     '<button type="button" class="next-primary" id="next-remote-access-pair-browser">Create access code</button>',
     '<button type="button" id="next-remote-access-cancel-code" hidden>Cancel unused code</button>',
@@ -193,9 +193,12 @@ export function createRemoteAccessSettings({ mount, api, notify = () => {} }) {
       const label = doc.createElement('span');
       label.className = 'next-help';
       const seen = formatTime(device.lastSeenAt), expires = formatTime(device.expiresAt);
+      const source = (Array.isArray(codes) ? codes : []).find(code => code?.deviceIds?.includes(device.id)), signedIn = formatTime(device.createdAt);
       label.textContent = [
+        source ? 'code: ' + text(source.note) : null,
+        signedIn ? 'signed in ' + signedIn : null,
         text(device.label, 'Device'),
-        (Array.isArray(codes) ? codes : []).filter(code => code?.deviceIds?.includes(device.id)).map(code => 'code: ' + text(code.note))[0] || (device.kind === 'browser' ? 'one-time code (revoke it here)' : null),
+        !source && device.kind === 'browser' ? 'one-time code (revoke it here)' : null,
         text(device.kind) || null,
         Array.isArray(device.scopes) && device.scopes.length ? device.scopes.join(', ') : null,
         seen ? 'last seen ' + seen : null,
@@ -275,13 +278,14 @@ export function createRemoteAccessSettings({ mount, api, notify = () => {} }) {
   async function pair() {
     if (destroyed || !active || busy) return;
     const note = String(noteInput.value || '').trim();
+    if (!note) { setStatus('Add a description, so you can tell this code apart later.', true); noteInput.focus?.(); return; }
     busy = true;
     updateControls();
     const token = ++revision;
     clearPairing();
     setStatus('Creating an access code…');
     try {
-      const result = await api('/api/remote-access/create-code', 'POST', { ...(note ? { note } : {}), ...(expirySelect.value ? { expiresInHours: Number(expirySelect.value) } : {}) });
+      const result = await api('/api/remote-access/create-code', 'POST', { note, ...(expirySelect.value ? { expiresInHours: Number(expirySelect.value) } : {}) });
       if (destroyed || token !== revision) return;
       const url = text(result?.pairUrl);
       const code = text(result?.code);
