@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.201",
+  "version": "2.40.202",
   "publish": true,
-  "appFingerprint": "fab8258cb163aa07563c53626b08b98e3d0b3191c87fff5326f18143b452a605",
-  "sourceTestReceipt": "verification/windows-2.40.201.json",
+  "appFingerprint": "8c22e3552338f418d5751a34662f65a4bf43a3f7418cd9ce5de5c1567e6df89c",
+  "sourceTestReceipt": "verification/windows-2.40.202.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.201",
-    "reviewedAppFingerprint": "fab8258cb163aa07563c53626b08b98e3d0b3191c87fff5326f18143b452a605",
+    "reviewedVersion": "2.40.202",
+    "reviewedAppFingerprint": "8c22e3552338f418d5751a34662f65a4bf43a3f7418cd9ce5de5c1567e6df89c",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes the independently accepted development tip 15d9927a. Release 2.40.201 takes the task inbox strip out of the chat composer, gives the prompt templates the application own control and card styling, removes the redundant agent pairing code from Remote access, and tells the agent to read an emailed verification code from the mailbox itself instead of handing it back to the user."
+    "note": "The candidate includes the independently accepted development tip 15d9927a and the clean canonical checkout head b036b961. Release 2.40.202 adds reusable remote access codes with notes, expiry and per-code revoke, keeps loaded skills through context compaction, delivers SOUL.md as the system prompt, and applies a model's own context settings when switching models in Chat."
   }
 }
