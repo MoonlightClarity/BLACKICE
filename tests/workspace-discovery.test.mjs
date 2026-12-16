@@ -123,4 +123,7 @@ test('an exported attachment copy found in the working folder says what it is',a
  const found=parsed(await createWorkspaceToolHandler({cwd})(find({query:'attachment',roots:[cwd],limit:10})));
  assert.match(found.matches.find(x=>x.path===exported).provenance,/exported from a chat attachment, possibly in another conversation/);
  assert.equal(found.matches.find(x=>x.path===plain).provenance,undefined);
+ await mkdir(path.join(cwd,'blackice-attachment-1a2b3c4d-Zq9'),{recursive:true});await writeFile(path.join(cwd,'blackice-attachment-1a2b3c4d-Zq9','attachment.txt'),'Another.');
+ const named=parsed(await createWorkspaceToolHandler({cwd})(find({query:'attachment',roots:[cwd],limit:10})));
+ assert.match(named.matches.find(x=>x.path.includes('1a2b3c4d')).provenance,/by conversation 1a2b3c4d/);
 });
