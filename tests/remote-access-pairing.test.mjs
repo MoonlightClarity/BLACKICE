@@ -81,3 +81,44 @@ test('agent grants expire and revoke-all cancels outstanding browser or agent co
   await assert.rejects(sessions.pairAgent(cancelled.code), { code: 'REMOTE_PAIRING_INVALID' });
   assert.equal(sessions.status().pairing.active, false);
 });
+
+test('a cancelled code cannot be redeemed and existing devices stay paired', async t => {
+  const { sessions } = await fixture(t);
+  const kept = await sessions.pair(sessions.issuePairing().code, 'Kept');
+  const cancelled = sessions.issuePairing();
+  sessions.cancelPairing();
+  await assert.rejects(sessions.pair(cancelled.code, 'Late'), { code: 'REMOTE_PAIRING_INVALID' });
+  assert.equal(sessions.status().pairing.active, false);
+  assert.ok(sessions.authenticate(kept.token));
+});
+
+test('an access code signs in many browsers and revoking it ends only its own sessions', async t => {
+  const { sessions, dataDir } = await fixture(t);
+  const sam = await sessions.createCode({ note: 'Sam' }), phone = await sessions.createCode({ note: 'Phone' });
+  const first = await sessions.pair(sam.code, 'One'), second = await sessions.pair(sam.code, 'Two'), mine = await sessions.pair(phone.code, 'Mine');
+  await assert.rejects(sessions.pairAgent(sam.code, 'Agent'), { code: 'REMOTE_PAIRING_INVALID' });
+  assert.ok(!(await fs.readFile(path.join(dataDir, 'remote-access-codes.json'), 'utf8')).includes(sam.code.replace(/-/g, '')));
+  const restarted = await new RemoteSessionStore({ dataDir }).init(); t.after(() => restarted.close());
+  const revoked = []; restarted.on('revoked', ids => revoked.push(...ids));
+  await restarted.revokeCode(sam.id);
+  assert.deepEqual(revoked.sort(), [first.device.id, second.device.id].sort());
+  assert.equal(restarted.authenticate(first.token), null);
+  assert.ok(restarted.authenticate(mine.token));
+  await assert.rejects(restarted.pair(sam.code, 'Again'), { code: 'REMOTE_PAIRING_INVALID' });
+  await restarted.revokeAll();
+  assert.deepEqual(restarted.status().codes, []);
+});
+
+test('an optional expiry ends the code and the sessions it opened, and no other code', async t => {
+  let now = Date.now(); const { sessions } = await fixture(t, { now: () => now });
+  const short = await sessions.createCode({ note: 'Guest', expiresInHours: 1 }), lasting = await sessions.createCode({ note: 'Mine' });
+  const guest = await sessions.pair(short.code, 'Guest');
+  assert.equal(guest.device.expiresAt, short.expiresAt);
+  now += 3600001;
+  assert.equal(sessions.authenticate(guest.token), null);
+  await assert.rejects(sessions.pair(short.code, 'Late'), { code: 'REMOTE_PAIRING_INVALID' });
+  assert.deepEqual(sessions.status().codes.map(code => code.note), ['Mine']);
+  assert.ok((await sessions.pair(lasting.code, 'Still')).token);
+  await assert.rejects(sessions.createCode({ note: 'Bad', expiresInHours: 0 }), { code: 'REMOTE_CODE_EXPIRY' });
+});
+

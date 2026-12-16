@@ -115,7 +115,7 @@ test('disable and revoke all also disables the ChatGPT connector', async t => {
 
 test('unpaired requests only receive a pairing page and never the local session', async t => {
   const { request, requests, localCookie } = await fixture(t);
-  const root = await request('/'); assert.equal(root.status, 200); assert.match(root.text, /Pair this device/); assert.equal(root.headers['set-cookie'], undefined); assert.ok(!root.text.includes(localCookie));
+  const root = await request('/'); assert.equal(root.status, 200); assert.match(root.text, /Sign in to BLACKICE/); assert.equal(root.headers['set-cookie'], undefined); assert.ok(!root.text.includes(localCookie));
   assert.equal((await request('/api/status')).status, 401); assert.equal(requests.length, 0);
   const crossSiteNavigation = await request('/', { headers: { 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate' } }); assert.equal(crossSiteNavigation.status, 200);
 });
@@ -141,7 +141,7 @@ test('exact Host and Origin rules reject cross-site writes and ambiguous paths',
 
 test('a paired browser can configure server-side providers but cannot manage host-only access or shutdown', async t => {
   const { request, browser, manager } = await fixture(t), paired = await browser(), headers = { Cookie: paired.cookie, Origin: manager.status().url };
-  for (const route of ['/api/remote-access/create-agent', '/api/remote-access/revoke', '/api/remote-access/enable', '/api/remote-access/disable', '/api/shutdown', '/api/profile/restore', '/api/maintenance', '/api/desktop/background', '/api/desktop/show', '/api/browser/chrome/connect', '/api/browser/neo/import', '/api/email/config', '/api/email/oauth/begin', '/api/email/oauth/cancel', '/api/email/oauth/disconnect']) assert.equal((await request(route, { method: 'POST', headers, body: {} })).status, 403, route);
+  for (const route of ['/api/remote-access/create-agent', '/api/remote-access/revoke', '/api/remote-access/cancel-code', '/api/remote-access/enable', '/api/remote-access/disable', '/api/shutdown', '/api/profile/restore', '/api/maintenance', '/api/desktop/background', '/api/desktop/show', '/api/browser/chrome/connect', '/api/browser/neo/import', '/api/email/config', '/api/email/oauth/begin', '/api/email/oauth/cancel', '/api/email/oauth/disconnect']) assert.equal((await request(route, { method: 'POST', headers, body: {} })).status, 403, route);
   for (const route of ['/api/providers', '/api/connections', '/api/email/action', '/api/email/drafts', '/api/runs', '/api/planning/plans']) assert.equal((await request(route, { method: 'POST', headers, body: {} })).status, 200, route);
   for (const route of ['/api/email/config', '/api/email/oauth/config']) assert.equal((await request(route, { method: 'PUT', headers, body: {} })).status, 403, route);
   for (const route of ['/api/email', '/api/email/oauth/status']) assert.equal((await request(route, { headers })).status, 200, route);

@@ -77,7 +77,7 @@ test('Remote access card shows state and drives enable, disable and revoke', asy
   const revoke = calls.find(call => call.route === '/api/remote-access/revoke');
   assert.equal(revoke.method, 'POST');
   assert.deepEqual(revoke.body, { id: 'device-1' });
-  assert.match(dom.$('#next-remote-access-devices').textContent, /No paired devices/);
+  assert.match(dom.$('#next-remote-access-devices').textContent, /Nothing is signed in/);
   assert.ok(calls.filter(call => call.method !== 'GET').every(call => call.method === 'POST'));
 });
 
@@ -197,8 +197,8 @@ test('Remote access card pairs a browser and shows the returned code and link', 
   const api = async (route, method = 'GET', body) => {
     calls.push({ route, method, body });
     if (route === '/api/remote-access' && method === 'GET') return status;
-    if (route === '/api/remote-access/pair' && method === 'POST') {
-      if (body.kind === 'browser') return {
+    if (route === '/api/remote-access/create-code' && method === 'POST') {
+      return {
         code: 'AAAA-BBBB-CCCC-DDDD',
         kind: 'browser',
         scopes: ['read', 'write'],
@@ -217,27 +217,28 @@ test('Remote access card pairs a browser and shows the returned code and link', 
   assert.equal(dom.$('#next-remote-access-pairing').hidden, true);
   const getsBefore = calls.filter(call => call.route === '/api/remote-access' && call.method === 'GET').length;
 
+  dom.$('#next-remote-access-code-note').value = 'Sam';
   await dom.click('#next-remote-access-pair-browser');
   await flush();
-  const browserPair = calls.find(call => call.route === '/api/remote-access/pair' && call.body?.kind === 'browser');
+  const browserPair = calls.find(call => call.route === '/api/remote-access/create-code');
   assert.equal(browserPair.method, 'POST');
   assert.equal(dom.$('#next-remote-access-pairing').hidden, false);
   assert.match(dom.$('#next-remote-access-pairing-instructions').textContent, /other device/i);
-  assert.match(dom.$('#next-remote-access-pairing-instructions').textContent, /pairing link/i);
+  assert.match(dom.$('#next-remote-access-pairing-instructions').textContent, /sign-in link/i);
   assert.equal(dom.$('#next-remote-access-pairing-url').value, 'https://host.tailnet.ts.net/#code=AAAA-BBBB-CCCC-DDDD');
   assert.equal(dom.$('#next-remote-access-pairing-code').value, 'AAAA-BBBB-CCCC-DDDD');
-  assert.match(dom.$('#next-remote-access-pairing-expiry').textContent, /works once/i);
-  assert.match(dom.$('#next-remote-access-pairing-expiry').textContent, /five minutes/i);
+  assert.match(dom.$('#next-remote-access-pairing-expiry').textContent, /until you revoke it/i);
+  assert.match(dom.$('#next-remote-access-pairing-expiry').textContent, /not shown again/i);
   assert.equal(dom.$('#next-remote-access-pairing-copy').disabled, false);
-  assert.match(dom.$('#next-remote-access-status').textContent, /Pairing code created/);
+  assert.match(dom.$('#next-remote-access-status').textContent, /Access code created/);
   assert.doesNotMatch(dom.$('#next-remote-access-status').textContent, /paired/i);
   assert.equal(calls.filter(call => call.route === '/api/remote-access' && call.method === 'GET').length, getsBefore + 1);
 
   // An agent creates its own pairing code while it connects, so the card only
   // offers the browser code that no other flow can create.
   assert.equal(dom.$('#next-remote-access-pair-agent'), null);
-  const pairCalls = calls.filter(call => call.route === '/api/remote-access/pair');
-  assert.deepEqual(pairCalls.map(call => call.body), [{ kind: 'browser' }]);
+  const pairCalls = calls.filter(call => call.route === '/api/remote-access/create-code');
+  assert.deepEqual(pairCalls.map(call => call.body), [{ note: 'Sam' }]);
   assert.ok(pairCalls.every(call => call.method === 'POST'));
   assert.match(dom.$('#next-remote-access-pairing-instructions').textContent, /other device/i);
 });
@@ -248,7 +249,7 @@ test('Remote access card reports a pairing failure with the server message and c
   let fail = false;
   const api = async (route, method = 'GET', body) => {
     if (route === '/api/remote-access' && method === 'GET') return baseStatus();
-    if (route === '/api/remote-access/pair' && method === 'POST') {
+    if (route === '/api/remote-access/create-code' && method === 'POST') {
       if (fail) throw Error('Enable remote access before pairing a browser or creating an agent credential.');
       return {
         code: 'AAAA-BBBB-CCCC-DDDD',
@@ -265,11 +266,13 @@ test('Remote access card reports a pairing failure with the server message and c
   t.after(() => panel.destroy());
   panel.enter();
   await flush();
+  dom.$('#next-remote-access-code-note').value = 'Sam';
   await dom.click('#next-remote-access-pair-browser');
   await flush();
   assert.equal(dom.$('#next-remote-access-pairing').hidden, false);
 
   fail = true;
+  dom.$('#next-remote-access-code-note').value = 'Sam';
   await dom.click('#next-remote-access-pair-browser');
   await flush();
   assert.equal(dom.$('#next-remote-access-pairing').hidden, true);
@@ -280,4 +283,49 @@ test('Remote access card reports a pairing failure with the server message and c
   assert.equal(notified.at(-1).error, true);
   assert.match(notified.at(-1).message, /Enable remote access before pairing/);
   assert.doesNotMatch(dom.$('#next-remote-access-devices').textContent, /AAAA-BBBB-CCCC-DDDD/);
+});
+
+test('an unused pairing code can be cancelled without revoking paired devices', async t => {
+  const dom = planningDOM(t);
+  const calls = [];
+  let active = true;
+  const status = () => ({ ...baseStatus(), pairing: { active } });
+  const api = async (route, method = 'GET', body) => {
+    calls.push({ route, method, body });
+    if (route === '/api/remote-access/cancel-code') active = false;
+    return status();
+  };
+  const panel = createRemoteAccessSettings({ mount: dom.mount, api });
+  t.after(() => panel.destroy());
+  panel.enter();
+  await flush();
+  assert.equal(dom.$('#next-remote-access-cancel-code').hidden, false);
+  await dom.click('#next-remote-access-cancel-code');
+  await flush();
+  assert.deepEqual(calls.filter(call => call.method === 'POST'), [{ route: '/api/remote-access/cancel-code', method: 'POST', body: {} }]);
+  assert.equal(dom.$('#next-remote-access-cancel-code').hidden, true);
+  assert.match(dom.$('#next-remote-access-devices').textContent, /Work laptop/);
+});
+
+test('each access code is listed with its note and can be revoked on its own', async t => {
+  const dom = planningDOM(t);
+  const calls = [];
+  let codes = [{ id: 'code-1', note: 'Sam', createdAt: '2026-12-16T10:00:00.000Z', lastUsedAt: null, deviceIds: ['device-1'] },
+    { id: 'code-2', note: 'Phone', createdAt: '2026-12-16T11:00:00.000Z', lastUsedAt: null, deviceIds: [] }];
+  const api = async (route, method = 'GET', body) => {
+    calls.push({ route, method, body });
+    if (route === '/api/remote-access/revoke-code') codes = codes.filter(code => code.id !== body.id);
+    return { ...baseStatus(), codes };
+  };
+  const panel = createRemoteAccessSettings({ mount: dom.mount, api });
+  t.after(() => panel.destroy());
+  panel.enter();
+  await flush();
+  assert.match(dom.$('#next-remote-access-codes').textContent, /Sam.*1 browser signed in.*Phone.*0 browsers signed in/s);
+  assert.match(dom.$('#next-remote-access-devices').textContent, /code: Sam/);
+  await dom.click(dom.$('#next-remote-access-codes button'));
+  await flush();
+  assert.deepEqual(calls.filter(call => call.method === 'POST'), [{ route: '/api/remote-access/revoke-code', method: 'POST', body: { id: 'code-1' } }]);
+  assert.doesNotMatch(dom.$('#next-remote-access-codes').textContent, /Sam/);
+  assert.match(dom.$('#next-remote-access-codes').textContent, /Phone/);
 });

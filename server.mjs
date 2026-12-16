@@ -1007,15 +1007,15 @@ export async function createHarnessServer(options = {}) {
         return json(res,200,{localManagement:true,nativeConfirmationAvailable:ownerRecovery.enabled,requests:ownerRecovery.list()});
       }
       if (pathname === '/api/remote-access' && req.method === 'GET') return json(res, 200, { ...(remoteAccess?.status() || { available: false, enabled: false }), client: 'local', localManagement: req.headers['x-blackice-remote'] !== '1' });
-      const remoteAction = pathname.match(/^\/api\/remote-access\/(refresh|enable|disable|pair|revoke|create-agent)$/);
+      const remoteAction = pathname.match(/^\/api\/remote-access\/(refresh|enable|disable|pair|cancel-code|create-code|revoke-code|revoke|create-agent)$/);
       if (remoteAction && req.method === 'POST') {
         if (req.headers['x-blackice-remote'] === '1') return json(res, 403, { error: 'Manage remote access from BLACKICE on this computer.' });
         if (!remoteAccess) return json(res, 503, { error: 'Remote access is unavailable in this runtime.' });
         const value = await body(req, 4096), action = remoteAction[1];
-        const keys = action === 'enable' ? ['mode', 'confirmPublic', 'httpsPort'] : action === 'create-agent' ? ['label', 'scopes'] : action === 'pair' ? ['kind', 'scopes'] : action === 'revoke' ? ['id'] : [];
-        if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !keys.includes(key)) || action === 'enable' && value.httpsPort !== undefined && ![443, 8443, 10000].includes(value.httpsPort) || action === 'revoke' && (typeof value.id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(value.id))) return json(res, 400, { error: 'Use the fields shown in the remote-access action.' });
-        const method = action === 'create-agent' ? 'createAgent' : action;
-        const pending = Promise.resolve().then(() => remoteAccess[method](...(action === 'revoke' ? [value.id] : ['enable', 'create-agent', 'pair'].includes(action) ? [value] : [])));
+        const keys = action === 'enable' ? ['mode', 'confirmPublic', 'httpsPort'] : action === 'create-agent' ? ['label', 'scopes'] : action === 'pair' ? ['kind', 'scopes'] : ['revoke', 'revoke-code'].includes(action) ? ['id'] : action === 'create-code' ? ['note', 'expiresInHours'] : [];
+        if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !keys.includes(key)) || action === 'enable' && value.httpsPort !== undefined && ![443, 8443, 10000].includes(value.httpsPort) || ['revoke', 'revoke-code'].includes(action) && (typeof value.id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(value.id))) return json(res, 400, { error: 'Use the fields shown in the remote-access action.' });
+        const method = { 'create-agent': 'createAgent', 'cancel-code': 'cancelCode', 'create-code': 'createCode', 'revoke-code': 'revokeCode' }[action] || action;
+        const pending = Promise.resolve().then(() => remoteAccess[method](...(['revoke', 'revoke-code'].includes(action) ? [value.id] : ['enable', 'create-agent', 'pair', 'create-code'].includes(action) ? [value] : [])));
         fileMutations.add(pending);
         try { return json(res, 200, await pending); }
         finally { fileMutations.delete(pending); }
