@@ -333,15 +333,17 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     const anchors = (item.grounds || []).map(ground => el('div', { className: 'next-analysis-anchor' },
       el('strong', { textContent: `${ground.source} p.${ground.page}` }), el('span', { textContent: '“' + ground.quote + '”' }),
       small('×', 'Remove anchor', () => op({ op: 'unground', address: item.address, source: ground.source, page: ground.page }))));
-    const sources = view.sources.map(source => [source.source, source.source + ' ' + source.name.slice(0, 30)]);
+    const sources = view.sources.map(source => [source.source, source.source + ' ' + source.name.slice(0, 60)]);
     const parts = [
       el('div', { className: 'next-analysis-facets' }, roles, confidence), tags,
       el('h4', { textContent: 'Links' }), list, el('div', { className: 'next-analysis-linkadd' }, relation, target),
       el('h4', { textContent: 'Anchors' }), ...anchors];
     if (sources.length) {
       const source = choose(sources, sources[0][0], 'Source'), page = el('input', { type: 'number', min: 1, value: 1, ariaLabel: 'Page' });
+      const sourceName = el('small', { className: 'next-analysis-sourcename' });
+      const showWhole = () => { const full = view.sources.find(entry => entry.source === source.value); source.title = sourceName.textContent = full ? full.name : ''; }; showWhole(); source.addEventListener('change', showWhole);
       const quote = el('textarea', { rows: 2, placeholder: 'Exact words from the source page', ariaLabel: 'Quote' });
-      parts.push(el('div', { className: 'next-analysis-linkadd' }, source, page), quote,
+      parts.push(el('div', { className: 'next-analysis-linkadd next-analysis-sourceadd' }, source, page), sourceName, quote,
         button('Anchor quote', { onclick: () => quote.value.trim() && op({ op: 'ground', address: item.address, source: source.value, page: Number(page.value), quote: quote.value }) }));
     }
     return parts;

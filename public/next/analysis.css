@@ -142,5 +142,11 @@
 .next-analysis-run{background:#ffffff08}
 .next-analysis-result{border-radius:6px}
 .next-analysis-result:hover{background:#ffffff0d}
+.next-analysis-linkadd{flex-wrap:wrap}
+.next-analysis-linkadd>select{text-overflow:ellipsis;overflow:hidden}
+.next-analysis-linkadd:not(.next-analysis-sourceadd)>select:first-child{flex:0 0 38%}
+.next-analysis-sourceadd>select{flex:1 1 100%}
+.next-analysis-sourceadd>input{flex:0 0 5.5em}
+.next-analysis-sourcename{font-size:11px;line-height:1.35;opacity:.65;overflow-wrap:anywhere;margin-top:-6px}
 .next-analysis-item .next-analysis-note{max-height:150px}
 @media (prefers-reduced-motion:reduce){.next-analysis *{transition:none!important;transform:none!important}}
