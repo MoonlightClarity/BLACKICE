@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.200",
+  "version": "2.40.201",
   "publish": true,
-  "appFingerprint": "237676716826b40fb9547dec04ffd53c39626e2e90ae86f5e7de5d830402c7a2",
-  "sourceTestReceipt": "verification/windows-2.40.200.json",
+  "appFingerprint": "fab8258cb163aa07563c53626b08b98e3d0b3191c87fff5326f18143b452a605",
+  "sourceTestReceipt": "verification/windows-2.40.201.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.200",
-    "reviewedAppFingerprint": "237676716826b40fb9547dec04ffd53c39626e2e90ae86f5e7de5d830402c7a2",
+    "reviewedVersion": "2.40.201",
+    "reviewedAppFingerprint": "fab8258cb163aa07563c53626b08b98e3d0b3191c87fff5326f18143b452a605",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes the independently accepted development tip 15d9927a. Release 2.40.200 makes the new surfaces usable: file changes can be searched, paged and undone only while that is safe, Storage shows the whole cleanup picture, Remote access says plainly whether it works and how to pair a device, prompt templates separate creating a template from browsing and inserting one, and the read-only Methods card is gone because the Runtime tab already owns methods."
+    "note": "The candidate includes the independently accepted development tip 15d9927a. Release 2.40.201 takes the task inbox strip out of the chat composer, gives the prompt templates the application own control and card styling, removes the redundant agent pairing code from Remote access, and tells the agent to read an emailed verification code from the mailbox itself instead of handing it back to the user."
   }
 }
