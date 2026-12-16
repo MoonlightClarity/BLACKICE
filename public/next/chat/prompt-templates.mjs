@@ -1,5 +1,7 @@
 /** Saved prompt templates in the composer. Loading reads GET /api/prompts;
- * detail reads GET /api/prompts/:id. Inserting edits only the draft; nothing sends.
+ * detail reads GET /api/prompts/:id. Saving posts POST /api/prompts/save and
+ * deleting posts POST /api/prompts/:id/delete. Inserting edits only the draft;
+ * nothing sends.
  */
 
 export function promptPreviewText(template) {
@@ -12,6 +14,14 @@ export function promptPreviewText(template) {
     return [heading, content].filter(Boolean).join('\n\n');
   }).filter(Boolean).join('\n\n');
 }
+
+// A saved template keeps the message text it was written from, so the picker
+// can offer the user's own wording next to the built-in outlines.
+const templateFromText = (title, text) => ({
+  title: String(title || '').trim(),
+  description: 'Saved from a chat message.',
+  sections: [{ id: 'body', title: '', content: String(text || ''), level: 0 }],
+});
 
 export function createPromptTemplates({ mount, api, onInsert = () => {}, notify = () => {} } = {}) {
   if (!mount || typeof mount.querySelector !== 'function') throw Error('Prompt templates need a composer mount.');
@@ -38,22 +48,46 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
   panel.setAttribute('aria-label', 'Prompt template picker');
   const list = doc.createElement('div'); list.id = 'next-chat-prompt-list'; list.className = 'next-stack';
   const preview = doc.createElement('div'); preview.id = 'next-chat-prompt-preview'; preview.className = 'next-stack';
-  panel.append(list, preview);
-  section.append(row, panel);
+  const saveRow = doc.createElement('div'); saveRow.id = 'next-chat-prompt-save-row'; saveRow.className = 'next-row';
+  const saveButton = doc.createElement('button');
+  saveButton.type = 'button'; saveButton.id = 'next-chat-prompt-save'; saveButton.textContent = 'Save this message as a template';
+  saveButton.disabled = true;
+  const saveForm = doc.createElement('div'); saveForm.id = 'next-chat-prompt-save-form'; saveForm.className = 'next-row'; saveForm.hidden = true;
+  const saveTitle = doc.createElement('input');
+  saveTitle.type = 'text'; saveTitle.id = 'next-chat-prompt-save-title'; saveTitle.className = 'next-field';
+  saveTitle.placeholder = 'Template name'; saveTitle.maxLength = 120;
+  const saveConfirm = doc.createElement('button');
+  saveConfirm.type = 'button'; saveConfirm.id = 'next-chat-prompt-save-confirm'; saveConfirm.className = 'next-primary';
+  saveConfirm.textContent = 'Save template';
+  const saveCancel = doc.createElement('button');
+  saveCancel.type = 'button'; saveCancel.id = 'next-chat-prompt-save-cancel'; saveCancel.textContent = 'Cancel';
+  saveForm.append(saveTitle, saveConfirm, saveCancel);
+  panel.append(list, preview, saveRow, saveForm);
+  saveRow.append(saveButton);
+  section.append(row);
+  // The picker opens above the message box. It stays inside the composer box
+  // and out of the layout flow, so it can never resize the message box or push
+  // it out of the viewport; the box only stops clipping while it is open.
   const options = mount.querySelector('.next-chat-options');
   if (options && options.parentElement === mount) mount.insertBefore(section, options);
   else mount.append(section);
+  mount.append(panel);
 
   let active = false, destroyed = false, loading = false, reloadQueued = false;
   let templates = null, loadError = '', open = false, notice = '';
   let selectedId = null, detail = null, detailLoading = false, detailError = '', busy = false;
-  let detailToken = 0;
+  let detailToken = 0, saving = false, savingRequest = false;
   const details = new Map();
+
+  const composerText = () => {
+    const field = mount.querySelector('#next-chat-input') || mount.querySelector('textarea');
+    return typeof field?.value === 'string' ? field.value : '';
+  };
 
   function paint() {
     if (destroyed) return;
     const hasTemplates = Array.isArray(templates) && templates.length > 0;
-    toggle.disabled = loading || busy || Boolean(loadError) || !hasTemplates;
+    toggle.disabled = loading || busy || savingRequest || Boolean(loadError) || !hasTemplates;
     toggle.setAttribute('aria-expanded', String(open && hasTemplates));
     toggle.textContent = hasTemplates ? 'Prompt templates (' + templates.length + ')' : 'Prompt templates';
     retry.hidden = !loadError;
@@ -66,8 +100,15 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
     else statusNode.textContent = '';
 
     panel.hidden = !(open && hasTemplates && !loadError);
+    mount.classList.toggle('next-chat-picker-open', !panel.hidden);
     list.replaceChildren();
     preview.replaceChildren();
+    const draft = composerText();
+    saveButton.disabled = busy || savingRequest || !draft.trim();
+    saveButton.title = draft.trim() ? 'Save the message box text as your own template.' : 'Type a message first, then save it as a template.';
+    saveForm.hidden = !saving;
+    saveButton.hidden = saving;
+    if (!panel.hidden && saving) saveTitle.focus();
     if (panel.hidden) return;
 
     for (const template of templates) {
@@ -76,9 +117,9 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
       button.id = 'next-chat-prompt-template-' + template.id;
       button.setAttribute('data-template-id', template.id);
       button.setAttribute('aria-pressed', String(selectedId === template.id));
-      button.disabled = busy || detailLoading;
+      button.disabled = busy || detailLoading || saving || savingRequest;
       const title = doc.createElement('strong');
-      title.textContent = template.title + (template.builtin ? ' · Built-in' : '');
+      title.textContent = template.title + (template.builtin ? ' · Built-in' : ' · Yours');
       button.append(title);
       if (template.description) {
         const description = doc.createElement('span');
@@ -137,12 +178,23 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
     pre.id = 'next-chat-prompt-text'; pre.className = 'next-help';
     pre.textContent = text;
     preview.append(pre);
+    const actions = doc.createElement('div'); actions.className = 'next-row';
     const insert = doc.createElement('button');
     insert.type = 'button'; insert.id = 'next-chat-prompt-insert'; insert.className = 'next-primary';
     insert.textContent = busy ? 'Inserting…' : 'Insert into message';
     insert.disabled = busy || !text.trim();
     insert.addEventListener('click', () => void insertTemplate());
-    preview.append(insert);
+    actions.append(insert);
+    // Built-in outlines are read-only; only the user's own template can be removed.
+    if (summary && summary.builtin !== true) {
+      const remove = doc.createElement('button');
+      remove.type = 'button'; remove.id = 'next-chat-prompt-delete';
+      remove.textContent = 'Delete this template';
+      remove.disabled = busy || savingRequest;
+      remove.addEventListener('click', () => void deleteTemplate(summary));
+      actions.append(remove);
+    }
+    preview.append(actions);
   }
 
   async function load() {
@@ -173,7 +225,7 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
   }
 
   async function choose(template) {
-    if (destroyed || busy || detailLoading || !template?.id) return;
+    if (destroyed || busy || detailLoading || saving || !template?.id) return;
     selectedId = template.id; notice = ''; detailError = '';
     const token = ++detailToken;
     const cached = details.get(template.id);
@@ -212,6 +264,46 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
     }
   }
 
+  async function saveTemplate() {
+    if (destroyed || savingRequest || busy) return;
+    const text = composerText();
+    const title = String(saveTitle.value || '').trim();
+    if (!text.trim()) { notice = 'Type a message before saving it as a template.'; paint(); return; }
+    if (!title) { notice = 'Give the template a name before saving it.'; paint(); saveTitle.focus(); return; }
+    savingRequest = true; notice = ''; paint();
+    try {
+      const result = await api('/api/prompts/save', 'POST', { template: templateFromText(title, text) });
+      if (destroyed) return;
+      const saved = result?.template;
+      notice = saved?.title ? 'Saved "' + saved.title + '" to your templates.' : 'Template saved.';
+      savingRequest = false; saving = false; saveTitle.value = '';
+      details.clear();
+      await load();
+      if (!destroyed) { notice = 'Saved "' + (saved?.title || title) + '" to your templates.'; paint(); }
+    } catch (error) {
+      if (!destroyed) { savingRequest = false; saving = false; notice = 'The template could not be saved: ' + String(error?.message || error); paint(); }
+    }
+  }
+
+  async function deleteTemplate(summary) {
+    if (destroyed || busy || savingRequest || !summary?.id || summary.builtin === true) return;
+    busy = true; paint();
+    try {
+      const body = Number.isFinite(summary.revision) ? { expectedRevision: summary.revision } : {};
+      await api('/api/prompts/' + encodeURIComponent(summary.id) + '/delete', 'POST', body);
+      if (destroyed) return;
+      selectedId = null; detail = null; detailError = '';
+      details.clear();
+      notice = 'Template deleted. Restore it from the prompt history if you want it back.';
+      await load();
+      if (!destroyed) { notice = 'Template deleted. Restore it from the prompt history if you want it back.'; paint(); }
+    } catch (error) {
+      if (!destroyed) { notice = 'The template could not be deleted: ' + String(error?.message || error); paint(); }
+    } finally {
+      if (!destroyed) { busy = false; paint(); }
+    }
+  }
+
   toggle.addEventListener('click', () => {
     if (destroyed || toggle.disabled) return;
     open = !open; notice = '';
@@ -222,6 +314,10 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
     paint();
   });
   retry.addEventListener('click', () => void load());
+  saveButton.addEventListener('click', () => { if (destroyed || saving) return; saving = true; notice = ''; paint(); });
+  saveCancel.addEventListener('click', () => { if (destroyed) return; saving = false; saveTitle.value = ''; paint(); });
+  saveConfirm.addEventListener('click', () => void saveTemplate());
+  saveTitle.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); void saveTemplate(); } });
 
   return {
     enter() {
@@ -232,7 +328,8 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
     leave() {
       active = false; detailToken++;
       open = false; selectedId = null; detail = null; detailError = ''; detailLoading = false;
-      busy = false; loading = false; reloadQueued = false; notice = '';
+      busy = false; loading = false; reloadQueued = false; notice = ''; saving = false; savingRequest = false;
+      saveTitle.value = '';
       paint();
     },
     updateStatus() {},
@@ -246,6 +343,7 @@ export function createPromptTemplates({ mount, api, onInsert = () => {}, notify 
     destroy() {
       this.leave(); destroyed = true;
       section.remove();
+      panel.remove();
     },
   };
 }

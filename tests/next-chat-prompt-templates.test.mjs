@@ -24,6 +24,21 @@ function chatDOM(t) {
   return dom;
 }
 
+// The picker opens above the composer, outside the message box form, so the
+// tests look it up from the document rather than from the composer mount.
+const find = (dom, selector) => dom.document.querySelector(selector);
+const click = async (dom, selector) => {
+  const target = find(dom, selector);
+  if (!target) throw new Error('Missing test control: ' + selector);
+  return target.dispatch('click', {}, true);
+};
+const setValue = async (dom, selector, value) => {
+  const target = find(dom, selector);
+  if (!target) throw new Error('Missing test control: ' + selector);
+  target.value = value;
+  await target.dispatch('input', {}, true);
+  return target;
+};
 
 const outline = {
   id: 'builtin_task', title: 'Clear task', description: 'A goal, useful context and a clear result.',
@@ -56,22 +71,22 @@ test('composer prompt picker loads saved templates, shows preview text, and inse
   const ui = createPromptTemplates({ mount: dom.mount, api, onInsert: text => { insertions.push(text); input.value = text; } });
   t.after(() => ui.destroy());
   ui.enter();
-  await until(() => !dom.$('#next-chat-prompt-toggle').disabled);
-  assert.equal(dom.$('#next-chat-prompt-toggle').textContent, 'Prompt templates (1)');
-  await dom.click('#next-chat-prompt-toggle');
-  assert.equal(dom.$('#next-chat-prompt-panel').hidden, false);
-  assert.match(dom.$('.next-prompt-template').textContent, /Clear task · Built-in/);
-  await dom.click('#next-chat-prompt-template-builtin_task');
-  await until(() => dom.$('#next-chat-prompt-insert'));
-  assert.equal(dom.$('#next-chat-prompt-text').textContent, expectedText);
-  assert.match(dom.$('#next-chat-prompt-preview').textContent, /Fields: Task \(required\), Context/);
-  assert.match(dom.$('#next-chat-prompt-preview').textContent, /nothing is sent until you press Send/i);
+  await until(() => !find(dom, '#next-chat-prompt-toggle').disabled);
+  assert.equal(find(dom, '#next-chat-prompt-toggle').textContent, 'Prompt templates (1)');
+  await click(dom, '#next-chat-prompt-toggle');
+  assert.equal(find(dom, '#next-chat-prompt-panel').hidden, false);
+  assert.match(find(dom, '.next-prompt-template').textContent, /Clear task · Built-in/);
+  await click(dom, '#next-chat-prompt-template-builtin_task');
+  await until(() => find(dom, '#next-chat-prompt-insert'));
+  assert.equal(find(dom, '#next-chat-prompt-text').textContent, expectedText);
+  assert.match(find(dom, '#next-chat-prompt-preview').textContent, /Fields: Task \(required\), Context/);
+  assert.match(find(dom, '#next-chat-prompt-preview').textContent, /nothing is sent until you press Send/i);
   assert.equal(insertions.length, 0, 'previewing never inserts or sends');
-  await dom.click('#next-chat-prompt-insert');
+  await click(dom, '#next-chat-prompt-insert');
   await until(() => insertions.length === 1);
   assert.equal(input.value, expectedText);
-  assert.equal(dom.$('#next-chat-prompt-panel').hidden, true);
-  assert.match(dom.$('#next-chat-prompt-status').textContent, /Template inserted into the message box/);
+  assert.equal(find(dom, '#next-chat-prompt-panel').hidden, true);
+  assert.match(find(dom, '#next-chat-prompt-status').textContent, /Template inserted into the message box/);
   assert.equal(calls.some(call => call.method !== 'GET'), false, 'inserting a template never sends a request');
   assert.deepEqual(calls.map(call => call.route), ['/api/prompts', '/api/prompts/builtin_task']);
 });
@@ -88,17 +103,17 @@ test('composer prompt picker explains an empty library and recovers from a load 
   const ui = createPromptTemplates({ mount: dom.mount, api, onInsert: () => assert.fail('Nothing to insert') });
   t.after(() => ui.destroy());
   ui.enter();
-  await until(() => /unavailable/i.test(dom.$('#next-chat-prompt-status').textContent));
-  assert.match(dom.$('#next-chat-prompt-status').textContent, /Saved prompts could not be read/);
-  assert.equal(dom.$('#next-chat-prompt-toggle').disabled, true);
-  assert.equal(dom.$('#next-chat-prompt-panel').hidden, true);
-  assert.equal(dom.$('#next-chat-prompt-retry').hidden, false);
+  await until(() => /unavailable/i.test(find(dom, '#next-chat-prompt-status').textContent));
+  assert.match(find(dom, '#next-chat-prompt-status').textContent, /Saved prompts could not be read/);
+  assert.equal(find(dom, '#next-chat-prompt-toggle').disabled, true);
+  assert.equal(find(dom, '#next-chat-prompt-panel').hidden, true);
+  assert.equal(find(dom, '#next-chat-prompt-retry').hidden, false);
   fail = false;
-  await dom.click('#next-chat-prompt-retry');
-  await until(() => /No saved prompt templates/i.test(dom.$('#next-chat-prompt-status').textContent));
-  assert.equal(dom.$('#next-chat-prompt-toggle').disabled, true);
-  assert.equal(dom.$('#next-chat-prompt-retry').hidden, true);
-  assert.equal(dom.$('#next-chat-prompt-panel').hidden, true);
+  await click(dom, '#next-chat-prompt-retry');
+  await until(() => /No saved prompt templates/i.test(find(dom, '#next-chat-prompt-status').textContent));
+  assert.equal(find(dom, '#next-chat-prompt-toggle').disabled, true);
+  assert.equal(find(dom, '#next-chat-prompt-retry').hidden, true);
+  assert.equal(find(dom, '#next-chat-prompt-panel').hidden, true);
   assert.equal(calls, 2);
 });
 
@@ -112,12 +127,79 @@ test('template detail failure appears in the preview and cannot insert stale tex
   const ui = createPromptTemplates({ mount: dom.mount, api, onInsert: () => assert.fail('Failed template must not insert') });
   t.after(() => ui.destroy());
   ui.enter();
-  await until(() => !dom.$('#next-chat-prompt-toggle').disabled);
-  await dom.click('#next-chat-prompt-toggle');
-  await dom.click('#next-chat-prompt-template-builtin_task');
-  await until(() => /could not be loaded/i.test(dom.$('#next-chat-prompt-preview').textContent));
-  assert.match(dom.$('#next-chat-prompt-preview').textContent, /Prompt not found/);
-  assert.equal(dom.$('#next-chat-prompt-insert'), null);
+  await until(() => !find(dom, '#next-chat-prompt-toggle').disabled);
+  await click(dom, '#next-chat-prompt-toggle');
+  await click(dom, '#next-chat-prompt-template-builtin_task');
+  await until(() => /could not be loaded/i.test(find(dom, '#next-chat-prompt-preview').textContent));
+  assert.match(find(dom, '#next-chat-prompt-preview').textContent, /Prompt not found/);
+  assert.equal(find(dom, '#next-chat-prompt-insert'), null);
+});
+
+test('the message box text can be saved as a template of the user\'s own', async t => {
+  const dom = planningDOM(t);
+  const input = dom.element('textarea');
+  dom.mount.append(input);
+  input.value = 'Remember the milk';
+  const calls = [];
+  const api = async (route, method = 'GET', body) => {
+    calls.push({ route, method, body });
+    if (route === '/api/prompts') return { templates: [outline] };
+    if (route === '/api/prompts/save' && method === 'POST') return { template: { id: 'mine-1', title: body.template.title, revision: 1 } };
+    throw Error('Unexpected fixture call ' + route);
+  };
+  const ui = createPromptTemplates({ mount: dom.mount, api, onInsert: () => {} });
+  t.after(() => ui.destroy());
+  ui.enter();
+  await until(() => !find(dom, '#next-chat-prompt-toggle').disabled);
+  await click(dom, '#next-chat-prompt-toggle');
+  await click(dom, '#next-chat-prompt-save');
+  assert.equal(find(dom, '#next-chat-prompt-save-form').hidden, false);
+  await setValue(dom, '#next-chat-prompt-save-title', 'Shopping');
+  await click(dom, '#next-chat-prompt-save-confirm');
+  await until(() => calls.some(call => call.route === '/api/prompts/save'));
+  const save = calls.find(call => call.route === '/api/prompts/save');
+  assert.equal(save.method, 'POST');
+  assert.deepEqual(save.body, {
+    template: {
+      title: 'Shopping',
+      description: 'Saved from a chat message.',
+      sections: [{ id: 'body', title: '', content: 'Remember the milk', level: 0 }],
+    },
+  });
+  await until(() => /Saved "Shopping"/.test(find(dom, '#next-chat-prompt-status').textContent));
+  assert.equal(find(dom, '#next-chat-prompt-save-form').hidden, true);
+});
+
+test('a template of the user\'s own can be deleted, and built-in outlines cannot', async t => {
+  const dom = planningDOM(t);
+  const mine = { id: 'mine-1', title: 'Shopping', builtin: false, revision: 3, sections: [{ id: 'body', title: '', content: 'Remember the milk', level: 0 }] };
+  const calls = [];
+  const api = async (route, method = 'GET', body) => {
+    calls.push({ route, method, body });
+    if (route === '/api/prompts') return { templates: [outline, mine] };
+    if (route === '/api/prompts/mine-1') return { template: mine };
+    if (route === '/api/prompts/builtin_task') return { template: detail };
+    if (route === '/api/prompts/mine-1/delete' && method === 'POST') return { ok: true };
+    throw Error('Unexpected fixture call ' + route);
+  };
+  const ui = createPromptTemplates({ mount: dom.mount, api, onInsert: () => {} });
+  t.after(() => ui.destroy());
+  ui.enter();
+  await until(() => !find(dom, '#next-chat-prompt-toggle').disabled);
+  await click(dom, '#next-chat-prompt-toggle');
+  assert.match(find(dom, '#next-chat-prompt-template-mine-1').textContent, /Shopping · Yours/);
+  await click(dom, '#next-chat-prompt-template-builtin_task');
+  await until(() => find(dom, '#next-chat-prompt-insert'));
+  assert.equal(find(dom, '#next-chat-prompt-delete'), null, 'a built-in outline cannot be deleted');
+
+  await click(dom, '#next-chat-prompt-template-mine-1');
+  await until(() => find(dom, '#next-chat-prompt-delete'));
+  await click(dom, '#next-chat-prompt-delete');
+  await until(() => calls.some(call => call.route === '/api/prompts/mine-1/delete'));
+  const remove = calls.find(call => call.route === '/api/prompts/mine-1/delete');
+  assert.equal(remove.method, 'POST');
+  assert.deepEqual(remove.body, { expectedRevision: 3 });
+  await until(() => /Template deleted/.test(find(dom, '#next-chat-prompt-status').textContent));
 });
 
 test('chat workspace composer inserts a chosen template into its textarea draft without sending', async t => {
@@ -142,13 +224,13 @@ test('chat workspace composer inserts a chosen template into its textarea draft 
     if (oldStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = oldStorage;
   });
   workspace.enter();
-  await until(() => !dom.$('#next-chat-prompt-toggle').disabled);
-  await dom.click('#next-chat-prompt-toggle');
-  await dom.click('#next-chat-prompt-template-builtin_task');
-  await until(() => dom.$('#next-chat-prompt-insert'));
-  await dom.click('#next-chat-prompt-insert');
-  await until(() => dom.$('#next-chat-input').value === expectedText);
-  assert.equal(dom.$('#next-chat-prompt-panel').hidden, true);
+  await until(() => !find(dom, '#next-chat-prompt-toggle').disabled);
+  await click(dom, '#next-chat-prompt-toggle');
+  await click(dom, '#next-chat-prompt-template-builtin_task');
+  await until(() => find(dom, '#next-chat-prompt-insert'));
+  await click(dom, '#next-chat-prompt-insert');
+  await until(() => find(dom, '#next-chat-input').value === expectedText);
+  assert.equal(find(dom, '#next-chat-prompt-panel').hidden, true);
   assert.equal(calls.some(call => call.method === 'POST' || /\/api\/(runs|workflows)$/.test(call.route)), false, 'chat draft insertion never sends');
   assert.equal(workspace.getState().selected, 'new');
 });

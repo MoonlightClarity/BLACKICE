@@ -151,3 +151,143 @@ test('Remote access ignores a stale load after leaving', async t => {
   assert.equal(dom.$('#next-remote-access-url').value, 'https://fresh.example/');
   assert.equal(dom.$('#next-remote-access-state').textContent, 'ready');
 });
+
+test('Remote access card reports a plain working status and explains why it is not working', async t => {
+  const dom = planningDOM(t);
+  let current = baseStatus();
+  const api = async route => {
+    if (route === '/api/remote-access') return current;
+    throw Error('Unexpected route ' + route);
+  };
+  const panel = createRemoteAccessSettings({ mount: dom.mount, api });
+  t.after(() => panel.destroy());
+  panel.enter();
+  await flush();
+  assert.equal(dom.$('#next-remote-access-readiness').textContent, 'Working');
+  assert.equal(dom.$('#next-remote-access-readiness-reason').hidden, true);
+
+  current = { ...baseStatus(), enabled: false, configuredEnabled: false, state: 'disabled', url: null };
+  await dom.click('#next-remote-access-refresh');
+  await flush();
+  assert.equal(dom.$('#next-remote-access-readiness').textContent, 'Not working');
+  assert.equal(dom.$('#next-remote-access-readiness').dataset.state, 'failed');
+  assert.equal(dom.$('#next-remote-access-readiness-reason').hidden, false);
+  assert.match(dom.$('#next-remote-access-readiness-reason').textContent, /off/i);
+
+  current = { ...baseStatus(), transport: { ...baseStatus().transport, online: false } };
+  await dom.click('#next-remote-access-refresh');
+  await flush();
+  assert.equal(dom.$('#next-remote-access-readiness').textContent, 'Not working');
+  assert.match(dom.$('#next-remote-access-readiness-reason').textContent, /offline on the tailnet/i);
+
+  current = { ...baseStatus(), error: { code: 'REMOTE_ROUTE_FAILED', message: 'The tailnet route could not be started.' } };
+  await dom.click('#next-remote-access-refresh');
+  await flush();
+  assert.equal(dom.$('#next-remote-access-readiness').textContent, 'Not working');
+  assert.equal(dom.$('#next-remote-access-readiness-reason').textContent, 'The tailnet route could not be started.');
+});
+
+test('Remote access card pairs a browser and an agent and shows the returned code and link', async t => {
+  const dom = planningDOM(t);
+  const calls = [];
+  const status = baseStatus();
+  const api = async (route, method = 'GET', body) => {
+    calls.push({ route, method, body });
+    if (route === '/api/remote-access' && method === 'GET') return status;
+    if (route === '/api/remote-access/pair' && method === 'POST') {
+      if (body.kind === 'browser') return {
+        code: 'AAAA-BBBB-CCCC-DDDD',
+        kind: 'browser',
+        scopes: ['read', 'write'],
+        expiresAt: '2026-12-16T05:00:00.000Z',
+        sessionExpiresAt: '2027-01-15T05:00:00.000Z',
+        pairUrl: 'https://host.tailnet.ts.net/#code=AAAA-BBBB-CCCC-DDDD',
+        status,
+      };
+      if (body.kind === 'agent') return {
+        code: 'EEEE-FFFF-0000-1111',
+        kind: 'agent',
+        scopes: ['read', 'write'],
+        expiresAt: '2026-12-16T05:00:00.000Z',
+        sessionExpiresAt: '2027-01-15T05:00:00.000Z',
+        redeemUrl: 'https://host.tailnet.ts.net/remote/agent/pair',
+        status,
+      };
+    }
+    throw Error('Unexpected route ' + route + ' ' + method);
+  };
+  const panel = createRemoteAccessSettings({ mount: dom.mount, api });
+  t.after(() => panel.destroy());
+  panel.enter();
+  await flush();
+  assert.equal(dom.$('#next-remote-access-pairing').hidden, true);
+  const getsBefore = calls.filter(call => call.route === '/api/remote-access' && call.method === 'GET').length;
+
+  await dom.click('#next-remote-access-pair-browser');
+  await flush();
+  const browserPair = calls.find(call => call.route === '/api/remote-access/pair' && call.body?.kind === 'browser');
+  assert.equal(browserPair.method, 'POST');
+  assert.equal(dom.$('#next-remote-access-pairing').hidden, false);
+  assert.match(dom.$('#next-remote-access-pairing-instructions').textContent, /other device/i);
+  assert.match(dom.$('#next-remote-access-pairing-instructions').textContent, /pairing link/i);
+  assert.equal(dom.$('#next-remote-access-pairing-url').value, 'https://host.tailnet.ts.net/#code=AAAA-BBBB-CCCC-DDDD');
+  assert.equal(dom.$('#next-remote-access-pairing-code').value, 'AAAA-BBBB-CCCC-DDDD');
+  assert.match(dom.$('#next-remote-access-pairing-expiry').textContent, /single use/i);
+  assert.match(dom.$('#next-remote-access-pairing-expiry').textContent, /five minutes/i);
+  assert.equal(dom.$('#next-remote-access-pairing-copy').disabled, false);
+  assert.match(dom.$('#next-remote-access-status').textContent, /Browser pairing code created/);
+  assert.doesNotMatch(dom.$('#next-remote-access-status').textContent, /paired/i);
+  assert.equal(calls.filter(call => call.route === '/api/remote-access' && call.method === 'GET').length, getsBefore + 1);
+
+  await dom.click('#next-remote-access-pair-agent');
+  await flush();
+  const pairCalls = calls.filter(call => call.route === '/api/remote-access/pair');
+  assert.deepEqual(pairCalls.map(call => call.body), [{ kind: 'browser' }, { kind: 'agent' }]);
+  assert.ok(pairCalls.every(call => call.method === 'POST'));
+  assert.equal(dom.$('#next-remote-access-pairing').hidden, false);
+  assert.match(dom.$('#next-remote-access-pairing-instructions').textContent, /agent device/i);
+  assert.match(dom.$('#next-remote-access-pairing-instructions').textContent, /enter the pairing code/i);
+  assert.equal(dom.$('#next-remote-access-pairing-url').value, 'https://host.tailnet.ts.net/remote/agent/pair');
+  assert.equal(dom.$('#next-remote-access-pairing-code').value, 'EEEE-FFFF-0000-1111');
+  assert.match(dom.$('#next-remote-access-status').textContent, /Agent pairing code created/);
+});
+
+test('Remote access card reports a pairing failure with the server message and clears a stale code', async t => {
+  const dom = planningDOM(t);
+  const notified = [];
+  let fail = false;
+  const api = async (route, method = 'GET', body) => {
+    if (route === '/api/remote-access' && method === 'GET') return baseStatus();
+    if (route === '/api/remote-access/pair' && method === 'POST') {
+      if (fail) throw Error('Enable remote access before pairing a browser or creating an agent credential.');
+      return {
+        code: 'AAAA-BBBB-CCCC-DDDD',
+        kind: body.kind,
+        pairUrl: 'https://host.tailnet.ts.net/#code=AAAA-BBBB-CCCC-DDDD',
+        expiresAt: '2026-12-16T05:00:00.000Z',
+        sessionExpiresAt: '2027-01-15T05:00:00.000Z',
+        status: baseStatus(),
+      };
+    }
+    throw Error('Unexpected route ' + route + ' ' + method);
+  };
+  const panel = createRemoteAccessSettings({ mount: dom.mount, api, notify: (message, error) => notified.push({ message, error }) });
+  t.after(() => panel.destroy());
+  panel.enter();
+  await flush();
+  await dom.click('#next-remote-access-pair-browser');
+  await flush();
+  assert.equal(dom.$('#next-remote-access-pairing').hidden, false);
+
+  fail = true;
+  await dom.click('#next-remote-access-pair-browser');
+  await flush();
+  assert.equal(dom.$('#next-remote-access-pairing').hidden, true);
+  assert.equal(dom.$('#next-remote-access-pairing-url').value, '');
+  assert.equal(dom.$('#next-remote-access-pairing-code').value, '');
+  assert.equal(dom.$('#next-remote-access-status').dataset.state, 'error');
+  assert.match(dom.$('#next-remote-access-status').textContent, /Enable remote access before pairing/);
+  assert.equal(notified.at(-1).error, true);
+  assert.match(notified.at(-1).message, /Enable remote access before pairing/);
+  assert.doesNotMatch(dom.$('#next-remote-access-devices').textContent, /AAAA-BBBB-CCCC-DDDD/);
+});

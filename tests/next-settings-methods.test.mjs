@@ -143,3 +143,32 @@ test('Custom methods card reports both endpoint failures and recovers on refresh
   assert.equal(dom.$('#next-custom-methods-status').textContent, '');
   assert.match(dom.$('#next-custom-methods-count').textContent, /1 built-in method/);
 });
+
+test('Custom methods card explains that entries come from BLACKICE and what verification labels mean', async t => {
+  const dom = planningDOM(t);
+  const calls = [];
+  const api = async (route, method = 'GET') => {
+    calls.push({ route, method });
+    if (route.startsWith('/api/methods')) return { status: { count: 1, builtin: 1, custom: 0 }, ontology: {}, methods: [] };
+    if (route === '/api/capabilities') return { status: { count: 0, healthy: true, error: null }, capabilities: [] };
+    throw Error('Unexpected route ' + route);
+  };
+  const panel = createCustomMethodsSettings({ mount: dom.mount, api });
+  t.after(() => panel.destroy());
+  panel.enter();
+  await flush();
+  const intro = dom.$('#next-custom-methods-intro').textContent;
+  assert.match(intro, /BLACKICE saves custom methods and capabilities/i);
+  assert.match(intro, /no way to type, edit or delete/i);
+  const unverified = dom.$('#next-custom-methods-unverified').textContent;
+  assert.match(unverified, /unverified/i);
+  assert.match(unverified, /not re-verified that method in this session/i);
+  assert.match(dom.$('#next-custom-methods-empty').textContent, /BLACKICE adds a custom method here/i);
+  const capabilities = dom.$('#next-custom-capabilities-source').textContent;
+  assert.match(capabilities, /created by BLACKICE from a completed project/i);
+  assert.match(capabilities, /agent-reviewed/i);
+  assert.match(dom.$('#next-custom-capabilities-empty').textContent, /BLACKICE saves a capability from a completed project/i);
+  assert.equal(dom.mount.querySelectorAll('input, textarea').length, 0);
+  assert.equal(dom.mount.querySelectorAll('button').length, 1);
+  assert.ok(calls.every(call => call.method === 'GET'));
+});

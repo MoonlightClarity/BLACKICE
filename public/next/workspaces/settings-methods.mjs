@@ -16,15 +16,17 @@ export function createCustomMethodsSettings({ mount, api, notify = () => {} }) {
   mount.innerHTML = [
     '<section class="next-card" id="next-custom-methods-card">',
     '<h2>Custom methods &amp; capabilities</h2>',
-    '<p class="next-help">Methods you saved and capabilities learned from completed projects. Built-in methods remain available to tasks without being listed here.</p>',
+    '<p class="next-help" id="next-custom-methods-intro">BLACKICE saves custom methods and capabilities itself while it works in a project, so these lists fill up as BLACKICE works. There is no way to type, edit or delete one by hand here. Built-in methods remain available to tasks without being listed on this page.</p>',
     '<div class="next-row"><button type="button" id="next-custom-methods-refresh">Refresh</button>',
     '<span class="next-help" id="next-custom-methods-count" role="status" aria-live="polite"></span></div>',
     '<p class="next-help" id="next-custom-methods-status" role="status" aria-live="polite"></p>',
     '<h3>Custom methods</h3>',
-    '<p class="next-help" id="next-custom-methods-empty" hidden>No custom methods are saved yet.</p>',
+    '<p class="next-help" id="next-custom-methods-unverified">An "unverified" label means BLACKICE has not re-verified that method in this session. A custom method starts as unverified when BLACKICE saves it.</p>',
+    '<p class="next-help" id="next-custom-methods-empty" hidden>No custom methods are saved yet. BLACKICE adds a custom method here when it saves one while working in a project.</p>',
     '<div id="next-custom-methods-list"></div>',
     '<h3>Capabilities</h3>',
-    '<p class="next-help" id="next-custom-capabilities-empty" hidden>No capabilities are saved yet. Complete a project and save it as a capability to reuse it.</p>',
+    '<p class="next-help" id="next-custom-capabilities-source">Capabilities are created by BLACKICE from a completed project, including that project\'s review evidence. A capability is labelled "agent-reviewed" because BLACKICE saved it after the project review; there is no manual create form here.</p>',
+    '<p class="next-help" id="next-custom-capabilities-empty" hidden>No capabilities are saved yet. BLACKICE saves a capability from a completed project when it decides the project can be reused.</p>',
     '<div id="next-custom-capabilities-list"></div>',
     '</section>',
   ].join('');
@@ -85,7 +87,7 @@ export function createCustomMethodsSettings({ mount, api, notify = () => {} }) {
       return;
     }
     methodsEmpty.hidden = custom.length > 0;
-    methodsEmpty.textContent = 'No custom methods are saved yet.';
+    methodsEmpty.textContent = 'No custom methods are saved yet. BLACKICE adds a custom method here when it saves one while working in a project.';
     for (const method of custom) {
       const label = text(method.name, 'Untitled method');
       const parts = [label];
@@ -136,7 +138,7 @@ export function createCustomMethodsSettings({ mount, api, notify = () => {} }) {
       return;
     }
     capabilitiesEmpty.hidden = capabilities.length > 0;
-    capabilitiesEmpty.textContent = 'No capabilities are saved yet. Complete a project and save it as a capability to reuse it.';
+    capabilitiesEmpty.textContent = 'No capabilities are saved yet. BLACKICE saves a capability from a completed project when it decides the project can be reused.';
     for (const item of capabilities) {
       const label = text(item.name, 'Untitled capability');
       const created = formatTime(item.createdAt);
