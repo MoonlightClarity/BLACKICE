@@ -6,6 +6,7 @@ import path from 'node:path';
 import { TaskStateStore } from '../lib/task-state.mjs';
 import { createOperationalEffectGuard } from '../lib/operational-effect-guard.mjs';
 import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
 import { applicationTarget } from '../lib/application-history.mjs';
 
 const jobA='https://jobs.ashbyhq.com/ExampleCo/11111111-1111-4111-8111-111111111111';
@@ -596,4 +597,38 @@ test('native outcome-save failure after dispatch preserves uncertainty and preve
   const reopened=coldGuard({store:await f.makeStore(),cwd:f.cwd,taskId:'outcome-failure',runId:'run-outcome-failure',nodeId:'agent'});
   await assert.rejects(reopened.wrap(raw)(operation),{code:'OPERATIONAL_EFFECT_UNCERTAIN'});
   assert.equal(dispatched,1,'A fresh guard must not replay the dispatched operation without its saved result.');
+});
+
+test('an oversized native result is kept in a digest-verified sidecar, not inline in the journal',async t=>{
+  const f=await fixture(t),g=f.guard('oversized-result');
+  const result=receipt({actionDispatched:true,confirmed:false,blob:'x'.repeat(200*1024)});
+  const out=await f.submit(descriptor('oversized'),g,result);
+  assert.equal(out.success,true);
+  const base=f.store.file(g.scopeId)+'.effects';
+  const db=new DatabaseSync(base+'.sqlite');
+  let rows;
+  try{rows=db.prepare('SELECT payload FROM receipts').all();}finally{db.close();}
+  assert.equal(rows.length,1,'the receipt is retained');
+  const row=JSON.parse(rows[0].payload);
+  assert.equal(row.result,undefined,'the oversized result is not stored inline');
+  assert.ok(row.resultRef,'the receipt keeps a verifiable reference');
+  assert.equal(row.resultRef.bytes,Buffer.byteLength(JSON.stringify(out)));
+  const bytes=await readFile(path.join(base+'.results',row.resultRef.sha256+'.json'));
+  assert.equal(bytes.length,row.resultRef.bytes,'the sidecar holds the exact result');
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),row.resultRef.sha256);
+  assert.deepEqual(JSON.parse(bytes.toString('utf8')),out,'the sidecar reproduces the result');
+  assert.ok(Buffer.byteLength(rows[0].payload,'utf8')<64*1024,'the journal row stays small');
+});
+
+test('a small native result still lives in the receipt',async t=>{
+  const f=await fixture(t),g=f.guard('small-result');
+  const result=receipt({actionDispatched:true,confirmed:false,blob:'x'.repeat(64)});
+  const out=await f.submit(descriptor('small'),g,result);
+  assert.equal(out.success,true);
+  const base=f.store.file(g.scopeId)+'.effects';
+  const db=new DatabaseSync(base+'.sqlite');
+  let row;
+  try{row=JSON.parse(db.prepare('SELECT payload FROM receipts').all()[0].payload);}finally{db.close();}
+  assert.equal(row.resultRef,undefined,'a small result needs no sidecar');
+  assert.deepEqual(row.result,out,'the small result stays inline');
 });
