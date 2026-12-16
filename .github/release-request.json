@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.198",
+  "version": "2.40.199",
   "publish": true,
-  "appFingerprint": "8a13cc32c83536ecc68914e791cf63c0b0469b8980d841c00017da5998f9e566",
-  "sourceTestReceipt": "verification/windows-2.40.198.json",
+  "appFingerprint": "919c0bdcd049ee559c45d1b570f8c36f195216c4627bb1211c08cfe1264e3ca9",
+  "sourceTestReceipt": "verification/windows-2.40.199.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.198",
-    "reviewedAppFingerprint": "8a13cc32c83536ecc68914e791cf63c0b0469b8980d841c00017da5998f9e566",
+    "reviewedVersion": "2.40.199",
+    "reviewedAppFingerprint": "919c0bdcd049ee559c45d1b570f8c36f195216c4627bb1211c08cfe1264e3ca9",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes the independently accepted development tip 15d9927a. Release 2.40.198 fixes the turn-scoped frontend freeze: large native tool results leave the operational-effects journal for content-addressed sidecars, and agent events no longer copy every saved run."
+    "note": "The candidate includes the independently accepted development tip 15d9927a. Release 2.40.199 starts the app from a cache of unchanged chats, fetches the chat list as a small index, frees what a permanently deleted chat left behind, and adds the missing Config, composer and storage surfaces."
   }
 }
