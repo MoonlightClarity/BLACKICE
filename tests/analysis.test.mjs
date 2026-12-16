@@ -205,3 +205,40 @@ test('an item can be named by its exact title, and a missing method number is re
   const missing = await call({ action: 'method_respond', step: 1, note: 'again' });
   assert.match(missing.contentItems[0].text, /Give it as "M 1".*M 1 Check/);
 });
+
+test('points can be given a role, linked and anchored to a source quote, and the gaps are named', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const handle = createAnalysisToolHandler({ store, guide: async () => 'G' });
+  const call = async args => { const result = await handle({ arguments: args }); return result.success === false ? result : body(result); };
+  await call({ action: 'create', title: 'Links' });
+  await call({ action: 'add_source', title: 'Memo', text: 'The board approved the budget in March.\fNo one objected to the plan.' });
+  await call({ action: 'add', items: [{ title: 'H1 the plan was agreed' }, { title: 'Board approved' }, { title: 'Nobody objected' }, { title: 'Why?' }] });
+  await call({ action: 'facet', address: 'O 1', role: 'hypothesis', confidence: 'medium', tags: ['Plan', 'plan', 'board'] });
+  await call({ action: 'facet', address: 'O 2', role: 'evidence' });
+  await call({ action: 'facet', address: 'O 4', role: 'question' });
+  assert.equal((await call({ action: 'facet', address: 'O 1', role: 'wizard' })).code, 'ANALYSIS_INVALID');
+  let view = await call({ action: 'open' });
+  assert.deepEqual(view.outline[0].tags, ['plan', 'board']);
+  assert.deepEqual(view.checks.map(check => check.message).sort(), [
+    'Evidence with no source anchor.', 'Hypothesis with no evidence linked.', 'Nothing has been linked as contradicting any hypothesis, so none has been tried against evidence that could refute it.', 'Question still open.',
+  ].sort());
+  // An anchor must be real text on that page.
+  assert.equal((await call({ action: 'ground', address: 'O 2', source: 'D 1', page: 1, quote: 'The board rejected the budget' })).code, 'ANALYSIS_GROUND');
+  assert.equal((await call({ action: 'ground', address: 'O 2', source: 'D 1', page: 1, quote: 'the board approved   the budget' })).grounded, 'D 1 p.1');
+  assert.equal((await call({ action: 'link', address: 'Board approved', to: 'O 1', relation: 'supports', diagnostic: true })).linked, 'O 2 supports O 1');
+  assert.equal((await call({ action: 'link', address: 'O 1', to: 'O 1', relation: 'supports' })).code, 'ANALYSIS_INVALID');
+  assert.equal((await call({ action: 'link', address: 'O 2', to: 'O 1', relation: 'proves' })).code, 'ANALYSIS_INVALID');
+  view = await call({ action: 'open' });
+  assert.deepEqual(view.links, [{ from: 'O 2', to: 'O 1', relation: 'supports', diagnostic: true }]);
+  assert.deepEqual(view.outline[1].grounds, [{ source: 'D 1', page: 1, quote: 'the board approved   the budget' }]);
+  assert.ok(view.checks.some(check => check.address === 'O 1' && /nothing contradicting/.test(check.message)));
+  assert.ok(!view.checks.some(check => check.address === 'O 2'));
+  // Moving an item keeps its links; removing it takes them away; removing the source takes its anchors.
+  await call({ action: 'move', address: 'O 2', under: 'O 3' });
+  assert.deepEqual((await call({ action: 'open' })).links.map(link => link.from + '>' + link.to), ['O 2.1>O 1']);
+  await call({ action: 'remove', address: 'O 2' });
+  assert.equal((await call({ action: 'open' })).links.length, 0);
+  await call({ action: 'ground', address: 'O 1', source: 'D 1', page: 2, quote: 'No one objected to the plan' });
+  await store.apply((await store.list())[0].id, { op: 'source_remove', source: 'D 1' });
+  assert.equal((await call({ action: 'open' })).outline[0].grounds, undefined);
+});

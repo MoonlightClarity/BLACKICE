@@ -35,7 +35,16 @@
 .next-analysis-switch button[aria-pressed=true],.next-analysis-tabs button[aria-pressed=true]{background:#ffffff1f}
 .next-analysis-sees{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:12px}
 .next-analysis-canvas{flex:1;min-height:0;overflow:auto;position:relative;padding:18px;display:flex;flex-direction:column;gap:12px;align-items:flex-start;background-image:radial-gradient(#ffffff12 1px,transparent 1px);background-size:18px 18px}
-.next-analysis-map{padding-right:18px}
+.next-analysis-map{padding-right:18px;position:relative}
+.next-analysis-links{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:1}
+.next-analysis-links path{pointer-events:stroke}
+.next-analysis-facets{display:flex;gap:6px}.next-analysis-facets select{flex:1}
+.next-analysis-side h4{margin:10px 0 2px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;opacity:.65}
+.next-analysis-linkrow{display:flex;align-items:center;gap:6px;font-size:12px}.next-analysis-relation{white-space:nowrap}
+.next-analysis-linktarget{flex:1;text-align:left;border:0;background:none;color:inherit;padding:2px 4px;min-height:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.next-analysis-linkadd{display:flex;gap:6px}.next-analysis-linkadd>*{flex:1;min-width:0}
+.next-analysis-anchor{display:flex;gap:6px;font-size:12px;align-items:baseline}.next-analysis-anchor span{flex:1;opacity:.85}
+.next-analysis-zoom button[aria-pressed=true]{background:#ffffff22}
 .next-analysis-outline,.next-analysis-picture{width:100%}
 .next-analysis-foot{display:flex;gap:6px;align-items:center;margin-top:auto;position:sticky;bottom:-6px;left:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px}
 .next-analysis-zoom{display:flex;gap:2px}
@@ -75,7 +84,7 @@
 .next-analysis-actions button,.next-analysis-moves button{padding:3px 8px;min-height:0}
 .next-analysis-moves{display:flex;gap:4px;flex-wrap:wrap}
 .next-analysis-side{padding:10px;gap:10px}
-.next-analysis-tabs button{flex:1}
+.next-analysis-tabs button{flex:1;padding:4px 6px;white-space:nowrap}
 .next-analysis-side-body{display:flex;flex-direction:column;gap:10px;overflow:auto;min-height:0}
 .next-analysis-side-body>.next-analysis-item-title,.next-analysis-side-body>.next-analysis-note{border-color:var(--line);background:var(--well);flex:none}
 .next-analysis-results{display:flex;flex-direction:column;gap:3px}

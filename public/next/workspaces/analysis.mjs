@@ -12,7 +12,7 @@ const branchColor = address => BRANCH[(Number(address.slice(2).split('.')[0]) - 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 export function createAnalysisWorkspace({ mount, api, events, notify = () => {}, onNavigate = () => {} }) {
-  let view = null, list = [], selected = null, side = 'item', stale = false, focusAfter = null, sourcePage = null, mode = 'map', latest = 0, zoom = 1;
+  let view = null, list = [], selected = null, side = 'item', stale = false, focusAfter = null, sourcePage = null, mode = 'map', latest = 0, zoom = 1, allLinks = false;
   const folded = new Set(), closed = new Set();
   let organization = { revision: 0, folders: [] }, naming = null, moving = null;
 
@@ -38,10 +38,11 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   const zoomTo = next => { zoom = Math.min(1.6, Math.max(0.4, next)); map.style.zoom = zoom; zoomLevel.textContent = Math.round(zoom * 100) + '%'; };
   const zoomLevel = button('100%', { title: 'Reset zoom', onclick: () => zoomTo(1) });
   const zoomBar = el('div', { className: 'next-analysis-zoom', role: 'group', ariaLabel: 'Map zoom' },
+    button('Links', { title: 'Show every link, not just the selected item\'s', id: 'next-analysis-all-links', onclick: event => { allLinks = !allLinks; event.currentTarget.setAttribute('aria-pressed', String(allLinks)); drawLinks(); } }),
     button('−', { title: 'Zoom out', ariaLabel: 'Zoom out', onclick: () => zoomTo(zoom - 0.15) }), zoomLevel, button('+', { title: 'Zoom in', ariaLabel: 'Zoom in', onclick: () => zoomTo(zoom + 0.15) }));
   const sideBody = el('div', { className: 'next-analysis-side-body' });
   const sideTab = (name, label) => button(label, { onclick: () => { side = name; drawSide(); } });
-  const tabs = { item: sideTab('item', 'Item'), methods: sideTab('methods', 'Methods'), sources: sideTab('sources', 'Sources') };
+  const tabs = { item: sideTab('item', 'Item'), methods: sideTab('methods', 'Methods'), sources: sideTab('sources', 'Sources'), gaps: sideTab('gaps', 'Gaps') };
   const empty = el('div', { className: 'next-analysis-empty' },
     el('h2', { textContent: 'Lay it out, then take it apart' }),
     el('p', { textContent: 'Map what you observe, test each branch with a method, and add the documents it rests on. A chat can create and work in one too.' }),
@@ -54,7 +55,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       exportMenu, askButton),
     el('div', { className: 'next-analysis-canvas' }, map, outline, picture, el('div', { className: 'next-analysis-foot' }, addTop, zoomBar)));
   const panel = el('aside', { className: 'next-analysis-side' },
-    el('div', { className: 'next-analysis-tabs' }, tabs.item, tabs.methods, tabs.sources), sideBody);
+    el('div', { className: 'next-analysis-tabs' }, tabs.item, tabs.methods, tabs.sources, tabs.gaps), sideBody);
   const root = el('div', { className: 'next-analysis' },
     el('div', { className: 'next-analysis-rail' }, el('div', { className: 'next-analysis-rail-head' }, newButton, folderButton), list_), main, panel, empty);
   mount.replaceChildren(root);
@@ -93,18 +94,27 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   function select(address) {
     selected = address; side = 'item';
     for (const node of mount.querySelectorAll('[data-address]')) node.classList.toggle('selected', node.dataset.address === address);
-    drawSide();
+    drawSide(); drawLinks();
   }
 
   const hidden = address => { for (let up = parentOf(address); up; up = parentOf(up)) if (folded.has(up)) return true; return false; };
   const fold = address => { folded.has(address) ? folded.delete(address) : folded.add(address); drawMain(); };
   const runsAbout = address => view.methods.filter(run => run.about === address);
 
+  const ROLE_COLOR = { claim: '#2f7d95', assumption: '#b9772f', hypothesis: '#8a5cc4', question: '#c0392b', evidence: '#3f8f5b', entity: '#5570c9', event: '#7f8c8d' };
+  const RELATION_COLOR = { supports: '#2e8b57', contradicts: '#c0392b', qualifies: '#b9772f', 'depends-on': '#5570c9', 'derived-from': '#8a5cc4' };
+  const titleOf = address => view.outline.find(item => item.address === address)?.title || address;
+  const linksOf = address => (view.links || []).filter(link => link.from === address || link.to === address);
+
   function chips(item) {
-    return runsAbout(item.address).map(run => {
+    const marks = [];
+    if (item.role) { const chip = el('span', { className: 'next-analysis-chip', textContent: item.role + (item.confidence ? ' · ' + item.confidence : '') }); chip.style.borderColor = chip.style.color = ROLE_COLOR[item.role]; marks.push(chip); }
+    if (item.grounds?.length) marks.push(el('span', { className: 'next-analysis-chip', textContent: '⚓ ' + item.grounds.length, title: 'Anchored to a source quote' }));
+    if (linksOf(item.address).length) marks.push(el('span', { className: 'next-analysis-chip', textContent: '⇄ ' + linksOf(item.address).length, title: 'Links' }));
+    return [...marks, ...runsAbout(item.address).map(run => {
       const done = run.steps.filter(step => step.response).length;
       return el('span', { className: 'next-analysis-chip', textContent: `${run.name} ${done}/${run.steps.length}` });
-    });
+    })];
   }
 
   function actions(item) {
@@ -181,6 +191,34 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     map.replaceChildren(el('div', { className: 'next-analysis-branch' },
       el('div', { className: 'next-analysis-node root' }, el('strong', { textContent: view.title })),
       top.length ? el('div', { className: 'next-analysis-children' }, ...top.map(card)) : null));
+    drawLinks();
+  }
+
+  // Links are drawn for the selected item (or all of them on request) so the map stays quiet.
+  function drawLinks() {
+    map.querySelector('.next-analysis-links')?.remove();
+    if (mode !== 'map' || !view) return;
+    const shown = (view.links || []).filter(link => allLinks || link.from === selected || link.to === selected);
+    if (!shown.length) return;
+    const place = node => { let x = 0, y = 0, at = node; while (at && at !== map) { x += at.offsetLeft; y += at.offsetTop; at = at.offsetParent; } return { x, y, w: node.offsetWidth, h: node.offsetHeight }; };
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'next-analysis-links'); svg.setAttribute('width', map.scrollWidth); svg.setAttribute('height', map.scrollHeight);
+    for (const link of shown) {
+      const from = map.querySelector(`[data-address="${link.from}"]`), to = map.querySelector(`[data-address="${link.to}"]`);
+      if (!from || !to) continue;
+      const a = place(from), b = place(to), colour = RELATION_COLOR[link.relation] || '#8a98a3';
+      const sameColumn = Math.abs(a.x - b.x) < 24, forward = b.x > a.x + 24;
+      const sx = sameColumn || forward ? a.x + a.w : a.x, sy = a.y + a.h / 2, ex = sameColumn ? b.x + b.w : forward ? b.x : b.x + b.w, ey = b.y + b.h / 2;
+      const bend = sameColumn ? 70 : 60 * (forward ? 1 : -1);
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', `M ${sx} ${sy} C ${sx + bend} ${sy}, ${ex - (sameColumn ? -70 : bend)} ${ey}, ${ex} ${ey}`);
+      path.setAttribute('fill', 'none'); path.setAttribute('stroke', colour); path.setAttribute('stroke-width', link.diagnostic ? '2.6' : '1.6');
+      if (!link.diagnostic) path.setAttribute('stroke-dasharray', '5 4');
+      const dot = document.createElementNS(NS, 'circle'); dot.setAttribute('cx', ex); dot.setAttribute('cy', ey); dot.setAttribute('r', 4); dot.setAttribute('fill', colour);
+      const tip = document.createElementNS(NS, 'title'); tip.textContent = `${link.from} ${link.relation} ${link.to}${link.label ? ': ' + link.label : ''}`;
+      path.append(tip); svg.append(path, dot);
+    }
+    map.prepend(svg);
   }
 
   function drawOutline() {
@@ -200,6 +238,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     sideBody.replaceChildren(
       el('span', { className: 'next-analysis-address', textContent: 'Item ' + item.address.slice(2) }), title, note,
       el('div', { className: 'next-analysis-moves' }, ...moves.buttons()),
+      ...structure(item),
       button('Test with a method', { onclick: () => { side = 'methods'; drawSide(); sideBody.querySelector('input')?.focus(); } }),
       ...runs.map(run => button(`${run.method} ${run.name}`, { className: 'next-analysis-result', onclick: () => { side = 'methods'; drawSide(); } })));
   }
@@ -263,9 +302,62 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     if (sourcePage && view.sources.some(source => source.source === sourcePage.source)) open(sourcePage.source, sourcePage.number);
   }
 
+  const choose = (options, value, label) => {
+    const select = el('select', { ariaLabel: label }, ...options.map(([id, text]) => el('option', { value: id, textContent: text, selected: id === value })));
+    select.value = value ?? ''; return select;
+  };
+
+  // Role, confidence and tags; what bears on this item; what it is anchored to.
+  function structure(item) {
+    const roles = choose([['', 'No role'], ...['claim', 'assumption', 'hypothesis', 'question', 'evidence', 'entity', 'event'].map(role => [role, role])], item.role, 'Role');
+    const confidence = choose([['', 'Confidence'], ['low', 'low'], ['medium', 'medium'], ['high', 'high']], item.confidence, 'Confidence');
+    const tags = el('input', { value: (item.tags || []).join(', '), placeholder: 'tags, comma separated', ariaLabel: 'Tags' });
+    roles.onchange = () => op({ op: 'facet', address: item.address, role: roles.value });
+    confidence.onchange = () => op({ op: 'facet', address: item.address, confidence: confidence.value });
+    tags.onchange = () => op({ op: 'facet', address: item.address, tags: tags.value.split(',').map(tag => tag.trim()).filter(Boolean) });
+
+    const mine = linksOf(item.address);
+    const list = el('div', { className: 'next-analysis-linklist' }, ...mine.map(link => {
+      const outgoing = link.from === item.address, other = outgoing ? link.to : link.from;
+      const line = el('div', { className: 'next-analysis-linkrow' },
+        el('span', { className: 'next-analysis-relation', textContent: (outgoing ? '' : '← ') + link.relation + (outgoing ? ' →' : ''), style: `color:${RELATION_COLOR[link.relation] || 'inherit'}` }),
+        button(other.slice(2) + ' ' + titleOf(other), { className: 'next-analysis-linktarget', onclick: () => select(other) }),
+        small('×', 'Remove link', () => op({ op: 'unlink', address: link.from, to: link.to, relation: link.relation })));
+      if (link.label) line.title = link.label;
+      return line;
+    }));
+    const relation = choose(['supports', 'contradicts', 'qualifies', 'depends-on', 'derived-from', 'about', 'precedes', 'related-to'].map(name => [name, name]), 'supports', 'Relation');
+    const target = choose([['', 'Link to…'], ...view.outline.filter(other => other.address !== item.address).map(other => [other.address, other.address.slice(2) + ' ' + other.title.slice(0, 40)])], '', 'Link target');
+    target.onchange = () => { if (target.value) op({ op: 'link', address: item.address, to: target.value, relation: relation.value }); };
+
+    const anchors = (item.grounds || []).map(ground => el('div', { className: 'next-analysis-anchor' },
+      el('strong', { textContent: `${ground.source} p.${ground.page}` }), el('span', { textContent: '“' + ground.quote + '”' }),
+      small('×', 'Remove anchor', () => op({ op: 'unground', address: item.address, source: ground.source, page: ground.page }))));
+    const sources = view.sources.map(source => [source.source, source.source + ' ' + source.name.slice(0, 30)]);
+    const parts = [
+      el('div', { className: 'next-analysis-facets' }, roles, confidence), tags,
+      el('h4', { textContent: 'Links' }), list, el('div', { className: 'next-analysis-linkadd' }, relation, target),
+      el('h4', { textContent: 'Anchors' }), ...anchors];
+    if (sources.length) {
+      const source = choose(sources, sources[0][0], 'Source'), page = el('input', { type: 'number', min: 1, value: 1, ariaLabel: 'Page' });
+      const quote = el('textarea', { rows: 2, placeholder: 'Exact words from the source page', ariaLabel: 'Quote' });
+      parts.push(el('div', { className: 'next-analysis-linkadd' }, source, page), quote,
+        button('Anchor quote', { onclick: () => quote.value.trim() && op({ op: 'ground', address: item.address, source: source.value, page: Number(page.value), quote: quote.value }) }));
+    }
+    return parts;
+  }
+
+  function drawGaps() {
+    const found = view.checks || [];
+    sideBody.replaceChildren(...(found.length ? found.map(check => button(`${check.level === 'warning' ? '! ' : 'i '}${check.address ? check.address.slice(2) + ' ' + titleOf(check.address) + ' — ' : ''}${check.message}`,
+      { className: 'next-analysis-result', onclick: () => check.address && select(check.address) }))
+      : [el('p', { className: 'next-help', textContent: 'No gaps the structure can see. Roles and links are what it checks.' })]));
+  }
+
   function drawSide() {
+    tabs.gaps.textContent = view?.checks?.length ? `Gaps (${view.checks.length})` : 'Gaps';
     for (const [name, tab] of Object.entries(tabs)) tab.setAttribute('aria-pressed', String(side === name));
-    if (view) ({ item: drawItem, methods: drawMethods, sources: drawSources })[side]();
+    if (view) ({ item: drawItem, methods: drawMethods, sources: drawSources, gaps: drawGaps })[side]();
   }
 
   async function drawMain() {
@@ -371,7 +463,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     for (const [link, format] of [[exportMarkdown, 'markdown'], [exportJson, 'json']]) link.href = view ? `/api/analysis/${view.id}/export?format=${format}` : '';
     sees.checked = view?.picture === true;
     if (!view) return;
-    counts.textContent = [plural(view.outline.length, 'item'), plural(view.methods.length, 'method'), plural(view.sources.length, 'source')].join(' · ');
+    counts.textContent = [plural(view.outline.length, 'item'), plural(view.methods.length, 'method'), plural(view.sources.length, 'source'), ...(view.links?.length ? [plural(view.links.length, 'link')] : [])].join(' · ');
     if (selected && !view.outline.some(item => item.address === selected)) selected = null;
     drawMain();
     drawSide();
