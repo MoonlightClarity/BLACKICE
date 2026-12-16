@@ -51,7 +51,7 @@ export function createRemoteAccessSettings({ mount, api, notify = () => {} }) {
     '</div>',
     '<div id="next-remote-access-codes"></div>',
     '<h3>Signed-in browsers and agents</h3>',
-    '<p class="next-help">Revoke one to end its session immediately. A one-time code stops mattering once it is used, so a device it signed in stays until you revoke it here; revoking a listed code above ends every session that code opened. A browser can sign in again with a code that is still listed above.</p>',
+    '<p class="next-help">Revoke one to end its session immediately. A one-time code stops mattering once it is used, so a device it signed in stays until you revoke it here; revoking a listed code above ends every session that code opened. A browser can sign in again with a code that is still listed above. Apps connected through their own sign-in, such as Gemini or ChatGPT, are not on this list: revoking a code does not disconnect them. Disconnect each in its connector section.</p>',
     '<div id="next-remote-access-devices"></div>',
     '<details id="next-remote-access-details">',
     '<summary>Connection details and settings</summary>',
