@@ -51,7 +51,7 @@ export function createRemoteAccessSettings({ mount, api, notify = () => {} }) {
     '</div>',
     '<div id="next-remote-access-codes"></div>',
     '<h3>Signed-in browsers and agents</h3>',
-    '<p class="next-help">Revoke one to end its session immediately. A browser can sign in again with a code that is still listed above.</p>',
+    '<p class="next-help">Revoke one to end its session immediately. A one-time code stops mattering once it is used, so a device it signed in stays until you revoke it here; revoking a listed code above ends every session that code opened. A browser can sign in again with a code that is still listed above.</p>',
     '<div id="next-remote-access-devices"></div>',
     '<details id="next-remote-access-details">',
     '<summary>Connection details and settings</summary>',
@@ -195,7 +195,7 @@ export function createRemoteAccessSettings({ mount, api, notify = () => {} }) {
       const seen = formatTime(device.lastSeenAt), expires = formatTime(device.expiresAt);
       label.textContent = [
         text(device.label, 'Device'),
-        (Array.isArray(codes) ? codes : []).filter(code => code?.deviceIds?.includes(device.id)).map(code => 'code: ' + text(code.note))[0] || null,
+        (Array.isArray(codes) ? codes : []).filter(code => code?.deviceIds?.includes(device.id)).map(code => 'code: ' + text(code.note))[0] || (device.kind === 'browser' ? 'one-time code (revoke it here)' : null),
         text(device.kind) || null,
         Array.isArray(device.scopes) && device.scopes.length ? device.scopes.join(', ') : null,
         seen ? 'last seen ' + seen : null,
