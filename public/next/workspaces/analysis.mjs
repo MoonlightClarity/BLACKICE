@@ -12,7 +12,7 @@ const branchColor = address => BRANCH[(Number(address.slice(2).split('.')[0]) - 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 export function createAnalysisWorkspace({ mount, api, events, notify = () => {}, onNavigate = () => {} }) {
-  let view = null, list = [], selected = null, side = 'item', stale = false, focusAfter = null, sourcePage = null, mode = 'map', latest = 0, zoom = 1, allLinks = false;
+  let view = null, list = [], selected = null, side = 'item', stale = false, focusAfter = null, sourcePage = null, mode = 'map', latest = 0, zoom = 1, allLinks = false, methodQuery = '';
   const folded = new Set(), closed = new Set();
   let organization = { revision: 0, folders: [] }, naming = null, moving = null;
 
@@ -26,6 +26,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   const importButton = button('Import file…', { id: 'next-analysis-import-button' }), restoreList = el('div', { className: 'next-analysis-restore' });
   const exportMenu = el('details', { className: 'next-analysis-export' }, el('summary', { textContent: 'File' }), el('div', {}, saveCheckpoint, restoreList, duplicate, importButton, importFile, el('hr'), exportMarkdown, exportJson));
   const titleInput = el('input', { className: 'next-analysis-title', id: 'next-analysis-title', ariaLabel: 'Workspace title', maxLength: 200 });
+  titleInput.dataset.focus = 'workspace-title';
   const counts = el('span', { className: 'next-analysis-counts' });
   const mapButton = button('Map', { id: 'next-analysis-map' }), outlineButton = button('Outline', { id: 'next-analysis-outline-view' });
   const pictureButton = button('Model view', { id: 'next-analysis-picture', title: 'The picture the model is given' });
@@ -47,13 +48,14 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     el('h2', { textContent: 'Lay it out, then take it apart' }),
     el('p', { textContent: 'Map what you observe, test each branch with a method, and add the documents it rests on. A chat can create and work in one too.' }),
     button('Start an analysis', { className: 'next-primary', onclick: () => newButton.click() }));
+  const foot = el('div', { className: 'next-analysis-foot' }, addTop, zoomBar);
   const main = el('div', { className: 'next-analysis-main' },
     el('header', { className: 'next-analysis-head' },
       el('div', { className: 'next-analysis-heading' }, titleInput, counts),
       el('div', { className: 'next-analysis-switch', role: 'group', ariaLabel: 'View' }, mapButton, outlineButton, pictureButton),
       el('label', { className: 'next-analysis-sees', title: 'Switch off to compare how the model does without the picture' }, sees, 'Model can see it'),
       exportMenu, askButton),
-    el('div', { className: 'next-analysis-canvas' }, map, outline, picture, el('div', { className: 'next-analysis-foot' }, addTop, zoomBar)));
+    el('div', { className: 'next-analysis-canvas' }, map, outline, picture, foot));
   const panel = el('aside', { className: 'next-analysis-side' },
     el('div', { className: 'next-analysis-tabs' }, tabs.item, tabs.methods, tabs.sources, tabs.gaps), sideBody);
   const root = el('div', { className: 'next-analysis' },
@@ -61,9 +63,19 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   mount.replaceChildren(root);
 
   const fail = error => notify(error.message || String(error), true);
-  const op = async value => {
-    try { const result = await api('/api/analysis/' + view.id + '/ops', 'POST', value); await load(view.id); return result; }
-    catch (error) { fail(error); await load(view.id, true); return null; }
+  // Saving rebuilds the panel, so the field the user was in is put back with the caret at the end.
+  const focusBack = key => {
+    if (!key) return;
+    const node = mount.querySelector('[data-focus="' + key + '"]');
+    if (!node) return;
+    node.focus();
+    if (typeof node.setSelectionRange !== 'function' || node.value === undefined) return;
+    const end = String(node.value).length;
+    try { node.setSelectionRange(end, end); } catch { /* not every field holds a caret */ }
+  };
+  const op = async (value, keep) => {
+    try { const result = await api('/api/analysis/' + view.id + '/ops', 'POST', value); await load(view.id); focusBack(keep); return result; }
+    catch (error) { fail(error); await load(view.id, true); focusBack(keep); return null; }
   };
 
   async function load(id, force = false) {
@@ -138,8 +150,11 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
 
   function fields(item, compact) {
     const index = lastOf(item.address), parent = parentOf(item.address), moves = actions(item);
+    const titleKey = (compact ? 'row-title:' : 'panel-title:') + item.address;
+    const noteKey = (compact ? 'row-note:' : 'panel-note:') + item.address;
     const title = el('input', { className: 'next-analysis-item-title', value: item.title, maxLength: 500, ariaLabel: item.address + ' title' });
-    title.onchange = () => title.value.trim() && op({ op: 'edit', address: item.address, title: title.value });
+    title.dataset.focus = titleKey;
+    title.onchange = () => title.value.trim() && op({ op: 'edit', address: item.address, title: title.value }, titleKey);
     title.onkeydown = event => {
       if (event.key === 'Enter') { event.preventDefault(); addItem(parent, index + 1); }
       else if (event.key === 'Tab' && !event.shiftKey && index > 1 && compact) { event.preventDefault(); moves.indent(); }
@@ -147,7 +162,8 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     };
     const note = el('textarea', { className: 'next-analysis-note', value: item.note, rows: compact ? Math.min(6, Math.max(1, Math.ceil(item.note.length / 80))) : Math.min(22, Math.max(6, Math.ceil(item.note.length / 36))),
       placeholder: compact ? 'Note' : 'What is observed, and what supports or cuts against it', ariaLabel: item.address + ' note' });
-    note.onchange = () => op({ op: 'edit', address: item.address, note: note.value });
+    note.dataset.focus = noteKey;
+    note.onchange = () => op({ op: 'edit', address: item.address, note: note.value }, noteKey);
     if (focusAfter === item.address && (compact || mode !== 'outline')) queueMicrotask(() => { title.focus(); title.select(); focusAfter = null; });
     return { title, note, moves };
   }
@@ -245,30 +261,39 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
 
   function drawMethods() {
     const search = el('input', { className: 'next-field', type: 'search', placeholder: 'Search the method catalog', id: 'next-analysis-method-search' });
+    search.dataset.focus = 'method-search';
+    search.value = methodQuery;
     const results = el('div', { className: 'next-analysis-results' });
     let turn = 0;
-    search.oninput = async () => {
+    const runSearch = async () => {
       const mine = ++turn;
-      if (!search.value.trim()) { results.replaceChildren(); return; }
+      methodQuery = search.value;
+      const term = methodQuery.trim();
+      if (!term) { results.replaceChildren(); return; }
       try {
-        const found = await api('/api/analysis/' + view.id + '/methods?q=' + encodeURIComponent(search.value));
+        const found = await api('/api/analysis/' + view.id + '/methods?q=' + encodeURIComponent(term));
         if (mine !== turn) return;
-        results.replaceChildren(...found.methods.slice(0, 12).map(method => el('button', { type: 'button', className: 'next-analysis-result', title: method.description,
+        const count = el('small', { className: 'next-help', textContent: found.total + ' match' + (found.total === 1 ? '' : 'es') });
+        results.replaceChildren(count, ...found.methods.slice(0, 12).map(method => el('button', { type: 'button', className: 'next-analysis-result', title: method.description,
           textContent: method.name, onclick: () => op({ op: 'method_add', methodId: method.id, under: view.outline.some(item => item.address === selected) ? selected : undefined }) })));
       } catch (error) { fail(error); }
     };
+    search.oninput = runSearch;
     const runs = view.methods.map(run => el('article', { className: 'next-analysis-run' },
-      el('div', { className: 'next-row' }, el('strong', { textContent: `${run.method} ${run.name}` }), run.about ? el('span', { className: 'next-help', textContent: 'about ' + run.about }) : null,
-        el('button', { type: 'button', textContent: '×', title: 'Remove method', onclick: () => confirm(`Remove ${run.name} and its answers?`) && op({ op: 'method_remove', method: run.method }) })),
+      el('div', { className: 'next-row' }, el('strong', { textContent: run.method + ' ' + run.name }), run.about ? el('span', { className: 'next-help', textContent: 'about ' + run.about }) : null,
+        el('button', { type: 'button', textContent: '\u00d7', title: 'Remove method', onclick: () => confirm('Remove ' + run.name + ' and its answers?') && op({ op: 'method_remove', method: run.method }) })),
       ...run.steps.map(step => {
-        const answer = el('textarea', { className: 'next-field', rows: step.response ? 4 : 2, value: step.response, ariaLabel: `${run.method} step ${step.step}` });
-        answer.onchange = () => op({ op: 'method_respond', method: run.method, step: step.step, note: answer.value });
-        return el('div', {}, el('div', { className: 'next-analysis-step', textContent: `${step.step}. ${step.title}` }),
+        const key = 'method-answer:' + run.method + ':' + step.step;
+        const answer = el('textarea', { className: 'next-field', rows: step.response ? 4 : 2, value: step.response, ariaLabel: run.method + ' step ' + step.step });
+        answer.dataset.focus = key;
+        answer.onchange = () => op({ op: 'method_respond', method: run.method, step: step.step, note: answer.value }, key);
+        return el('div', {}, el('div', { className: 'next-analysis-step', textContent: step.step + '. ' + step.title }),
           step.instructions ? el('div', { className: 'next-help', textContent: step.instructions }) : null, answer);
       })));
     const about = view.outline.find(item => item.address === selected);
-    search.placeholder = about ? `Method to test ${about.address.slice(2)} ${about.title}` : 'Search the method catalog';
-    sideBody.replaceChildren(search, results, ...runs, ...(runs.length ? [] : [el('p', { className: 'next-help', textContent: 'Methods ask what the outline means. Search 581 of them.' })]));
+    search.placeholder = about ? 'Method to test ' + about.address.slice(2) + ' ' + about.title : 'Search the method catalog';
+    sideBody.replaceChildren(search, results, ...runs, ...(runs.length ? [] : [el('p', { className: 'next-help', textContent: 'Methods ask what the outline means. Search the catalog, or pick an item and test it.' })]));
+    if (methodQuery.trim()) void runSearch();
   }
 
   function drawSources() {
@@ -312,9 +337,12 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     const roles = choose([['', 'No role'], ...['claim', 'assumption', 'hypothesis', 'question', 'evidence', 'entity', 'event'].map(role => [role, role])], item.role, 'Role');
     const confidence = choose([['', 'Confidence'], ['low', 'low'], ['medium', 'medium'], ['high', 'high']], item.confidence, 'Confidence');
     const tags = el('input', { value: (item.tags || []).join(', '), placeholder: 'tags, comma separated', ariaLabel: 'Tags' });
-    roles.onchange = () => op({ op: 'facet', address: item.address, role: roles.value });
-    confidence.onchange = () => op({ op: 'facet', address: item.address, confidence: confidence.value });
-    tags.onchange = () => op({ op: 'facet', address: item.address, tags: tags.value.split(',').map(tag => tag.trim()).filter(Boolean) });
+    roles.dataset.focus = 'panel-role';
+    roles.onchange = () => op({ op: 'facet', address: item.address, role: roles.value }, 'panel-role');
+    confidence.dataset.focus = 'panel-confidence';
+    confidence.onchange = () => op({ op: 'facet', address: item.address, confidence: confidence.value }, 'panel-confidence');
+    tags.dataset.focus = 'panel-tags';
+    tags.onchange = () => op({ op: 'facet', address: item.address, tags: tags.value.split(',').map(tag => tag.trim()).filter(Boolean) }, 'panel-tags');
 
     const mine = linksOf(item.address);
     const list = el('div', { className: 'next-analysis-linklist' }, ...mine.map(link => {
@@ -344,16 +372,24 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       const showWhole = () => { const full = view.sources.find(entry => entry.source === source.value); source.title = sourceName.textContent = full ? full.name : ''; }; showWhole(); source.addEventListener('change', showWhole);
       const quote = el('textarea', { rows: 2, placeholder: 'Exact words from the source page', ariaLabel: 'Quote' });
       parts.push(el('div', { className: 'next-analysis-linkadd next-analysis-sourceadd' }, source, page), sourceName, quote,
-        button('Anchor quote', { onclick: () => quote.value.trim() && op({ op: 'ground', address: item.address, source: source.value, page: Number(page.value), quote: quote.value }) }));
+        button('Anchor quote', { onclick: () => quote.value.trim() && op({ op: 'ground', address: item.address, source: source.value, page: Number(page.value), quote: quote.value }, 'panel-quote') }));
     }
     return parts;
   }
 
   function drawGaps() {
     const found = view.checks || [];
-    sideBody.replaceChildren(...(found.length ? found.map(check => button(`${check.level === 'warning' ? '! ' : 'i '}${check.address ? check.address.slice(2) + ' ' + titleOf(check.address) + ' — ' : ''}${check.message}`,
-      { className: 'next-analysis-result', onclick: () => check.address && select(check.address) }))
-      : [el('p', { className: 'next-help', textContent: 'No gaps the structure can see. Roles and links are what it checks.' })]));
+    const warn = found.filter(check => check.level === 'warning').length;
+    const head = el('div', { className: 'next-analysis-gaphead' },
+      el('strong', { textContent: found.length ? plural(found.length, 'gap') : 'No gaps' }),
+      found.length ? el('span', { className: 'next-help', textContent: warn + ' to look at first' }) : null);
+    const rows = found.map(check => el('button', { type: 'button', className: 'next-analysis-result next-analysis-gap next-analysis-gap-' + (check.level === 'warning' ? 'warning' : 'info'),
+      onclick: () => check.address && select(check.address) },
+      el('span', { className: 'next-analysis-gapmark', textContent: check.level === 'warning' ? '!' : 'i' }),
+      el('span', { className: 'next-analysis-gaptext' },
+        check.address ? el('strong', { textContent: check.address.slice(2) + ' ' + titleOf(check.address) }) : null,
+        el('span', { textContent: check.message }))));
+    sideBody.replaceChildren(head, ...(found.length ? rows : [el('p', { className: 'next-help', textContent: 'No gaps the structure can see. Roles and links are what it checks.' })]));
   }
 
   function drawSide() {
@@ -364,7 +400,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
 
   async function drawMain() {
     for (const [name, control] of [['map', mapButton], ['outline', outlineButton], ['picture', pictureButton]]) control.setAttribute('aria-pressed', String(mode === name));
-    map.hidden = mode !== 'map'; outline.hidden = mode !== 'outline'; picture.hidden = mode !== 'picture'; addTop.hidden = mode === 'picture'; zoomBar.hidden = mode !== 'map';
+    map.hidden = mode !== 'map'; outline.hidden = mode !== 'outline'; picture.hidden = mode !== 'picture'; addTop.hidden = mode === 'picture'; zoomBar.hidden = mode !== 'map'; foot.hidden = mode === 'picture';
     if (!view) return;
     if (mode === 'map') drawMap();
     else if (mode === 'outline') drawOutline();
@@ -471,7 +507,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     drawSide();
   }
 
-  titleInput.onchange = () => titleInput.value.trim() && op({ op: 'rename', title: titleInput.value });
+  titleInput.onchange = () => titleInput.value.trim() && op({ op: 'rename', title: titleInput.value }, 'workspace-title');
   sees.onchange = () => op({ op: 'settings', picture: sees.checked });
   newButton.onclick = () => create();
   const closeMenu = () => { exportMenu.open = false; };

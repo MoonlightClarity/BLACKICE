@@ -150,3 +150,12 @@
 .next-analysis-sourcename{font-size:11px;line-height:1.35;opacity:.65;overflow-wrap:anywhere;margin-top:-6px}
 .next-analysis-item .next-analysis-note{max-height:150px}
 @media (prefers-reduced-motion:reduce){.next-analysis *{transition:none!important;transform:none!important}}
+/* Gaps read by severity, and an outline note is not a resize target. */
+.next-analysis-gap{display:flex;gap:8px;align-items:flex-start;width:100%;text-align:left;white-space:normal;line-height:1.4}
+.next-analysis-gapmark{flex:none;width:17px;height:17px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;border:1px solid currentColor;margin-top:1px}
+.next-analysis-gaptext{display:flex;flex-direction:column;gap:2px;font-size:12px;min-width:0}
+.next-analysis-gaptext strong{font-size:12px}
+.next-analysis-gap-warning{color:#f2b33d}
+.next-analysis-gap-info{color:#8ab6d8}
+.next-analysis-gaphead{display:flex;flex-direction:column;gap:2px;margin-bottom:2px}
+.next-analysis-item .next-analysis-note{resize:none}
