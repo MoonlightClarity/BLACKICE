@@ -246,3 +246,26 @@ test('File changes disables undo for entries without a valid patch id', async t 
   await flush();
   assert.match(dom.$('#next-file-changes-status').textContent, /no valid patch ID/i);
 });
+test('File changes applies a filter change that lands while a page is still loading', async t => {
+  const dom = planningDOM(t);
+  const calls = [];
+  let releasePage = null;
+  const gate = new Promise(resolve => { releasePage = resolve; });
+  let first = true;
+  const api = async (route, method = 'GET') => {
+    calls.push({ route, method });
+    if (!route.startsWith('/api/file-patches?')) throw Error('Unexpected route ' + route);
+    if (first) { first = false; await gate; }
+    return { ...emptyPage, patches: [patch('patch-1')], total: 1 };
+  };
+  const panel = createFileChangesSettings({ mount: dom.mount, api });
+  t.after(() => panel.destroy());
+  panel.enter();
+  await flush();
+  await change(dom, '#next-file-changes-filter', 'undoable');
+  await flush();
+  assert.equal(calls.filter(call => paramsOf(call.route).get('undoable') === 'true').length, 0, 'the change waits for the page in flight');
+  releasePage();
+  await flush(12);
+  assert.ok(calls.some(call => paramsOf(call.route).get('undoable') === 'true'), 'the queued filter change is applied after the page settles');
+});

@@ -75,7 +75,7 @@ export function createFileChangesSettings({ mount, api, notify = () => {} }) {
   const prevButton = mount.querySelector('#next-file-changes-prev');
   const nextButton = mount.querySelector('#next-file-changes-next');
   const lastButton = mount.querySelector('#next-file-changes-last');
-  let active = false, destroyed = false, loading = false, busy = false;
+  let active = false, destroyed = false, loading = false, busy = false, reloadQueued = false;
   let generation = 0, entries = [], total = 0, hasMore = false, damaged = 0;
   let query = '', filter = '', order = 'desc', pageSize = DEFAULT_PAGE_SIZE, offset = 0, searchTimer = null;
 
@@ -191,7 +191,10 @@ export function createFileChangesSettings({ mount, api, notify = () => {} }) {
   }
 
   async function load({ quiet = false } = {}) {
-    if (destroyed || loading) return false;
+    if (destroyed) return false;
+    // A search or filter change while a page is still loading is applied after
+    // that page settles, so the list never keeps showing an older query.
+    if (loading) { reloadQueued = true; return false; }
     const token = ++generation;
     loading = true;
     updateControls();
@@ -214,7 +217,11 @@ export function createFileChangesSettings({ mount, api, notify = () => {} }) {
       }
       return false;
     } finally {
-      if (!destroyed && token === generation) { loading = false; updateControls(); }
+      if (!destroyed && token === generation) {
+        loading = false;
+        updateControls();
+        if (reloadQueued) { reloadQueued = false; void load({ quiet: true }); }
+      }
     }
   }
 
@@ -305,7 +312,7 @@ export function createFileChangesSettings({ mount, api, notify = () => {} }) {
     enter() { if (destroyed) return; active = true; void load({}); },
     leave() {
       if (destroyed) return;
-      active = false; generation++; loading = false; busy = false; cancelSearch(); updateControls();
+      active = false; generation++; loading = false; busy = false; reloadQueued = false; cancelSearch(); updateControls();
     },
     updateStatus() {},
     destroy() {
