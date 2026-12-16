@@ -1,5 +1,4 @@
 /** Keeps Windows awake while agent work is pending, and reports Goal outcomes. */
-const WORKING_RUN = new Set(['queued', 'running', 'waiting']);
 const WORKING_GOAL = new Set(['active', 'waiting']);
 const TITLES = { completed: 'Goal completed', blocked: 'Goal is blocked', interrupted: 'Goal was interrupted', deadline: 'Goal reached its stop time' };
 
@@ -13,7 +12,7 @@ export function createAgentAttention({ engine, conversations, powerSaveBlocker, 
   const outcomes = new Map(Object.entries(conversations.states || {}).filter(([, state]) => state?.goal).map(([id, state]) => [id, outcomeOf(state.goal)]));
 
   const working = () => Object.values(conversations.states || {}).some(state => WORKING_GOAL.has(state?.goal?.status))
-    || engine.listRuns().some(run => WORKING_RUN.has(run.status));
+    || engine.anyActiveRun();
 
   function refresh() {
     if (stopped) return;

@@ -4,7 +4,11 @@ import { EventEmitter } from 'node:events';
 import { createAgentAttention } from '../desktop/agent-attention.mjs';
 
 function fixture(states = {}) {
-  const engine = Object.assign(new EventEmitter(), { runs:[], listRuns() { return this.runs; } });
+  // A snapshot of every run copies the whole saved transcript. The attention
+  // path runs on every agent event, so it must never ask for one.
+  const engine = Object.assign(new EventEmitter(), { runs:[],
+    listRuns() { throw new Error('The attention path must not snapshot every run.'); },
+    anyActiveRun() { return this.runs.some(run => ['queued','running','waiting'].includes(run.status)); } });
   const conversations = { states }, shown = [], blocks = [];
   let watching = false;
   class Notification extends EventEmitter {
@@ -26,6 +30,14 @@ test('the computer stays awake only while runs or enabled Goals are pending', ()
   f.engine.runs = [{status:'running'}]; f.attention.refresh();
   f.engine.runs = []; f.attention.refresh();
   assert.deepEqual(f.blocks, ['prevent-app-suspension', 'stop', 'prevent-app-suspension', 'stop']);
+});
+
+test('an agent event never copies the saved runs', () => {
+  const f = fixture();
+  f.engine.runs = [{status:'running'}];
+  f.engine.emit('event', {type:'run.updated', data:{id:'run-1'}});
+  f.engine.emit('event', {type:'agent.event', data:{runId:'run-1'}});
+  assert.deepEqual(f.blocks, ['prevent-app-suspension']);
 });
 
 test('Goal outcomes notify once, not for saved history, own pauses or a focused window', () => {

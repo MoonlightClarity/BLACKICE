@@ -260,8 +260,7 @@ async function detachDesktop(reason='Emergency stop requested.') {
   harness?.browser?.cancel();
   const detaching = Promise.resolve().then(() => harness?.desktop?.setEnabled(false));
   let cancelled = 0;
-  for (const run of harness?.engine.listRuns() || []) {
-    if (!ACTIVE.has(run.status)) continue;
+  for (const run of harness?.engine.activeRuns() || []) {
     try { harness.engine.cancelRun(run.id); cancelled++; } catch (error) { console.warn(error.message); }
   }
   cancelled += harness?.engine.cancelCompactions() || 0;

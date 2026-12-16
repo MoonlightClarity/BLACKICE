@@ -333,7 +333,7 @@ export async function createHarnessServer(options = {}) {
         }
       });
       for (const job of jobs) attempt(() => directExecution.cancel(job.id, { ownerId: job.ownerId, reason }));
-      for (const run of engine.listRuns()) if (['queued', 'running', 'waiting'].includes(run.status)) attempt(() => engine.cancelRun(run.id));
+      for (const run of engine.activeRuns()) attempt(() => engine.cancelRun(run.id));
       attempt(() => engine.cancelCompactions?.());
       attempt(() => planningBrowserRuntime.cancelAll(reason));
       // The browser caller can observe cancellation before the adapter has
@@ -383,7 +383,7 @@ export async function createHarnessServer(options = {}) {
   const endRestart = () => restartBarrier.end();
   const status = req => { const info = runtime.status(); return { ...info, localModelProfile:req?.headers?.['x-blackice-remote'] === '1' ? {available:false, offerSetup:false} : localModelProfile.summary(), remoteGpu: req?.headers?.['x-blackice-remote'] === '1' ? null : remoteGpu.summary?.() ?? null, chatGPTConnector: connectorPresence(), browserCredentials: { available: true, localManagement: req?.headers?.['x-blackice-remote'] !== '1' }, error: info.error || info.lastError || null, cwd: defaultCwd, app: 'relay-agent-harness', version: APP_VERSION, maintenance:options.maintenanceStatus?.()||null, diagnostics:diagnostics.status(), desktopApp: Boolean(options.installPath), ...(options.installPath ? { installPath: options.installPath } : {}), runtimeSettings: runtimeSettings.get(), execution: engine.executionStatus(), planningBrowser: planningBrowserRuntime.status(), storage: engine.storageStatus(), prompts: prompts.status(), email: email?.status?.() || { available: false, retired: true }, browser: browserStatus(req), applicationSessions:applicationWorkspace.status(), nativeWindows:nativeWindows?.availability()||{available:false}, identity: identity.status(), connections: connections.status(), mcpConnections: toolConnections.status(), attachments: attachments.status(), inbox: inbox.status(), conversations:conversations.status(),conversationFolders:conversationFolders.status(),operations:operations.status(),projects:projects.status(),capabilities:capabilities.status(),methods:methods.status() }; };
   const diagnosticRunStates=new Map();
-  const supportSnapshot=()=>{const value=status();return diagnostics.snapshot({version:APP_VERSION,counts:{savedRuns:engine.listRuns().length,activeRuns:value.execution.activeCount,conversations:value.conversations.conversations,providers:value.providers?.length||0,connections:value.connections?.connections?.length||value.connections?.count||0},health:{storageHealthy:value.storage.healthy,conversationStorageHealthy:value.conversations.healthy,identityHealthy:value.identity.healthy,attachmentsHealthy:value.attachments.healthy,promptsHealthy:value.prompts.healthy,browserAvailable:value.browser.available,desktopAvailable:value.desktop?.available,inboxPaused:value.inbox.paused,operationsPaused:value.operations.paused}});};
+  const supportSnapshot=()=>{const value=status();return diagnostics.snapshot({version:APP_VERSION,counts:{savedRuns:engine.runCount(),activeRuns:value.execution.activeCount,conversations:value.conversations.conversations,providers:value.providers?.length||0,connections:value.connections?.connections?.length||value.connections?.count||0},health:{storageHealthy:value.storage.healthy,conversationStorageHealthy:value.conversations.healthy,identityHealthy:value.identity.healthy,attachmentsHealthy:value.attachments.healthy,promptsHealthy:value.prompts.healthy,browserAvailable:value.browser.available,desktopAvailable:value.desktop?.available,inboxPaused:value.inbox.paused,operationsPaused:value.operations.paused}});};
   const sendEvent = event => {
     remoteAgentApi?.publish(event);
     if(event.type==='run.updated'&&event.runId&&event.data?.status&&diagnosticRunStates.get(event.runId)!==event.data.status){diagnosticRunStates.set(event.runId,event.data.status);if(diagnosticRunStates.size>1000)diagnosticRunStates.delete(diagnosticRunStates.keys().next().value);void diagnostics.record({component:'engine',event:['completed','failed','cancelled'].includes(event.data.status)?'run_finished':'run_started',state:event.data.status});}
@@ -404,7 +404,7 @@ export async function createHarnessServer(options = {}) {
   engine.on('storage.updated', value => sendEvent({ type: 'storage.updated', data: value, at: new Date().toISOString() }));
   desktop.on?.('status', value => {
     sendEvent({ type: 'desktop.updated', data: value, at: new Date().toISOString() });
-    if (!value.enabled) for (const run of engine.listRuns()) if (['queued', 'running', 'waiting'].includes(run.status) && run.workflow?.nodes.some(n => n.desktop)) engine.cancelRun(run.id);
+    if (!value.enabled) for (const run of engine.activeRuns()) if (run.workflow?.nodes.some(n => n.desktop)) engine.cancelRun(run.id);
   });
   desktop.on?.('action', value => sendEvent({ type: 'desktop.action', data: value, at: new Date().toISOString() }));
   browser.on?.('status', value => sendEvent({ type: 'browser.updated', data: value, at: new Date().toISOString() }));
@@ -1559,7 +1559,7 @@ export async function createHarnessServer(options = {}) {
         attempt(()=>operations.pause('All chats stopped.'));
         attempt(()=>pauseProjects('All work stopped. Resume the project when ready.'));
         let cancelled=0;
-        for(const run of engine.listRuns())if(['queued','running','waiting'].includes(run.status)){attempt(()=>engine.cancelRun(run.id));cancelled++;}
+        for(const run of engine.activeRuns()){attempt(()=>engine.cancelRun(run.id));cancelled++;}
         attempt(()=>{cancelled+=engine.cancelCompactions?.()||0;});
         attempt(()=>browser.cancel());
         const results=await Promise.allSettled(pending),failures=results.filter(result=>result.status==='rejected').map(result=>String(result.reason?.message||result.reason));
