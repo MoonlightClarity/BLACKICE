@@ -505,3 +505,10 @@ test('Windows discovery keeps working when an installer update changes the launc
   await writeFile(path.join(root,'mcode.cmd'),'stable launcher fixture');
   assert.deepEqual(await windowsMiniMaxCommand([root]),[node,[cli,'acp']]);
 });
+
+test('the window MiniMax Code reports reaches the model picker, so compaction is not guessed', () => {
+  const [row, unknown] = miniMaxPickerRows({ models: [{ id: 'm:minimax:M3.1-Flash:v:thinking', name: 'M3.1-Flash', contextWindowTokens: 512000 }, { id: 'm:minimax:Other:u', name: 'Other' }] });
+  assert.equal(row.contextWindowTokens, 512000);
+  assert.equal(row.contextWindowSource, 'provider-reported');
+  assert.equal('contextWindowTokens' in unknown, false);
+});
