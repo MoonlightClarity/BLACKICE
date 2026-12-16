@@ -275,3 +275,19 @@ test('the document the user attached is read where it is stored, and a different
   // A path is for files that are not attachments, and says so.
   assert.match((await call({ action: 'add_source', path: 'resume.docx' })).contentItems[0].text, /attached to this chat is added with attachment/);
 });
+
+test('a catalog method is a starting point: steps written for the task replace its generic ones', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const handle = createAnalysisToolHandler({ store, guide: async () => 'G' });
+  const call = async args => body(await handle({ arguments: args }));
+  await call({ action: 'create', title: 'Fit' });
+  const id = (await call({ action: 'methods', query: 'competing hypotheses' })).methods[0].id;
+  const asIs = await call({ action: 'method_add', methodId: id });
+  assert.ok(asIs.steps.length > 0);
+  const adapted = await call({ action: 'method_add', methodId: id, title: 'Which reading of the gap explains the dates?', steps: ['What does each reading predict about the Jul–Oct dates?', 'Which one does the Nov backup contradict?'] });
+  assert.equal(adapted.steps.length, 2);
+  assert.match((await call({ action: 'open' })).methods[1].name, /Which reading/);
+  const unnamed = await call({ action: 'method_add', methodId: id, steps: ['One question'] });
+  assert.match((await call({ action: 'open' })).methods[2].name, /\(adapted\)$/);
+  assert.equal(unnamed.steps[0].title, 'One question');
+});
