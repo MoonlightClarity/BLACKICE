@@ -135,6 +135,10 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
   const renderReclaim = result => {
     const buckets = (result && result.buckets) || [];
     reclaimList.replaceChildren();
+    // A source that could not be measured is reported, not silently left out.
+    for (const problem of (result && result.problems) || []) {
+      reclaimList.append(element('p', 'next-help storage-empty', (problem.scope || 'One source') + ' could not be measured: ' + (problem.message || 'unknown reason')));
+    }
     if (!buckets.length) { reclaimList.append(element('p', 'next-help storage-empty', 'There is nothing to reclaim right now.')); return; }
     for (const bucket of buckets) {
       const row = element('div', 'storage-usage-row'), text = element('div');
