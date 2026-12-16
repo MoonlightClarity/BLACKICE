@@ -5,7 +5,7 @@ import {assertExecutablePlanningMode} from '../../response-cycle-model.mjs';
 /** Send once; the existing server executes and persists the real run.
  * Failures preserve unsent drafts, and no mutation is silently replayed.
  */
-export async function submitChat({ api, runs, task, model, effort, serviceTier, planningMode, planningExecutionMode = 'automatic', cwd = '', attachmentIds=[], context, goal, pastChats, directoryDiagnostics, debugTrace }) {
+export async function submitChat({ api, runs, task, model, effort, serviceTier, planningMode, planningExecutionMode = 'automatic', cwd = '', attachmentIds=[], context, goal, pastChats, directoryDiagnostics, debugTrace, analysis }) {
   if(directoryDiagnostics!==undefined&&!['on','off','maximal'].includes(directoryDiagnostics))throw Error('Choose Basic, Detailed, or Maximal receipts.');
   if(pastChats!==undefined&&pastChats!=='on'&&pastChats!=='off')throw Error('Choose Past Chats Off or On.');
   if(debugTrace!==undefined&&typeof debugTrace!=='boolean')throw Error('Debug trace must be a Boolean.');
@@ -26,7 +26,7 @@ export async function submitChat({ api, runs, task, model, effort, serviceTier, 
   if (latest.run && latest.nodeId && canContinueRun(latest.run)) {
     const requestId=stableId('chat');
     const result=await api('/api/runs/' + encodeURIComponent(latest.run.id) + '/continue','POST',
-      { nodeId:latest.nodeId,message:content,...(model&&model!=='default'?{model}:{}),...(effort!==undefined?{effort}:{}),...(serviceTier!==undefined?{serviceTier}:{}),planningMode:chosenPlanningMode,planningExecutionMode,attachmentIds,requestId,...(pastChats!==undefined?{pastChats}:{}),...(directoryDiagnostics!==undefined?{directoryDiagnostics}:{}),...(debugTrace!==undefined?{debugTrace}:{}),...(context!==undefined?{context:structuredClone(context)}:{}) });
+      { nodeId:latest.nodeId,message:content,...(analysis===true?{analysis:true}:{}),...(model&&model!=='default'?{model}:{}),...(effort!==undefined?{effort}:{}),...(serviceTier!==undefined?{serviceTier}:{}),planningMode:chosenPlanningMode,planningExecutionMode,attachmentIds,requestId,...(pastChats!==undefined?{pastChats}:{}),...(directoryDiagnostics!==undefined?{directoryDiagnostics}:{}),...(debugTrace!==undefined?{debugTrace}:{}),...(context!==undefined?{context:structuredClone(context)}:{}) });
     return { mode:'continued',run:result?.run||result,requestId };
   }
   if (latest.run) throw Error(latest.run.settled === false ? 'This response is still settling. Wait for it to finish before sending again.' : 'This conversation has no stopped agent to continue. Use Retry or start a new conversation.');
@@ -42,9 +42,16 @@ export async function submitChat({ api, runs, task, model, effort, serviceTier, 
   }
   const saved=await api('/api/workflows','POST',workflow);
   const result=await api('/api/runs','POST',{ workflow:saved?.workflow||saved,
-    input:{task:content,cwd,...(directoryDiagnostics!==undefined?{directoryDiagnostics}:{}),...(debugTrace!==undefined?{debugTrace}:{}),...(pastChats!==undefined?{pastChats}:{}),...(goal?{goal:structuredClone(goal)}:{}),planningMode:chosenPlanningMode,planningExecutionMode,attachmentIds},requestId });
+    input:{task:content,cwd,...(analysis===true?{analysis:true}:{}),...(directoryDiagnostics!==undefined?{directoryDiagnostics}:{}),...(debugTrace!==undefined?{debugTrace}:{}),...(pastChats!==undefined?{pastChats}:{}),...(goal?{goal:structuredClone(goal)}:{}),planningMode:chosenPlanningMode,planningExecutionMode,attachmentIds},requestId });
   return { mode:'started',run:result?.run||result,requestId };
 }
+/** /analysis_on and /analysis_off on a conversation that already exists turns the tool on or off for its next turns. */
+export async function setConversationAnalysis({ api, runs, enabled }) {
+  const latest = replyTarget(runs);
+  if (!latest.run) throw Error('Start the conversation with /analysis_on and what to analyze.');
+  await api('/api/runs/' + encodeURIComponent(latest.run.id) + '/analysis', 'POST', { enabled });
+}
+
 export function replyState(runs) {
   const target=replyTarget(runs);
   return { ...target, working:Boolean(target.active),

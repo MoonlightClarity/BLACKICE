@@ -7,7 +7,7 @@ import { createConversationFolderUI, placeNewConversation } from './folders.mjs'
 import { createGroupedModelPicker } from '../core/model-picker.mjs';
 import { enableProviderForModel } from '../../provider-availability.mjs';
 import { summaries, filterSummaries, conversationRuns, rootId, lastRunId, running, planningProgressForRun, CHAT_INDEX_BATCH, CHAT_MESSAGE_BATCH, messageLimitsAfterRefresh, conversationBucket, conversationActionState, conversationManagementTarget, resolveConversationSelection, resolveConversationPurgeSelection, selectionActionSupport, selectionOlderThanDays, mergeChatRunUpdate, applyChatSkillLoadEvent, mergeChatSkillLoadReceipts, applyChatPlanningModuleEvent, mergeChatPlanningModuleReceipts, chatHeaderStatus,chatLengthTag, projectConversationGoal, displayChatRequest, messagesOfRun } from './model.mjs';
-import { submitChat, replyState } from './send.mjs';
+import { submitChat, replyState, setConversationAnalysis } from './send.mjs';
 import {createGoalControls,parseGoalCommand} from './goals.mjs';
 import { createConversationReader } from './reader-client.mjs';
 import {chatTurnMode,ordinaryChatRun} from '../../chat-turn-defaults.mjs';
@@ -663,7 +663,15 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       else showError('The saved conversation is unavailable. Retry opening it before sending; your draft is unchanged.');
       return;
     }
-    const task=String(taskOverride??view.input.value).trim();if(!task)return;
+    const rawTask=String(taskOverride??view.input.value).trim();if(!rawTask)return;
+    // The analysis tool is expensive and shapes the model's reasoning, so only the user's own /analysis_on turns it on.
+    const analysisCommand=/^\/analysis_(on|off)(?:\s+|$)/i.exec(rawTask),task=analysisCommand?rawTask.slice(analysisCommand[0].length).trim():rawTask;
+    // /analysis_on lets this conversation use the tool from now on (with text after it, that text is sent too); /analysis_off takes it back.
+    if(analysisCommand&&(!task||analysisCommand[1].toLowerCase()==='off')){
+      const enabled=analysisCommand[1].toLowerCase()==='on';
+      setConversationAnalysis({api,runs:state.runs,enabled}).then(()=>{consumeInput(state.inputOwner,state.inputRevision);hint(enabled?'The model can use the analysis tool in this conversation. /analysis_off turns it off.':'Analysis tool off for this conversation.');},error=>hint(error.message||String(error)));
+      return;
+    }
     if(!goal){
       let command;
       try{command=parseGoalCommand(task);}catch(error){showError(error);return;}
@@ -676,7 +684,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     const next=replyState(state.runs);
     if(running(next.run)&&!next.canSend){hint('Waiting for the agent to open or finish. Your draft is saved here.');return;}
     const submittedOwner=state.inputOwner,submittedRevision=state.inputRevision,submittedContextOwner=root();
-    state.pending=true;updateHead();hint('Sending your message…');
+    state.pending=true;updateHead();hint(analysisCommand&&state.runs.length?'Analysis tool on. Earlier answers in this chat stay in context; start a new chat for a clean analysis.':'Sending your message…');
     const previous=state.selected,current=state.runs,submittedFolder=newFolderId;
     const submittedEffort=currentEffort(),submittedTier=currentServiceTier();
     try {
@@ -687,7 +695,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       const options=active?normalizeChatOptions(selectedOptions):validateChatOptions(status||{},selectedOptions);
       const context=active?undefined:contextControls.read();
       const submittedContextRevision=contextControls.revision;
-      const result=await submitChat({api,runs:current,task,model:previous&&!submittedModel.explicit?undefined:options.model,
+      const result=await submitChat({api,runs:current,task,...(analysisCommand?{analysis:true}:{}),model:previous&&!submittedModel.explicit?undefined:options.model,
         effort:chatEffortRequest(submittedEffort,status,options.model),serviceTier:chatServiceTierRequest(submittedTier,options.serviceTier),context,goal,pastChats:active?undefined:pastChatsDrafts.get(submittedContextOwner),
         debugTrace:active?undefined:current.length?selectedDebugTrace(submittedContextOwner,current):debugTraceDrafts.get(submittedContextOwner),
         planningMode:options.planningMode,planningExecutionMode:options.planningExecutionMode,attachmentIds:[...(state.attachmentIds.get(root())||[])],

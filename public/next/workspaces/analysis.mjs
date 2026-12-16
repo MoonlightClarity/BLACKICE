@@ -496,7 +496,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   mapButton.onclick = () => { mode = 'map'; drawMain(); };
   outlineButton.onclick = () => { mode = 'outline'; drawMain(); };
   pictureButton.onclick = () => { mode = 'picture'; drawMain(); };
-  askButton.onclick = () => onNavigate('chat', { draftText: `In the Analysis workspace "${view.title}": ` });
+  askButton.onclick = () => onNavigate('chat', { draftText: `/analysis_on In the Analysis workspace "${view.title}": ` });
   // Redrawing under the cursor would discard what is being typed, so wait for focus to leave.
   const typing = () => mount.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && !['file', 'checkbox'].includes(document.activeElement.type);
   mount.addEventListener('focusout', () => setTimeout(() => { if (stale && !typing()) load(view?.id); }, 0));
