@@ -7,7 +7,8 @@ export function createVisualPreview({BrowserWindow,session}){
  let pending=Promise.resolve();
  return (compiled,{signal,inspection}={})=>{
   const task=pending.catch(()=>{}).then(async()=>{
-   signal?.throwIfAborted();if(inspection!==undefined&&inspection!=='asset')throw Error('Unknown visual inspection mode.');const url=visualSvgUrl(compiled.svg);if(!url)throw Error('Preview requires a validated static SVG.');
+   signal?.throwIfAborted();if(inspection!==undefined&&inspection!=='asset')throw Error('Unknown visual inspection mode.');// Host-generated drawings (compiled.trusted) are escaped by their producer and may exceed the model-SVG bounds.
+   const url=compiled.trusted===true?'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(compiled.svg):visualSvgUrl(compiled.svg);if(!url)throw Error('Preview requires a validated static SVG.');
    const isolated=session.fromPartition('visual-preview-'+randomUUID());
    isolated.setPermissionCheckHandler(()=>false);
    isolated.setPermissionRequestHandler((_webContents,_permission,callback)=>callback(false));

@@ -14,6 +14,7 @@ const modules={
   planning:()=>import('./workspaces/planning-current.mjs').then(m=>m.createPlanningWorkspace),
   'schedule-history':()=>import('./workspaces/schedule-history.mjs').then(m=>m.createScheduleHistoryWorkspace),
   workflows:()=>import('./workspaces/workflow-execution.mjs').then(m=>m.createWorkflowWorkspace),
+  analysis:()=>import('./workspaces/analysis.mjs').then(m=>m.createAnalysisWorkspace),
   browser:()=>import('./workspaces/browser.mjs').then(m=>m.createBrowserWorkspace),
   runtime:()=>import('./workspaces/runtime.mjs').then(m=>m.createRuntimeWorkspace),
   settings:()=>import('./workspaces/settings.mjs').then(m=>m.createSettingsWorkspace),
@@ -164,6 +165,7 @@ events.subscribe(receipt=>{
   const commands=()=>[
     {label:'Workspace: Chat',run:()=>void show('chat')},
     {label:'Workspace: Browser',run:()=>void show('browser')},
+    {label:'Workspace: Analysis',run:()=>void show('analysis')},
     {label:'Workspace: Runtime',run:()=>void show('runtime')},
     {label:'Workspace: Config',run:()=>void show('settings')},
     {label:'Chat: New conversation',run:()=>{void show('chat').then(()=>document.getElementById('next-chat-new')?.click());}},

@@ -1,6 +1,6 @@
 {
   "name": "relay-agent-harness",
-  "version": "2.40.202",
+  "version": "2.50.0",
   "author": "BLACKICE",
   "private": true,
   "type": "module",

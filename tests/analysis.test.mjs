@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { AnalysisStore, searchMethods } from '../lib/analysis-store.mjs';
+import { analysisPicture } from '../lib/analysis-picture.mjs';
+import { createAnalysisToolHandler, wantsAnalysis } from '../lib/analysis-tool.mjs';
+import { createHarnessServer } from '../server.mjs';
+
+async function temporary(t) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'blackice-analysis-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+const body = result => JSON.parse(result.contentItems[0].text);
+
+test('outline items are added, moved in any order and keep their subtrees', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const { id } = await store.create('Levels');
+  await store.apply(id, { op: 'add', items: [{ title: 'Staff' }, { title: 'Manager' }] });
+  await store.apply(id, { op: 'add', under: 'O 1', title: 'Evidence', note: 'one system' });
+  await store.apply(id, { op: 'move', address: 'O 1', position: 2 });
+  let view = await store.get(id);
+  assert.deepEqual(view.outline.map(row => row.address + ' ' + row.title), ['O 1 Manager', 'O 2 Staff', 'O 2.1 Evidence']);
+  await assert.rejects(store.apply(id, { op: 'move', address: 'O 2', under: 'O 2.1' }), /inside itself/);
+  await assert.rejects(store.apply(id, { op: 'edit', address: 'O 9', title: 'x' }), /no outline item/);
+  await store.apply(id, { op: 'remove', address: 'O 2' });
+  view = await store.get(id);
+  assert.equal(view.outline.length, 1);
+});
+
+test('a catalog method becomes answerable steps and concurrent edits are all kept', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const { id } = await store.create('Methods');
+  const [method] = searchMethods('key assumptions check').methods;
+  assert.equal(method.id, 'catalyst-key-assumptions-check');
+  const added = await store.apply(id, { op: 'method_add', methodId: method.id });
+  assert.equal(added.method, 'M 1');
+  assert.doesNotMatch(added.steps[0].instructions, /project goal/);
+  await Promise.all([1, 2].map(step => store.apply(id, { op: 'method_respond', method: 'M 1', step, note: 'answer ' + step })));
+  assert.deepEqual((await store.get(id)).methods[0].steps.slice(0, 2).map(step => step.response), ['answer 1', 'answer 2']);
+});
+
+test('text sources are kept page by page and searchable', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const { id } = await store.create('Sources');
+  await store.addSource(id, { name: 'memo', content: 'first page\fsecond page about ice' });
+  assert.equal((await store.readSource(id, 'D 1', 2)).text, 'second page about ice');
+  assert.equal((await store.searchSources(id, 'ICE')).matches[0].address, 'D 1 P 2');
+});
+
+test('a PDF read in pieces is stored one entry per page', async t => {
+  const parts = { '1:0': { totalPages: 2, pages: [{ text: 'al' }], nextPage: 1, nextChar: 2 }, '1:2': { totalPages: 2, pages: [{ text: 'pha' }], nextPage: 2, nextChar: 0 }, '2:0': { totalPages: 2, pages: [{ text: 'beta' }], nextPage: null, nextChar: null } };
+  const store = new AnalysisStore({ dataDir: await temporary(t), readPdf: async (_, options) => parts[options.startPage + ':' + options.startChar] });
+  const { id } = await store.create('PDF');
+  await store.addSource(id, { name: 'a.pdf', pdf: Buffer.from('x') });
+  assert.equal((await store.readSource(id, 'D 1', 1)).text, 'alpha');
+  assert.equal((await store.readSource(id, 'D 1', 2)).text, 'beta');
+});
+
+test('the picture escapes content and marks unfinished parts', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const { id } = await store.create('<b>');
+  await store.apply(id, { op: 'add', title: '<script>alert(1)</script>' });
+  const { svg } = analysisPicture(await store.get(id));
+  assert.doesNotMatch(svg, /<script|<b>/);
+  assert.match(svg, /no detail/);
+});
+
+test('the tool teaches the routine on open, honours the picture switch and read-only turns', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const drawn = [];
+  const handle = createAnalysisToolHandler({ store, renderPicture: async compiled => { drawn.push(compiled); return { imageUrl: 'data:image/png;base64,AA==' }; } });
+  const call = args => handle({ name: 'relay_analysis', arguments: args });
+  assert.equal((await call({ action: 'open' })).code, 'ANALYSIS_NOT_FOUND');
+  assert.match(body(await call({ action: 'create', title: 'Fox' })).routine, /Support each and then try to falsify it/);
+  assert.equal((await call({ action: 'add', title: 'Eyes' })).success, true);
+  assert.equal((await call({ action: 'picture' })).contentItems[1].type, 'inputImage');
+  assert.equal(drawn[0].trusted, true);
+  await store.apply((await store.list())[0].id, { op: 'settings', picture: false });
+  assert.equal((await call({ action: 'picture' })).code, 'ANALYSIS_PICTURE_OFF');
+  const reader = createAnalysisToolHandler({ store, canWrite: false });
+  assert.equal((await reader({ arguments: { action: 'add', title: 'x' } })).code, 'ANALYSIS_READ_ONLY');
+  assert.equal((await reader({ arguments: { action: 'open' } })).success, true);
+});
+
+test('the tool is attached only to requests that mention the Analysis workspace', async t => {
+  assert.equal(wantsAnalysis('Run a market analysis'), false);
+  const dir = await mkdtemp(path.join(tmpdir(), 'blackice-analysis-server-')), cwd = path.join(dir, 'workspace'); await mkdir(cwd);
+  const calls = [];
+  class Runtime extends EventEmitter {
+    store = { get: () => ({ baseUrl: 'https://api.example/v1' }) };
+    status() { return { connected: true, authenticated: true, defaultModel: 'fixture::remote', models: [{ id: 'fixture::remote', model: 'fixture::remote', supportsTools: true }] }; }
+    async runAgent(options) { calls.push(options); return { output: 'done', threadId: 'fixture-' + calls.length }; }
+  }
+  class Desktop extends EventEmitter { status() { return { available: false, enabled: false }; } async setEnabled() { return this.status(); } }
+  const app = await createHarnessServer({ port: 0, dataDir: path.join(dir, 'data'), defaultCwd: cwd, runtime: new Runtime(), desktop: new Desktop() });
+  t.after(async () => { await app.close(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
+  const base = await app.listen(), cookie = (await fetch(base)).headers.get('set-cookie').split(';')[0];
+  const request = async (url, method = 'GET', value) => (await fetch(base + url, { method, headers: { cookie, origin: base, 'content-type': 'application/json' }, body: value && JSON.stringify(value) })).json();
+
+  const made = await request('/api/analysis', 'POST', { title: 'Server' });
+  await request('/api/analysis/' + made.id + '/ops', 'POST', { op: 'add', title: 'From the tab' });
+  assert.equal((await request('/api/analysis/' + made.id)).outline[0].title, 'From the tab');
+  assert.match((await request('/api/analysis/' + made.id + '/picture')).svg, /From the tab/);
+  assert.equal((await request('/api/analysis')).workspaces.length, 1);
+  assert.equal((await fetch(base + '/next/workspaces/analysis.mjs')).status, 200);
+
+  const run = async task => {
+    const started = app.engine.startRun({ workflow: { name: 'x', nodes: [{ id: 'input', type: 'input' }, { id: 'agent', type: 'agent', model: 'fixture::remote', prompt: 'Reply.' }, { id: 'output', type: 'output' }], edges: [{ source: 'input', target: 'agent' }, { source: 'agent', target: 'output' }] }, input: { task } });
+    await app.engine.executions.get(started.id);
+    return calls.at(-1).dynamicTools.map(tool => tool.name);
+  };
+  assert.equal((await run('Say hello.')).includes('relay_analysis'), false);
+  assert.equal((await run('In the Analysis workspace "Server": add a finding.')).includes('relay_analysis'), true);
+});

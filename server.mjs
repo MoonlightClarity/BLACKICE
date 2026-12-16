@@ -1,4 +1,6 @@
 import {ToolDescriptionOverrides} from './lib/tool-description-overrides.mjs';
+import { AnalysisStore, searchMethods } from './lib/analysis-store.mjs';
+import { analysisPicture } from './lib/analysis-picture.mjs';
 import {ExecutionLayerOverrides} from './lib/execution-layer-overrides.mjs';
 import {handleTaskActionDirectoryHttp} from './lib/task-action-directory-http.mjs';
 import {handleTurnReceiptsHttp} from './lib/turn-receipts-http.mjs';
@@ -494,6 +496,9 @@ export async function createHarnessServer(options = {}) {
   browser.setPasswordManager?.(browserCredentials);
   const visuals = new VisualArtifacts({renderPreview:options.visualPreview,dataDir:path.resolve(dataDir),assertConversation:id=>conversations.get(id),onChange:sendEvent,isClosing:connectorClosing});
   engine.nativeVisualTools=nativeVisualTools(visuals,{isClosing:connectorClosing});
+  const analysis = new AnalysisStore({ dataDir: path.resolve(dataDir), onChange: sendEvent });
+  engine.analysis = analysis;
+  engine.renderPicture = options.visualPreview;
   const emailClient = options.emailClient || null;
   directExecution = options.directExecution || await startupPhase(diagnostics, 'direct-jobs', () => new DirectExecutionAPI({
     onStartupDiagnostics: value => diagnostics.record(value),
@@ -1224,6 +1229,24 @@ export async function createHarnessServer(options = {}) {
         if (artifactMatch[3] === 'preview') { const value = await tasks.previewArtifact(artifactMatch[1], artifactMatch[2]); if (value.previewKind === 'image') return json(res, 200, { artifact: value.artifact, previewKind: 'image', imageUrl: `data:${value.contentType};base64,${value.buffer.toString('base64')}` }); return json(res, 200, value); }
         const value = await tasks.readArtifact(artifactMatch[1], artifactMatch[2], { maxBytes: 128 * 1024 * 1024 }); res.writeHead(200, { 'Content-Type': value.contentType || 'application/octet-stream', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(value.fileName)}`, 'Cache-Control': 'no-store', 'Content-Length': value.buffer.length }); return res.end(value.buffer);
       }
+      const analysisMatch = /^\/api\/analysis(?:\/([0-9a-f-]{36})(?:\/(ops|picture|sources|sources\/(\d+)\/(\d+)|methods))?)?$/.exec(pathname);
+      if (analysisMatch) {
+        const [, analysisId, analysisPart, sourceNumber, pageNumber] = analysisMatch;
+        if (req.method === 'GET') {
+          if (pathname === '/api/analysis') return json(res, 200, { workspaces: await analysis.list() });
+          if (!analysisPart) return json(res, 200, await analysis.get(analysisId));
+          if (sourceNumber) return json(res, 200, await analysis.readSource(analysisId, sourceNumber, Number(pageNumber)));
+          if (analysisPart === 'picture') return json(res, 200, analysisPicture(await analysis.get(analysisId)));
+          if (analysisPart === 'methods') return json(res, 200, searchMethods(new URL(req.url, 'http://local').searchParams.get('q') || '', 30));
+        }
+        if (req.method === 'POST' && pathname === '/api/analysis') return json(res, 200, await analysis.create((await body(req)).title));
+        if (req.method === 'POST' && analysisPart === 'ops') return json(res, 200, await analysis.apply(analysisId, await body(req)));
+        if (req.method === 'POST' && analysisPart === 'sources') {
+          const value = await body(req, 15 * 1024 * 1024);
+          return json(res, 200, await analysis.addSource(analysisId, { name: value.name, content: value.text, ...(typeof value.pdfBase64 === 'string' ? { pdf: Buffer.from(value.pdfBase64, 'base64') } : {}) }));
+        }
+        if (req.method === 'DELETE' && analysisId && !analysisPart) return json(res, 200, await analysis.delete(analysisId));
+      }
       if (pathname === '/api/identity' && req.method === 'GET') return json(res, 200, await identity.readAll());
       const identityMatch = pathname.match(/^\/api\/identity\/(soul|user)(?:\/(versions|restore))?$/);
       if (identityMatch && req.method === 'GET' && identityMatch[2] !== 'restore') return json(res, 200, identityMatch[2] === 'versions' ? await identity.versions(identityMatch[1]) : await identity.read(identityMatch[1]));
@@ -1694,7 +1717,7 @@ export async function createHarnessServer(options = {}) {
         'settings.css','settings-passwords.css','settings-identity.css','settings-providers.css',
         'workspaces/settings-identity.mjs','workspaces/applications.mjs','workspaces/settings-subscriptions.mjs','workspaces/settings-local-models.mjs','workspaces/settings-remote-gpu.mjs','workspaces/llama-launch-settings.mjs','workspaces/settings-providers.mjs','workspaces/settings-github.mjs','workspaces/native-write-recovery.mjs',
         'workspaces/settings-remote-access.mjs','workspaces/settings-file-changes.mjs',
-        'workspaces/settings-diagnostics.mjs'];
+        'workspaces/settings-diagnostics.mjs','workspaces/analysis.mjs','analysis.css'];
       for (const file of nextFiles) files['/next/' + file] = 'next/' + file;
       files['/next'] = 'next/index.html'; files['/next/'] = 'next/index.html';
       files['/browser-personal-address.mjs'] = 'browser-personal-address.mjs';

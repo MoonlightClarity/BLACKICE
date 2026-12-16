@@ -1,0 +1,29 @@
+.next-analysis{display:flex;flex-direction:column;gap:10px;height:100%;min-height:0;padding:12px;box-sizing:border-box}
+.next-analysis-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px}
+.next-analysis>p{background:var(--panel);border-radius:6px;padding:10px;margin:0}
+.next-analysis-bar>select{flex:0 0 220px}
+.next-analysis-title{flex:1;min-width:180px;font-weight:600}
+.next-analysis-sees{display:flex;gap:5px;align-items:center;color:var(--muted)}
+.next-analysis-columns{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px;flex:1;min-height:0}
+.next-analysis-columns[hidden]{display:none}
+.next-analysis-main,.next-analysis-side{overflow:auto;min-height:0;margin:0}
+.next-analysis-item{display:flex;gap:8px;align-items:flex-start;padding:4px 0;border-left:2px solid var(--line);padding-left:8px;margin-bottom:2px}
+.next-analysis-address{min-width:34px;color:var(--muted);font-size:11px;padding-top:5px}
+.next-analysis-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.next-analysis-item-title,.next-analysis-note{width:100%;box-sizing:border-box;background:transparent;color:inherit;border:1px solid transparent;border-radius:4px;padding:3px 6px;font:inherit}
+.next-analysis-item-title{font-weight:600}
+.next-analysis-note{color:var(--muted);resize:vertical}
+.next-analysis-item-title:hover,.next-analysis-note:hover,.next-analysis-item-title:focus,.next-analysis-note:focus{border-color:var(--line)}
+.next-analysis-note:placeholder-shown{height:24px;opacity:.5;resize:none;overflow:hidden}
+.next-analysis-actions{display:flex;gap:2px;visibility:hidden}
+.next-analysis-item:hover .next-analysis-actions,.next-analysis-item:focus-within .next-analysis-actions{visibility:visible}
+.next-analysis-actions button{padding:2px 7px;min-height:0}
+.next-analysis-side-body{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.next-analysis-results{display:flex;flex-wrap:wrap;gap:4px}
+.next-analysis-result{text-align:left}
+.next-analysis-run{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:6px}
+.next-analysis-run textarea{width:100%;box-sizing:border-box;resize:vertical}
+.next-analysis-step{font-weight:600}
+.next-analysis-page{white-space:pre-wrap;font:inherit;margin:0}
+.next-analysis-picture img{max-width:100%;border-radius:4px}
+@media (max-width:800px){.next-analysis-columns{grid-template-columns:1fr;overflow:auto}}
