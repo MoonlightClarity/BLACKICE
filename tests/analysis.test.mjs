@@ -8,6 +8,7 @@ import { AnalysisStore, searchMethods } from '../lib/analysis-store.mjs';
 import { analysisPicture } from '../lib/analysis-picture.mjs';
 import { createAnalysisToolHandler } from '../lib/analysis-tool.mjs';
 import { createHarnessServer } from '../server.mjs';
+import { AttachmentStore } from '../lib/attachments.mjs';
 
 async function temporary(t) {
   const dir = await mkdtemp(path.join(tmpdir(), 'blackice-analysis-'));
@@ -254,4 +255,23 @@ test('points can be given a role, linked and anchored to a source quote, and the
   await call({ action: 'ground', address: 'O 1', source: 'D 1', page: 2, quote: 'No one objected to the plan' });
   await store.apply((await store.list())[0].id, { op: 'source_remove', source: 'D 1' });
   assert.equal((await call({ action: 'open' })).outline[0].grounds, undefined);
+});
+
+
+test('the document the user attached is read where it is stored, and a different copy on disk cannot stand in for it', async t => {
+  const dir = await temporary(t), attachments = await new AttachmentStore({ dataDir: path.join(dir, 'att') }).init();
+  t.after(() => attachments.close());
+  const mine = await attachments.importBytes({ name: 'resume.txt', bytes: Buffer.from('CURRENT: led the audit team of twelve.') });
+  const stray = path.join(dir, 'resume-old.txt'); await writeFile(stray, 'OLD: led the audit team of forty.');
+  const store = new AnalysisStore({ dataDir: dir });
+  const call = args => createAnalysisToolHandler({ store, taskId: 'c1', guide: async () => 'G', attachments, attachmentIds: [mine.id] })({ arguments: args });
+  await call({ action: 'create', title: 'Review' });
+  assert.equal(JSON.parse((await call({ action: 'add_source', attachment: 'resume' })).contentItems[0].text).source, 'D 1');
+  assert.equal(JSON.parse((await call({ action: 'read_source', source: 'D 1', page: 1 })).contentItems[0].text).text.includes('CURRENT'), true);
+  // Only what is attached to this chat can be named; anything else is refused and the attached files are listed.
+  const refused = await call({ action: 'add_source', attachment: 'resume-old' });
+  assert.equal(refused.success, false);
+  assert.match(refused.contentItems[0].text, /resume\.txt/);
+  // A path is for files that are not attachments, and says so.
+  assert.match((await call({ action: 'add_source', path: 'resume.docx' })).contentItems[0].text, /attached to this chat is added with attachment/);
 });

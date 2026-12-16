@@ -114,3 +114,13 @@ test('a plausible workspace derivative is not proof of source identity; outside 
  assert.match(WORKSPACE_INSTRUCTIONS,/Do not infer source authority from location/);
  assert.match(FIND_FILES_TOOL.inputSchema.properties.timeoutMs.description,/default 3000 ms/);
 });
+
+test('an exported attachment copy found in the working folder says what it is',async t=>{
+ const root=await mkdtemp(path.join(tmpdir(),'blackice-export-provenance-')),cwd=path.join(root,'work');
+ t.after(()=>rm(root,{recursive:true,force:true}));await mkdir(path.join(cwd,'blackice-attachment-AbC123'),{recursive:true});
+ const exported=path.join(cwd,'blackice-attachment-AbC123','attachment.txt'),plain=path.join(cwd,'attachment-notes.txt');
+ await writeFile(exported,'A copy.');await writeFile(plain,'Mine.');
+ const found=parsed(await createWorkspaceToolHandler({cwd})(find({query:'attachment',roots:[cwd],limit:10})));
+ assert.match(found.matches.find(x=>x.path===exported).provenance,/exported from a chat attachment, possibly in another conversation/);
+ assert.equal(found.matches.find(x=>x.path===plain).provenance,undefined);
+});
