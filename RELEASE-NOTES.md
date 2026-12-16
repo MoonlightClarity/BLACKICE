@@ -4,11 +4,12 @@ This file lists Windows releases. Published installers and release evidence are 
 
 ## BLACKICE 2.40.200 - The new screens can be searched, paged and used
 
-- **File changes**: the recorded file changes can now be searched by path, filtered and paged through, so a history of thousands of changes is usable instead of one endless list.
-- **Undo**: every entry now says whether it can still be undone and why not when it cannot. A change can only be undone while the file still holds the content that change wrote, so the card says that up front instead of leaving a dead button to discover.
-- **Remote access**: the card now says plainly whether remote access is working, and it can create a pairing code for a browser or for another agent, showing the link, the code and the five-minute lifetime of that code.
-- **Methods**: the card now explains that BLACKICE saves custom methods and capabilities itself while it works in a project, and what the "unverified" label on an entry means.
-- **Prompt templates**: the template picker now opens above the message box instead of pushing it out of view, and the message you wrote can be saved as one of your own templates and deleted again.
+- **File changes**: the recorded file changes can now be searched by path, filtered and paged through, so a history of thousands of changes is usable instead of one endless list. Every entry says whether it can still be undone, and why not when it cannot.
+- **Undo**: a change can only be undone while the file still holds the content that change wrote, and only changes from the past day can be undone at all. Undoing an older change could overwrite newer work, so the card says that up front instead of leaving a dead button to discover.
+- **Storage**: the Storage screen now shows the whole cleanup picture in one place: what you can free right now, what is removed the next time BLACKICE starts, and what BLACKICE clears for you by itself.
+- **Remote access**: the card now says in one sentence whether remote access is working and where another device should connect, and it creates a pairing code with the link, the code and the five minutes that code is good for.
+- **Prompt templates**: creating a template and using a template are two separate things now. The picker only browses, previews and inserts; saving the message you wrote as one of your own templates is its own step, in its own place.
+- **Config**: the Methods card is gone. The Runtime tab already lists methods and capabilities and is where they can be edited, so a second read-only list in Config only got in the way.
 
 ## BLACKICE 2.40.199 - The app starts faster and shows what it stores
 
