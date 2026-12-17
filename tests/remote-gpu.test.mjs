@@ -256,6 +256,47 @@ test('a person can add their own model, keep it, and remove it', async t => {
 
 const until = async done => { for (let i = 0; i < 400 && !done(); i++) await new Promise(resolve => setTimeout(resolve, 5)); };
 
+test('Stop while Colab is still allocating aborts immediately and unlocks GPU switching', async t => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'relay-remote-gpu-abort-'));
+  const calls = [], providers = new Map();
+  const manager = new RemoteGpuManager({ dataDir, platform: 'linux', fetchImpl: async () => ({ ok: true, text: async () => '' }),
+    runtime: { listProviders: () => [...providers.values()], saveProvider: async value => { providers.set(value.id, { ...providers.get(value.id), ...value }); } },
+    spawnImpl(command, args, options = {}) {
+      const child = new EventEmitter();
+      child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.stdin = new PassThrough();
+      child.kill = () => setImmediate(() => child.emit('close', 1));
+      calls.push([path.basename(command), ...args]);
+      if (args[0] === 'new') {
+        // Simulate a hung Colab allocation that never returns on its own.
+        options.signal?.addEventListener('abort', () => {
+          const err = Object.assign(new Error('The operation was aborted'), { name: 'AbortError' });
+          setImmediate(() => child.emit('error', err));
+        }, { once: true });
+        return child;
+      }
+      setImmediate(() => {
+        const reply = args[0] === 'usage' ? 'Current balance: 146.38 compute units\nUsage rate: 0.00/hr\n'
+          : args[0] === 'sessions' ? '[colab] No active sessions found on server.'
+          : args[0] === 'stop' ? new Error('session not found') : '';
+        const failed = reply instanceof Error;
+        child.stdout.write(failed ? reply.message : reply);
+        setImmediate(() => child.emit('close', failed ? 1 : 0));
+      });
+      return child;
+    } });
+  await mkdir(path.dirname(manager.binary), { recursive: true });
+  await writeFile(manager.binary, ''); await writeFile(manager.key, '');
+  t.after(async () => { await manager.close().catch(() => {}); await rm(dataDir, { recursive: true, force: true }); });
+  await manager.start();
+  await until(() => calls.some(c => c[1] === 'new'));
+  await manager.stop();
+  assert.equal(manager.state, 'stopped');
+  assert.equal(manager.session, null);
+  assert.equal(manager.error, null);
+  const updated = await manager.configure({ gpu: 'L4' });
+  assert.equal(updated.settings.gpu, 'L4');
+});
+
 test('Stop while Colab is still handing over the machine waits and then ends it', async t => {
   let stopping;
   const f = await fixture(t, { respond: args => { if (args[0] === 'new') stopping = f.manager.stop(); return undefined; } });
