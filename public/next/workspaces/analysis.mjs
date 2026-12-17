@@ -39,7 +39,7 @@ const ICONS = {
 const iconMarkup = (name, size = 16) => '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="' + (ICONS[name] || '') + '"/></svg>';
 
 export function createAnalysisWorkspace({ mount, api, events, notify = () => {}, onNavigate = () => {} }) {
-  let view = null, list = [], selected = null, side = 'item', stale = false, focusAfter = null, sourcePage = null, mode = 'map', latest = 0, zoom = 1, allLinks = false, methodQuery = '', presetTimer = 0;
+  let view = null, list = [], selected = null, side = 'item', stale = false, focusAfter = null, sourcePage = null, mode = 'map', latest = 0, zoom = 1, allLinks = false, methodQuery = '', presetTimer = 0, findQuery = '', keep = null;
   // A workspace of a hundred items is written for the model to read; a human needs a scannable one.
   const readDensity = () => { try { return localStorage.getItem('next-analysis-density') === 'full' ? 'full' : 'condensed'; } catch { return 'condensed'; } };
   let density = readDensity();
@@ -101,6 +101,9 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   const outline = el('div', { className: 'next-analysis-outline' });
   const picture = el('div', { className: 'next-analysis-picture' });
   const addTop = iconTextButton('plus', 'Add item', { id: 'next-analysis-add', className: 'next-analysis-add' });
+  const findInput = el('input', { className: 'next-field next-analysis-find', type: 'search', placeholder: 'Find an item', id: 'next-analysis-find', ariaLabel: 'Find an item in this workspace' });
+  const findCount = el('span', { className: 'next-help next-analysis-findcount' });
+  const findBox = el('div', { className: 'next-analysis-findbox' }, findInput, findCount);
   const zoomTo = next => { zoom = Math.min(1.6, Math.max(0.4, next)); map.style.zoom = zoom; zoomLevel.textContent = Math.round(zoom * 100) + '%'; };
   const zoomLevel = button('100%', { title: 'Reset zoom', onclick: () => zoomTo(1) });
   const zoomBar = el('div', { className: 'next-analysis-zoom', role: 'group', ariaLabel: 'Map zoom' },
@@ -122,6 +125,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       el('div', { className: 'next-analysis-switch', role: 'group', ariaLabel: 'View' }, mapButton, outlineButton, pictureButton),
       el('div', { className: 'next-analysis-switch next-analysis-density', role: 'group', ariaLabel: 'Detail' }, densityButtons.condensed, densityButtons.full),
       el('div', { className: 'next-analysis-switch next-analysis-folds', role: 'group', ariaLabel: 'Branches' }, expandAllButton, collapseAllButton),
+      findBox,
       addTop,
       el('label', { className: 'next-analysis-sees', title: 'Switch off to compare how the model does without the picture' }, sees, 'Model can see it'),
       exportMenu, askButton),
@@ -188,6 +192,20 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   }
 
   const hidden = address => { for (let up = parentOf(address); up; up = parentOf(up)) if (folded.has(up)) return true; return false; };
+  const matches = item => {
+    const term = findQuery.trim().toLowerCase();
+    if (!term) return true;
+    return String(item.title || '').toLowerCase().includes(term)
+      || String(item.note || '').toLowerCase().includes(term)
+      || item.address.slice(2).toLowerCase().includes(term);
+  };
+  // A found item keeps its place: the way down to it stays, so a match is never shown out of context.
+  const keepPaths = () => {
+    if (!findQuery.trim()) return null;
+    const kept = new Set();
+    for (const item of view.outline) if (matches(item)) { kept.add(item.address); for (let up = parentOf(item.address); up; up = parentOf(up)) kept.add(up); }
+    return kept;
+  };
   // Open a method run from the item it tests, and the item from the run.
   const openRun = run => {
     if (run.about) select(run.about);
@@ -274,7 +292,8 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     const { title, note, moves } = fields(item, true);
     title.onfocus = note.onfocus = () => { if (selected !== item.address) select(item.address); };
     const node = el('div', { className: 'next-analysis-item' },
-      item.children ? iconButton(folded.has(item.address) ? 'chevronRight' : 'chevronDown', 'Fold ' + item.address, { className: 'next-analysis-fold', onclick: () => fold(item.address) }) : el('span', { className: 'next-analysis-dot' }),
+      // While a search is on, a branch is shown open, so it is not offered as something to fold.
+      item.children && !keep ? iconButton(folded.has(item.address) ? 'chevronRight' : 'chevronDown', 'Fold ' + item.address, { className: 'next-analysis-fold', onclick: () => fold(item.address) }) : el('span', { className: 'next-analysis-dot' }),
       el('span', { className: 'next-analysis-address', textContent: item.address.slice(2) }),
       el('div', { className: 'next-analysis-text' }, title, note, el('div', { className: 'next-analysis-chips' }, ...chips(item))),
       el('div', { className: 'next-analysis-actions' }, ...moves.buttons()));
@@ -296,7 +315,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     node.classList.toggle('thin', !item.note && !item.children && !runsAbout(item.address).length);
     node.onclick = () => select(item.address);
     node.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(item.address); } };
-    const children = view.outline.filter(child => parentOf(child.address) === item.address);
+    const children = view.outline.filter(child => parentOf(child.address) === item.address && (!keep || keep.has(child.address)));
     const toggle = children.length ? (() => {
       const node = iconButton(folded.has(item.address) ? 'chevronRight' : 'chevronDown', 'Fold ' + item.address + ', ' + plural(children.length, 'item'), { className: 'next-analysis-fold', onclick: () => fold(item.address) });
       node.append(el('span', { className: 'next-analysis-foldcount', textContent: String(children.length) }));
@@ -308,7 +327,8 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     return branch;
   }
   function drawMap() {
-    const top = view.outline.filter(item => item.depth === 0);
+    keep = keepPaths();
+    const top = view.outline.filter(item => item.depth === 0 && (!keep || keep.has(item.address)));
     map.replaceChildren(el('div', { className: 'next-analysis-branch' },
       top.length ? el('div', { className: 'next-analysis-children top' }, ...top.map(card))
         : el('p', { className: 'next-help next-analysis-emptyhint', textContent: 'Nothing to map yet. Add what you observe, then test each branch with a method.' })));
@@ -342,7 +362,9 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   }
 
   function drawOutline() {
-    outline.replaceChildren(...view.outline.filter(item => !hidden(item.address)).map(row));
+    keep = keepPaths();
+    // While a search is on, a folded branch opens: what was found is shown where it lives.
+    outline.replaceChildren(...view.outline.filter(item => keep ? keep.has(item.address) : !hidden(item.address)).map(row));
     if (!view.outline.length) outline.append(el('p', { className: 'next-help', textContent: 'Nothing here yet. Add what you observe; Enter adds another item and Tab nests it.' }));
     fitFields();
   }
@@ -657,7 +679,9 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   async function drawMain() {
     for (const [name, control] of [['map', mapButton], ['outline', outlineButton], ['picture', pictureButton]]) control.setAttribute('aria-pressed', String(mode === name));
     map.hidden = mode !== 'map'; outline.hidden = mode !== 'outline'; picture.hidden = mode !== 'picture'; addTop.hidden = mode === 'picture'; zoomBar.hidden = mode !== 'map'; foot.hidden = mode !== 'map';
+    findBox.hidden = mode === 'picture';
     if (!view) return;
+    findCount.textContent = findQuery.trim() ? view.outline.filter(matches).length + ' of ' + view.outline.length + ' items match' : '';
     if (mode === 'map') drawMap();
     else if (mode === 'outline') drawOutline();
     else try {
@@ -802,6 +826,15 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   densityButtons.condensed.onclick = () => setDensity('condensed');
   densityButtons.full.onclick = () => setDensity('full');
   expandAllButton.onclick = () => { folded.clear(); drawMain(); };
+  findInput.oninput = () => { findQuery = findInput.value; drawMain(); };
+  findInput.onkeydown = event => {
+    if (event.key === 'Escape') { findInput.value = ''; findQuery = ''; drawMain(); return; }
+    if (event.key !== 'Enter' || !view) return;
+    const first = view.outline.find(matches);
+    if (!first) return;
+    select(first.address);
+    (mode === 'map' ? map : outline).querySelector('[data-address="' + first.address + '"]')?.scrollIntoView({ block: 'center' });
+  };
   collapseAllButton.onclick = () => { folded.clear(); for (const item of view.outline) if (item.children) folded.add(item.address); drawMain(); };
   presetOverlay.onclick = event => { if (event.target === presetOverlay) closePresets(); };
   root.addEventListener('keydown', event => { if (event.key === 'Escape' && !presetOverlay.hidden) { event.preventDefault(); closePresets(); } });

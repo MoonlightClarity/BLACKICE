@@ -59,6 +59,9 @@
 .next-analysis-switch button:hover,.next-analysis-tabs button:hover{background:#ffffff0f}
 .next-analysis-switch button[aria-pressed=true],.next-analysis-tabs button[aria-pressed=true]{background:#ffffff26;box-shadow:0 1px 0 #ffffff14 inset}
 .next-analysis-sees{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:12px;white-space:nowrap}
+.next-analysis-findbox{display:flex;align-items:center;gap:8px}
+.next-analysis-find{width:190px;min-height:26px;padding:3px 8px;font-size:12.5px;border-radius:6px}
+.next-analysis-findcount{white-space:nowrap}
 .next-analysis-head>:last-child{margin-left:auto}
 
 /* Canvas */
