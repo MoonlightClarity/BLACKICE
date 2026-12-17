@@ -97,6 +97,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   const collapseAllButton = button('Collapse all', { id: 'next-analysis-collapse-all', title: 'Fold every branch away' });
   const askButton = button('Ask in chat', { className: 'next-primary', id: 'next-analysis-ask' });
   const sees = el('input', { type: 'checkbox', id: 'next-analysis-sees' });
+  const elicitation = el('input', { type: 'checkbox', id: 'next-analysis-elicitation' });
   const map = el('div', { className: 'next-analysis-map' });
   const outline = el('div', { className: 'next-analysis-outline' });
   const picture = el('div', { className: 'next-analysis-picture' });
@@ -128,6 +129,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       findBox,
       addTop,
       el('label', { className: 'next-analysis-sees', title: 'Switch off to compare how the model does without the picture' }, sees, 'Model can see it'),
+      el('label', { className: 'next-analysis-sees', title: 'Opt-in recursive adversarial elicitation for hard programming or safety/cognitive-distortion tasks (off by default to avoid overthinking easy tasks)' }, elicitation, 'Adversarial audit'),
       exportMenu, askButton),
     el('div', { className: 'next-analysis-canvas' }, map, outline, picture, foot));
   const sideHead = el('div', { className: 'next-analysis-sidehead' });
@@ -814,6 +816,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     titleInput._fit?.();
     for (const [link, format] of [[exportMarkdown, 'markdown'], [exportJson, 'json']]) link.href = view ? `/api/analysis/${view.id}/export?format=${format}` : '';
     sees.checked = view?.picture === true;
+    elicitation.checked = view?.elicitation === true;
     if (!view) return;
     counts.textContent = [plural(view.outline.length, 'item'), plural(view.methods.length, 'method'), plural(view.sources.length, 'source'), ...(view.links?.length ? [plural(view.links.length, 'link')] : [])].join(' · ');
     if (selected && !view.outline.some(item => item.address === selected)) selected = null;
@@ -823,6 +826,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
 
   titleInput.onchange = () => titleInput.value.trim() && op({ op: 'rename', title: titleInput.value }, 'workspace-title');
   sees.onchange = () => op({ op: 'settings', picture: sees.checked });
+  elicitation.onchange = () => op({ op: 'settings', elicitation: elicitation.checked });
   newButton.onclick = () => create();
   const closeMenu = () => { exportMenu.open = false; };
   saveCheckpoint.onclick = async () => { closeMenu(); try { const saved = await api('/api/analysis/' + view.id + '/checkpoints', 'POST', {}); notify('Saved checkpoint ' + saved.checkpoint + '.'); } catch (error) { fail(error); } };
