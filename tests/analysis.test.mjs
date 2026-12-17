@@ -291,3 +291,101 @@ test('a catalog method is a starting point: steps written for the task replace i
   assert.match((await call({ action: 'open' })).methods[2].name, /\(adapted\)$/);
   assert.equal(unnamed.steps[0].title, 'One question');
 });
+
+test('a method is a template: its name and its steps stay editable, and a step may be left unanswered', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const { id } = await store.create('Templates');
+  const added = await store.apply(id, { op: 'method_add', title: 'My check', steps: ['one', 'two'] });
+  assert.equal(added.method, 'M 1');
+  await store.apply(id, { op: 'method_rename', method: 'M 1', title: 'Read it again' });
+  await store.apply(id, { op: 'method_step_edit', method: 'M 1', step: 1, title: 'What does it say?', instructions: 'Quote the page.' });
+  await store.apply(id, { op: 'method_step_add', method: 'M 1', title: 'And then?' });
+  await store.apply(id, { op: 'method_step_remove', method: 'M 1', step: 2 });
+  const view = await store.get(id);
+  assert.equal(view.methods[0].name, 'Read it again');
+  assert.deepEqual(view.methods[0].steps.map(step => step.title), ['What does it say?', 'And then?']);
+  assert.equal(view.methods[0].steps[0].instructions, 'Quote the page.');
+  // A template is not a form to complete: an unanswered step is allowed and is not flagged.
+  assert.deepEqual(view.methods[0].steps.map(step => step.response), ['', '']);
+  assert.equal(view.checks.some(check => /method/i.test(check.message)), false);
+  // A custom method may go without a name.
+  await store.apply(id, { op: 'method_rename', method: 'M 1', title: '' });
+  assert.equal((await store.get(id)).methods[0].name, '');
+});
+
+test('a custom method may start blank, with no name and no steps', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const { id } = await store.create('Blank');
+  const added = await store.apply(id, { op: 'method_add' });
+  assert.equal(added.method, 'M 1');
+  const view = await store.get(id);
+  assert.equal(view.methods[0].name, '');
+  assert.deepEqual(view.methods[0].steps, []);
+  await store.apply(id, { op: 'method_step_add', method: 'M 1', title: 'First question' });
+  assert.deepEqual((await store.get(id)).methods[0].steps.map(step => step.title), ['First question']);
+});
+
+test('the catalog says which family a preset belongs to and the steps it would ask', async t => {
+  const found = searchMethods('assumption');
+  assert.ok(found.total > 1);
+  const [first] = found.methods;
+  assert.ok(first.cluster, 'a preset names the cluster it belongs to');
+  assert.ok(first.stepTitles.length, 'a preset lists the steps it would ask');
+  assert.equal(first.steps, first.stepTitles.length);
+  const key = found.methods.find(method => method.id === 'catalyst-key-assumptions-check');
+  assert.ok(key.cluster, 'a preset found by name still names its cluster');
+});
+
+test('a method kept for later is listed, used again in another workspace and can be removed', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const { id } = await store.create('Keep');
+  await store.apply(id, { op: 'method_add', title: 'Alternative reading', steps: ['Read it as X', 'Read it as Y'] });
+  const saved = await store.saveMethod({ workspace: id, method: 'M 1' });
+  assert.equal(saved.name, 'Alternative reading');
+  const library = await store.library();
+  assert.equal(library.length, 1);
+  assert.equal(library[0].steps, 2);
+  // The saved method joins another workspace as a working copy of its own.
+  const other = await store.create('Another');
+  const used = await store.useSavedMethod(other.id, saved.id);
+  assert.equal(used.method, 'M 1');
+  const view = await store.get(other.id);
+  assert.equal(view.methods[0].name, 'Alternative reading');
+  assert.deepEqual(view.methods[0].steps.map(step => step.title), ['Read it as X', 'Read it as Y']);
+  await store.apply(other.id, { op: 'method_step_edit', method: 'M 1', step: 1, title: 'Edited in the copy' });
+  assert.equal((await store.get(other.id)).methods[0].steps[0].title, 'Edited in the copy');
+  // The kept original is untouched by edits made to the copy.
+  assert.deepEqual((await store.library())[0].stepTitles, ['Read it as X', 'Read it as Y']);
+  await store.removeSavedMethod(saved.id);
+  assert.equal((await store.library()).length, 0);
+  await assert.rejects(store.useSavedMethod(other.id, saved.id), /not in your library/);
+});
+
+test('the kept-method library is served over the API, and a kept method is used in any workspace', async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'blackice-analysis-library-')), cwd = path.join(dir, 'workspace'); await mkdir(cwd);
+  class Runtime extends EventEmitter {
+    store = { get: () => ({ baseUrl: 'https://api.example/v1' }) };
+    status() { return { connected: true, authenticated: true, defaultModel: 'fixture::remote', models: [{ id: 'fixture::remote', model: 'fixture::remote', supportsTools: true }] }; }
+    async runAgent() { return { output: 'done', threadId: 'fixture' }; }
+  }
+  class Desktop extends EventEmitter { status() { return { available: false, enabled: false }; } async setEnabled() { return this.status(); } }
+  const app = await createHarnessServer({ port: 0, dataDir: path.join(dir, 'data'), defaultCwd: cwd, runtime: new Runtime(), desktop: new Desktop() });
+  t.after(async () => { await app.close(); await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
+  const base = await app.listen(), cookie = (await fetch(base)).headers.get('set-cookie').split(';')[0];
+  const request = async (url, method = 'GET', value) => (await fetch(base + url, { method, headers: { cookie, origin: base, 'content-type': 'application/json' }, body: value && JSON.stringify(value) })).json();
+
+  const made = await request('/api/analysis', 'POST', { title: 'Templates' });
+  await request('/api/analysis/' + made.id + '/ops', 'POST', { op: 'method_add', title: 'Kept method', steps: ['one', 'two'] });
+  const saved = await request('/api/analysis-methods', 'POST', { workspace: made.id, method: 'M 1' });
+  assert.equal(saved.name, 'Kept method');
+  const library = await request('/api/analysis-methods');
+  assert.equal(library.methods.length, 1);
+  assert.deepEqual(library.methods[0].stepTitles, ['one', 'two']);
+  const other = await request('/api/analysis', 'POST', { title: 'Another' });
+  const used = await request('/api/analysis-methods/' + saved.id + '/use', 'POST', { workspace: other.id });
+  assert.equal(used.method, 'M 1');
+  assert.equal((await request('/api/analysis/' + other.id)).methods[0].name, 'Kept method');
+  assert.equal((await request('/api/analysis-methods/' + saved.id, 'DELETE')).removed, saved.id);
+  assert.equal((await request('/api/analysis-methods')).methods.length, 0);
+});
+

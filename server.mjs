@@ -1238,6 +1238,15 @@ export async function createHarnessServer(options = {}) {
         return json(res, 200, { folderOrganization: await analysisFolders.edit(await body(req, 32768), { exists: id => ids.has(id) }) });
       }
       if (pathname === '/api/analysis/import' && req.method === 'POST') return json(res, 200, await analysis.import((await body(req, 40 * 1024 * 1024)).json));
+      // Methods the user keeps for later, apart from any one workspace.
+      const methodLibraryMatch = /^\/api\/analysis-methods(?:\/([0-9a-f-]{36})(?:\/(use))?)?$/.exec(pathname);
+      if (methodLibraryMatch) {
+        const [, savedId, useAction] = methodLibraryMatch;
+        if (req.method === 'GET' && !savedId) return json(res, 200, { methods: await analysis.library() });
+        if (req.method === 'POST' && !savedId) return json(res, 200, await analysis.saveMethod(await body(req, 256000)));
+        if (req.method === 'POST' && savedId && useAction === 'use') return json(res, 200, await analysis.useSavedMethod((await body(req)).workspace, savedId));
+        if (req.method === 'DELETE' && savedId) return json(res, 200, await analysis.removeSavedMethod(savedId));
+      }
       const analysisMatch = /^\/api\/analysis(?:\/([0-9a-f-]{36})(?:\/(ops|picture|sources|sources\/(\d+)\/(\d+)|methods|export|checkpoints|restore|copy))?)?$/.exec(pathname);
       if (analysisMatch) {
         const [, analysisId, analysisPart, sourceNumber, pageNumber] = analysisMatch;
