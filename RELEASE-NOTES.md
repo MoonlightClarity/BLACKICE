@@ -2,6 +2,18 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.50.0 - An Analysis tab, and the fixes that make it usable
+
+- **Analysis tab**: one workspace holds the outline of what you observe, the methods you test it with and the sources it rests on. Map, Outline and Model view show the same workspace three ways, and Item, Methods, Sources and Gaps open beside it. The model edits the same outline through the Analysis tool, and the tab shows its changes as they happen.
+- **Methods as templates**: the catalog of structured techniques opens in a window of its own, searchable and grouped by cluster. Adding one copies it into the workspace with its steps; a method you keep is held in your own library and can be used again in another workspace. Its name and its steps stay yours to change.
+- **Sources**: files and pasted text are attached to the workspace, read page by page and quoted back as evidence, with each quote tied to the page it came from.
+- **A loop, not a line**: an item opens the method that tests it, and a method opens the item it tests. Gaps names the branches that nothing has been tested against, and the picture the model is given marks the items a method has already been run against.
+- **Readable answers**: a method answer now opens to its own length. Before, an answer of a couple of thousand characters kept most of itself behind a scroll box.
+- **A quieter catalog**: the preset search waits for the typing to settle instead of asking once per letter, the effort label is shown only where it means something, and a long workspace name keeps to two lines.
+- **Finding your way**: the tab takes a word and shows the items it matches, in the map and in the outline, with the way down to each match kept.
+- **Remote access**: an access code can carry a note and a recipient, and a paired browser shows the day it signed in.
+- **Tools**: an action's call shape can be looked up and searched, and a rejected call says what to change.
+
 ## BLACKICE 2.40.202 - Access codes you can revoke, and skills that survive long runs
 
 - **Remote access**: create as many access codes as you like, each with an optional note and an optional expiry. Revoking a code signs out every browser that used it and leaves the others alone. A code still works on any number of browsers until you revoke it or it expires.
