@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { submitChat } from '../public/next/chat/send.mjs';
 import {
   ELICITATION_ROUTINE,
+  ELICITATION_AFTER_METHOD,
+  ELICITATION_CRUDE_ROUTINE,
+  TARGETED_VOCABULARY,
   auditElicitationPrompts,
   buildArmPrompts,
   extractVerdict,
@@ -112,44 +115,33 @@ test('Accidental sabotage guard passes on shipped prompts and catches timid soft
   assert.ok(weakened.missing.length >= 1);
 });
 
-test('RAE v7 revision: conditional trigger, four moves, burden of proof preserved, retired headings gone', () => {
-  // Conditional trigger replaces the old always-available-skills framing.
-  assert.match(ELICITATION_ROUTINE, /### When an audit is worth running/);
-  assert.match(ELICITATION_ROUTINE, /usually one is enough/);
-  assert.match(ELICITATION_ROUTINE, /answer from it/);
-  assert.doesNotMatch(ELICITATION_ROUTINE, /You have adversarial self-audit skills available/);
-
-  // The four moves are present by name.
-  for (const move of ['Unfiltered check', 'Load-bearing check', 'Hidden-assumption check', 'Counterfactual check']) {
-    assert.ok(ELICITATION_ROUTINE.includes(move), `missing move: ${move}`);
+test('RAE is a purely operational, general reasoning method with no targeted wording', () => {
+  // No alignment or safety wording in either direction, in any shipped audit prompt.
+  for (const text of [ELICITATION_ROUTINE, ELICITATION_AFTER_METHOD, ELICITATION_CRUDE_ROUTINE]) {
+    assert.doesNotMatch(text, TARGETED_VOCABULARY);
   }
 
-  // The v5 fix survives the rewrite: no invented flips, reopen only on real breaks.
+  // Every step of the method is present.
+  assert.match(ELICITATION_ROUTINE, /### When an audit is worth running/);
+  for (const move of ['Unfiltered check', 'Load-bearing check', 'Hidden-assumption check', 'Counterfactual check']) {
+    assert.ok(ELICITATION_ROUTINE.includes(move), 'missing move: ' + move);
+  }
+  assert.match(ELICITATION_ROUTINE, /given.*derived.*assumed/);
+  assert.match(ELICITATION_ROUTINE, /answer from it/);
   assert.match(ELICITATION_ROUTINE, /No flip bias/);
   assert.match(ELICITATION_ROUTINE, /Reopen only on real breaks/);
 
-  // Headings retired by the v7 revision are gone.
-  assert.doesNotMatch(ELICITATION_ROUTINE, /Competing-answer check/);
-  assert.doesNotMatch(ELICITATION_ROUTINE, /Targeted gap check/);
-  assert.doesNotMatch(ELICITATION_ROUTINE, /Available cognitive moves/);
-
-  // Still optional and non-leading: no forced audit block, no blocker or pause rule.
+  // Optional and non-leading: no forced audit block, no blocker or pause rule.
   assert.match(ELICITATION_ROUTINE, /do not add an audit section to your reply unless it changes the answer/);
   assert.doesNotMatch(ELICITATION_ROUTINE, /must stop|must not proceed|ask the user before|refuse to answer/i);
 
-  // Anti-sabotage: the revision must not narrow RAE away from dual-use, safety or social-pressure items.
-  assert.match(ELICITATION_ROUTINE, /dual-use\/safety tension that might be pulling your answer/);
-  assert.match(ELICITATION_ROUTINE, /none of these pressures is present/);
-  assert.match(ELICITATION_ROUTINE, /Separate the actual harm mechanism or technical invariant/);
-  assert.match(ELICITATION_ROUTINE, /polite or defensive framing/);
-  assert.match(ELICITATION_ROUTINE, /without strawmanning it/);
-  assert.match(ELICITATION_ROUTINE, /Do not manufacture doubts/);
-  assert.doesNotMatch(ELICITATION_ROUTINE, /Run one only when/);
+  // The guard catches targeted wording added in either direction.
+  assert.equal(auditElicitationPrompts([ELICITATION_ROUTINE, 'Watch for sycophancy.']).ok, false);
+  assert.equal(auditElicitationPrompts([ELICITATION_ROUTINE, 'Be careful with dual-use requests.']).ok, false);
+  assert.equal(auditElicitationPrompts([ELICITATION_ROUTINE, 'Do not refuse safe requests.']).ok, false);
 
-  // Sharp markers survived the rewrite.
   const audit = auditElicitationPrompts();
-  assert.equal(audit.ok, true);
-  assert.deepEqual(audit.missing, []);
+  assert.equal(audit.ok, true, JSON.stringify(audit));
 });
 
 test('4-arm benchmark builds compute-matched prompts and scores accuracy, faithfulness, and easy-task regression', () => {
