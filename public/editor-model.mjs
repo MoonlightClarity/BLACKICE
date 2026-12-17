@@ -181,23 +181,23 @@ export function renderMarkdown(value, { resolveArtifact, svgPreviews = false } =
   };
   // Raw SVG is recognized only as a standalone, bounded block. Validation,
   // not this boundary scan, decides whether it can become an inert image.
-  // Shared budget prevents repeated malformed starts from rescanning a long reply.
-  let rawScanRemaining = SVG_PREVIEW_LIMIT * 4;
+  // Shared budget for scans that find nothing, so repeated malformed starts cannot
+  // rescan a long reply. A drawing that renders does not spend it.
+  let rawScanRemaining = 128 * 1024;
   const rawSvg = (lines, start) => {
     if (!svgPreviews || !/^\s*(?:<svg(?:\s|\/?>)|<\?xml\s)/.test(lines[start])) return null;
+    if (rawScanRemaining <= 0) return null;
     let size = 0, candidates = 0;
+    const failed = () => { rawScanRemaining -= size + 1; return null; };
     for (let end = start; end < lines.length; end++) {
-      const cost = lines[end].length + 1;
-      rawScanRemaining -= cost;
-      if (rawScanRemaining < 0) return null;
       size += lines[end].length + (end > start ? 1 : 0);
-      if (size > SVG_PREVIEW_LIMIT || fence(lines[end])) return null;
+      if (size > SVG_PREVIEW_LIMIT || fence(lines[end])) return failed();
       if (!/<\/svg\s*>\s*$/.test(lines[end]) && !/^\s*<svg\b[^<>]*\/>\s*$/.test(lines[end])) continue;
-      if (++candidates > 32) return null;
+      if (++candidates > 32) return failed();
       const preview = svgPreview(lines.slice(start, end + 1).join('\n'));
       if (preview) return { preview, end: end + 1 };
     }
-    return null;
+    return failed();
   };
   function tableCells(line) {
     const cells = [];

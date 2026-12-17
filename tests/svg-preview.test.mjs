@@ -34,6 +34,11 @@ test('incomplete or malformed SVG falls back to source and UTF-8 byte size is bo
   for (const source of ['', '<svg>', svg('<g>'), svg('<path></rect>'), svg('<rect width=12/>'), svg('<rect width="1" width="2"/>'), svg('') + svg(''), '<svg><rect/></svg>', svg('<rect title="unfinished/>')]) assert.equal(safeSvgPreview(source), null, source);
   const valid = svg('<rect width="1"/>'), exact = valid + ' '.repeat(SVG_PREVIEW_LIMIT - Buffer.byteLength(valid));
   assert.ok(safeSvgPreview(exact)); assert.equal(safeSvgPreview(exact + ' '), null);
-  const utf8 = svg(`<text>${'界'.repeat(12000)}</text>`); assert.ok(utf8.length < SVG_PREVIEW_LIMIT); assert.equal(safeSvgPreview(utf8), null);
+  const utf8 = svg(`<text>${'界'.repeat(Math.ceil(SVG_PREVIEW_LIMIT / 3))}</text>`); assert.ok(utf8.length < SVG_PREVIEW_LIMIT); assert.equal(safeSvgPreview(utf8), null);
   assert.equal(safeSvgPreview(svg('<g>'.repeat(65) + '</g>'.repeat(65))), null);
+});
+
+test('a detailed drawing far past the old 32 KB and 2,048 element bounds renders', () => {
+  const source = svg(Array.from({ length: 20000 }, (_, i) => `<path d="M ${i % 80} 0 h 1" stroke="#000"/>`).join('\n'));
+  assert.ok(source.length > 500000); assert.ok(safeSvgPreview(source));
 });

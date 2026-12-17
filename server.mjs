@@ -1729,6 +1729,7 @@ export async function createHarnessServer(options = {}) {
       files['/visual-label-layout.mjs'] = 'visual-label-layout.mjs';
       files['/visual-edits.mjs'] = 'visual-edits.mjs';
       files['/visual-document.mjs'] = 'visual-document.mjs';
+      files['/visual-document-svg.mjs'] = 'visual-document-svg.mjs';
       files['/visual-paint.mjs'] = 'visual-paint.mjs';
       files['/token-usage.mjs'] = 'token-usage.mjs';
       files['/provider-availability.mjs'] = 'provider-availability.mjs';
@@ -1749,7 +1750,7 @@ export async function createHarnessServer(options = {}) {
         'settings.css','settings-passwords.css','settings-identity.css','settings-providers.css',
         'workspaces/settings-identity.mjs','workspaces/applications.mjs','workspaces/settings-subscriptions.mjs','workspaces/settings-local-models.mjs','workspaces/settings-remote-gpu.mjs','workspaces/llama-launch-settings.mjs','workspaces/settings-providers.mjs','workspaces/settings-github.mjs','workspaces/native-write-recovery.mjs',
         'workspaces/settings-remote-access.mjs','workspaces/settings-file-changes.mjs',
-        'workspaces/settings-diagnostics.mjs','workspaces/analysis.mjs','analysis.css'];
+        'workspaces/settings-diagnostics.mjs','workspaces/analysis.mjs','analysis.css','workspaces/draw.mjs','draw.css'];
       for (const file of nextFiles) files['/next/' + file] = 'next/' + file;
       files['/next'] = 'next/index.html'; files['/next/'] = 'next/index.html';
       files['/browser-personal-address.mjs'] = 'browser-personal-address.mjs';

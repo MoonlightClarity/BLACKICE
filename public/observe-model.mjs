@@ -1,4 +1,6 @@
-import { safeSvgPreview, SVG_PREVIEW_LIMIT } from './svg-preview.mjs';
+import { safeSvgPreview } from './svg-preview.mjs';
+// The live activity stream redraws often, so it previews small drawings only.
+const LIVE_SVG_LIMIT = 32 * 1024;
 import { isSettlingRun } from './conversation-model.mjs';
 
 const ACTIVE = new Set(['queued', 'running', 'waiting']);
@@ -210,7 +212,7 @@ export function createObserveFeed({ maxEntries = 40, maxChars = 240000 } = {}) {
       const event = payload?.data?.type === 'run.edit' ? payload.data : payload;
       if (!runId || event?.runId !== runId || event.source !== 'filesystem' || !Number.isInteger(event.sequence) || event.sequence <= sequence || typeof event.path !== 'string') return false;
       sequence = event.sequence;
-      const preview = !event.contentOmitted && event.diff && !event.diff.truncated && event.bytes?.after <= SVG_PREVIEW_LIMIT && ['created', 'modified'].includes(event.change) && /\.svg$/i.test(event.path) && event.preview?.type === 'svg' && safeSvgPreview(event.preview.text) ? { type: 'svg', text: event.preview.text } : null;
+      const preview = !event.contentOmitted && event.diff && !event.diff.truncated && event.bytes?.after <= LIVE_SVG_LIMIT && ['created', 'modified'].includes(event.change) && /\.svg$/i.test(event.path) && event.preview?.type === 'svg' && safeSvgPreview(event.preview.text) ? { type: 'svg', text: event.preview.text } : null;
       latestEdit = { key: `edit:${editEpoch}:${sequence}`, kind: 'edit', at: event.at, path: brief(event.path, 1000), change: event.change, diff: event.diff, contentOmitted: event.contentOmitted, bytes: event.bytes, sequence, source: 'filesystem', ...(preview ? { preview } : {}) };
       return append(latestEdit);
     },

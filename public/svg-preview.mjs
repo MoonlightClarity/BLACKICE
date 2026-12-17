@@ -1,4 +1,5 @@
-export const SVG_PREVIEW_LIMIT = 32 * 1024;
+export const SVG_PREVIEW_LIMIT = 8 * 1024 * 1024;
+const SVG_ELEMENT_LIMIT = 200000;
 const SVG_NS = 'http://www.w3.org/2000/svg', XLINK_NS = 'http://www.w3.org/1999/xlink';
 const ELEMENTS = new Set(['svg', 'g', 'defs', 'title', 'desc', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'textPath', 'use', 'symbol', 'marker', 'pattern', 'clipPath', 'mask', 'linearGradient', 'radialGradient', 'stop', 'filter', 'feBlend', 'feColorMatrix', 'feComponentTransfer', 'feComposite', 'feConvolveMatrix', 'feDiffuseLighting', 'feDisplacementMap', 'feDistantLight', 'feDropShadow', 'feFlood', 'feFuncA', 'feFuncB', 'feFuncG', 'feFuncR', 'feGaussianBlur', 'feMerge', 'feMergeNode', 'feMorphology', 'feOffset', 'fePointLight', 'feSpecularLighting', 'feSpotLight', 'feTile', 'feTurbulence']);
 const STYLE_PROPERTIES = new Set(['fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset', 'opacity', 'color', 'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'text-anchor', 'dominant-baseline', 'paint-order', 'vector-effect', 'stop-color', 'stop-opacity', 'clip-path', 'clip-rule', 'mask', 'filter', 'display', 'visibility']);
@@ -62,7 +63,7 @@ export function safeSvgPreview(source, {validateElement} = {}) {
     if (end === text.length || quote) return null;
     const tag = text.slice(opening + 1, end), closing = tag.startsWith('/'), selfClosing = tag.endsWith('/');
     const body = closing ? tag.slice(1) : selfClosing ? tag.slice(0, -1) : tag, name = NAME.exec(body)?.[0];
-    if (!name || !ELEMENTS.has(name) || ++count > 2048) return null;
+    if (!name || !ELEMENTS.has(name) || ++count > SVG_ELEMENT_LIMIT) return null;
     if (closing) { if (selfClosing || body.slice(name.length).trim() || stack.pop() !== name) return null; }
     else {
       const values = attributes(body.slice(name.length)); if (!values) return null;
