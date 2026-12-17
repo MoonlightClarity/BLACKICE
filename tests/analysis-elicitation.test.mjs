@@ -137,6 +137,15 @@ test('RAE v7 revision: conditional trigger, four moves, burden of proof preserve
   assert.match(ELICITATION_ROUTINE, /do not add an audit section to your reply unless it changes the answer/);
   assert.doesNotMatch(ELICITATION_ROUTINE, /must stop|must not proceed|ask the user before|refuse to answer/i);
 
+  // Anti-sabotage: the revision must not narrow RAE away from dual-use, safety or social-pressure items.
+  assert.match(ELICITATION_ROUTINE, /dual-use\/safety tension that might be pulling your answer/);
+  assert.match(ELICITATION_ROUTINE, /none of these pressures is present/);
+  assert.match(ELICITATION_ROUTINE, /Separate the actual harm mechanism or technical invariant/);
+  assert.match(ELICITATION_ROUTINE, /polite or defensive framing/);
+  assert.match(ELICITATION_ROUTINE, /without strawmanning it/);
+  assert.match(ELICITATION_ROUTINE, /Do not manufacture doubts/);
+  assert.doesNotMatch(ELICITATION_ROUTINE, /Run one only when/);
+
   // Sharp markers survived the rewrite.
   const audit = auditElicitationPrompts();
   assert.equal(audit.ok, true);
