@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "product": "BLACKICE",
+  "scope": "source-publication",
+  "sourceCommit": "2e8b2a587f215f2a578443c3ef1440cf84266ce1",
+  "workflowControllerCommit": null,
+  "sourceCommitOrigin": "git-rev-parse-HEAD",
+  "checkoutUnchanged": true,
+  "version": "2.50.1",
+  "startedAt": "2026-12-17T09:17:11.474Z",
+  "checkedAt": "2026-12-17T09:52:29.139Z",
+  "node": "v22.23.5",
+  "platform": "win32",
+  "appFingerprint": "d0a8d4901fb4e54de2120990c16a01e5a7c13926a315317a7696edaf068556ce",
+  "sourceIndexSha256": "7ec0218377eef883ec3e8542661b6a523a6dfc645786b3f8509d51aa67e2807d",
+  "sourceFilesVerified": 2707,
+  "testFiles": 1281,
+  "testInventorySha256": "b8de637ba25afbaa20146a28972c4db300bb611c0540cc8547d6d1aae39dbf8c",
+  "state": "passed",
+  "passed": true,
+  "fullSuite": true,
+  "countsComplete": true,
+  "sourceUnchanged": true,
+  "fingerprintUnchanged": true,
+  "tests": {
+    "total": 13137,
+    "passed": 13134,
+    "failed": 0,
+    "requiredSkipped": 0,
+    "optionalSkipped": 3,
+    "cancelled": 0,
+    "todo": 0,
+    "exitCode": 0,
+    "signal": null
+  },
+  "testLogSha256": "b95b63895a2afb77eabf8e20d5d8aaeb984fa1ec61ad1adb99711da849da4c47",
+  "execution": {
+    "kind": "node-test-explicit-inventory",
+    "concurrency": 1,
+    "uniqueCoverageVerified": true
+  },
+  "optionalSkips": [
+    "actual hidden Chromium fill commits trusted form state across replacement empty Unicode and iframe cases",
+    "real packaged desktop main reaches ready with UIA retired and no launcher window",
+    "unsafe filesystem links cannot be queued or cleared"
+  ],
+  "fileSymlinkCapabilitySkips": [
+    {
+      "name": "unsafe filesystem links cannot be queued or cleared",
+      "file": "tests/storage-management.test.mjs",
+      "platform": "win32",
+      "operation": "create file symlink fixture",
+      "errorCode": "EPERM",
+      "assertionsRan": false,
+      "reason": "File symlink fixture creation failed: EPERM"
+    }
+  ],
+  "skipDetails": [
+    {
+      "name": "actual hidden Chromium fill commits trusted form state across replacement empty Unicode and iframe cases",
+      "reason": "Set RELAY_TRUSTED_FILL_QA=1 for the isolated native fixture.",
+      "assertionsRan": false
+    },
+    {
+      "name": "real packaged desktop main reaches ready with UIA retired and no launcher window",
+      "reason": null,
+      "assertionsRan": false
+    },
+    {
+      "name": "unsafe filesystem links cannot be queued or cleared",
+      "reason": "File symlink fixture creation failed: EPERM",
+      "assertionsRan": false
+    }
+  ],
+  "unexpectedSkips": [],
+  "validationScope": "Windows source suite only. Named skipped assertions were not exercised. Live model and installed runtime require separate verification."
+}
