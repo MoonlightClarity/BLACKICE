@@ -34,7 +34,10 @@
 .next-analysis-entry-row>.next-analysis-entry{max-height:calc(2.7em + 16px);overflow:hidden}
 .next-analysis-entry[aria-current=true]{border-left-color:#cfd6e4;background:#ffffff14}
 .next-analysis-entry-row>button+button,.next-analysis-folder>button:not(.next-analysis-entry){display:none;background:transparent;border:0;padding:3px 5px;min-height:0;min-width:0}
+/* A file's buttons keep their room while hidden: its name is cut to the width it has, so hovering must not narrow it. */
+.next-analysis-entry-row>button+button{display:inline-block;visibility:hidden}
 .next-analysis-entry-row:hover>button+button,.next-analysis-entry-row:focus-within>button+button,.next-analysis-folder:hover>button:not(.next-analysis-entry),.next-analysis-folder:focus-within>button:not(.next-analysis-entry){display:inline-block}
+.next-analysis-entry-row:hover>button+button,.next-analysis-entry-row:focus-within>button+button{visibility:visible}
 
 /* File menu */
 .next-analysis-export{position:relative}
