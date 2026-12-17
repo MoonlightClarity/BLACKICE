@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.40.202",
+  "version": "2.50.0",
   "publish": true,
-  "appFingerprint": "8c22e3552338f418d5751a34662f65a4bf43a3f7418cd9ce5de5c1567e6df89c",
-  "sourceTestReceipt": "verification/windows-2.40.202.json",
+  "appFingerprint": "e00bb038e5f7fa323fcf8f3f9a9d520244d6910bb32a5ecda92f85e4ebe7e1f0",
+  "sourceTestReceipt": "verification/windows-2.50.0.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.40.202",
-    "reviewedAppFingerprint": "8c22e3552338f418d5751a34662f65a4bf43a3f7418cd9ce5de5c1567e6df89c",
+    "reviewedVersion": "2.50.0",
+    "reviewedAppFingerprint": "e00bb038e5f7fa323fcf8f3f9a9d520244d6910bb32a5ecda92f85e4ebe7e1f0",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The candidate includes the independently accepted development tip 15d9927a and the clean canonical checkout head b036b961. Release 2.40.202 adds reusable remote access codes with notes, expiry and per-code revoke, keeps loaded skills through context compaction, delivers SOUL.md as the system prompt, and applies a model's own context settings when switching models in Chat."
+    "note": "The lineage inspector reports that the candidate includes the independently accepted development tip 15d9927a, so that work is included. No separate canonical development checkout exists on this host, so the accepted remote branch is the only independent baseline available to compare against. Release 2.50.0 ships the Analysis tab - a shared outline, methods, sources and the picture the model is given - with the fixes of this pass: an answer shows all of its text, the catalog waits for the typing to settle, an item can be found in a long outline, a long workspace name keeps to two lines, and the picture marks what has been tested."
   }
 }
