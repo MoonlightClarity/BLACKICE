@@ -102,8 +102,9 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   };
   const turnReceiptsInspector=createTurnReceiptsInspector({frame:view.shell,api,getRuns:()=>state.runs,showLauncher:false,onBack:()=>activityInspector.open()});
   const activityInspector=createActivityInspector({frame:view.shell,api,events,getRunId:()=>state.runs.at(-1)?.id||null,onTurnReceipts:()=>turnReceiptsInspector.open()});
-  const pastChatsDrafts=new Map(),analysisDrafts=new Map();
+  const pastChatsDrafts=new Map(),analysisDrafts=new Map(),elicitationDrafts=new Map();
   const selectedAnalysis=()=>analysisDrafts.get(root())||(state.runs.at(-1)?.analysis===true?'on':'off');
+  const selectedElicitation=()=>elicitationDrafts.get(root())||(state.runs.at(-1)?.elicitation===true?'on':'off');
   const selectedPastChats=()=>selectedMode('pastChats',pastChatsDrafts);
   const visualMount=mount.ownerDocument.createElement('div');view.scroll.append(visualMount);
   const visuals=createVisualWorkspace({mount:visualMount,api,getConversationId:root,notify:message=>notify(message)});
@@ -189,6 +190,8 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     view.pastChats.disabled=Boolean(busy||state.loading||bucket!=='active'||state.runs.some(running));
     view.analysis.value=selectedAnalysis();
     view.analysis.disabled=view.pastChats.disabled;
+    view.elicitation.value=selectedElicitation();
+    view.elicitation.disabled=view.pastChats.disabled;
     view.debugTrace.value=selectedDebugTrace()?'on':'off';
     view.debugTrace.disabled=view.pastChats.disabled;
     goalControls?.update({conversationId:root(),running:state.runs.some(run=>run.status==='running'&&run.settled!==true),readonly:bucket!=='active',busy:state.pending||state.managing||state.loading});
@@ -691,7 +694,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       const options=active?normalizeChatOptions(selectedOptions):validateChatOptions(status||{},selectedOptions);
       const context=active?undefined:contextControls.read();
       const submittedContextRevision=contextControls.revision;
-      const result=await submitChat({api,runs:current,task,analysis:active?undefined:analysisDrafts.has(submittedContextOwner)?analysisDrafts.get(submittedContextOwner)==='on':(current.length?undefined:false),model:previous&&!submittedModel.explicit?undefined:options.model,
+      const result=await submitChat({api,runs:current,task,analysis:active?undefined:analysisDrafts.has(submittedContextOwner)?analysisDrafts.get(submittedContextOwner)==='on':(current.length?undefined:false),elicitation:active?undefined:elicitationDrafts.has(submittedContextOwner)?elicitationDrafts.get(submittedContextOwner)==='on':(current.length?undefined:false),model:previous&&!submittedModel.explicit?undefined:options.model,
         effort:chatEffortRequest(submittedEffort,status,options.model),serviceTier:chatServiceTierRequest(submittedTier,options.serviceTier),context,goal,pastChats:active?undefined:pastChatsDrafts.get(submittedContextOwner),
         debugTrace:active?undefined:current.length?selectedDebugTrace(submittedContextOwner,current):debugTraceDrafts.get(submittedContextOwner),
         planningMode:options.planningMode,planningExecutionMode:options.planningExecutionMode,attachmentIds:[...(state.attachmentIds.get(root())||[])],
@@ -706,7 +709,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
         modelSelections.consume(submittedModel);
         effortSelections.consume(submittedEffort);
         tierSelections.consume(submittedTier);
-        pastChatsDrafts.delete(submittedContextOwner);analysisDrafts.delete(submittedContextOwner);debugTraceDrafts.delete(submittedContextOwner);
+        pastChatsDrafts.delete(submittedContextOwner);analysisDrafts.delete(submittedContextOwner);elicitationDrafts.delete(submittedContextOwner);debugTraceDrafts.delete(submittedContextOwner);
         const run=result.run;
         if(context!==undefined)contextControls.commit(submittedContextOwner,context,submittedContextRevision);
         const item=previous ? {...previous,runId:run.id,latestRunId:run.id}
@@ -947,6 +950,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       state.generation++;showNew({focus:false});void loadList();
   });
   view.analysis.addEventListener('change',()=>{if(!view.analysis.disabled)analysisDrafts.set(root(),view.analysis.value);});
+  view.elicitation.addEventListener('change',()=>{if(!view.elicitation.disabled)elicitationDrafts.set(root(),view.elicitation.value);});
   view.pastChats.addEventListener('change',()=>{if(!view.pastChats.disabled)pastChatsDrafts.set(root(),view.pastChats.value);});
   view.debugTrace.addEventListener('change',()=>{if(!view.debugTrace.disabled)debugTraceDrafts.set(root(),view.debugTrace.value==='on');});
   view.form.addEventListener('submit',event=>{event.preventDefault();void send();});
