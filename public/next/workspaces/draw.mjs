@@ -4,6 +4,7 @@ import { safeSvgPreview } from '../../svg-preview.mjs';
 import { createGroupedModelPicker } from '../core/model-picker.mjs';
 import { chatOptionChoices } from '../chat/options-model.mjs';
 import { submitChat } from '../chat/send.mjs';
+import { promptTemplateFields, renderPromptTemplate } from '../../prompt-template-model.mjs';
 import { createConversationModelSelection, concreteChatModel } from '../chat/model.mjs';
 
 const el = (tag, props = {}, ...children) => {
@@ -46,7 +47,15 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
   const send = button('Draw', { className: 'button primary', onclick: () => void ask() });
   const stop = button('Stop', { onclick: () => void cancel() });
   const state = el('span', { className: 'next-draw-state', role: 'status' });
-  const composer = el('div', { className: 'next-draw-composer' }, input, el('div', { className: 'next-draw-actions' }, el('div', {}, select), state, stop, send));
+  // Templates supply the vocabulary: pick plain choices, read the wording they become.
+  let template = null; const answers = new Map();
+  const templateSelect = el('select', { className: 'next-field', ariaLabel: 'Prompt template' }, el('option', { value: '', textContent: 'No template' }));
+  const guide = el('div', { className: 'next-draw-guide' });
+  const preview = el('pre'), previewBox = el('details', { className: 'next-draw-preview' }, el('summary', { textContent: 'What will be sent' }), preview);
+  const templates = el('div', { className: 'next-draw-templates' }, templateSelect, guide, previewBox);
+  templateSelect.addEventListener('change', () => void chooseTemplate(templateSelect.value));
+  input.addEventListener('input', () => compose());
+  const composer = el('div', { className: 'next-draw-composer' }, templates, input, el('div', { className: 'next-draw-actions' }, el('div', {}, select), state, stop, send));
   input.addEventListener('keydown', event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void ask(); } });
   mount.replaceChildren(el('div', { className: 'next-draw' },
     el('aside', { className: 'next-draw-rail' }, newButton, list),
@@ -66,6 +75,43 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
     if (!select.options.length || select.options.length !== choices.models.length) select.replaceChildren(...choices.models.map(item => el('option', { value: item.id, textContent: item.label })));
     select.value = choices.selected.model;
     picker.update({ models: choices.models, status, selected: choices.selected.model });
+  }
+
+  async function loadTemplates() {
+    const result = await api('/api/prompts');
+    const mine = (result.templates || []).filter(item => item.title.startsWith('Draw:'));
+    templateSelect.replaceChildren(el('option', { value: '', textContent: 'No template' }), ...mine.map(item => el('option', { value: item.id, textContent: item.title.slice(5).trim() })));
+    templateSelect.value = template?.id || '';
+  }
+
+  async function chooseTemplate(id) {
+    try { template = id ? (await api('/api/prompts/' + encodeURIComponent(id))).template : null; }
+    catch (error) { template = null; notify(error.message, true); }
+    answers.clear();
+    const fields = template ? promptTemplateFields(template).filter(field => field.key !== 'task') : [];
+    guide.replaceChildren(...fields.map(field => {
+      const other = el('input', { className: 'next-field', placeholder: field.hint || field.label, hidden: Boolean(field.options), ariaLabel: field.label });
+      other.addEventListener('input', () => { answers.set(field.key, other.value); compose(); });
+      if (!field.options) return el('label', {}, el('span', { textContent: field.label }), other);
+      const pick = el('select', { className: 'next-field', ariaLabel: field.label }, el('option', { value: '', textContent: 'Any' }),
+        ...field.options.map(option => el('option', { value: option.text, textContent: option.label })), el('option', { value: 'other', textContent: 'My own words…' }));
+      pick.addEventListener('change', () => { other.hidden = pick.value !== 'other'; answers.set(field.key, pick.value === 'other' ? other.value : pick.value); compose(); });
+      return el('label', {}, el('span', { textContent: field.label }), pick, other);
+    }));
+    compose(); render();
+  }
+
+  // The message for a new drawing: the typed subject, inside the chosen template.
+  function compose() {
+    const subject = input.value.trim();
+    let text = subject;
+    if (template && subject) {
+      const keys = new Set(promptTemplateFields(template).map(field => field.key));
+      const values = Object.fromEntries([...answers].filter(([key]) => keys.has(key)));
+      text = renderPromptTemplate(template, { ...values, task: subject }).text;
+    }
+    preview.textContent = text || 'Type the subject to see the message.';
+    return text;
   }
 
   function render() {
@@ -95,6 +141,9 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
     canvas.hidden = !source.hidden;
     input.placeholder = record ? 'What should change?' : 'What should it draw?';
     send.textContent = record ? 'Revise' : 'Draw';
+    templates.hidden = Boolean(record);
+    previewBox.hidden = guide.hidden = !template;
+    if (template && !record) input.placeholder = 'Subject: what should it draw?';
     send.disabled = Boolean(work);
     stop.hidden = !work?.runId;
   }
@@ -140,15 +189,17 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
   }
 
   async function ask() {
-    const wish = input.value.trim();
-    if (!wish || work) return;
-    work = { conversationId: record?.conversationId || null, artifactId: record?.id || null, runId: null, wish };
+    const typed = input.value.trim();
+    if (!typed || work) return;
+    let wish = typed;
+    try { if (!record) wish = compose(); } catch (error) { state.textContent = error.message; return; }
+    work = { conversationId: record?.conversationId || null, artifactId: record?.id || null, runId: null, wish: typed };
     state.textContent = 'Starting…'; render();
     try {
       const runs = record ? (await api('/api/conversations/' + encodeURIComponent(record.conversationId))).runs : [];
       const task = record
         ? `Revise the saved drawing "${record.document.title}" (relay_visual artifact ${record.id}): read it, edit it, preview it, and keep revising until it looks right. Change requested: ${wish}`
-        : `Draw this as a saved SVG drawing with relay_visual (document kind "svg"), then preview it and keep revising until it looks right: ${wish}`;
+        : `Draw this as a saved SVG drawing with relay_visual (document kind "svg"). Call describe first for the drawing method, then build, preview and keep revising until it looks right.\n\n${wish}`;
       const result = await submitChat({ api, runs, task, model: record ? pick || (own?.explicit ? own.model : undefined) : model,
         cwd: stored('blackice.next.cwd') || status?.cwd || '' });
       work.runId = result.run?.id || result.runId;
@@ -186,7 +237,7 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
       if (active) return;
       active = true;
       unsubscribe = events.subscribe(receipt => { if (receipt.type === 'visual.updated') void refresh().catch(error => notify(error.message, true)); });
-      try { status = getStatus() || await api('/api/status'); models(); await refresh(); void watch(); }
+      try { status = getStatus() || await api('/api/status'); models(); await loadTemplates(); await refresh(); void watch(); }
       catch (error) { notify(error.message, true); }
     },
     leave() { active = false; unsubscribe?.(); unsubscribe = null; clearTimeout(timer); picker.close?.({ restoreFocus: false }); },

@@ -500,6 +500,7 @@ export async function createHarnessServer(options = {}) {
   const analysis = new AnalysisStore({ dataDir: path.resolve(dataDir), onChange: sendEvent });
   engine.analysis = analysis;
   engine.analysisGuide = async () => (await skillsCatalog.detail({ id: ANALYSIS_SKILL })).content;
+  visuals.drawingGuide = async () => (await skillsCatalog.detail({ id: 'builtin-svg-assets' })).content;
   // Analyses are filed the same way chats are, in their own tree.
   const analysisFolders = await new ConversationFolders({ dataDir, file: 'analysis-folders-v1.json' }).init();
   engine.renderPicture = options.visualPreview;
@@ -1730,6 +1731,7 @@ export async function createHarnessServer(options = {}) {
       files['/visual-edits.mjs'] = 'visual-edits.mjs';
       files['/visual-document.mjs'] = 'visual-document.mjs';
       files['/visual-document-svg.mjs'] = 'visual-document-svg.mjs';
+      files['/draw-prompt-templates.mjs'] = 'draw-prompt-templates.mjs';
       files['/visual-paint.mjs'] = 'visual-paint.mjs';
       files['/token-usage.mjs'] = 'token-usage.mjs';
       files['/provider-availability.mjs'] = 'provider-availability.mjs';

@@ -12,7 +12,7 @@ const unpack = result => JSON.parse(result.contentItems.map(item => item.text).j
 
 test('prompt library starts with immutable built-ins without writing a new profile file', async t => {
   const { directory, store } = await fixture(t);
-  assert.equal(store.list().length, 6); assert.equal(store.status().count, 0); assert.equal(store.status().healthy, true);
+  assert.equal(store.list().length, 10); assert.equal(store.status().count, 0); assert.equal(store.status().healthy, true);
   assert.deepEqual(await io.readdir(directory), []);
   const builtin = store.get('builtin_task'); builtin.sections[0].content = 'changed'; assert.equal(store.get('builtin_task').sections[0].content, '{{task}}');
   assert.throws(() => store.save({ ...template(), id: 'builtin_task' }), /read-only/);
@@ -29,7 +29,7 @@ test('custom prompts persist exact sections and complete revision history throug
   assert.deepEqual(restored.history(created.id).history.map(item => item.revision), [2, 1]);
   assert.equal(restored.history(created.id).history[1].action, 'create');
   assert.deepEqual(restored.list({ query: 'updated' }).map(item => item.id), [created.id]);
-  assert.ok(restored.list()[6].fields.some(field => field.key === 'task' && field.required)); assert.equal(Object.hasOwn(restored.list()[6], 'sections'), false);
+  assert.ok(restored.list()[10].fields.some(field => field.key === 'task' && field.required)); assert.equal(Object.hasOwn(restored.list()[10], 'sections'), false);
 });
 
 test('concurrent prompt edits require the current revision and cannot silently overwrite each other', async t => {
@@ -53,7 +53,7 @@ test('independent prompt store instances merge separate writes and reject a stal
 test('deleting a prompt is auditable and Undo restores it as a new revision', async t => {
   const { store } = await fixture(t), created = await store.save(template());
   const removed = await store.remove(created.id, { expectedRevision: 1 }); assert.equal(removed.revision, 2); assert.equal(removed.deleted, true);
-  assert.throws(() => store.get(created.id), error => error.status === 404); assert.equal(store.status().deleted, 1); assert.equal(store.list().length, 6); assert.equal(store.list({ includeDeleted: true }).length, 7);
+  assert.throws(() => store.get(created.id), error => error.status === 404); assert.equal(store.status().deleted, 1); assert.equal(store.list().length, 10); assert.equal(store.list({ includeDeleted: true }).length, 11);
   await assert.rejects(store.restore(created.id, { expectedRevision: 1 }), error => error.status === 409);
   const restored = await store.restore(created.id, { expectedRevision: 2 }); assert.equal(restored.revision, 3); assert.equal(restored.deleted, false); assert.deepEqual(restored.sections, created.sections);
   const edited = await store.save({ ...restored, title: 'Later edit' }, { expectedRevision: 3 });
@@ -110,7 +110,7 @@ test('persistent prompt unlock errors preserve successful receipts and make subs
 test('unrecoverable prompt corruption preserves both files, keeps built-ins, and blocks custom writes', async t => {
   const { directory, store } = await fixture(t); await store.close(); await io.writeFile(store.file, '{bad-primary'); await io.writeFile(`${store.file}.bak`, '{bad-backup');
   const degraded = await new PromptTemplateStore({ dataDir: directory }).init(); t.after(() => degraded.close()); assert.equal(degraded.status().healthy, false); assert.equal(degraded.status().recoveryRequired, true); assert.match(degraded.status().error, /Existing files were preserved/);
-  assert.equal(degraded.list().length, 6); assert.match(degraded.render({ id: 'builtin_task', values: { task: 'Ordinary work remains possible' } }).text, /Ordinary work remains possible/); await assert.rejects(degraded.save(template()), error => error.status === 503); assert.throws(() => degraded.get('prompt_missing'), error => error.status === 503);
+  assert.equal(degraded.list().length, 10); assert.match(degraded.render({ id: 'builtin_task', values: { task: 'Ordinary work remains possible' } }).text, /Ordinary work remains possible/); await assert.rejects(degraded.save(template()), error => error.status === 503); assert.throws(() => degraded.get('prompt_missing'), error => error.status === 503);
   assert.equal(await io.readFile(store.file, 'utf8'), '{bad-primary'); assert.equal(await io.readFile(`${store.file}.bak`, 'utf8'), '{bad-backup');
 });
 
@@ -138,7 +138,7 @@ test('stopped prompt mutations cannot commit and accepted writes drain before cl
 test('agent prompt tools save render audit and restore with actual run provenance and no task execution', async t => {
   const { store } = await fixture(t), events = [], handler = createPromptToolHandler({ store, runId: 'run-123', nodeId: 'writer', onEvent: event => events.push(event) });
   const call = async (argumentsValue, success = true) => { const result = await handler({ name: PROMPT_TOOL.name, arguments: argumentsValue }); assert.equal(result.success, success, JSON.stringify(unpack(result))); return unpack(result); };
-  const catalog = await call({ action: 'list' }); assert.equal(catalog.templates.length, 6);
+  const catalog = await call({ action: 'list' }); assert.equal(catalog.templates.length, 10);
   const saved = (await call({ action: 'save', template: template('Made in chat') })).template; assert.equal(saved.provenance.runId, 'run-123'); assert.equal(saved.provenance.nodeId, 'writer'); assert.equal(saved.provenance.source, 'agent');
   const rendered = await call({ action: 'render', id: saved.id, values: { task: 'A real literal draft' } }); assert.match(rendered.text, /A real literal draft/);
   await call({ action: 'delete', id: saved.id, expectedRevision: 0 }, false); const removed = (await call({ action: 'delete', id: saved.id, expectedRevision: 1 })).template;

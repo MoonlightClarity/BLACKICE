@@ -23,3 +23,18 @@ test('a large drawing is saved, edited in place, read in parts, listed and reloa
   const [listed] = await store.listAll();
   assert.equal(listed.title, 'Orb'); assert.equal(listed.revision, 2); assert.equal(listed.conversationId, 'one');
 });
+
+test('describe hands the model the drawing method, and Draw templates keep their choices when copied', async t => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'draw-guide-'));
+  t.after(() => fs.rm(dataDir, {recursive: true, force: true}));
+  const guide = await new VisualArtifacts({dataDir}).execute({action: 'describe'});
+  assert.match(guide.drawingSkill, /Break the picture into parts/);
+  const {PromptTemplateStore} = await import('../lib/prompt-templates.mjs');
+  const store = await new PromptTemplateStore({dataDir}).init();
+  const copy = await store.import(store.export('builtin_draw_illustration'));
+  const style = store.list().find(item => item.id === copy.id).fields.find(field => field.key === 'style');
+  assert.ok(style.options.some(option => option.label === 'Photographic'));
+  const text = store.render({id: copy.id, values: {task: 'a fox', style: style.options[0].text}}).text;
+  assert.match(text, /a fox/); assert.match(text, /Flat vector illustration/); assert.doesNotMatch(text, /Lighting|\{\{/);
+  await store.close?.();
+});

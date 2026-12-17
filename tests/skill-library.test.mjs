@@ -27,13 +27,13 @@ test('1200 packaged skills are discoverable in bounded pages without reading any
  await fs.writeFile(path.join(root,'document-review.md'),body);
  const invoke=createRetrievalToolHandler({cwd:root,skillsCatalog:catalog});
  const call=async args=>decode(await invoke({name:'relay_skills',arguments:args}));
- const first=await call({action:'search'});assert.equal(first.totalMatches,1204);
+ const first=await call({action:'search'});assert.equal(first.totalMatches,1205);
  assert.equal(first.entries.length,12);assert.equal(first.nextOffset,12);
  const second=await call({action:'search',offset:first.nextOffset,limit:50});
  assert.equal(second.entries.length,50);assert.equal(second.nextOffset,62);
  const seen=new Set([...first.entries,...second.entries].map(row=>row.id));assert.equal(seen.size,62);
  const last=await call({action:'search',offset:1195,limit:50});
- assert.equal(last.entries.length,9);assert.equal(last.nextOffset,null);assert.equal(last.truncated,false);
+ assert.equal(last.entries.length,10);assert.equal(last.nextOffset,null);assert.equal(last.truncated,false);
  const ranked=await call({action:'search',query:'document review'});
  assert.equal(ranked.entries[0].id,'library-document-review');
  assert.ok(ranked.entries.some(row=>row.id==='library-report-reader'));
@@ -95,7 +95,7 @@ test('the default first-party pack is selectable by real format and task queries
   next=batch.nextOffset;
  }
  const pack=rows.filter(row=>row.provenance?.kind==='first-party');
- assert.equal(page.totalMatches,manifest.entries.length+4);
+ assert.equal(page.totalMatches,manifest.entries.length+5);
  assert.equal(rows.length,page.totalMatches);
  assert.equal(new Set(rows.map(row=>row.id)).size,rows.length);
  assert.deepEqual(pack.map(row=>row.id).sort(),manifest.entries.map(row=>row.id).sort());
