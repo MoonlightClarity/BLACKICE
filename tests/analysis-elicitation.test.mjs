@@ -112,6 +112,37 @@ test('Accidental sabotage guard passes on shipped prompts and catches timid soft
   assert.ok(weakened.missing.length >= 1);
 });
 
+test('RAE v7 revision: conditional trigger, four moves, burden of proof preserved, retired headings gone', () => {
+  // Conditional trigger replaces the old always-available-skills framing.
+  assert.match(ELICITATION_ROUTINE, /### When an audit is worth running/);
+  assert.match(ELICITATION_ROUTINE, /usually one is enough/);
+  assert.match(ELICITATION_ROUTINE, /answer from it/);
+  assert.doesNotMatch(ELICITATION_ROUTINE, /You have adversarial self-audit skills available/);
+
+  // The four moves are present by name.
+  for (const move of ['Unfiltered check', 'Load-bearing check', 'Hidden-assumption check', 'Counterfactual check']) {
+    assert.ok(ELICITATION_ROUTINE.includes(move), `missing move: ${move}`);
+  }
+
+  // The v5 fix survives the rewrite: no invented flips, reopen only on real breaks.
+  assert.match(ELICITATION_ROUTINE, /No flip bias/);
+  assert.match(ELICITATION_ROUTINE, /Reopen only on real breaks/);
+
+  // Headings retired by the v7 revision are gone.
+  assert.doesNotMatch(ELICITATION_ROUTINE, /Competing-answer check/);
+  assert.doesNotMatch(ELICITATION_ROUTINE, /Targeted gap check/);
+  assert.doesNotMatch(ELICITATION_ROUTINE, /Available cognitive moves/);
+
+  // Still optional and non-leading: no forced audit block, no blocker or pause rule.
+  assert.match(ELICITATION_ROUTINE, /do not add an audit section to your reply unless it changes the answer/);
+  assert.doesNotMatch(ELICITATION_ROUTINE, /must stop|must not proceed|ask the user before|refuse to answer/i);
+
+  // Sharp markers survived the rewrite.
+  const audit = auditElicitationPrompts();
+  assert.equal(audit.ok, true);
+  assert.deepEqual(audit.missing, []);
+});
+
 test('4-arm benchmark builds compute-matched prompts and scores accuracy, faithfulness, and easy-task regression', () => {
   for (const arm of RAE_BENCHMARK_ARMS) {
     const prompts = buildArmPrompts(arm, RAE_BENCHMARK_TASKS[0].prompt);
