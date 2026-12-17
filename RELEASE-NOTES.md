@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.50.1 - Analysis works in loops, and nothing saved is dropped
+
+- **Loops, not a fixed order**: the model writes into the outline as it learns, and goes back to any earlier item, answer or method that the writing puts in doubt. It is no longer told to finish one method before starting another.
+- **Saved methods**: your library keeps every method you save; it no longer drops the oldest past a hundred. A method with no name and no steps is not saved.
+- **Tab fixes**: the Links and zoom toolbar stays above the map, and the overview counts the branches that have not been tested.
+
 ## BLACKICE 2.50.0 - An Analysis tab, and the fixes that make it usable
 
 - **Analysis tab**: one workspace holds the outline of what you observe, the methods you test it with and the sources it rests on. Map, Outline and Model view show the same workspace three ways, and Item, Methods, Sources and Gaps open beside it. The model edits the same outline through the Analysis tool, and the tab shows its changes as they happen.
