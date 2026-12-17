@@ -55,7 +55,7 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
   const templates = el('div', { className: 'next-draw-templates' }, templateSelect, guide, previewBox);
   templateSelect.addEventListener('change', () => void chooseTemplate(templateSelect.value));
   input.addEventListener('input', () => compose());
-  const composer = el('div', { className: 'next-draw-composer' }, templates, input, el('div', { className: 'next-draw-actions' }, el('div', {}, select), state, stop, send));
+  const composer = el('div', { className: 'next-draw-composer' }, input, templates, el('div', { className: 'next-draw-actions' }, el('div', {}, select), state, stop, send));
   input.addEventListener('keydown', event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void ask(); } });
   mount.replaceChildren(el('div', { className: 'next-draw' },
     el('aside', { className: 'next-draw-rail' }, newButton, list),
