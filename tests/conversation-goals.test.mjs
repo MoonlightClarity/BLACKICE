@@ -772,6 +772,22 @@ test('an observed dependency wait still pauses continuation with a null turn lim
   await new Promise(resolve=>setTimeout(resolve,30));assert.equal(runtime.calls.length,5);
 });
 
+test('the first follow-up after a Goal stops keeps its saved provider session', async t => {
+  const waitUntil=new Date(Date.now()+60000).toISOString(), model='mistral-vibe::fixture-model', threadId='vibe_goal-fixture';
+  const {engine,goals,runtime,conversations}=await fixture(t,async(options,n)=>{
+    if(n===1)assert.equal((await report(options,'wait',{summary:'The dependency reports a later retry time.',evidence:'The observed dependency response specifies the retry time recorded here.',waitUntil})).result.success,true);
+    return {...output(n),threadId};
+  });
+  runtime.defaultModel=model;
+  const workflow=graph();workflow.nodes[1].model=model;
+  const run=engine.startRun({workflow,input:{task:'Wait for the dependency result',goal:{objective:'Wait for the dependency result'}}});
+  await waitFor(async()=> (await goals.get(run.id))?.status==='waiting'&&engine.getRun(run.id).settled);
+  const next=engine.continueRun(run.id,{nodeId:'agent',message:'What are you waiting for?'},{historyRuns:(await conversations.family(run.id)).runs});
+  await waitFor(()=>engine.getRun(next.id).settled);
+  assert.equal(engine.getRun(next.id).status,'completed',engine.getRun(next.id).error);
+  assert.equal(runtime.calls[1].threadId,threadId);
+});
+
 test('explicit pause_after_turn keeps an in-flight turn and prevents automatic continuation', async t => {
   const release = deferred();
   const {engine,goals,runtime} = await fixture(t, async (options,n) => { await report(options,'progress'); await release.promise; return output(n); });
