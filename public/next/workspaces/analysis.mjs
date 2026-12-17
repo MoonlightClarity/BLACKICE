@@ -39,7 +39,7 @@ const ICONS = {
 const iconMarkup = (name, size = 16) => '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="' + (ICONS[name] || '') + '"/></svg>';
 
 export function createAnalysisWorkspace({ mount, api, events, notify = () => {}, onNavigate = () => {} }) {
-  let view = null, list = [], selected = null, side = 'item', stale = false, focusAfter = null, sourcePage = null, mode = 'map', latest = 0, zoom = 1, allLinks = false, methodQuery = '';
+  let view = null, list = [], selected = null, side = 'item', stale = false, focusAfter = null, sourcePage = null, mode = 'map', latest = 0, zoom = 1, allLinks = false, methodQuery = '', presetTimer = 0;
   // A workspace of a hundred items is written for the model to read; a human needs a scannable one.
   const readDensity = () => { try { return localStorage.getItem('next-analysis-density') === 'full' ? 'full' : 'condensed'; } catch { return 'condensed'; } };
   let density = readDensity();
@@ -461,31 +461,38 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     search.dataset.focus = 'preset-search';
     search.value = methodQuery;
     const results = el('div', { className: 'next-analysis-results' });
-    let turn = 0;
-    const runSearch = async () => {
-      const mine = ++turn;
+    let turn = 0, shown = null;
+    const show = found => {
+      // Presets are grouped by their cluster, the way the reference groups them.
+      const groups = new Map();
+      for (const method of found.methods) {
+        const cluster = method.cluster || 'Other';
+        if (!groups.has(cluster)) groups.set(cluster, []);
+        groups.get(cluster).push(method);
+      }
+      const term = methodQuery.trim();
+      const label = term
+        ? found.total + ' preset' + (found.total === 1 ? '' : 's') + ' match'
+        : found.total + ' presets in ' + groups.size + ' cluster' + (groups.size === 1 ? '' : 's');
+      results.replaceChildren(el('p', { className: 'next-help', textContent: label }),
+        ...[...groups].map(([cluster, methods]) => el('div', { className: 'next-analysis-cluster' },
+          el('h5', { textContent: cluster }),
+          ...methods.map(presetRow))));
+    };
+    const runSearch = async mine => {
       methodQuery = search.value;
       const term = methodQuery.trim();
+      // The same word is not asked for twice.
+      if (shown && shown.term === term) { show(shown.found); return; }
       try {
         const found = await api('/api/analysis/' + view.id + '/methods?q=' + encodeURIComponent(term));
         if (mine !== turn) return;
-        // Presets are grouped by their cluster, the way the reference groups them.
-        const groups = new Map();
-        for (const method of found.methods) {
-          const cluster = method.cluster || 'Other';
-          if (!groups.has(cluster)) groups.set(cluster, []);
-          groups.get(cluster).push(method);
-        }
-        const label = term
-          ? found.total + ' preset' + (found.total === 1 ? '' : 's') + ' match'
-          : found.total + ' presets in ' + groups.size + ' cluster' + (groups.size === 1 ? '' : 's');
-        results.replaceChildren(el('p', { className: 'next-help', textContent: label }),
-          ...[...groups].map(([cluster, methods]) => el('div', { className: 'next-analysis-cluster' },
-            el('h5', { textContent: cluster }),
-            ...methods.map(presetRow))));
+        shown = { term, found };
+        show(found);
       } catch (error) { fail(error); }
     };
-    search.oninput = runSearch;
+    // The catalog is asked for once the typing settles, not once per letter.
+    search.oninput = () => { const mine = ++turn; clearTimeout(presetTimer); presetTimer = setTimeout(() => runSearch(mine), 200); };
     const panel = el('div', { className: 'next-analysis-presets-panel' },
       el('div', { className: 'next-analysis-presets-head' },
         el('div', { className: 'next-analysis-heading' },
@@ -495,12 +502,12 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       search, results);
     presetOverlay.replaceChildren(panel);
     presetOverlay.hidden = false;
-    void runSearch();
+    void runSearch(++turn);
     requestAnimationFrame(() => search.focus());
   }
 
   const openPresets = () => { if (view) drawPresets(); };
-  const closePresets = () => { presetOverlay.hidden = true; presetOverlay.replaceChildren(); };
+  const closePresets = () => { clearTimeout(presetTimer); presetOverlay.hidden = true; presetOverlay.replaceChildren(); };
 
   function drawMethods() {
     const about = view.outline.find(item => item.address === selected);
