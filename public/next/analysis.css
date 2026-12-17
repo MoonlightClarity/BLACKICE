@@ -30,6 +30,8 @@
 .next-analysis-naming{flex:1;min-width:0;background:var(--well);color:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:inherit}
 .next-analysis-entry{flex:1;min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere;display:block;line-height:1.3;padding:8px 10px;border-radius:8px;border-left:3px solid transparent;background:transparent;border-color:transparent;transition:background .12s}
 .next-analysis-entry:hover{background:#ffffff0d}
+/* A name in the rail keeps to two lines, so the list of workspaces does not grow taller than the work in it. */
+.next-analysis-entry-row>.next-analysis-entry{max-height:calc(2.7em + 16px);overflow:hidden}
 .next-analysis-entry[aria-current=true]{border-left-color:#cfd6e4;background:#ffffff14}
 .next-analysis-entry-row>button+button,.next-analysis-folder>button:not(.next-analysis-entry){display:none;background:transparent;border:0;padding:3px 5px;min-height:0;min-width:0}
 .next-analysis-entry-row:hover>button+button,.next-analysis-entry-row:focus-within>button+button,.next-analysis-folder:hover>button:not(.next-analysis-entry),.next-analysis-folder:focus-within>button:not(.next-analysis-entry){display:inline-block}

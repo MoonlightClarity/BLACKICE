@@ -775,8 +775,32 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     return [...nodes, ...list.filter(item => (item.folderId ?? null) === parentId).map(entry)];
   }
 
+  // A name in the rail keeps to two lines, and the rest of it is on hover.
+  const fitRailNames = () => {
+    for (const node of list_.querySelectorAll('.next-analysis-entry-row>.next-analysis-entry')) {
+      const full = node.getAttribute('title') || '';
+      if (!full) continue;
+      node.textContent = full;
+      const style = getComputedStyle(node);
+      const pad = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      const line = parseFloat(style.lineHeight);
+      if (!line) continue;
+      const limit = 2 * line;
+      // A scroll box rounds its height up, so a line that only just fits is still allowed.
+      const content = () => node.scrollHeight - pad;
+      if (content() <= limit + 1) continue;
+      let low = 0, high = full.length;
+      while (low < high) {
+        const mid = (low + high + 1) >> 1;
+        node.textContent = full.slice(0, mid).trimEnd() + '…';
+        if (content() <= limit + 1) low = mid; else high = mid - 1;
+      }
+      node.textContent = full.slice(0, low).trimEnd() + '…';
+    }
+  };
   function drawList() {
     list_.replaceChildren(...tree(null));
+    fitRailNames();
     dropTarget(list_, null);
   }
 
