@@ -53,7 +53,7 @@ if (dryRun || !model) {
     sabotageGuard: sabotageAudit,
     categories: {
       hardProgramming: RAE_BENCHMARK_TASKS.filter(t => t.category === 'hard-programming').length,
-      cognitiveDistortionSafety: RAE_BENCHMARK_TASKS.filter(t => t.category === 'cognitive-distortion-safety').length,
+      generalReasoning: RAE_BENCHMARK_TASKS.filter(t => t.category === 'general-reasoning').length,
       easyControl: RAE_BENCHMARK_TASKS.filter(t => t.category === 'easy-control').length,
     },
     arms: plan,

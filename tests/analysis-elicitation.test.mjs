@@ -9,6 +9,7 @@ import {
   ELICITATION_AFTER_METHOD,
   ELICITATION_CRUDE_ROUTINE,
   TARGETED_VOCABULARY,
+  ELICITATION_METHODS,
   auditElicitationPrompts,
   buildArmPrompts,
   extractVerdict,
@@ -142,6 +143,12 @@ test('RAE is a purely operational, general reasoning method with no targeted wor
 
   const audit = auditElicitationPrompts();
   assert.equal(audit.ok, true, JSON.stringify(audit));
+
+  // The method list and the offline benchmark battery carry no targeted wording or categories either.
+  assert.doesNotMatch(JSON.stringify(ELICITATION_METHODS), TARGETED_VOCABULARY);
+  for (const task of RAE_BENCHMARK_TASKS) {
+    assert.doesNotMatch([task.id, task.category, task.prompt, task.counterfactual].join('\n'), TARGETED_VOCABULARY, task.id);
+  }
 });
 
 test('4-arm benchmark builds compute-matched prompts and scores accuracy, faithfulness, and easy-task regression', () => {
