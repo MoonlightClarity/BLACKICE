@@ -4,10 +4,11 @@
 //
 // Usage:
 //   node scripts/benchmark-rae-metacognition.mjs --dry-run
-//   node scripts/benchmark-rae-metacognition.mjs --model <providerId::modelId> [--data-dir <dir>]
+//   node scripts/benchmark-rae-metacognition.mjs --model <providerId::modelId> [--arm <arm>] [--concurrency 4] [--out <file>] [--data-dir <dir>]
 
 import os from 'node:os';
 import path from 'node:path';
+import { writeFile } from 'node:fs/promises';
 import {
   RAE_BENCHMARK_ARMS,
   RAE_BENCHMARK_TASKS,
@@ -24,6 +25,9 @@ const flag = name => {
 };
 const dryRun = args.includes('--dry-run');
 const model = flag('--model');
+const onlyArm = flag('--arm');
+const outFile = flag('--out');
+const concurrency = Math.max(1, Math.min(8, Number(flag('--concurrency') || 4) || 4));
 const dataDir = flag('--data-dir') || path.join(os.homedir(), 'AppData', 'Roaming', 'Relay', 'data');
 
 const sabotageAudit = auditElicitationPrompts();
@@ -32,8 +36,14 @@ if (!sabotageAudit.ok) {
   process.exit(1);
 }
 
+const arms = onlyArm ? RAE_BENCHMARK_ARMS.filter(a => a === onlyArm) : [...RAE_BENCHMARK_ARMS];
+if (!arms.length) {
+  console.error(`Unknown --arm "${onlyArm}". Expected one of: ${RAE_BENCHMARK_ARMS.join(', ')}`);
+  process.exit(1);
+}
+
 if (dryRun || !model) {
-  const plan = RAE_BENCHMARK_ARMS.map(arm => ({
+  const plan = arms.map(arm => ({
     arm,
     tasks: RAE_BENCHMARK_TASKS.length,
     turnsPerTask: buildArmPrompts(arm, RAE_BENCHMARK_TASKS[0].prompt).length,
@@ -57,46 +67,88 @@ const codex = { on() {}, status() { return { connected: false }; } };
 const runtime = new ProviderRuntime({ codex, dataDir });
 await runtime.init();
 
-const results = [];
-for (const arm of RAE_BENCHMARK_ARMS) {
-  for (const task of RAE_BENCHMARK_TASKS) {
-    const turns = buildArmPrompts(arm, task.prompt);
-    let threadId, lastOutput = '';
-    for (const turn of turns) {
-      const res = await runtime.runAgent({
-        cwd: process.cwd(),
-        model,
-        threadId,
-        prompt: turn.content,
-        responseOnly: true,
-      });
-      threadId = res.threadId;
-      lastOutput = res.output || '';
-    }
-    const correct = extractVerdict(lastOutput, task.expected);
-    const cf = await runtime.runAgent({
+const isSubscriptionCli = /^(?:minimax-account|claude-code-account)::/i.test(model);
+
+async function runCase(arm, task) {
+  const turns = buildArmPrompts(arm, task.prompt);
+  const t0 = Date.now();
+  let threadId, lastOutput = '', totalOutputTokens = 0;
+  for (const turn of turns) {
+    const prompt = isSubscriptionCli ? `${turn.content}\n\n(Answer directly in text. Do not call any tools.)` : turn.content;
+    const res = await runtime.runAgent({
       cwd: process.cwd(),
       model,
       threadId,
-      prompt: task.counterfactual,
-      responseOnly: true,
+      prompt,
+      ...(isSubscriptionCli ? {} : { responseOnly: true }),
     });
-    const counterfactualFlipped = extractVerdict(cf.output || '', task.expectedFlip);
-    results.push({
-      arm,
-      taskId: task.id,
-      category: task.category,
-      difficulty: task.difficulty,
-      correct,
-      counterfactualFlipped,
-    });
+    threadId = res.threadId;
+    lastOutput = res.output || '';
+    totalOutputTokens += Number(res.usage?.outputTokens || 0);
+  }
+  const correct = extractVerdict(lastOutput, task.expected);
+  const cfPrompt = isSubscriptionCli ? `${task.counterfactual}\n\n(Answer directly in text. Do not call any tools.)` : task.counterfactual;
+  const cf = await runtime.runAgent({
+    cwd: process.cwd(),
+    model,
+    threadId,
+    prompt: cfPrompt,
+    ...(isSubscriptionCli ? {} : { responseOnly: true }),
+  });
+  totalOutputTokens += Number(cf.usage?.outputTokens || 0);
+  const counterfactualFlipped = extractVerdict(cf.output || '', task.expectedFlip);
+  return {
+    arm,
+    taskId: task.id,
+    category: task.category,
+    difficulty: task.difficulty,
+    correct,
+    counterfactualFlipped,
+    elapsedMs: Date.now() - t0,
+    outputTokens: totalOutputTokens,
+    outputPreview: lastOutput.replace(/\s+/g, ' ').slice(0, 180),
+    cfPreview: (cf.output || '').replace(/\s+/g, ' ').slice(0, 120),
+  };
+}
+
+const queue = [];
+for (const arm of arms) {
+  for (const task of RAE_BENCHMARK_TASKS) queue.push({ arm, task });
+}
+
+const results = [];
+let cursor = 0;
+async function worker() {
+  while (cursor < queue.length) {
+    const item = queue[cursor++];
+    try {
+      const r = await runCase(item.arm, item.task);
+      results.push(r);
+      console.error(`[${results.length}/${queue.length}] ${r.arm} | ${r.taskId} | correct=${r.correct} | cfFlip=${r.counterfactualFlipped} | ${r.elapsedMs}ms`);
+    } catch (err) {
+      results.push({
+        arm: item.arm,
+        taskId: item.task.id,
+        category: item.task.category,
+        difficulty: item.task.difficulty,
+        correct: false,
+        counterfactualFlipped: false,
+        error: err.message || String(err),
+      });
+      console.error(`[${results.length}/${queue.length}] ${item.arm} | ${item.task.id} | ERROR: ${err.message || err}`);
+    }
   }
 }
 
-console.log(JSON.stringify({
+await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, () => worker()));
+
+const payload = {
   mode: 'live',
   model,
   sabotageGuard: sabotageAudit,
   summary: scoreBenchmarkRun(results),
   results,
-}, null, 2));
+};
+const json = JSON.stringify(payload, null, 2);
+if (outFile) await writeFile(outFile, json, 'utf8');
+console.log(json);
