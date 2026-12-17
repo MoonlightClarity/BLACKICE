@@ -27,11 +27,11 @@ test('prompt HTTP endpoints authenticate requests, validate boundaries, and expo
   const { app, request, post, calls } = await fixture(t);
   assert.equal((await request('/api/prompts', { authenticated: false })).status, 401); assert.equal((await post('/api/prompts/save', { template: outline() }, { authenticated: false })).status, 401);
   assert.equal((await request('/api/prompts', { headers: { Origin: 'https://other.example' } })).status, 403);
-  const list = await request('/api/prompts'); assert.equal(list.status, 200); assert.equal(list.data.templates.length, 10); assert.ok(list.data.templates[0].fields.some(field => field.key === 'task')); assert.equal(Object.hasOwn(list.data.templates[0], 'sections'), false);
+  const list = await request('/api/prompts'); assert.equal(list.status, 200); assert.equal(list.data.templates.length, 11); assert.ok(list.data.templates[0].fields.some(field => field.key === 'task')); assert.equal(Object.hasOwn(list.data.templates[0], 'sections'), false);
   for (const value of [null, [], { template: outline(), unexpected: true }]) assert.equal((await post('/api/prompts/save', value)).status, 400);
   assert.equal((await post('/api/prompts/render', { id: 'builtin_task', values: { task: 9 } })).status, 400); assert.equal((await post('/api/prompts/render', null)).status, 400);
   assert.equal((await request('/api/prompts?includeDeleted=maybe')).status, 400);
-  const status = (await request('/api/status')).data.prompts; assert.deepEqual(status, { healthy: true, error: null, recovered: false, recoveryRequired: false, count: 0, deleted: 0, builtins: 10 }); assert.equal(calls.length, 0, 'browsing and rendering templates never starts an agent');
+  const status = (await request('/api/status')).data.prompts; assert.deepEqual(status, { healthy: true, error: null, recovered: false, recoveryRequired: false, count: 0, deleted: 0, builtins: 11 }); assert.equal(calls.length, 0, 'browsing and rendering templates never starts an agent');
   for (const file of ['/prompt-template-model.mjs', '/task-title.mjs']) assert.equal((await request(file)).status, 200);
   assert.equal(app.engine.prompts, app.prompts);
 });
@@ -60,7 +60,7 @@ test('prompt HTTP disk failure leaves committed state intact and successful reco
 
 test('corrupt optional prompt storage cannot prevent ordinary chat or a clean server shutdown', async t => {
   const { app, post, request, settled } = await fixture(t, undefined, async directory => { await mkdir(path.join(directory, 'data')); await writeFile(path.join(directory, 'data', 'prompt-templates.json'), '{bad-primary'); await writeFile(path.join(directory, 'data', 'prompt-templates.json.bak'), '{bad-backup'); });
-  const catalog = await request('/api/prompts'); assert.equal(catalog.status, 200); assert.equal(catalog.data.templates.length, 10); assert.equal(catalog.data.status.healthy, false); assert.equal(catalog.data.status.recoveryRequired, true);
+  const catalog = await request('/api/prompts'); assert.equal(catalog.status, 200); assert.equal(catalog.data.templates.length, 11); assert.equal(catalog.data.status.healthy, false); assert.equal(catalog.data.status.recoveryRequired, true);
   assert.equal((await post('/api/prompts/save', { template: outline() })).status, 503); const rendered = await post('/api/prompts/render', { id: 'builtin_task', values: { task: 'An ordinary message still works' } }); assert.equal(rendered.status, 200);
   const start = await post('/api/runs', { workflow: graph, input: rendered.data.text }); assert.equal(start.status, 201); assert.equal((await settled(start.data.id)).status, 'completed');
   assert.equal(await readFile(app.prompts.file, 'utf8'), '{bad-primary'); assert.equal(await readFile(`${app.prompts.file}.bak`, 'utf8'), '{bad-backup'); await app.close();
