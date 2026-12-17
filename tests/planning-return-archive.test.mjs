@@ -21,7 +21,7 @@ async function fixture(t, run = planningReturnRun()) {
   const directory = await mkdtemp(path.join(tmpdir(), 'blackice-planning-archive-')), engine = new Engine(), archives = [];
   engine.runs.set(run.id, run);
   const archive = await new ConversationArchive({ dataDir: directory, engine }).init(); archives.push(archive);
-  t.after(async () => { for (const item of archives) await item.close(); await rm(directory, { recursive: true, force: true }); });
+  t.after(async () => { for (const item of archives) await item.close(); await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   return { directory, engine, run, archive, async reopen() { await archive.close(); engine.runs.clear(); const reopened = await new ConversationArchive({ dataDir: directory, engine: new Engine() }).init(); archives.push(reopened); return reopened; } };
 }
 
@@ -102,7 +102,7 @@ test('upgrading an owned legacy archive backfills its initial plan and finding f
     if (partialCursor) { legacy.planningActivity = projectPlanningActivity(legacy); legacy.planningActivityRevision = legacy.taskState.revision - 1; }
     const folder = path.join(directory, 'conversations'), file = path.join(folder, full.id + '.json');
     await mkdir(folder); await writeFile(file, JSON.stringify(legacy)); engine.runs.set(full.id, full);
-    t.after(async () => { for (const archive of archives) await archive.close(); await rm(directory, { recursive: true, force: true }); });
+    t.after(async () => { for (const archive of archives) await archive.close(); await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
     const upgraded = await new ConversationArchive({ dataDir: directory, engine }).init(); archives.push(upgraded);
     const live = await upgraded.get(full.id), saved = JSON.parse(await readFile(file, 'utf8'));
     assert.deepEqual(phases(live), ['plan', 'think', 'plan', 'think', 'respond']);
@@ -122,7 +122,7 @@ test('an evicted legacy archive reports only surviving receipts and cannot inven
   const folder = path.join(directory, 'conversations'), file = path.join(folder, run.id + '.json');
   await mkdir(folder); const original = JSON.stringify(run); await writeFile(file, original);
   const archive = await new ConversationArchive({ dataDir: directory, engine: new Engine() }).init();
-  t.after(async () => { await archive.close(); await rm(directory, { recursive: true, force: true }); });
+  t.after(async () => { await archive.close(); await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
   const saved = await archive.get(run.id), rows = projectFamily({ runs: [saved] }).runs[0].planningActivity;
   assert.deepEqual(rows.map(row => row.source), ['review', 'composition']);
   assert.deepEqual(phases(saved), ['think', 'plan', 'think', 'respond']);
