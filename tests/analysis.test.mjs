@@ -70,6 +70,18 @@ test('the picture escapes content and marks unfinished parts', async t => {
   assert.match(svg, /no detail/);
 });
 
+test('the picture marks what has been tested and what has not', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const { id } = await store.create('Tested');
+  await store.apply(id, { op: 'add', items: [{ title: 'One' }, { title: 'Two' }] });
+  const [method] = searchMethods('key assumptions check').methods;
+  await store.apply(id, { op: 'method_add', methodId: method.id, under: 'O 1' });
+  const { svg } = analysisPicture(await store.get(id));
+  assert.match(svg, /A filled square marks an item a method has been run against/);
+  assert.match(svg, /width="5" height="5" fill="#2f7d95"/);
+  assert.match(svg, /1 branch has no method run against them yet/);
+});
+
 test('the tool teaches the routine on open, honours the picture switch and read-only turns', async t => {
   const store = new AnalysisStore({ dataDir: await temporary(t) });
   const drawn = [];
