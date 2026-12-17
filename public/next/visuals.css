@@ -7,3 +7,7 @@ dialog.visual-editor{width:min(1460px,96vw);max-width:96vw;height:90vh;max-heigh
 .next-visuals-inline{padding:14px 0;color:var(--muted)}.next-visuals-inline>h3{font:inherit;font-size:13px;color:var(--muted)}.next-visuals-inline .visual-intro{display:none}.next-visuals-inline>button{font-size:11px;padding:6px 9px;margin-bottom:10px}.next-visuals-inline .visual-artifact-card{padding:12px 0;margin-bottom:18px;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent}.next-visuals-inline .visual-artifact-card h4{font:500 14px/1.5 'Segoe UI',Arial,sans-serif;margin:0 0 8px;color:var(--text)}.next-visuals-inline .visual-artifact-card>button{font-size:11px;padding:5px 8px;margin-bottom:10px}.next-visuals-inline .visual-artifact-card>.visual-sheet-generated{filter:grayscale(1) invert(.88)}.next-visuals-inline .visual-empty{padding:12px;border:0;font-size:12px}
 
 .next-visuals[hidden]{display:none}.next-visuals-inline .visual-artifact-card{position:relative;padding-top:12px}.next-visuals-inline .visual-artifact-card>button{float:right;margin-top:10px}.next-visuals-inline .visual-artifact-card>.visual-sheet{clear:both}.visual-editor-canvas{background:var(--next-workspace-background);color:var(--text)}
+
+/* In chat the drawing stands on its own: the boxed library styling would frame empty strips above and below it. */
+.next-visuals.next-visuals-inline{border:0;padding:0;margin-block:12px}
+.next-visuals.next-visuals-inline .visual-artifact-card{border-top:0;margin-top:0;padding-top:0}

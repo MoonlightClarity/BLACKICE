@@ -4,6 +4,7 @@ import { safeSvgPreview } from '../../svg-preview.mjs';
 import { createGroupedModelPicker } from '../core/model-picker.mjs';
 import { chatOptionChoices } from '../chat/options-model.mjs';
 import { submitChat } from '../chat/send.mjs';
+import { createConversationModelSelection, concreteChatModel } from '../chat/model.mjs';
 
 const el = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -16,12 +17,16 @@ const settledRun = run => ['completed', 'failed', 'cancelled', 'interrupted'].in
 
 export function createDrawWorkspace({ mount, api, events, notify = () => {}, onNavigate = () => {}, getStatus = () => null }) {
   let drawings = [], current = null, record = null, zoom = 'fit', active = false, unsubscribe = null, timer = 0, loads = 0, status = null, model = stored('blackice.next.draw.model') || 'default';
+  // A drawing is revised by the model its conversation already uses, so no other model
+  // has to take in that context unless one is picked here.
+  let own = null, pick = null;
+  const shownModel = () => record ? pick || own?.model || 'default' : model;
   // The request in progress: which run is drawing, and for which drawing (none yet for a new one).
   let work = null;
 
   const button = (text, props = {}) => el('button', { type: 'button', className: 'button', textContent: text, ...props });
   const list = el('div', { className: 'next-draw-list' });
-  const newButton = button('New drawing', { onclick: () => { current = null; record = null; render(); input.focus(); } });
+  const newButton = button('New drawing', { onclick: () => { current = null; record = null; own = pick = null; state.textContent = ''; models(); render(); input.focus(); } });
   const title = el('h2', { className: 'next-draw-title' });
   const older = button('‹', { title: 'Previous revision', onclick: () => open(current, record.revision - 1) });
   const newer = button('›', { title: 'Next revision', onclick: () => open(current, record.revision + 1) });
@@ -48,11 +53,16 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
     el('section', { className: 'next-draw-main' }, el('header', { className: 'next-draw-head' }, title, tools), canvas, source, saveSource, composer)));
   const picker = createGroupedModelPicker({ select, label: 'Model', api, notify,
     onSetupProvider: id => onNavigate('settings', { modelProviderId: id }) });
-  select.addEventListener('change', () => { model = select.value; store('blackice.next.draw.model', model); models(); });
+  select.addEventListener('change', () => {
+    if (record) pick = select.value === own?.model ? null : select.value;
+    else { model = select.value; store('blackice.next.draw.model', model); }
+    if (!work) state.textContent = record && pick && own?.model ? 'Changing model: the new one has to read this drawing’s conversation again.' : '';
+    models();
+  });
 
   function models() {
     if (!status) return;
-    const choices = chatOptionChoices(status, { model });
+    const choices = chatOptionChoices(status, { model: shownModel() });
     if (!select.options.length || select.options.length !== choices.models.length) select.replaceChildren(...choices.models.map(item => el('option', { value: item.id, textContent: item.label })));
     select.value = choices.selected.model;
     picker.update({ models: choices.models, status, selected: choices.selected.model });
@@ -109,7 +119,15 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
     try {
       const loaded = await api(`/api/conversations/${encodeURIComponent(item.conversationId)}/visuals?artifactId=${encodeURIComponent(id)}${revision ? '&revision=' + revision : ''}`);
       if (request !== loads) return;
-      record = loaded; render();
+      if (own?.conversationId !== item.conversationId) {
+        const { runs } = await api('/api/conversations/' + encodeURIComponent(item.conversationId));
+        if (request !== loads) return;
+        // The same answer Chat gives for this conversation, including a choice made there.
+        const saved = createConversationModelSelection({ storage: (() => { try { return localStorage; } catch { return null; } })() }).read(item.conversationId, runs);
+        own = { conversationId: item.conversationId, model: concreteChatModel(saved.model) || null, explicit: saved.explicit };
+        pick = null; if (!work) state.textContent = '';
+      }
+      record = loaded; models(); render();
     } catch (error) { notify(error.message, true); }
   }
 
@@ -131,7 +149,7 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
       const task = record
         ? `Revise the saved drawing "${record.document.title}" (relay_visual artifact ${record.id}): read it, edit it, preview it, and keep revising until it looks right. Change requested: ${wish}`
         : `Draw this as a saved SVG drawing with relay_visual (document kind "svg"), then preview it and keep revising until it looks right: ${wish}`;
-      const result = await submitChat({ api, runs, task, model: model === 'default' ? (record ? undefined : 'default') : model,
+      const result = await submitChat({ api, runs, task, model: record ? pick || (own?.explicit ? own.model : undefined) : model,
         cwd: stored('blackice.next.cwd') || status?.cwd || '' });
       work.runId = result.run?.id || result.runId;
       work.conversationId ||= result.run?.taskId || result.run?.id;
