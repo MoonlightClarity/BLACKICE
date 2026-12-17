@@ -104,7 +104,8 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   const activityInspector=createActivityInspector({frame:view.shell,api,events,getRunId:()=>state.runs.at(-1)?.id||null,onTurnReceipts:()=>turnReceiptsInspector.open()});
   const pastChatsDrafts=new Map(),analysisDrafts=new Map(),elicitationDrafts=new Map();
   const selectedAnalysis=()=>analysisDrafts.get(root())||(state.runs.at(-1)?.analysis===true?'on':'off');
-  const selectedElicitation=()=>elicitationDrafts.get(root())||(state.runs.at(-1)?.elicitation===true?'on':'off');
+  const normalizeElicitation=v=>v==='crude'?'crude':(v==='rae'||v===true?'rae':'off');
+  const selectedElicitation=()=>elicitationDrafts.get(root())||normalizeElicitation(state.runs.at(-1)?.elicitation);
   const selectedPastChats=()=>selectedMode('pastChats',pastChatsDrafts);
   const visualMount=mount.ownerDocument.createElement('div');view.scroll.append(visualMount);
   const visuals=createVisualWorkspace({mount:visualMount,api,getConversationId:root,notify:message=>notify(message)});
@@ -694,7 +695,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       const options=active?normalizeChatOptions(selectedOptions):validateChatOptions(status||{},selectedOptions);
       const context=active?undefined:contextControls.read();
       const submittedContextRevision=contextControls.revision;
-      const result=await submitChat({api,runs:current,task,analysis:active?undefined:analysisDrafts.has(submittedContextOwner)?analysisDrafts.get(submittedContextOwner)==='on':(current.length?undefined:false),elicitation:active?undefined:elicitationDrafts.has(submittedContextOwner)?elicitationDrafts.get(submittedContextOwner)==='on':(current.length?undefined:false),model:previous&&!submittedModel.explicit?undefined:options.model,
+      const result=await submitChat({api,runs:current,task,analysis:active?undefined:analysisDrafts.has(submittedContextOwner)?analysisDrafts.get(submittedContextOwner)==='on':(current.length?undefined:false),elicitation:active?undefined:elicitationDrafts.has(submittedContextOwner)?normalizeElicitation(elicitationDrafts.get(submittedContextOwner)):(current.length?undefined:'off'),model:previous&&!submittedModel.explicit?undefined:options.model,
         effort:chatEffortRequest(submittedEffort,status,options.model),serviceTier:chatServiceTierRequest(submittedTier,options.serviceTier),context,goal,pastChats:active?undefined:pastChatsDrafts.get(submittedContextOwner),
         debugTrace:active?undefined:current.length?selectedDebugTrace(submittedContextOwner,current):debugTraceDrafts.get(submittedContextOwner),
         planningMode:options.planningMode,planningExecutionMode:options.planningExecutionMode,attachmentIds:[...(state.attachmentIds.get(root())||[])],

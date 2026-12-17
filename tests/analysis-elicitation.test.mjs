@@ -24,14 +24,15 @@ test('Adversarial audit toggle lives in Chat tab (not Analysis tab), defaults of
     readFile(path.join(ROOT, 'public/next/workspaces/analysis.mjs'), 'utf8'),
   ]);
 
-  assert.match(renderSrc, /id="next-chat-elicitation"[^>]*aria-label="Recursive adversarial elicitation"/);
+  assert.match(renderSrc, /id="next-chat-elicitation"[^>]*aria-label="Adversarial audit mode"/);
+  assert.match(renderSrc, /<option value="off">Off<\/option><option value="crude">Crude<\/option><option value="rae">RAE<\/option>/);
   assert.match(renderSrc, /Adversarial audit/);
-  assert.match(chatSrc, /selectedElicitation=\(\)=>elicitationDrafts\.get\(root\(\)\)\|\|\(state\.runs\.at\(-1\)\?\.elicitation===true\?'on':'off'\)/);
-  assert.match(engineSrc, /if \(run\.elicitation === true && !benchmark && !scopedWorker\) developerInstructions \+= '\\n\\n' \+ ELICITATION_ROUTINE \+ '\\n';/);
+  assert.match(chatSrc, /selectedElicitation=\(\)=>elicitationDrafts\.get\(root\(\)\)\|\|normalizeElicitation\(state\.runs\.at\(-1\)\?\.elicitation\)/);
+  assert.match(engineSrc, /elicitationRoutineFor\(run\.elicitation\)/);
   assert.doesNotMatch(analysisUiSrc, /Adversarial audit/);
   assert.doesNotMatch(ELICITATION_ROUTINE, /relay_analysis|method_add/);
 
-  // Start a new chat with elicitation off (default): should not send elicitation: true
+  // Start a new chat with elicitation off (default): should not send elicitation
   const callsOff = [];
   await submitChat({
     api: async (url, method, body) => {
@@ -41,12 +42,27 @@ test('Adversarial audit toggle lives in Chat tab (not Analysis tab), defaults of
     runs: [],
     task: '2 + 2',
     cwd: 'C:\\tmp',
-    elicitation: false,
+    elicitation: 'off',
   });
   const startOff = callsOff.find(c => c.url === '/api/runs');
   assert.equal(startOff.body.input.elicitation, undefined);
 
-  // Start a new chat with elicitation on: should send elicitation: true
+  // Start a new chat with elicitation crude: should send elicitation: 'crude'
+  const callsCrude = [];
+  await submitChat({
+    api: async (url, method, body) => {
+      callsCrude.push({ url, method, body });
+      return url === '/api/workflows' ? { workflow: body } : { run: { id: 'run-crude' } };
+    },
+    runs: [],
+    task: 'Audit this race condition',
+    cwd: 'C:\\tmp',
+    elicitation: 'crude',
+  });
+  const startCrude = callsCrude.find(c => c.url === '/api/runs');
+  assert.equal(startCrude.body.input.elicitation, 'crude');
+
+  // Start a new chat with elicitation rae (and legacy true): should send elicitation: 'rae'
   const callsOn = [];
   await submitChat({
     api: async (url, method, body) => {
@@ -59,7 +75,7 @@ test('Adversarial audit toggle lives in Chat tab (not Analysis tab), defaults of
     elicitation: true,
   });
   const startOn = callsOn.find(c => c.url === '/api/runs');
-  assert.equal(startOn.body.input.elicitation, true);
+  assert.equal(startOn.body.input.elicitation, 'rae');
 
   // Continue an existing chat toggling elicitation off explicitly
   const callsContinue = [];
@@ -72,16 +88,16 @@ test('Adversarial audit toggle lives in Chat tab (not Analysis tab), defaults of
       id: 'run-on',
       status: 'completed',
       settled: true,
-      elicitation: true,
+      elicitation: 'rae',
       nodes: { agent_1: { id: 'agent_1', type: 'agent', status: 'completed' } },
       workflow: { nodes: [{ id: 'agent_1', type: 'agent' }] },
     }],
     task: 'Follow up',
     cwd: 'C:\\tmp',
-    elicitation: false,
+    elicitation: 'off',
   });
   const cont = callsContinue.find(c => c.url.endsWith('/continue'));
-  assert.equal(cont.body.elicitation, false);
+  assert.equal(cont.body.elicitation, 'off');
 });
 
 test('Accidental sabotage guard passes on shipped prompts and catches timid softening', () => {

@@ -35,7 +35,7 @@ export function projectFamily(family) {
       error:diagnosticText(run.error),errorCode:diagnosticCode(run.errorCode),
       ...(chatErrorText(run.error)?{error:chatErrorText(run.error)}:{}),
       debugTrace:run.debugTrace===true,
-      planningMode:run.planningMode,planningEnforcement:run.planningEnforcement,pastChats:run.pastChats,...(run.analysis===true?{analysis:true}:{}),...(run.elicitation===true?{elicitation:true}:{}),...(ordinaryChatRun(run)?{ordinaryChat:true}:{}),directoryDiagnostics:['on','maximal'].includes(run.directoryDiagnostics)?run.directoryDiagnostics:'off',directoryActions:run.directoryActions==='on'?'on':'off',chatPlanning:run.chatPlanning==='on'?'on':'off',
+      planningMode:run.planningMode,planningEnforcement:run.planningEnforcement,pastChats:run.pastChats,...(run.analysis===true?{analysis:true}:{}),...(run.elicitation==='crude'||run.elicitation==='rae'||run.elicitation===true?{elicitation:run.elicitation===true?'rae':run.elicitation}:{}),...(ordinaryChatRun(run)?{ordinaryChat:true}:{}),directoryDiagnostics:['on','maximal'].includes(run.directoryDiagnostics)?run.directoryDiagnostics:'off',directoryActions:run.directoryActions==='on'?'on':'off',chatPlanning:run.chatPlanning==='on'?'on':'off',
       ...(run.planningOntology?{planningOntology:run.planningOntology}:{}),
       planningExecutionMode:run.planningExecutionMode,
       ...(run.executionModes?{executionModes:run.executionModes}:{}),

@@ -23,10 +23,11 @@ export async function submitChat({ api, runs, task, model, effort, serviceTier, 
     if (result?.accepted !== true) throw Error('The running agent did not accept that message.');
     return { mode:'direction',runId:latest.run.id,receipt:result };
   }
+  const elicitationMode = elicitation === undefined ? undefined : (elicitation === 'crude' ? 'crude' : (elicitation === 'rae' || elicitation === true ? 'rae' : 'off'));
   if (latest.run && latest.nodeId && canContinueRun(latest.run)) {
     const requestId=stableId('chat');
     const result=await api('/api/runs/' + encodeURIComponent(latest.run.id) + '/continue','POST',
-      { nodeId:latest.nodeId,message:content,...(typeof analysis==='boolean'?{analysis}:{}),...(typeof elicitation==='boolean'?{elicitation}:{}),...(model&&model!=='default'?{model}:{}),...(effort!==undefined?{effort}:{}),...(serviceTier!==undefined?{serviceTier}:{}),planningMode:chosenPlanningMode,planningExecutionMode,attachmentIds,requestId,...(pastChats!==undefined?{pastChats}:{}),...(directoryDiagnostics!==undefined?{directoryDiagnostics}:{}),...(debugTrace!==undefined?{debugTrace}:{}),...(context!==undefined?{context:structuredClone(context)}:{}) });
+      { nodeId:latest.nodeId,message:content,...(typeof analysis==='boolean'?{analysis}:{}),...(elicitationMode!==undefined?{elicitation:elicitationMode}:{}),...(model&&model!=='default'?{model}:{}),...(effort!==undefined?{effort}:{}),...(serviceTier!==undefined?{serviceTier}:{}),planningMode:chosenPlanningMode,planningExecutionMode,attachmentIds,requestId,...(pastChats!==undefined?{pastChats}:{}),...(directoryDiagnostics!==undefined?{directoryDiagnostics}:{}),...(debugTrace!==undefined?{debugTrace}:{}),...(context!==undefined?{context:structuredClone(context)}:{}) });
     return { mode:'continued',run:result?.run||result,requestId };
   }
   if (latest.run) throw Error(latest.run.settled === false ? 'This response is still settling. Wait for it to finish before sending again.' : 'This conversation has no stopped agent to continue. Use Retry or start a new conversation.');
@@ -42,7 +43,7 @@ export async function submitChat({ api, runs, task, model, effort, serviceTier, 
   }
   const saved=await api('/api/workflows','POST',workflow);
   const result=await api('/api/runs','POST',{ workflow:saved?.workflow||saved,
-    input:{task:content,cwd,...(analysis===true?{analysis:true}:{}),...(elicitation===true?{elicitation:true}:{}),...(directoryDiagnostics!==undefined?{directoryDiagnostics}:{}),...(debugTrace!==undefined?{debugTrace}:{}),...(pastChats!==undefined?{pastChats}:{}),...(goal?{goal:structuredClone(goal)}:{}),planningMode:chosenPlanningMode,planningExecutionMode,attachmentIds},requestId });
+    input:{task:content,cwd,...(analysis===true?{analysis:true}:{}),...(elicitationMode==='crude'||elicitationMode==='rae'?{elicitation:elicitationMode}:{}),...(directoryDiagnostics!==undefined?{directoryDiagnostics}:{}),...(debugTrace!==undefined?{debugTrace}:{}),...(pastChats!==undefined?{pastChats}:{}),...(goal?{goal:structuredClone(goal)}:{}),planningMode:chosenPlanningMode,planningExecutionMode,attachmentIds},requestId });
   return { mode:'started',run:result?.run||result,requestId };
 }
 export function replyState(runs) {
