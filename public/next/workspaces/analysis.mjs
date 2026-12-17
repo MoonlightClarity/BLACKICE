@@ -13,6 +13,9 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 export function createAnalysisWorkspace({ mount, api, events, notify = () => {}, onNavigate = () => {} }) {
   let view = null, list = [], selected = null, side = 'item', stale = false, focusAfter = null, sourcePage = null, mode = 'map', latest = 0, zoom = 1, allLinks = false, methodQuery = '';
+  // A workspace of a hundred items is written for the model to read; a human needs a scannable one.
+  const readDensity = () => { try { return localStorage.getItem('next-analysis-density') === 'full' ? 'full' : 'condensed'; } catch { return 'condensed'; } };
+  let density = readDensity();
   const folded = new Set(), closed = new Set();
   let organization = { revision: 0, folders: [] }, naming = null, moving = null;
 
@@ -30,6 +33,10 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   const counts = el('span', { className: 'next-analysis-counts' });
   const mapButton = button('Map', { id: 'next-analysis-map' }), outlineButton = button('Outline', { id: 'next-analysis-outline-view' });
   const pictureButton = button('Model view', { id: 'next-analysis-picture', title: 'The picture the model is given' });
+  const densityButtons = {
+    condensed: button('Condensed', { id: 'next-analysis-density-condensed', title: 'One line per item: notes clipped, markers kept' }),
+    full: button('Full', { id: 'next-analysis-density-full', title: 'Every note and marker shown' })
+  };
   const askButton = button('Ask in chat', { className: 'next-primary', id: 'next-analysis-ask' });
   const sees = el('input', { type: 'checkbox', id: 'next-analysis-sees' });
   const map = el('div', { className: 'next-analysis-map' });
@@ -53,6 +60,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     el('header', { className: 'next-analysis-head' },
       el('div', { className: 'next-analysis-heading' }, titleInput, counts),
       el('div', { className: 'next-analysis-switch', role: 'group', ariaLabel: 'View' }, mapButton, outlineButton, pictureButton),
+      el('div', { className: 'next-analysis-switch next-analysis-density', role: 'group', ariaLabel: 'Detail' }, densityButtons.condensed, densityButtons.full),
       addTop,
       el('label', { className: 'next-analysis-sees', title: 'Switch off to compare how the model does without the picture' }, sees, 'Model can see it'),
       exportMenu, askButton),
@@ -63,6 +71,8 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   const root = el('div', { className: 'next-analysis' },
     el('div', { className: 'next-analysis-rail' }, el('div', { className: 'next-analysis-rail-head' }, newButton, folderButton), list_), main, panel, empty);
   mount.replaceChildren(root);
+  root.classList.toggle('condensed', density === 'condensed');
+  for (const [name, control] of Object.entries(densityButtons)) control.setAttribute('aria-pressed', String(density === name));
 
   const fail = error => notify(error.message || String(error), true);
   // Saving rebuilds the panel, so the field the user was in is put back with the caret at the end.
@@ -163,7 +173,8 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       else if (event.key === 'Tab' && !event.shiftKey && index > 1 && compact) { event.preventDefault(); moves.indent(); }
       else if (event.key === 'Tab' && event.shiftKey && parent && compact) { event.preventDefault(); moves.outdent(); }
     };
-    const note = el('textarea', { className: 'next-analysis-note', value: item.note, rows: compact ? 2 : Math.min(22, Math.max(6, Math.ceil(item.note.length / 36))),
+    const noteRows = compact ? (density === 'condensed' ? 1 : 2) : Math.min(density === 'condensed' ? 6 : 22, Math.max(6, Math.ceil(item.note.length / 36)));
+    const note = el('textarea', { className: 'next-analysis-note', value: item.note, rows: noteRows,
       placeholder: compact ? 'Note' : 'What is observed, and what supports or cuts against it', ariaLabel: item.address + ' note' });
     note.dataset.focus = noteKey;
     note.onchange = () => op({ op: 'edit', address: item.address, note: note.value }, noteKey);
@@ -424,6 +435,14 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     sideBody.replaceChildren(head, ...(found.length ? rows : [el('p', { className: 'next-help', textContent: 'No gaps the structure can see. Roles and links are what it checks.' })]));
   }
 
+  function setDensity(next) {
+    density = next === 'full' ? 'full' : 'condensed';
+    try { localStorage.setItem('next-analysis-density', density); } catch { /* a private window may refuse to keep it */ }
+    root.classList.toggle('condensed', density === 'condensed');
+    for (const [name, control] of Object.entries(densityButtons)) control.setAttribute('aria-pressed', String(density === name));
+    drawMain(); drawSide();
+  }
+
   function drawSide() {
     tabs.gaps.textContent = view?.checks?.length ? 'Gaps (' + view.checks.length + ')' : 'Gaps';
     for (const [name, tab] of Object.entries(tabs)) tab.setAttribute('aria-pressed', String(side === name));
@@ -569,6 +588,8 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   mapButton.onclick = () => { mode = 'map'; drawMain(); };
   outlineButton.onclick = () => { mode = 'outline'; drawMain(); };
   pictureButton.onclick = () => { mode = 'picture'; drawMain(); };
+  densityButtons.condensed.onclick = () => setDensity('condensed');
+  densityButtons.full.onclick = () => setDensity('full');
   askButton.onclick = () => onNavigate('chat', { draftText: `In the Analysis workspace "${view.title}": `, analysis: true });
   // Redrawing under the cursor would discard what is being typed, so wait for focus to leave.
   const typing = () => mount.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && !['file', 'checkbox'].includes(document.activeElement.type);
