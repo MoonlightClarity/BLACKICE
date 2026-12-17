@@ -401,3 +401,13 @@ test('the kept-method library is served over the API, and a kept method is used 
   assert.equal((await request('/api/analysis-methods')).methods.length, 0);
 });
 
+
+test('a completely empty method is not saved to the library, and saved methods are not dropped past a hundred', async t => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'blackice-method-library-'));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const store = new AnalysisStore({ dataDir });
+  await assert.rejects(store.saveMethod({}), /name or a step/);
+  for (let index = 0; index < 101; index++) await store.saveMethod({ title: 'Method ' + index });
+  const library = await store.library();
+  assert.equal(library.length, 101); assert.equal(library[0].name, 'Method 0');
+});

@@ -398,7 +398,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   const methodProgress = run => run.steps.filter(step => step.response).length + ' of ' + run.steps.length + ' steps answered';
 
   function workspaceOverview() {
-    const facts = [['Items', view.outline.length], ['Methods', view.methods.length], ['Sources', view.sources.length], ['Links', view.links?.length || 0], ['Gaps', view.checks?.length || 0]];
+    const facts = [['Items', view.outline.length], ['Methods', view.methods.length], ['Sources', view.sources.length], ['Links', view.links?.length || 0], ['Gaps', view.checks?.length || 0], ['Untested', untestedBranches().length]];
     return el('div', { className: 'next-analysis-overview' },
       el('p', { className: 'next-help', textContent: 'Select an item to edit it, add under it, or test it with a method.' }),
       el('dl', { className: 'next-analysis-facts' }, ...facts.map(([label, value]) => el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: String(value) })))),
@@ -634,6 +634,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     }
     return parts;
   }
+  const untestedBranches = () => view.outline.filter(item => item.depth === 0 && !view.methods.some(run => run.about === item.address || String(run.about || '').startsWith(item.address + '.')));
   function drawGaps() {
     const found = view.checks || [];
     const warn = found.filter(check => check.level === 'warning').length;
@@ -647,7 +648,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
         check.address ? el('strong', { textContent: check.address.slice(2) + ' ' + titleOf(check.address) }) : null,
         el('span', { textContent: check.message }))));
     // A branch nothing has been run against is work still to do, not a gap in the writing.
-    const untested = view.outline.filter(item => item.depth === 0 && !view.methods.some(run => run.about === item.address || String(run.about || '').startsWith(item.address + '.')));
+    const untested = untestedBranches();
     const untestedRows = untested.map(item => el('button', { type: 'button', className: 'next-analysis-result next-analysis-gap next-analysis-gap-info',
       onclick: () => select(item.address) },
       el('span', { className: 'next-analysis-gapmark', textContent: '?' }),
