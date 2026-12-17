@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "2.50.1",
+  "version": "2.51.0",
   "publish": true,
-  "appFingerprint": "d0a8d4901fb4e54de2120990c16a01e5a7c13926a315317a7696edaf068556ce",
-  "sourceTestReceipt": "verification/windows-2.50.1.json",
+  "appFingerprint": "e33cda2a37f9254f1613742933442f6f2c40315f818b1fbe3fe4917fac6064ba",
+  "sourceTestReceipt": "verification/windows-2.51.0.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "2.50.1",
-    "reviewedAppFingerprint": "d0a8d4901fb4e54de2120990c16a01e5a7c13926a315317a7696edaf068556ce",
+    "reviewedVersion": "2.51.0",
+    "reviewedAppFingerprint": "e33cda2a37f9254f1613742933442f6f2c40315f818b1fbe3fe4917fac6064ba",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The lineage inspector reports that the candidate includes the independently accepted development tip 15d9927a. No separate canonical development checkout was compared, so the accepted remote branch is the baseline. 2.50.1 changes the Analysis instructions so the model works in loops without a fixed method order, keeps every saved method, refuses to save a completely empty one, keeps the map toolbar above the map and counts untested branches."
+    "note": "The lineage inspector reports that the candidate includes the independently accepted development tip 15d9927a. No separate canonical development checkout was compared, so the accepted remote branch is the baseline. 2.51.0 adds a Draw tab, renders SVG drawings up to 8 MB, lets the model edit a drawing in parts, revises a drawing with its conversation model, and removes the empty frames around drawings in chat."
   }
 }
