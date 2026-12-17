@@ -2,6 +2,14 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.51.0 - A Draw tab, and detailed SVG drawn by the model
+
+- **Draw tab**: ask a model for a picture and it draws it as SVG, looks at it and keeps revising, with each revision appearing as it is saved. Ask for changes, step back through revisions, edit the source or save the file. Your earlier saved visuals are listed there too.
+- **Detailed drawings render**: SVG up to 8 MB shows in chat and file previews, including filters, masks, patterns and reused shapes. The old limit was 32 KB.
+- **Editing in parts**: the model can change or add to a drawing without resending the whole file.
+- **Same model**: a drawing is revised by the model its conversation already uses, unless you pick another.
+- **Chat**: the empty frames above and below a drawing are gone.
+
 ## BLACKICE 2.50.1 - Analysis works in loops, and nothing saved is dropped
 
 - **Loops, not a fixed order**: the model writes into the outline as it learns, and goes back to any earlier item, answer or method that the writing puts in doubt. It is no longer told to finish one method before starting another.
