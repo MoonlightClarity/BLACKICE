@@ -413,6 +413,8 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       const answer = el('textarea', { className: 'next-field', rows: step.response ? 3 : 2, value: step.response, placeholder: 'Your answer, if you have one', ariaLabel: run.method + ' step ' + step.step });
       answer.dataset.focus = key;
       answer.onchange = () => op({ op: 'method_respond', method: run.method, step: step.step, note: answer.value }, key);
+      // An answer is read, not skimmed: the box grows with the text, and only a very long one scrolls.
+      autogrow(answer, 720);
       return el('li', {},
         el('div', { className: 'next-analysis-stephead' },
           el('span', { className: 'next-analysis-address', textContent: String(step.step) }),
