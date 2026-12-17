@@ -80,9 +80,19 @@
 .next-chat .next-chat-folder-heading{gap:5px;min-height:34px;padding:4px 6px}
 .next-chat .next-chat-folder-heading>.next-chat-folder-name,.next-chat .next-chat-folder-heading>.next-chat-folder-rename{flex:1 1 0;min-width:0;width:auto}
 .next-chat .next-chat-folder-heading>.next-chat-folder-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 0;min-height:26px;background:none;border:0;border-radius:3px;box-shadow:none;text-align:left;font-size:12px}
-/* A folder name is never cut off: it wraps, and the row buttons drop to their own line when space runs out. */
+/* The name owns its line and is never cut off or covered. The folder's buttons open on the line below on hover or keyboard focus. */
 .next-chat .next-chat-folder-heading{flex-wrap:wrap}
 .next-chat .next-chat-folder-heading>.next-chat-folder-name{flex:1 1 90px;white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.next-chat .next-chat-folder-heading>button.next-chat-folder-name{flex-basis:calc(100% - 50px)}
+.next-chat .next-chat-folder-heading>.next-chat-folder-create{margin-left:auto}
+@media(hover:hover){
+ .next-chat .next-chat-folder-heading:not(:hover,:focus-within)>button.next-chat-folder-name~button{display:none}
+}
+/* The chat card takes the full width; its menu button sits inside the top corner. */
+.next-chat .next-conversation-row>.next-conversation-actions:not([open]){position:absolute;top:4px;right:4px;margin:0}
+.next-chat .next-conversation-row:has(>.next-conversation-actions)>.next-conversation{padding-right:38px}
+/* Under its folder heading, a chat does not repeat the folder name. */
+.next-chat .next-chat-folder-children .next-conversation-folder-provenance{display:none}
 .next-chat .next-chat-folder-heading>small{flex:none}
 .next-chat .next-chat-folder-manage,.next-chat .next-chat-folder-new-chat{flex:none;min-width:0;min-height:26px;max-height:28px;padding:3px 6px;white-space:nowrap;font-size:11px;line-height:18px}
 .next-chat .next-chat-folder-children{margin-left:10px;padding-left:5px}
