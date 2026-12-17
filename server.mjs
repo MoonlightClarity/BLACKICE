@@ -1262,7 +1262,7 @@ export async function createHarnessServer(options = {}) {
           if (sourceNumber) return json(res, 200, await analysis.readSource(analysisId, sourceNumber, Number(pageNumber)));
           if (analysisPart === 'picture') return json(res, 200, analysisPicture(await analysis.get(analysisId)));
           if (analysisPart === 'checkpoints') return json(res, 200, { checkpoints: await analysis.checkpoints(analysisId) });
-          if (analysisPart === 'methods') return json(res, 200, searchMethods(new URL(req.url, 'http://local').searchParams.get('q') || '', 30));
+          if (analysisPart === 'methods') { const term = new URL(req.url, 'http://local').searchParams.get('q') || ''; return json(res, 200, searchMethods(term, term.trim() ? 30 : 90)); }
         }
         if (req.method === 'POST' && pathname === '/api/analysis') return json(res, 200, await analysis.create((await body(req)).title));
         if (req.method === 'POST' && analysisPart === 'checkpoints') return json(res, 200, await analysis.checkpoint(analysisId, (await body(req)).label));

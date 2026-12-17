@@ -29,6 +29,7 @@ const ICONS = {
   indent: 'M4 5v14 M20 12H10 M14 8l4 4-4 4',
   move: 'M3 8V6h6l2 2h10v11H3z M9 13h8 m-3-3 3 3-3 3',
   edit: 'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z M14 6l4 4',
+  archive: 'M3 7h18v3H3z M5 10v9h14v-9 M10 14h4',
   anchor: 'M12 13v8 M9.5 10.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0 M5 13a7 7 0 0 0 14 0',
   link: 'M10.5 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.6 M13.5 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.6'
 };
@@ -404,7 +405,6 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       const mine = ++turn;
       methodQuery = search.value;
       const term = methodQuery.trim();
-      if (!term) { results.replaceChildren(); return; }
       try {
         const found = await api('/api/analysis/' + view.id + '/methods?q=' + encodeURIComponent(term));
         if (mine !== turn) return;
@@ -415,7 +415,10 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
           if (!groups.has(cluster)) groups.set(cluster, []);
           groups.get(cluster).push(method);
         }
-        results.replaceChildren(el('p', { className: 'next-help', textContent: found.total + ' preset' + (found.total === 1 ? '' : 's') + ' match' }),
+        const label = term
+          ? found.total + ' preset' + (found.total === 1 ? '' : 's') + ' match'
+          : found.total + ' presets in ' + groups.size + ' cluster' + (groups.size === 1 ? '' : 's');
+        results.replaceChildren(el('p', { className: 'next-help', textContent: label }),
           ...[...groups].map(([cluster, methods]) => el('div', { className: 'next-analysis-cluster' },
             el('h5', { textContent: cluster }),
             ...methods.map(preset))));
@@ -430,7 +433,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       el('h4', { textContent: 'My methods' }), savedBox,
       el('h4', { textContent: 'In this workspace' }), ...runs,
       ...(runs.length ? [] : [el('p', { className: 'next-help', textContent: 'A method asks what the outline means. Search the presets, or start one of your own.' })]));
-    if (methodQuery.trim()) void runSearch();
+    void runSearch();
     void drawSaved();
   }
 
