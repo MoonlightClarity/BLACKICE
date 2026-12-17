@@ -9,8 +9,9 @@ test('Ask about this page hands the current page to a new, unsent chat draft', a
   assert.match(browser, /id="next-browser-ask"[^>]*>Ask about this page/);
   assert.match(browser, /onNavigate\?\.\('chat',\{draftText:/);
   const app = await source('app.mjs');
-  assert.match(app, /startWithDraft\?\.\(draftText\)/);
+  // The shell may hand the draft over with the analysis request attached.
+  assert.match(app, /startWithDraft\?\.\(draftText[,)]/);
   const chat = await source('chat/chat.mjs');
-  assert.match(chat, /startWithDraft\(text\)\{[^}]*state\.pending/);
+  assert.match(chat, /startWithDraft\(text[^)]*\)\{[^}]*state\.pending/);
   assert.doesNotMatch(chat.slice(chat.indexOf('startWithDraft(text)'), chat.indexOf('openConversationId(id)')), /send|submit/i);
 });

@@ -49,7 +49,7 @@ test('current navigation omits retired Workbench and Skills tabs and retains one
   const server = read('server.mjs');
   const spaces = [...index.matchAll(/data-space="([^"]+)"/g)].map(match => match[1]);
   // Retained deep links do not restore retired top-level controls.
-  const retained = ['chat','browser','runtime','settings'];
+  const retained = ['chat','browser','analysis','runtime','settings'];
   assert.deepEqual(spaces.filter(name=>retained.includes(name)),retained);
   assert.deepEqual(spaces,retained);
   assert.equal(spaces.includes('swarm'),false);assert.equal(spaces.includes('knowledge'),false);
