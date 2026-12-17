@@ -188,6 +188,13 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   }
 
   const hidden = address => { for (let up = parentOf(address); up; up = parentOf(up)) if (folded.has(up)) return true; return false; };
+  // Open a method run from the item it tests, and the item from the run.
+  const openRun = run => {
+    if (run.about) select(run.about);
+    side = 'methods';
+    drawSide();
+    requestAnimationFrame(() => sideBody.querySelector('[data-run="' + run.method + '"]')?.scrollIntoView({ block: 'center' }));
+  };
   // A field that has just been shown has to be measured again before it can be sized.
   const fitFields = () => requestAnimationFrame(() => { for (const node of mount.querySelectorAll('textarea')) node._fit?.(); });
   const fold = address => { folded.has(address) ? folded.delete(address) : folded.add(address); drawMain(); };
@@ -213,7 +220,10 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     if (links) marks.push(chipWithIcon('link', links, 'Links'));
     return [...marks, ...runsAbout(item.address).map(run => {
       const done = run.steps.filter(step => step.response).length;
-      return el('span', { className: 'next-analysis-chip', textContent: `${run.name} ${done}/${run.steps.length}` });
+      // The method and the item it tests are one loop: each end reaches the other.
+      const chip = el('button', { type: 'button', className: 'next-analysis-chip next-analysis-methodchip', title: 'Open the method ' + run.name, textContent: `${run.name} ${done}/${run.steps.length}` });
+      chip.onclick = event => { event.stopPropagation(); openRun(run); };
+      return chip;
     })];
   }
 
@@ -357,10 +367,10 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       ...structure(item),
       el('h4', { textContent: 'Methods' }),
       runs.length
-        ? el('div', { className: 'next-analysis-runlist' }, ...runs.map(run => el('button', { className: 'next-analysis-result', onclick: () => { side = 'methods'; drawSide(); } },
+        ? el('div', { className: 'next-analysis-runlist' }, ...runs.map(run => el('button', { className: 'next-analysis-result', title: 'Open ' + run.name, onclick: () => openRun(run) },
           el('strong', { textContent: run.method + ' ' + run.name }), el('span', { className: 'next-help', textContent: methodProgress(run) }))))
         : el('p', { className: 'next-help', textContent: 'No method has been run on this item yet.' }),
-      button('Test with a method', { className: 'next-analysis-primary', onclick: () => { side = 'methods'; drawSide(); sideBody.querySelector('input')?.focus(); } }));
+      button('Test with a method', { className: 'next-analysis-primary', title: 'Choose a method to run against this item', onclick: () => openPresets() }));
   }
 
   const methodProgress = run => run.steps.filter(step => step.response).length + ' of ' + run.steps.length + ' steps answered';
@@ -373,7 +383,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       el('h4', { textContent: 'Next' }),
       el('div', { className: 'next-analysis-next' },
         button('Add an item', { onclick: () => addItem(undefined) }),
-        button('Test with a method', { onclick: () => { side = 'methods'; drawSide(); sideBody.querySelector('input')?.focus(); } }),
+        button('Test with a method', { onclick: () => openPresets() }),
         button('Add a source', { onclick: () => { side = 'sources'; drawSide(); } })));
   }
   /** The methods the user keeps for later: saved from a run, or written from scratch. */
@@ -412,21 +422,26 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
         answer);
     });
     const answered = run.steps.filter(step => step.response).length;
-    return el('article', { className: 'next-analysis-run' },
+    const card = el('article', { className: 'next-analysis-run' },
       el('div', { className: 'next-analysis-runhead' }, name,
-        run.about ? button('about ' + run.about, { className: 'next-analysis-about', title: 'Select ' + run.about, onclick: () => select(run.about) }) : null,
+        run.about ? iconTextButton('arrowLeft', run.about, { className: 'next-analysis-about', title: 'Back to the item this tests (' + run.about + ')', onclick: () => select(run.about) }) : null,
         iconButton('archive', 'Keep this method for later', { title: 'Keep this method for later', onclick: () => api('/api/analysis-methods', 'POST', { workspace: view.id, method: run.method, title: run.name }).then(() => { notify('Kept for later.'); drawSaved(); }).catch(fail) }),
         iconButton('close', 'Remove method', { title: 'Remove this method', onclick: () => confirm('Remove ' + (run.name || 'this method') + ' and its answers?') && op({ op: 'method_remove', method: run.method }) })),
       run.steps.length ? el('ol', { className: 'next-analysis-steps' }, ...steps) : el('p', { className: 'next-help', textContent: 'No steps yet.' }),
       button('+ Add step', { className: 'next-analysis-addstep', title: 'Add a step', onclick: () => op({ op: 'method_step_add', method: run.method, title: 'New step' }) }),
-      el('p', { className: 'next-help', textContent: answered + ' of ' + run.steps.length + ' answered. A step with nothing to say is left empty.' }));
+      el('p', { className: 'next-help', textContent: answered + ' of ' + run.steps.length + ' answered. A step with nothing to say is left empty. What it changes goes back into the outline.' }));
+    card.dataset.run = run.method;
+    return card;
   }
 
+  // Most presets cost the same effort, so only the unusual ones say so.
+  const effortOf = method => { const effort = String(method.effort || '').toLowerCase(); return effort && effort !== 'moderate' ? effort : ''; };
   /** A preset is a structured set of questions: a starting point, not a form to complete. */
   const presetRow = method => el('div', { className: 'next-analysis-preset' },
     el('div', { className: 'next-analysis-presethead' },
       el('strong', { textContent: method.name }),
-      el('span', { className: 'next-help', textContent: method.steps + ' steps' + (method.effort ? ' · ' + method.effort : '') }),
+      el('span', { className: 'next-help', textContent: method.steps + ' steps' }),
+      effortOf(method) ? el('span', { className: 'next-analysis-effort', textContent: effortOf(method) }) : null,
       iconTextButton('plus', 'Add', { className: 'next-analysis-addmethod', title: 'Add this preset to the workspace', onclick: () => addPreset(method) })),
     el('p', { className: 'next-help', textContent: method.description }),
     el('ol', { className: 'next-analysis-presetsteps' }, ...method.stepTitles.slice(0, 4).map(title => el('li', { textContent: title }))));
@@ -600,7 +615,17 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       el('span', { className: 'next-analysis-gaptext' },
         check.address ? el('strong', { textContent: check.address.slice(2) + ' ' + titleOf(check.address) }) : null,
         el('span', { textContent: check.message }))));
-    sideBody.replaceChildren(head, ...(found.length ? rows : [el('p', { className: 'next-help', textContent: 'No gaps the structure can see. Roles and links are what it checks.' })]));
+    // A branch nothing has been run against is work still to do, not a gap in the writing.
+    const untested = view.outline.filter(item => item.depth === 0 && !view.methods.some(run => run.about === item.address || String(run.about || '').startsWith(item.address + '.')));
+    const untestedRows = untested.map(item => el('button', { type: 'button', className: 'next-analysis-result next-analysis-gap next-analysis-gap-info',
+      onclick: () => select(item.address) },
+      el('span', { className: 'next-analysis-gapmark', textContent: '?' }),
+      el('span', { className: 'next-analysis-gaptext' },
+        el('strong', { textContent: item.address.slice(2) + ' ' + item.title }),
+        el('span', { textContent: 'No method has been run against this branch yet.' }))));
+    sideBody.replaceChildren(head, ...(found.length ? rows : [el('p', { className: 'next-help', textContent: 'No gaps the structure can see. Roles and links are what it checks.' })]),
+      untested.length ? el('h4', { textContent: 'Not tested yet' }) : null,
+      ...untestedRows);
   }
   function setDensity(next) {
     density = next === 'full' ? 'full' : 'condensed';
