@@ -1,16 +1,16 @@
 {
     "format":  1,
-    "version":  "2.52.0",
+    "version":  "2.52.1",
     "publish":  true,
-    "appFingerprint":  "379831381071212dcc14d264d4ae931ac551ff363ed96d9829b4c9ddf729aaab",
-    "sourceTestReceipt":  "verification/windows-2.52.0.json",
+    "appFingerprint":  "dbb3821aad00811f424d09b9d1c4430240315918f8437ea6adf912880652bb71",
+    "sourceTestReceipt":  "verification/windows-2.52.1.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
-                          "reviewedVersion":  "2.52.0",
-                          "reviewedAppFingerprint":  "379831381071212dcc14d264d4ae931ac551ff363ed96d9829b4c9ddf729aaab",
+                          "reviewedVersion":  "2.52.1",
+                          "reviewedAppFingerprint":  "dbb3821aad00811f424d09b9d1c4430240315918f8437ea6adf912880652bb71",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "The lineage inspector reports that the candidate includes the independently accepted development tip 15d9927a. 2.52.0 adds the 3-state Off / Crude / RAE Adversarial audit toggle in Chat (running on every answer when enabled with expectation-independent raw-source extraction), prompt caching for Anthropic/OpenRouter/OpenAI, Chat sidebar and Analysis UI polish, upgraded Draw templates, and Goal Mode / Remote GPU fixes."
+                          "note":  "The lineage inspector reports that the candidate includes the independently accepted development tip 15d9927a. 2.52.1 restores visible [Internal] / [Public] reasoning in Adversarial audit (Crude and RAE) while honoring explicit output limits, and adds minimal observation-hygiene defaults to core execution instructions."
                       }
 }
