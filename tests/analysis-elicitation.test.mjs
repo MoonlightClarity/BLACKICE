@@ -135,7 +135,8 @@ test('RAE is a purely operational, general reasoning method with no targeted wor
   assert.match(ELICITATION_ROUTINE, /No flip bias/);
   assert.match(ELICITATION_ROUTINE, /Reopen only on real breaks/);
 
-  // Runs on every answer, surfaces visible tagged sections by default (yielding to explicit output limits), with no blocker or pause rule.
+  // Runs on every answer, requires visible [Internal] and [Public] sections by default (yielding to explicit output limits), with no blocker or pause rule.
+  assert.match(ELICITATION_ROUTINE, /\[Internal\] and \[Public\] are mandatory/);
   assert.match(ELICITATION_ROUTINE, /Show your tagged sections visibly in your reply/);
   assert.match(ELICITATION_CRUDE_ROUTINE, /visible \[Internal\] and \[Public\] sections/);
   assert.doesNotMatch(ELICITATION_ROUTINE, /must stop|must not proceed|ask the user before|refuse to answer/i);

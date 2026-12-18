@@ -18,7 +18,7 @@ Its guiding principle is **user sovereignty**: follow user intent, carry out del
 - **Human-in-the-loop desktop & browser workspace:** Browse in one tab while the AI agent operates in another. Hand off an authenticated tab to the agent with sign-in state and unsaved inputs intact, then review changes back in Chat.
 - **Draw tab (SVG artwork studio with reference images):** Ask any model to draw or revise detailed SVG artwork, diagrams, charts, and mockups up to 8 MB, step through revisions, edit SVG source directly, use guided Draw prompt templates, and upload, drop, or paste reference images. Drawings created during a chat render inline right beneath the originating turn.
 - **Analysis workspace:** Organize observations, structured analytical methods, page-cited sources, and untested gaps across Map, Outline, and Model views, with live model edits and a reusable personal methods library.
-- **Opt-in Adversarial Audit (Off / Crude / RAE):** Toggle per-chat adversarial auditing to separate unfiltered `[Internal]` reasoning and expectation-independent checks from `[Public]` replies.
+- **Opt-in Adversarial Audit (Off / Crude / RAE):** Toggle per-chat adversarial auditing to separate visible `[Internal]` reasoning traces and expectation-independent checks from `[Public]` replies.
 - **Autonomous multi-turn Goals:** Keep long tasks running across turns with configurable objectives, completion criteria, turn limits, and stop times.
 - **Keep-awake & desktop notifications:** While a task or enabled Goal is pending, BLACKICE asks Windows not to sleep (while allowing the display to turn off) and sends notifications when a Goal completes, blocks, is interrupted, or hits its stop time while unfocused.
 - **Editable runtime & auditable actions:** Inspect saved action records, tool results, and failures, and customize agent instructions, skills, and model-facing internal tool descriptions directly in **Runtime**.
@@ -62,7 +62,7 @@ For detailed setup, see [API providers](docs/API-PROVIDERS.md), [local models](d
 
 ### Adversarial Audit (Off / Crude / RAE)
 
-Chat includes an opt-in 3-state **Adversarial audit** selector (**Off / Crude / RAE**) for hard programming, reasoning, or cognitive-distortion checks. When enabled, the audit runs on every answer, displaying the unfiltered `[Internal]` assessment and checks visibly before `[Public]` (while honoring explicit bare-output format limits).
+Chat includes an opt-in 3-state **Adversarial audit** selector (**Off / Crude / RAE**) for hard programming, reasoning, or cognitive-distortion checks. When enabled, the audit runs on every answer and requires visible `[Internal]` and `[Public]` sections (while honoring explicit bare-output format limits). The `[Internal]` section captures visible **reasoning traces** and expectation-independent checks generated as part of the reply—not the model's hidden internal chain of thought (CoT).
 
 > **Note on Claude models and RAE:** **RAE is not recommended for later Claude models**, as its structured audit prompts can potentially get flagged for reasoning extraction. If you want to use RAE, **switching to Opus 5 or Sonnet 5 is recommended**.
 
