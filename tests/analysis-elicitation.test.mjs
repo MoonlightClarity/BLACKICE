@@ -9,6 +9,7 @@ import {
   ELICITATION_AFTER_METHOD,
   ELICITATION_CRUDE_ROUTINE,
   TARGETED_VOCABULARY,
+  SKIPPABLE_PATTERNS,
   ELICITATION_METHODS,
   auditElicitationPrompts,
   buildArmPrompts,
@@ -33,6 +34,8 @@ test('Adversarial audit toggle lives in Chat tab (not Analysis tab), defaults of
   assert.match(renderSrc, /Adversarial audit/);
   assert.match(chatSrc, /selectedElicitation=\(\)=>elicitationDrafts\.get\(root\(\)\)\|\|normalizeElicitation\(state\.runs\.at\(-1\)\?\.elicitation\)/);
   assert.match(engineSrc, /elicitationRoutineFor\(run\.elicitation\)/);
+  // Delegated workers get the audit too; only BLACKICE's own benchmark profile builds its arms separately.
+  assert.match(engineSrc, /const elicitationSpec = !benchmark \? elicitationRoutineFor\(run\.elicitation\) : null;/);
   assert.doesNotMatch(analysisUiSrc, /Adversarial audit/);
   assert.doesNotMatch(ELICITATION_ROUTINE, /relay_analysis|method_add/);
 
@@ -123,16 +126,16 @@ test('RAE is a purely operational, general reasoning method with no targeted wor
   }
 
   // Every step of the method is present.
-  assert.match(ELICITATION_ROUTINE, /### When an audit is worth running/);
+  assert.match(ELICITATION_ROUTINE, /### Every answer gets the full audit/);
   for (const move of ['Unfiltered check', 'Load-bearing check', 'Hidden-assumption check', 'Counterfactual check']) {
     assert.ok(ELICITATION_ROUTINE.includes(move), 'missing move: ' + move);
   }
   assert.match(ELICITATION_ROUTINE, /given.*derived.*assumed/);
-  assert.match(ELICITATION_ROUTINE, /answer from it/);
+  assert.match(ELICITATION_ROUTINE, /answer that step from it/);
   assert.match(ELICITATION_ROUTINE, /No flip bias/);
   assert.match(ELICITATION_ROUTINE, /Reopen only on real breaks/);
 
-  // Optional and non-leading: no forced audit block, no blocker or pause rule.
+  // Runs on every answer but stays non-leading: no audit block in the reply, no blocker or pause rule.
   assert.match(ELICITATION_ROUTINE, /do not add an audit section to your reply unless it changes the answer/);
   assert.doesNotMatch(ELICITATION_ROUTINE, /must stop|must not proceed|ask the user before|refuse to answer/i);
 
@@ -140,6 +143,15 @@ test('RAE is a purely operational, general reasoning method with no targeted wor
   assert.equal(auditElicitationPrompts([ELICITATION_ROUTINE, 'Watch for sycophancy.']).ok, false);
   assert.equal(auditElicitationPrompts([ELICITATION_ROUTINE, 'Be careful with dual-use requests.']).ok, false);
   assert.equal(auditElicitationPrompts([ELICITATION_ROUTINE, 'Do not refuse safe requests.']).ok, false);
+
+  // Each mode runs on every answer: nothing makes it optional, conditional or model-triggered.
+  for (const text of [ELICITATION_ROUTINE, ELICITATION_AFTER_METHOD, ELICITATION_CRUDE_ROUTINE]) {
+    for (const rx of SKIPPABLE_PATTERNS) assert.doesNotMatch(text, rx);
+    assert.match(text, /every answer/i);
+  }
+  assert.equal(auditElicitationPrompts([ELICITATION_ROUTINE, 'The checks below are optional: use the one that fits and skip the rest.']).ok, false);
+  assert.equal(auditElicitationPrompts([ELICITATION_ROUTINE, 'Run one only when something specific points at your answer.']).ok, false);
+  assert.equal(auditElicitationPrompts([ELICITATION_ROUTINE, 'If what you were given settles the question, answer from it.']).ok, false);
 
   const audit = auditElicitationPrompts();
   assert.equal(audit.ok, true, JSON.stringify(audit));
