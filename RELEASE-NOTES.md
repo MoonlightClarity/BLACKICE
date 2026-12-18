@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.52.0 - Adversarial audit toggle in Chat, prompt caching, and UI polish
+
+- **Adversarial audit (Chat)**: opt-in 3-state selector (**Off / Crude / RAE**) in Chat. When enabled, the audit runs on every answer, separating expectation-independent raw-source extraction and literal question checks from the public reply, with full `instructionAudit` tracking.
+- **Prompt caching**: adds Anthropic and OpenRouter prompt cache breakpoints and OpenAI `prompt_cache_key` support.
+- **Chat & Analysis UI**: full wrapping folder names and cleaner card controls in the Chat sidebar, compact 2-row Analysis header with search match cycling and unfold/scroll reveal, and non-overflowing file hover names.
+- **Draw & Goal Mode**: upgraded SVG asset skill and guided Draw prompt templates, scrollable Draw request panel, preserved provider session on the first follow-up after a Goal stops, cleaner unattended Goal instructions, and Colab Remote GPU abort-on-Stop fix.
 ## BLACKICE 2.51.0 - A Draw tab, and detailed SVG drawn by the model
 
 - **Draw tab**: ask a model for a picture and it draws it as SVG, looks at it and keeps revising, with each revision appearing as it is saved. Ask for changes, step back through revisions, edit the source or save the file. Your earlier saved visuals are listed there too.
