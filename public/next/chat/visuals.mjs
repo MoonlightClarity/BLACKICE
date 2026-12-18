@@ -2,9 +2,13 @@ import {visualPatch} from '../../visual-edits.mjs';
 import {compileVisual,visualSvgUrl,VISUAL_COMPOSITION_EXAMPLE} from '../../visual-document.mjs';
 import {safeSvgPreview} from '../../svg-preview.mjs';
 
-export function createVisualWorkspace({mount,api,getConversationId,notify=()=>{}}){
+export function createVisualWorkspace({mount,timeline=null,api,getConversationId,notify=()=>{}}){
  const doc=mount.ownerDocument,section=doc.createElement('section');section.className='next-visuals next-visuals-inline';section.hidden=true;section.setAttribute('aria-label','Conversation visuals');mount.append(section);
- let owner=null,generation=0,cache=null,dialog=null,disposed=false;
+ let owner=null,generation=0,cache=null,dialog=null,disposed=false;const records=new Map();
+ const clearInline=()=>{if(timeline?.querySelectorAll)for(const node of [...timeline.querySelectorAll('.next-visuals-turn')])node.remove();};
+ const targetRunId=artifact=>{const history=Array.isArray(artifact?.history)?artifact.history:[];for(let i=history.length-1;i>=0;i--)if(history[i]?.runId)return history[i].runId;return artifact?.createdRunId||null;};
+ const findTurn=runId=>{if(!runId||!timeline?.querySelectorAll)return null;return [...timeline.querySelectorAll('.next-chat-turn')].find(node=>node.dataset?.runId===runId)||null;};
+ const turnHost=turn=>{let host=turn.querySelector?.('.next-visuals-turn');if(!host){host=doc.createElement('section');host.className='next-visuals next-visuals-inline next-visuals-turn';host.setAttribute('aria-label','Turn visuals');turn.append(host);}return host;};
  const el=(tag,text,parent=section)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=text;parent.append(e);return e;};
  const button=(text,parent,action)=>{const b=el('button',text,parent);b.type='button';b.onclick=()=>Promise.resolve().then(action).catch(error=>notify(error.message));return b;};
  const endpoint=()=>`/api/conversations/${encodeURIComponent(owner)}/visuals`;
@@ -58,13 +62,30 @@ export function createVisualWorkspace({mount,api,getConversationId,notify=()=>{}
   const initialImage=canvas.querySelector('img');const readable=()=>{if(!initialImage?.naturalWidth)return;const available=canvas.clientWidth-48;zoom=Math.max(1,Math.min(3,initialImage.naturalWidth/Math.max(200,available)));scale();};
   if(initialImage?.complete)readable();else initialImage?.addEventListener('load',readable,{once:true});
  }
+ async function renderArtifacts(value,token,url){
+  clearInline();section.replaceChildren();let fallbackCount=0;
+  for(const artifact of value.artifacts){
+   const key=`${owner}:${artifact.id}:${artifact.revision}`;
+   let record=records.get(key);
+   if(!record){record=await api(url+`?artifactId=${encodeURIComponent(artifact.id)}&revision=${artifact.revision}`);if(disposed||token!==generation)return;records.set(key,record);}
+   const turn=findTurn(targetRunId(artifact)),host=turn?turnHost(turn):section;
+   if(!turn)fallbackCount++;
+   const card=el('article',undefined,host);card.className='visual-artifact-card';card.setAttribute('aria-label',artifact.title);
+   image(record,card);button('Inspect figure',card,()=>edit(artifact.id));const details=el('details',undefined,card);el('summary','Text alternative',details);el('pre',record.text,details).style.whiteSpace='pre-wrap';
+  }
+  section.hidden=fallbackCount===0;
+ }
  async function refresh(force=false){
-  if(disposed)return;const selected=getConversationId();if(selected!==owner){owner=selected;generation++;cache=null;dialog?.close();section.replaceChildren();section.hidden=true;}
-  if(!owner||owner==='new'){section.hidden=true;return;}if(cache&&!force){section.hidden=!cache.artifacts.length;return;}
-  const token=++generation,url=endpoint();try{const value=await api(url);if(disposed||token!==generation)return;cache=value;section.replaceChildren();
-   section.hidden=!value.artifacts.length;
-   for(const artifact of value.artifacts){const card=el('article');card.className='visual-artifact-card';card.setAttribute('aria-label',artifact.title);const record=await api(url+`?artifactId=${encodeURIComponent(artifact.id)}&revision=${artifact.revision}`);if(token!==generation)return;image(record,card);button('Inspect figure',card,()=>edit(artifact.id));const details=el('details',undefined,card);el('summary','Text alternative',details);el('pre',record.text,details).style.whiteSpace='pre-wrap';}
+  if(disposed)return;const selected=getConversationId();if(selected!==owner){owner=selected;generation++;cache=null;records.clear();dialog?.close();clearInline();section.replaceChildren();section.hidden=true;}
+  if(!owner||owner==='new'){clearInline();section.hidden=true;return;}
+  if(cache&&!force){
+   if(!cache.artifacts.length){clearInline();section.hidden=true;return;}
+   const token=++generation,url=endpoint();try{await renderArtifacts(cache,token,url);}catch(e){if(token===generation)notify(e.message);}return;
+  }
+  const token=++generation,url=endpoint();try{const value=await api(url);if(disposed||token!==generation)return;cache=value;
+   if(!value.artifacts.length){clearInline();section.replaceChildren();section.hidden=true;return;}
+   await renderArtifacts(value,token,url);
   }catch(e){if(token===generation)notify(e.message);}
  }
- return {refresh,onEvent(event){if(event.type==='visual.updated'&&event.data?.conversationId===owner)void refresh(true);},cancel(){generation++;owner=null;cache=null;dialog?.close();section.replaceChildren();section.hidden=true;},destroy(){disposed=true;generation++;dialog?.remove();section.remove();}};
+ return {refresh,onEvent(event){if(event.type==='visual.updated'&&event.data?.conversationId===owner)void refresh(true);},cancel(){generation++;owner=null;cache=null;records.clear();dialog?.close();clearInline();section.replaceChildren();section.hidden=true;},destroy(){disposed=true;generation++;records.clear();clearInline();dialog?.remove();section.remove();}};
 }

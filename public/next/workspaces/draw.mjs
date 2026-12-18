@@ -6,6 +6,8 @@ import { chatOptionChoices } from '../chat/options-model.mjs';
 import { submitChat } from '../chat/send.mjs';
 import { promptTemplateFields, renderPromptTemplate } from '../../prompt-template-model.mjs';
 import { createConversationModelSelection, concreteChatModel } from '../chat/model.mjs';
+import { initAttachmentsUI } from '../../attachments-ui.mjs';
+import { escapeHTML } from '../core/dom.mjs';
 
 const el = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -24,10 +26,20 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
   const shownModel = () => record ? pick || own?.model || 'default' : model;
   // The request in progress: which run is drawing, and for which drawing (none yet for a new one).
   let work = null;
+  const attachmentIds = new Map();
+  let attachmentsPending = false, attachmentsUI = null;
+  const draftKey = () => record?.id || 'new';
+  try {
+    const saved = JSON.parse(stored('blackice.next.draw.attachments') || '{}');
+    for (const [key, value] of Object.entries(saved)) {
+      if (Array.isArray(value) && value.length <= 10 && value.every(id => typeof id === 'string' && /^file_[A-Za-z0-9_-]+$/.test(id))) attachmentIds.set(key, value);
+    }
+  } catch {}
+  const persistAttachments = () => store('blackice.next.draw.attachments', JSON.stringify(Object.fromEntries([...attachmentIds].slice(-50))));
 
   const button = (text, props = {}) => el('button', { type: 'button', className: 'button', textContent: text, ...props });
   const list = el('div', { className: 'next-draw-list' });
-  const newButton = button('New drawing', { onclick: () => { current = null; record = null; own = pick = null; state.textContent = ''; models(); render(); input.focus(); } });
+  const newButton = button('New drawing', { onclick: () => { current = null; record = null; own = pick = null; state.textContent = ''; models(); attachmentsUI?.reset({ cancelPending: false }); render(); input.focus(); } });
   const title = el('h2', { className: 'next-draw-title' });
   const older = button('‹', { title: 'Previous revision', onclick: () => open(current, record.revision - 1) });
   const newer = button('›', { title: 'Next revision', onclick: () => open(current, record.revision + 1) });
@@ -55,11 +67,39 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
   const templates = el('div', { className: 'next-draw-templates' }, templateSelect, guide, previewBox);
   templateSelect.addEventListener('change', () => void chooseTemplate(templateSelect.value));
   input.addEventListener('input', () => compose());
-  const composer = el('div', { className: 'next-draw-composer' }, input, templates, el('div', { className: 'next-draw-actions' }, el('div', {}, select), state, stop, send));
+  const attachmentsMount = el('div', { id: 'next-draw-attachments', className: 'next-draw-attachments' });
+  const composer = el('form', { className: 'next-draw-composer', onsubmit: event => { event.preventDefault(); void ask(); } }, input, attachmentsMount, templates, el('div', { className: 'next-draw-actions' }, el('div', {}, select), state, stop, send));
   input.addEventListener('keydown', event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void ask(); } });
   mount.replaceChildren(el('div', { className: 'next-draw' },
     el('aside', { className: 'next-draw-rail' }, newButton, list),
     el('section', { className: 'next-draw-main' }, el('header', { className: 'next-draw-head' }, title, tools), canvas, source, saveSource, composer)));
+  attachmentsUI = initAttachmentsUI({
+    mount: attachmentsMount, api, getDraftKey: draftKey,
+    getIds: key => attachmentIds.get(key) || [],
+    setIds: async (ids, key) => {
+      if (ids.length) attachmentIds.set(key, ids); else attachmentIds.delete(key);
+      persistAttachments(); attachmentsUI?.refreshEditability(); render();
+    },
+    onPendingChange: pending => {
+      attachmentsPending = pending;
+      if (pending && !work) state.textContent = 'Uploading reference images…';
+      else if (!pending && !work && state.textContent === 'Uploading reference images…') state.textContent = '';
+      render();
+    },
+    canEdit: () => !work,
+    pickFiles: globalThis.window?.relayDesktop?.pickFiles ? () => window.relayDesktop.pickFiles() : undefined,
+    escape: escapeHTML, icon: () => '', toast: notify,
+    accept: 'image/*',
+    labels: {
+      button: 'Attach reference images',
+      buttonTitle: 'Attach reference images',
+      formatNote: 'Drop or paste reference images',
+      inputLabel: 'Choose reference images',
+      listLabel: 'Reference images attached to this drawing',
+      dropTitle: 'Drop reference images here',
+      dropNote: 'PNG, JPG, WebP, SVG · 10 MiB per file',
+    },
+  });
   const picker = createGroupedModelPicker({ select, label: 'Model', api, notify,
     onSetupProvider: id => onNavigate('settings', { modelProviderId: id }) });
   select.addEventListener('change', () => {
@@ -144,8 +184,9 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
     templates.hidden = Boolean(record);
     previewBox.hidden = guide.hidden = !template;
     if (template && !record) input.placeholder = 'Subject: what should it draw?';
-    send.disabled = Boolean(work);
+    send.disabled = Boolean(work) || attachmentsPending;
     stop.hidden = !work?.runId;
+    attachmentsUI?.refreshEditability();
   }
 
   async function refresh() {
@@ -176,7 +217,7 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
         own = { conversationId: item.conversationId, model: concreteChatModel(saved.model) || null, explicit: saved.explicit };
         pick = null; if (!work) state.textContent = '';
       }
-      record = loaded; models(); render();
+      record = loaded; models(); attachmentsUI?.reset({ cancelPending: false }); render();
     } catch (error) { notify(error.message, true); }
   }
 
@@ -190,20 +231,26 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
 
   async function ask() {
     const typed = input.value.trim();
-    if (!typed || work) return;
+    if (!typed || work || attachmentsPending) return;
     let wish = typed;
     try { if (!record) wish = compose(); } catch (error) { state.textContent = error.message; return; }
+    const currentDraft = draftKey(), attached = [...(attachmentIds.get(currentDraft) || [])];
     work = { conversationId: record?.conversationId || null, artifactId: record?.id || null, runId: null, wish: typed };
     state.textContent = 'Starting…'; render();
     try {
       const runs = record ? (await api('/api/conversations/' + encodeURIComponent(record.conversationId))).runs : [];
       const task = record
-        ? `Revise the saved drawing "${record.document.title}" (relay_visual artifact ${record.id}): read it, edit it, preview it, and keep revising until it looks right. Change requested: ${wish}`
-        : `Draw this as a saved SVG drawing with relay_visual (document kind "svg"). Call describe first for the drawing method, then build, preview and keep revising until it looks right.\n\n${wish}`;
+        ? (attached.length
+          ? `Revise the saved drawing "${record.document.title}" (relay_visual artifact ${record.id}): inspect the attached reference image(s) first and use them as visual reference, then read the drawing, edit it, preview it, and keep revising until it looks right. Change requested: ${wish}`
+          : `Revise the saved drawing "${record.document.title}" (relay_visual artifact ${record.id}): read it, edit it, preview it, and keep revising until it looks right. Change requested: ${wish}`)
+        : (attached.length
+          ? `Draw this as a saved SVG drawing with relay_visual (document kind "svg"). Inspect the attached reference image(s) first and use them as visual reference. Call describe first for the drawing method, then build, preview and keep revising until it looks right.\n\n${wish}`
+          : `Draw this as a saved SVG drawing with relay_visual (document kind "svg"). Call describe first for the drawing method, then build, preview and keep revising until it looks right.\n\n${wish}`);
       const result = await submitChat({ api, runs, task, model: record ? pick || (own?.explicit ? own.model : undefined) : model,
-        cwd: stored('blackice.next.cwd') || status?.cwd || '' });
+        cwd: stored('blackice.next.cwd') || status?.cwd || '', attachmentIds: attached });
       work.runId = result.run?.id || result.runId;
       work.conversationId ||= result.run?.taskId || result.run?.id;
+      if (attached.length) { attachmentIds.delete(currentDraft); persistAttachments(); attachmentsUI?.reset({ cancelPending: false }); }
       input.value = ''; state.textContent = 'Drawing…'; render(); watch();
     } catch (error) { work = null; state.textContent = error.message; render(); }
   }
@@ -242,6 +289,6 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
     },
     leave() { active = false; unsubscribe?.(); unsubscribe = null; clearTimeout(timer); picker.close?.({ restoreFocus: false }); },
     updateStatus(value) { if (value) { status = value; models(); } },
-    destroy() { this.leave(); picker.destroy?.(); }
+    destroy() { this.leave(); attachmentsUI?.destroy?.(); picker.destroy?.(); }
   };
 }

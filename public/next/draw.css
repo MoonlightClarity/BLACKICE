@@ -37,3 +37,14 @@
 .next-draw-canvas{min-height:220px}
 .next-draw-composer,.next-draw-head{flex:none}
 .next-draw-preview pre{overflow-wrap:anywhere}
+.next-draw-composer.dragging-attachments{outline:1px dashed #769db6;outline-offset:4px;border-radius:8px}
+.next-draw #next-draw-attachments.attachments-composer{padding:2px 4px 4px;background:transparent}
+.next-draw #next-draw-attachments .attachments-add{background:transparent;color:#a9c8dd;padding:4px 7px;border:1px solid transparent;font-size:11px}
+.next-draw #next-draw-attachments .attachments-add:hover,.next-draw #next-draw-attachments .attachments-add:focus-visible{color:#e4f4ff;border-color:#54718a}
+.next-draw #next-draw-attachments .attachments-format-note,.next-draw #next-draw-attachments .attachments-count{color:#8eacbf}
+.next-draw #next-draw-attachments .attachment-chip{background:#21354a;color:#e0edf7;border-color:#476781}
+.next-draw #next-draw-attachments .attachment-chip strong{color:#e1eef7}
+.next-draw #next-draw-attachments .attachment-chip small{color:#93b3c9}
+.next-draw #next-draw-attachments .attachment-chip>button{background:transparent;color:#b6cfe2;font-size:14px;line-height:1}
+.next-draw #next-draw-attachments .attachment-chip>button:hover,.next-draw #next-draw-attachments .attachment-chip>button:focus-visible{color:#f0c1cb;background:rgba(255,255,255,.08)}
+.next-draw #next-draw-attachments .attachments-drop-overlay{background:#213c51;border-color:#769db6;color:#e3f0f9}

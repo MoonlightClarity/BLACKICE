@@ -7,20 +7,23 @@
 [![Platform: Windows x64](https://img.shields.io/badge/Platform-Windows%20x64-0078D6.svg)](https://github.com/MoonlightClarity/BLACKICE/releases/latest)
 [![Node.js >=22.23.5](https://img.shields.io/badge/Node.js-%3E%3D22.23.5-339933.svg)](package.json)
 
-[Download for Windows](https://github.com/MoonlightClarity/BLACKICE/releases/latest) · [Release notes](RELEASE-NOTES.md) · [Staging workflow demo](https://gist.github.com/MoonlightClarity/99cb6ae88a411391b9892c7c7c73b0d0) · [Report an issue](https://github.com/MoonlightClarity/BLACKICE/issues)
+[Download for Windows](https://github.com/MoonlightClarity/BLACKICE/releases/latest) · [Release notes](RELEASE-NOTES.md) · [Report an issue](https://github.com/MoonlightClarity/BLACKICE/issues)
 
-BLACKICE is an open-source **AI desktop agent for 64-bit Windows** built with Electron and Node.js. It equips AI models with a built-in Chromium-based browser, local file access, shell command execution, document tools, and persistent chat history. Autonomous **Goals** keep long-running workflows moving across turns—including overnight—while bidirectional **Model Context Protocol (MCP)** support lets BLACKICE connect to external MCP servers and expose your Windows desktop tools to **ChatGPT**, **Claude**, **Gemini**, **Antigravity**, **MiniMax Code**, and other MCP clients.
+BLACKICE is an open-source **AI desktop agent for 64-bit Windows** built with Electron and Node.js. It equips AI models with a built-in Chromium-based browser, local file access, shell command execution, an interactive **Draw** SVG studio, a structured **Analysis** workspace, opt-in **Adversarial Audit (Crude / RAE)**, prompt caching, and persistent chat history. Autonomous **Goals** keep long-running workflows moving across turns—including overnight—while bidirectional **Model Context Protocol (MCP)** support lets BLACKICE connect to external MCP servers and expose your Windows desktop, browser, and Draw tab tools to **ChatGPT**, **Claude**, **Gemini**, **Antigravity**, **MiniMax Code**, and other MCP clients.
 
 Its guiding principle is **user sovereignty**: follow user intent, carry out delegated decisions, recover from errors, and complete authorized work with inspectable results.
 
 ## Key Features
 
 - **Human-in-the-loop desktop & browser workspace:** Browse in one tab while the AI agent operates in another. Hand off an authenticated tab to the agent with sign-in state and unsaved inputs intact, then review changes back in Chat.
+- **Draw tab (SVG artwork studio with reference images):** Ask any model to draw or revise detailed SVG artwork, diagrams, charts, and mockups up to 8 MB, step through revisions, edit SVG source directly, use guided Draw prompt templates, and upload, drop, or paste reference images. Drawings created during a chat render inline right beneath the originating turn.
+- **Analysis workspace:** Organize observations, structured analytical methods, page-cited sources, and untested gaps across Map, Outline, and Model views, with live model edits and a reusable personal methods library.
+- **Opt-in Adversarial Audit (Off / Crude / RAE):** Toggle per-chat adversarial auditing to separate unfiltered `[Internal]` reasoning and expectation-independent checks from `[Public]` replies.
 - **Autonomous multi-turn Goals:** Keep long tasks running across turns with configurable objectives, completion criteria, turn limits, and stop times.
 - **Keep-awake & desktop notifications:** While a task or enabled Goal is pending, BLACKICE asks Windows not to sleep (while allowing the display to turn off) and sends notifications when a Goal completes, blocks, is interrupted, or hits its stop time while unfocused.
 - **Editable runtime & auditable actions:** Inspect saved action records, tool results, and failures, and customize agent instructions, skills, and model-facing internal tool descriptions directly in **Runtime**.
-- **Bidirectional MCP (client + server):** Connect BLACKICE to external Streamable HTTP or local `stdio` MCP servers (`relay_mcp`), or expose BLACKICE's browser, file, and command tools to external AI assistants.
-- **Flexible model & GPU support:** Run **local LLMs** (bundled `llama.cpp`, Ollama, LM Studio), **remote Google Colab GPUs** (see [Remote GPU](REMOTE-GPU.md)), signed-in CLI accounts (**OpenAI Codex**, **Claude Code**), or cloud APIs (**OpenAI**, **Anthropic**, **Google Gemini**, **OpenRouter**, **Kilo**, **Mistral**).
+- **Bidirectional MCP (client + server):** Connect BLACKICE to external Streamable HTTP or local `stdio` MCP servers (`relay_mcp`), or expose BLACKICE's browser, file, command, and Draw tab tools to external AI assistants.
+- **Flexible model, prompt caching & GPU support:** Run **local LLMs** (bundled `llama.cpp`, Ollama, LM Studio), **remote Google Colab GPUs** (see [Remote GPU](REMOTE-GPU.md)), signed-in CLI accounts (**OpenAI Codex**, **Claude Code**), or cloud APIs (**OpenAI**, **Anthropic**, **Google Gemini**, **OpenRouter**, **Kilo**, **Mistral**) with Anthropic/OpenRouter prompt cache breakpoints and OpenAI `prompt_cache_key` support.
 
 ## Quick Start on Windows
 
@@ -50,10 +53,18 @@ For detailed setup, see [API providers](docs/API-PROVIDERS.md), [local models](d
 
 | Tab | Capabilities |
 | --- | --- |
-| **Chat** | Run tasks with any configured model, attach files, search and archive conversation history, and configure autonomous Goals. |
+| **Chat** | Run tasks with any configured model, attach or remove files, view generated SVG drawings inline beneath their turn, search and archive conversation history, toggle Adversarial Audit, and configure autonomous Goals. |
 | **Browser** | Browse interactively or monitor the agent's live web sessions with bookmarks, downloads, find-in-page, zoom, and Chrome extensions. |
+| **Analysis** | Build structured analytical outlines across Map, Outline, and Model views with reusable methods, page-cited sources, gap tracking, and live model edits. |
+| **Draw** | Generate and revise detailed SVG artwork, diagrams, and mockups with guided prompt templates, reference image uploads (file picker, drag-and-drop, or paste), revision history, and direct SVG source editing. |
 | **Runtime** | Manage reusable skills, custom instructions, model instruction roles, internal tool descriptions/inputs, and historical instruction audits. |
 | **Config** | Configure models, working folders, GitHub CLI integration, saved website credentials, storage cleanup, diagnostics, and external MCP app connections. |
+
+### Adversarial Audit (Off / Crude / RAE)
+
+Chat includes an opt-in 3-state **Adversarial audit** selector (**Off / Crude / RAE**) for hard programming, reasoning, or cognitive-distortion checks. When enabled, the audit runs on every answer, displaying the unfiltered `[Internal]` assessment and checks visibly before `[Public]` (while honoring explicit bare-output format limits).
+
+> **Note on Claude models and RAE:** **RAE is not recommended for later Claude models**, as its structured audit prompts can potentially get flagged for reasoning extraction. If you want to use RAE, **switching to Opus 5 or Sonnet 5 is recommended**.
 
 ### Conversation Management & Goals
 

@@ -1,6 +1,6 @@
 {
   "name": "relay-agent-harness",
-  "version": "2.52.1",
+  "version": "2.53.0",
   "author": "BLACKICE",
   "private": true,
   "type": "module",
@@ -11,6 +11,14 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test --test-concurrency=4 tests/*.test.mjs",
+    "test:groups": "node scripts/run-tests.mjs --list-groups",
+    "test:firefox": "node scripts/run-tests.mjs --group firefox",
+    "test:browser": "node scripts/run-tests.mjs --group browser",
+    "test:providers": "node scripts/run-tests.mjs --group providers",
+    "test:planning": "node scripts/run-tests.mjs --group planning",
+    "test:skills": "node scripts/run-tests.mjs --group skills",
+    "test:direct": "node scripts/run-tests.mjs --group direct",
+    "test:shard": "node scripts/run-tests.mjs --shard",
     "docs:check": "node scripts/check-documentation.mjs",
     "desktop": "electron .",
     "scene:build": "node scripts/generate-noir-background.mjs",

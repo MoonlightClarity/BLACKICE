@@ -22,7 +22,9 @@
 }
 .next-chat #next-chat-attachments .attachment-chip strong { color: #e1eef7; }
 .next-chat #next-chat-attachments .attachment-chip small { color: #93b3c9; }
-.next-chat #next-chat-attachments .attachment-chip > button { background: transparent; color: #b6cfe2; }
+.next-chat #next-chat-attachments .attachment-chip > button { background: transparent; color: #b6cfe2; font-size: 14px; line-height: 1; }
+.next-chat #next-chat-attachments .attachment-chip > button:hover,
+.next-chat #next-chat-attachments .attachment-chip > button:focus-visible { color: #f0c1cb; background: rgba(255, 255, 255, 0.08); }
 /* Display the exact saved filename beside the originating user message. */
 .next-message-files{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;margin-top:7px;max-width:85%;min-width:0}
 .next-message-files-label{color:#99b6ca;font-size:10px}

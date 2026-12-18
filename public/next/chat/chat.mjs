@@ -108,7 +108,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   const selectedElicitation=()=>elicitationDrafts.get(root())||normalizeElicitation(state.runs.at(-1)?.elicitation);
   const selectedPastChats=()=>selectedMode('pastChats',pastChatsDrafts);
   const visualMount=mount.ownerDocument.createElement('div');view.scroll.append(visualMount);
-  const visuals=createVisualWorkspace({mount:visualMount,api,getConversationId:root,notify:message=>notify(message)});
+  const visuals=createVisualWorkspace({mount:visualMount,timeline:view.timeline,api,getConversationId:root,notify:message=>notify(message)});
   const selectedBucket=()=>state.selected?.state||state.bucket;
   const contextMount=mount.ownerDocument.createElement('section');
   view.form.parentElement.insertBefore(contextMount,view.form);
@@ -273,7 +273,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   const persistAttachments=()=>{try{localStorage.setItem('blackice.next.attachments',JSON.stringify(Object.fromEntries([...state.attachmentIds].slice(-50))));}catch{}};
   attachmentsUI=initAttachmentsUI({mount:view.attachments,api,getDraftKey:root,
     getIds:key=>state.attachmentIds.get(key)||[],
-    setIds:async(ids,key)=>{state.attachmentIds.set(key,ids);persistAttachments();attachmentsUI?.refreshEditability();},
+    setIds:async(ids,key)=>{if(ids.length)state.attachmentIds.set(key,ids);else state.attachmentIds.delete(key);persistAttachments();attachmentsUI?.refreshEditability();},
     onPendingChange:pending=>{state.attachmentsPending=pending;updateHead();if(pending)hint('Uploading files…');},
     canEdit:()=>!state.pending&&!state.managing&&selectedBucket()==='active',
     pickFiles:globalThis.window?.relayDesktop?.pickFiles?()=>window.relayDesktop.pickFiles():undefined,

@@ -11,7 +11,7 @@ export function pastedFiles(clipboard) {
 export const pastedImageFiles = pastedFiles;
 
 /** A compact, real-file attachment strip. The parent owns persisted draft IDs and Start readiness. */
-export function initAttachmentsUI({ mount, api, getDraftKey, getIds = () => [], setIds = () => {}, onPendingChange = () => {}, canEdit = () => true, pickFiles, escape, icon, toast = () => {} }) {
+export function initAttachmentsUI({ mount, api, getDraftKey, getIds = () => [], setIds = () => {}, onPendingChange = () => {}, canEdit = () => true, pickFiles, escape, icon, toast = () => {}, accept = '', labels = {} }) {
   if (!mount) throw new Error('An attachment composer mount is required.');
   const state = { metadata: new Map(), pending: [], errors: [], destroyed: false, dragDepth: 0, request: 0, loading: false, epochs: new Map() };
   let chain = Promise.resolve();
@@ -23,11 +23,14 @@ export function initAttachmentsUI({ mount, api, getDraftKey, getIds = () => [], 
   // single-draft parents cannot distinguish that ownership, so keep their lock semantics.
   const valid = pending => !state.destroyed && pending.epoch === epoch(pending.key) && (scopedDrafts || canEdit());
   const editable = () => !state.destroyed && canEdit();
+  const iconMarkup = (name, size, fallback = '') => { const rendered = typeof icon === 'function' ? icon(name, size) : ''; return typeof rendered === 'string' && rendered.trim() ? rendered : fallback; };
   const $ = selector => mount.querySelector(selector);
   const notifyPending = () => { const count = pendingFiles().length; onPendingChange(count > 0, count); };
   const report = (name, message, draftKey = key()) => { state.errors.push({ name, message, key: draftKey }); state.errors = state.errors.slice(-12); renderStatus(); };
+  const buttonText = labels.button || 'Attach files', buttonTitle = labels.buttonTitle || 'Attach any file', formatNote = labels.formatNote || 'Drop files · Paste files', inputLabel = labels.inputLabel || 'Choose task files', listLabel = labels.listLabel || 'Files attached to the next task', dropTitle = labels.dropTitle || 'Drop files here', dropNote = labels.dropNote || 'Any file · 10 MiB per file';
+  const acceptAttr = typeof accept === 'string' && accept.trim() ? ` accept="${escape(accept.trim())}"` : '';
   mount.classList.add('attachments-composer');
-  mount.innerHTML = `<div class="attachments-composer-top"><button type="button" class="attachments-add" data-attachment-action="choose" title="Attach any file">${icon('plus', 13)}Attach files</button><span class="attachments-format-note">Drop files · Paste files</span><span class="attachments-count" aria-live="polite"></span></div><input class="attachments-file-input" type="file" multiple aria-label="Choose task files"><div class="attachments-file-list" aria-label="Files attached to the next task"></div><div class="attachments-transfer-status" role="status" aria-live="polite"></div><div class="attachments-error-list" role="alert"></div><div class="attachments-drop-overlay" aria-hidden="true">${icon('download', 23)}<strong>Drop files here</strong><span>Any file · 10 MiB per file</span></div>`;
+  mount.innerHTML = `<div class="attachments-composer-top"><button type="button" class="attachments-add" data-attachment-action="choose" title="${escape(buttonTitle)}">${icon('plus', 13)}${escape(buttonText)}</button><span class="attachments-format-note">${escape(formatNote)}</span><span class="attachments-count" aria-live="polite"></span></div><input class="attachments-file-input" type="file" multiple${acceptAttr} aria-label="${escape(inputLabel)}"><div class="attachments-file-list" aria-label="${escape(listLabel)}"></div><div class="attachments-transfer-status" role="status" aria-live="polite"></div><div class="attachments-error-list" role="alert"></div><div class="attachments-drop-overlay" aria-hidden="true">${icon('download', 23)}<strong>${escape(dropTitle)}</strong><span>${escape(dropNote)}</span></div>`;
   function renderList() {
     if (state.destroyed) return;
     const attached = ids();
@@ -36,7 +39,7 @@ export function initAttachmentsUI({ mount, api, getDraftKey, getIds = () => [], 
       const entry = state.metadata.get(id), unavailable = !entry && !state.loading;
       const detail = entry?.kind === 'pdf' ? `PDF${Number.isSafeInteger(entry.pageCount) && entry.pageCount > 0 ? ` · ${entry.pageCount} ${entry.pageCount === 1 ? 'page' : 'pages'}` : ''} · ${sizeLabel(entry.size)}` : entry ? `${entry.kind === 'image' ? `${entry.width} × ${entry.height} · ` : entry.kind === 'file' ? 'File · ' : ''}${sizeLabel(entry.size)}` : '';
       const processingNote = entry?.processing?.status === 'unavailable' && typeof entry.processing.message === 'string' && entry.processing.message.trim() ? entry.processing.message : entry?.kind === 'file' ? 'Saved file. Direct reading is unavailable for this format.' : '';
-      return `<div class="attachment-chip${unavailable ? ' unavailable' : ''}" data-attachment-id="${escape(id)}" title="${escape(entry ? `${entry.name}\n${entry.mime}\nSHA-256 ${entry.sha256}` : state.loading ? 'Loading saved file metadata…' : 'This saved attachment is unavailable. Remove it and attach the original again.')}" >${icon(entry?.kind === 'image' ? 'eye' : 'text', 15)}<span><strong>${escape(entry?.name || (state.loading ? 'Loading file…' : 'Unavailable file'))}</strong><small>${entry ? escape(detail) : unavailable ? 'Attach the original again' : 'Checking saved copy'}</small>${processingNote ? `<small class="attachment-processing-note" role="note">${escape(processingNote)}</small>` : ''}</span><button type="button" data-attachment-action="remove" data-id="${escape(id)}" aria-label="Remove ${escape(entry?.name || 'unavailable file')} from this task">${icon('close', 12)}</button></div>`;
+      return `<div class="attachment-chip${unavailable ? ' unavailable' : ''}" data-attachment-id="${escape(id)}" title="${escape(entry ? `${entry.name}\n${entry.mime}\nSHA-256 ${entry.sha256}` : state.loading ? 'Loading saved file metadata…' : 'This saved attachment is unavailable. Remove it and attach the original again.')}" >${icon(entry?.kind === 'image' ? 'eye' : 'text', 15)}<span><strong>${escape(entry?.name || (state.loading ? 'Loading file…' : 'Unavailable file'))}</strong><small>${entry ? escape(detail) : unavailable ? 'Attach the original again' : 'Checking saved copy'}</small>${processingNote ? `<small class="attachment-processing-note" role="note">${escape(processingNote)}</small>` : ''}</span><button type="button" data-attachment-action="remove" data-id="${escape(id)}" title="Remove ${escape(entry?.name || 'unavailable file')}" aria-label="Remove ${escape(entry?.name || 'unavailable file')} from this task">${iconMarkup('close', 12, '<span aria-hidden="true">×</span>')}</button></div>`;
     }).join('');
     refreshEditability();
     renderStatus();
@@ -53,7 +56,7 @@ export function initAttachmentsUI({ mount, api, getDraftKey, getIds = () => [], 
     if (state.destroyed) return;
     const pending = pendingFiles();
     $('.attachments-transfer-status').innerHTML = pending.length ? `${icon('clock', 12)}<span>Saving ${pending.length === 1 ? escape(pending[0].name) : `${pending.length} files`}…</span>` : '';
-    $('.attachments-error-list').innerHTML = state.errors.flatMap((error, index) => error.key === key() ? [`<div><p><strong>${escape(error.name)}</strong>${escape(error.message)}</p><button type="button" data-attachment-action="dismiss-error" data-index="${index}" aria-label="Dismiss attachment error">${icon('close', 11)}</button></div>`] : []).slice(-3).join('');
+    $('.attachments-error-list').innerHTML = state.errors.flatMap((error, index) => error.key === key() ? [`<div><p><strong>${escape(error.name)}</strong>${escape(error.message)}</p><button type="button" data-attachment-action="dismiss-error" data-index="${index}" title="Dismiss attachment error" aria-label="Dismiss attachment error">${iconMarkup('close', 11, '<span aria-hidden="true">×</span>')}</button></div>`] : []).slice(-3).join('');
     mount.classList.toggle('has-attachments', ids().length > 0);
   }
   async function refresh() {
@@ -96,7 +99,7 @@ export function initAttachmentsUI({ mount, api, getDraftKey, getIds = () => [], 
       if (pickFiles) { try { const result = await pickFiles(); if (!editable() || origin.key !== key() || !valid(origin)) return; const paths = Array.isArray(result) ? result : result?.filePaths || (result?.path ? [result.path] : []); if (paths.length) await addPaths(paths); } catch (cause) { if (editable() && origin.key === key() && valid(origin)) { report('Choose files', cause.message); toast(cause.message, true); } } }
       else { state.inputOrigin = origin; $('.attachments-file-input').click(); }
     }
-    if (action === 'remove') { await setIds(ids().filter(id => id !== button.dataset.id), key()); renderList(); }
+    if (action === 'remove') { const draftKey = key(), removeId = button.dataset.id; await setIds(ids(draftKey).filter(id => id !== removeId), draftKey); renderList(); }
     if (action === 'dismiss-error') { state.errors.splice(Number(button.dataset.index), 1); renderStatus(); }
   }
   const change = event => { if (event.target === $('.attachments-file-input')) { if (editable() && (!state.inputOrigin || state.inputOrigin.key === key() && valid(state.inputOrigin))) addFiles(event.target.files); state.inputOrigin = undefined; event.target.value = ''; } };

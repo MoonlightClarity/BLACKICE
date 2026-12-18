@@ -191,3 +191,115 @@ test('arbitrary binary drops preserve exact bytes and original names while readi
   assert.match(chips, /class="attachment-processing-note" role="note"/); assert.match(chips, /Direct reading is unavailable for this format/); assert.match(chips, /&lt;broken PDF&gt;/); assert.doesNotMatch(chips, /<broken PDF>/); assert.equal(f.ui.isPending(), false);
   f.ui.destroy();
 });
+
+test('attachment chips and error banners render a visible close glyph when icon() returns empty, and clicking remove unattaches files', async () => {
+  const saved = [metadata('file-one', 'alpha.png'), metadata('file-two', 'beta.png')];
+  const f = fixture({ saved, initial: ['file-one', 'file-two'] });
+  await settle();
+  const chips = f.element('.attachments-file-list').innerHTML;
+  assert.match(chips, /data-attachment-action="remove" data-id="file-one" title="Remove alpha\.png"[^>]*><span aria-hidden="true">×<\/span><\/button>/);
+  assert.match(chips, /data-attachment-action="remove" data-id="file-two" title="Remove beta\.png"[^>]*><span aria-hidden="true">×<\/span><\/button>/);
+  assert.equal(f.element('.attachments-count').textContent, '2 / 10');
+
+  const removeOne = f.element('remove-one');
+  removeOne.dataset = { attachmentAction: 'remove', id: 'file-one' };
+  await f.mount.dispatch('click', { target: removeOne });
+  assert.deepEqual(f.drafts.a, ['file-two']);
+  assert.equal(f.element('.attachments-count').textContent, '1 / 10');
+  assert.doesNotMatch(f.element('.attachments-file-list').innerHTML, /alpha\.png/);
+  assert.match(f.element('.attachments-file-list').innerHTML, /beta\.png/);
+
+  f.lock(true);
+  const removeTwo = f.element('remove-two');
+  removeTwo.dataset = { attachmentAction: 'remove', id: 'file-two' };
+  await f.mount.dispatch('click', { target: removeTwo });
+  assert.deepEqual(f.drafts.a, ['file-two'], 'locked composer ignores remove clicks');
+
+  f.lock(false);
+  await f.mount.dispatch('click', { target: removeTwo });
+  assert.deepEqual(f.drafts.a, []);
+  assert.equal(f.element('.attachments-count').textContent, '');
+  assert.equal(f.element('.attachments-file-list').innerHTML, '');
+  assert.equal(f.mount.classList.contains('has-attachments'), false);
+
+  await f.ui.addFiles([{ ...file('too-big.bin'), size: 10 * 1024 * 1024 + 1 }]);
+  assert.match(f.element('.attachments-error-list').innerHTML, /data-attachment-action="dismiss-error" data-index="0" title="Dismiss attachment error"[^>]*><span aria-hidden="true">×<\/span><\/button>/);
+  f.ui.destroy();
+});
+
+test('remove preserves custom close icons when provided and targets the originating draft across async setIds', async () => {
+  let releaseSave;
+  const saved = [metadata('file-a', 'first.png')];
+  const drafts = { a: ['file-a'], b: ['file-b'] };
+  let current = 'a';
+  const elements = new Map();
+  const element = selector => {
+    if (elements.has(selector)) return elements.get(selector);
+    const listeners = new Map(), classes = new Set(), node = {
+      innerHTML: '', textContent: '', disabled: false, readOnly: false, value: '', dataset: {}, tagName: 'DIV',
+      classList: { add: v => classes.add(v), remove: v => classes.delete(v), toggle: (v, f) => f ? classes.add(v) : classes.delete(v), contains: v => classes.has(v) },
+      querySelector: element, querySelectorAll: () => [],
+      closest(q) { return q === 'form' ? element('form') : q === '[data-attachment-action]' && this.dataset.attachmentAction ? this : null; },
+      addEventListener(t, l) { const arr = listeners.get(t) || []; arr.push(l); listeners.set(t, arr); },
+      removeEventListener(t, l) { listeners.set(t, (listeners.get(t) || []).filter(v => v !== l)); },
+      dispatch(t, e = {}) { return Promise.all((listeners.get(t) || []).map(l => l(e))); },
+    };
+    elements.set(selector, node); return node;
+  };
+  const mount = element('mount');
+  const ui = initAttachmentsUI({
+    mount, getDraftKey: () => current, getIds: key => drafts[key],
+    setIds: (ids, key) => new Promise(resolve => { releaseSave = () => { drafts[key] = [...ids]; resolve(); }; }),
+    escape: escaped, icon: name => name === 'close' ? '<svg data-icon="close"></svg>' : '',
+    api: async () => saved,
+  });
+  await settle();
+  assert.match(element('.attachments-file-list').innerHTML, /<svg data-icon="close"><\/svg><\/button>/);
+  const removeBtn = element('remove-a');
+  removeBtn.dataset = { attachmentAction: 'remove', id: 'file-a' };
+  const removing = mount.dispatch('click', { target: removeBtn });
+  current = 'b';
+  releaseSave();
+  await removing;
+  assert.deepEqual(drafts.a, []);
+  assert.deepEqual(drafts.b, ['file-b']);
+  ui.destroy();
+});
+
+test('optional accept and labels customize the attachment strip without affecting defaults', async () => {
+  const elements = new Map();
+  const element = selector => {
+    if (elements.has(selector)) return elements.get(selector);
+    const listeners = new Map(), classes = new Set(), node = {
+      innerHTML: '', textContent: '', disabled: false, readOnly: false, value: '', dataset: {}, tagName: 'DIV',
+      classList: { add: v => classes.add(v), remove: v => classes.delete(v), toggle: (v, f) => f ? classes.add(v) : classes.delete(v), contains: v => classes.has(v) },
+      querySelector: element, querySelectorAll: () => [],
+      closest() { return null; },
+      addEventListener(t, l) { const arr = listeners.get(t) || []; arr.push(l); listeners.set(t, arr); },
+      removeEventListener(t, l) { listeners.set(t, (listeners.get(t) || []).filter(v => v !== l)); },
+    };
+    elements.set(selector, node); return node;
+  };
+  const mount = element('mount');
+  const ui = initAttachmentsUI({
+    mount, api: async () => [], escape: escaped, icon: () => '',
+    accept: 'image/*',
+    labels: {
+      button: 'Attach reference images',
+      buttonTitle: 'Attach reference images',
+      formatNote: 'Drop or paste reference images',
+      inputLabel: 'Choose reference images',
+      listLabel: 'Reference images attached to this drawing',
+      dropTitle: 'Drop reference images here',
+      dropNote: 'PNG, JPG, WebP, SVG · 10 MiB per file',
+    },
+  });
+  await settle();
+  assert.match(mount.innerHTML, /accept="image\/\*"/);
+  assert.match(mount.innerHTML, /Attach reference images/);
+  assert.match(mount.innerHTML, /Drop or paste reference images/);
+  assert.match(mount.innerHTML, /aria-label="Choose reference images"/);
+  assert.match(mount.innerHTML, /aria-label="Reference images attached to this drawing"/);
+  assert.match(mount.innerHTML, /Drop reference images here/);
+  ui.destroy();
+});
