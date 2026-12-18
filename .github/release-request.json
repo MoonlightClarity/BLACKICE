@@ -1,16 +1,16 @@
 {
-  "format": 1,
-  "version": "2.51.0",
-  "publish": true,
-  "appFingerprint": "e33cda2a37f9254f1613742933442f6f2c40315f818b1fbe3fe4917fac6064ba",
-  "sourceTestReceipt": "verification/windows-2.51.0.json",
-  "lineageReview": {
-    "format": 1,
-    "acknowledged": true,
-    "reviewedVersion": "2.51.0",
-    "reviewedAppFingerprint": "e33cda2a37f9254f1613742933442f6f2c40315f818b1fbe3fe4917fac6064ba",
-    "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
-    "reviewedOutcome": "included",
-    "note": "The lineage inspector reports that the candidate includes the independently accepted development tip 15d9927a. No separate canonical development checkout was compared, so the accepted remote branch is the baseline. 2.51.0 adds a Draw tab, renders SVG drawings up to 8 MB, lets the model edit a drawing in parts, revises a drawing with its conversation model, and removes the empty frames around drawings in chat."
-  }
+    "format":  1,
+    "version":  "2.52.0",
+    "publish":  true,
+    "appFingerprint":  "379831381071212dcc14d264d4ae931ac551ff363ed96d9829b4c9ddf729aaab",
+    "sourceTestReceipt":  "verification/windows-2.52.0.json",
+    "lineageReview":  {
+                          "format":  1,
+                          "acknowledged":  true,
+                          "reviewedVersion":  "2.52.0",
+                          "reviewedAppFingerprint":  "379831381071212dcc14d264d4ae931ac551ff363ed96d9829b4c9ddf729aaab",
+                          "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
+                          "reviewedOutcome":  "included",
+                          "note":  "The lineage inspector reports that the candidate includes the independently accepted development tip 15d9927a. 2.52.0 adds the 3-state Off / Crude / RAE Adversarial audit toggle in Chat (running on every answer when enabled with expectation-independent raw-source extraction), prompt caching for Anthropic/OpenRouter/OpenAI, Chat sidebar and Analysis UI polish, upgraded Draw templates, and Goal Mode / Remote GPU fixes."
+                      }
 }
