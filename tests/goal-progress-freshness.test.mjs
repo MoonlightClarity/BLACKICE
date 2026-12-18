@@ -86,7 +86,7 @@ for(const location of ['same-turn','successor-before-new-report'])test('later to
       assert.doesNotMatch(goal.lastReason,/next-action proposal repeated/);
       assert.match(options.prompt,/Later tool results followed the saved next-action proposal/);
       assert.match(options.prompt,/not proof that no useful work or completed outcome exists/);
-      assert.match(options.developerInstructions,/progress record is a nonterminal checkpoint/i);
+      assert.match(options.developerInstructions,/progress is nonterminal/i);
       const recovery=env.goals.recoveryContext(env.engine.runs.get(goal.currentRunId));
       assert.equal(recovery.checkpoints.at(-1).laterToolActivity.count,2);
       assert.equal(recovery.checkpoints.at(-1).authority,'none');
@@ -137,8 +137,8 @@ test('a maximum legal Goal objective reaches its successor intact with separatel
     const {goal}=await goalRead(options);
     assert.equal(goal.objective,objective);
     assert(options.developerInstructions.includes(objective));
-    assert.match(options.developerInstructions,/progress record is a nonterminal checkpoint/i);
-    assert.match(options.developerInstructions,/reconcile its receipt before retrying/);
+    assert.match(options.developerInstructions,/progress is nonterminal/i);
+    assert.match(options.developerInstructions,/Reconcile uncertain external receipts before retrying/);
     if(index===1){
       const reported=await tool(options,'relay_goal',{action:'progress',summary:'An earlier result was recorded.',
         evidence:'The independent receipt remains available.',nextAction:'Check the requested result.'});

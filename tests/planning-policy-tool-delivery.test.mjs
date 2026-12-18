@@ -66,7 +66,7 @@ test(type+': '+scenario+' retired module policy absent from '+name+' '+action+' 
    assert.deepEqual(type==='anthropic'?actual.input_schema:actual.parameters,tool.inputSchema);
    assert.doesNotMatch(actual.description,/activeTaskPolicy/);
   }
-  const instructions=type==='openai'?body.instructions:type==='anthropic'?body.system:body.messages.find(message=>message.role==='system')?.content;
+  const instructions=type==='openai'?body.instructions:type==='anthropic'?(Array.isArray(body.system)?body.system.map(b=>b.text).join(''):body.system):body.messages.find(message=>message.role==='system')?.content;
   assert.equal(instructions,developerInstructions);
   assert.doesNotMatch(instructions,/IMMEDIATE EFFORT CALIBRATION|MINIMUM-SCOPE BLOCKING|BLACKICE PLANNING MODULES/);
  }

@@ -41,7 +41,7 @@ for (const type of ['openai', 'anthropic', 'compatible']) test(type + ': tool-lo
   const instructions = composeAgentDeveloperInstructions({ core: 'BLACKICE fixture identity\n', worker: '\nAssigned scope: read-only synthetic task.' }).instructions;
   const first = await runtime.runAgent({ cwd: directory, model: 'skill::fixture-model', prompt: 'No external operations.', developerInstructions: instructions, dynamicTools:[CONTROL_TOOL], onToolCall:async()=>{throw Error("No synthetic tool call expected");} });
   await runtime.runAgent({ cwd: directory, model: 'skill::fixture-model', threadId: first.threadId, prompt: 'Continue this synthetic task.', developerInstructions: instructions, dynamicTools:[CONTROL_TOOL], onToolCall:async()=>{throw Error('No synthetic tool call expected');} });
-  const wireInstructions = body => type === 'openai' ? body.instructions : type === 'anthropic' ? body.system : body.messages.find(item => item.role === 'system')?.content;
+  const wireInstructions = body => type === 'openai' ? body.instructions : type === 'anthropic' ? (Array.isArray(body.system)?body.system.map(b=>b.text).join(''):body.system) : body.messages.find(item => item.role === 'system')?.content;
   assert.equal(requests.length, 2);
   for (const body of requests) {
     const delivered = wireInstructions(body);

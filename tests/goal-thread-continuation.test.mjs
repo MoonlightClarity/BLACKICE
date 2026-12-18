@@ -884,8 +884,8 @@ test('automatic Goal continuations retain the whole ready group and select batch
   if(attached)assert.match(decision.prompt,/group the already determined operations in relay_batch/);
   else assert.doesNotMatch(decision.prompt,/group the already determined operations in relay_batch/);
   const guidance=f.goals.instructions(f.run);
-  assert.match(guidance,/finite set the owner asks you to process completely/);
-  assert.match(guidance,/For open-ended discovery, retain useful candidates without inventing exhaustive coverage/);
+  assert.match(guidance,/finite owner list, mark each target required:true and finish the ready group before advancing/);
+  assert.match(guidance,/do not invent minimum counts, required categories or sources, or a requirement to exhaust every imaginable option/);
  }
 });
 

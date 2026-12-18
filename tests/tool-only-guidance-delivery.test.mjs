@@ -45,7 +45,7 @@ for (const type of ['openai', 'anthropic', 'compatible']) test(type + ': browser
   const instructions = composeAgentDeveloperInstructions({ core: 'BLACKICE fixture identity\n', capabilities: capabilityGuidance([{name:'relay_skills'},{name:'relay_browser'}],{planningMode:'off'}), worker: '\nAssigned scope: read-only synthetic task.' }).instructions;
   const first = await runtime.runAgent({ cwd: directory, model: 'skill::fixture-model', prompt: 'No external operations.', developerInstructions: instructions, dynamicTools:[BROWSER_TOOL], onInstructionAuditPrepared:capture });
   await runtime.runAgent({ cwd: directory, model: 'skill::fixture-model', threadId: first.threadId, prompt: 'Continue this synthetic task.', developerInstructions: instructions, dynamicTools:[BROWSER_TOOL], onInstructionAuditPrepared:capture });
-  const wireInstructions = body => type === 'openai' ? body.instructions : type === 'anthropic' ? body.system : body.messages.find(item => item.role === 'system')?.content;
+  const wireInstructions = body => type === 'openai' ? body.instructions : type === 'anthropic' ? (Array.isArray(body.system)?body.system.map(b=>b.text).join(''):body.system) : body.messages.find(item => item.role === 'system')?.content;
   assert.equal(requests.length, 2);
   assert.equal(audits.length,requests.length);
   for (const [index,body] of requests.entries()) {

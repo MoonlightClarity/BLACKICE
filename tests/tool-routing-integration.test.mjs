@@ -106,7 +106,7 @@ for(const type of ['openai','anthropic','compatible'])test(`${type}: the engine 
   assert.equal(initial.source, 'initial-default');
   assert.ok(initial.content);
   const first=engine.startRun({workflow:graph('routing::routing-model'),input:'FIRST_ROUTING_USER_MESSAGE'}),one=await settled(first.id);assert.equal(one.status,'completed',one.error);
-  const instructions=body=>type==='openai'?body.instructions:type==='anthropic'?body.system:body.messages.find(message=>message.role==='system')?.content;
+  const instructions=body=>type==='openai'?body.instructions:type==='anthropic'?(Array.isArray(body.system)?body.system.map(b=>b.text).join(''):body.system):body.messages.find(message=>message.role==='system')?.content;
   const messages=body=>type==='openai'?body.input:body.messages.filter(message=>message.role!=='system');
   const toolNames=body=>(body.tools||[]).map(tool=>type==='compatible'?tool.function.name:tool.name);
   const firstInstructions=instructions(requests[0].body);assert.equal(typeof firstInstructions,'string');assert.match(firstInstructions,/BLACKICE TOOL ROUTING/);assert.doesNotMatch(firstInstructions,/GENERAL ANALYTICAL METHOD/);

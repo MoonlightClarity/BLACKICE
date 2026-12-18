@@ -1198,7 +1198,7 @@ for (const type of ['openai', 'anthropic', 'compatible']) test(`${type}: BLACKIC
   const first = await runtime.runAgent({ cwd, model: 'identity::fixture-model', prompt: 'Use the fixture.', developerInstructions: firstPolicy, dynamicTools: [tool] });
   const secondPolicy = instruction('PLANNING MODE: off. Automatic planning is disabled.');
   await runtime.runAgent({ cwd, model: 'identity::fixture-model', threadId: first.threadId, prompt: 'Continue the fixture.', developerInstructions: secondPolicy, dynamicTools: [tool] });
-  const wireInstructions = body => type === 'openai' ? body.instructions : type === 'anthropic' ? body.system : body.messages.find(message => message.role === 'system')?.content;
+  const wireInstructions = body => type === 'openai' ? body.instructions : type === 'anthropic' ? (Array.isArray(body.system)?body.system.map(b=>b.text).join(''):body.system) : body.messages.find(message => message.role === 'system')?.content;
   assert.equal(requests.length, 2);
   assert.equal(wireInstructions(requests[0].body), firstPolicy);
   assert.equal(wireInstructions(requests[1].body), secondPolicy);
