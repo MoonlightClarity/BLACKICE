@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.53.1 - Markdown italics rendering and compact Chat context bar & composer
+
+- **Markdown italics & bold-italic**: added support for `*italic*`, `***bold italic***`, and word-boundary `_italic_` rendering while leaving `snake_case_word` identifiers literal.
+- **Compact Chat context bar & composer**: widened the Chat context controls row to `960px` with inline context result display on the meter row, and compacted composer padding, minimum height, and option gaps.
+
 ## BLACKICE 2.53.0 - Draw reference image uploads, inline chat visuals, attachment unattach fix, and Draw MCP access
 
 - **Draw tab reference image uploads**: attach, drag-and-drop, or paste reference images directly in the Draw composer; reference images are forwarded to the model and cleared on send (or preserved on failure).

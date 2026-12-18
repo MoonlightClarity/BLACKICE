@@ -1,16 +1,16 @@
 {
     "format":  1,
-    "version":  "2.53.0",
+    "version":  "2.53.1",
     "publish":  true,
-    "appFingerprint":  "af6ebce0998fcc32a678b3363137d87aa499c15f81dd807ec314bdfaeaebf8f6",
-    "sourceTestReceipt":  "verification/windows-2.53.0.json",
+    "appFingerprint":  "bdda495993160d3635002e1f9cd2ef3b14b6743b7712ba356c3f8d78df5572fc",
+    "sourceTestReceipt":  "verification/windows-2.53.1.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
-                          "reviewedVersion":  "2.53.0",
-                          "reviewedAppFingerprint":  "af6ebce0998fcc32a678b3363137d87aa499c15f81dd807ec314bdfaeaebf8f6",
+                          "reviewedVersion":  "2.53.1",
+                          "reviewedAppFingerprint":  "bdda495993160d3635002e1f9cd2ef3b14b6743b7712ba356c3f8d78df5572fc",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "The lineage inspector reports that the candidate includes the independently accepted development tip 15d9927a. 2.53.0 adds Draw tab reference image uploads, inline SVG visuals in Chat, attachment unattach fixes, Draw tab MCP discoverability and unfiltered listing, follow-up session handoff fixes, mandatory [Internal]/[Public] RAE tags, and refreshed README documentation."
+                          "note":  "The lineage inspector reports that the candidate includes the independently accepted development tip 15d9927a. 2.53.1 adds Markdown italics and bold-italic rendering (*italic*, ***bold italic***, word-boundary _italic_ while keeping snake_case_word literal) and compacts the Chat context bar and composer."
                       }
 }
