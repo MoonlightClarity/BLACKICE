@@ -39,6 +39,9 @@ test('describe hands the model the drawing method, and Draw templates keep their
   const titles = store.list().map(item => item.title);
   for (const title of ['Draw: Person or character', 'Draw: Product shot', 'Draw: Poster, flyer or social post', 'Draw: Comic or storyboard', 'Revise: Change one part', 'Revise: Restyle']) assert.ok(titles.includes(title), title);
   const change = store.render({id: 'builtin_revise_part', values: {task: 'the red umbrella'}}).text;
+  const vague = /\b(dramatic|epic|cozy|cosy|moody|serene|whimsical|beautiful|elegant|stunning|friendly|clever|believable|flattering)\b/i;
+  for (const item of store.list().filter(entry => /^(Draw|Revise):/.test(entry.title))) for (const field of item.fields) for (const option of field.options || []) assert.doesNotMatch(option.label + ' ' + option.text, vague, item.title + ' / ' + option.label);
+  assert.match(store.render({id: 'builtin_draw_illustration', values: {task: 'a fox'}}).text, /## Check\n\nPreview the drawing and confirm/);
   assert.match(change, /## Change\n\nthe red umbrella/); assert.match(change, /Keep everything not named above unchanged/);
   const draw = await fs.readFile(new URL('../public/next/workspaces/draw.mjs', import.meta.url), 'utf8');
   assert.match(draw, /record \? 'Revise:' : 'Draw:'/); assert.match(draw, /try \{ wish = compose\(\); \}/);

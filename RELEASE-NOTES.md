@@ -5,7 +5,7 @@ This file lists Windows releases. Published installers and release evidence are 
 ## BLACKICE 2.54.0 - Draw prompt templates rebuilt around what people ask image models for
 
 - **Draw templates by use**: the Draw tab's templates now follow what people most often ask image models for, based on public prompt logs (DiffusionDB, Midjourney, Civitai) and Google's 2026 study of 2.1 million Nano Banana conversations: Person or character, Scene or illustration, Sticker/emoji/cartoon, Product shot, Poster/flyer/social post, Logo or icon, Room/building/space, Diagram or infographic, Comic or storyboard, Pattern/wallpaper/colouring page, Game or interface asset, UI mockup, and From a reference image.
-- **Richer choices**: shared fields for style and medium, framing and camera, lighting, mood, colour, format and size, detail and background, plus exact text to render letter for letter and a Leave out field.
+- **Concrete, checkable wording**: every choice describes what is visible in the picture (positions, sizes, counts, colour and lightness ranges, light direction, edges) instead of idea words such as "dramatic" or "cozy", and each template ends with a check that the preview shows every instruction. Shared fields cover style and medium, framing and camera, lighting, tone and atmosphere, colour, format and size, detail and background, plus exact text to render letter for letter and a Leave out field.
 - **Revise templates**: with a drawing open, pick Change one part, Restyle, Reframe or resize, or More detail or polish; each keeps everything you did not name unchanged.
 
 ## BLACKICE 2.53.1 - Markdown italics rendering and compact Chat context bar & composer
