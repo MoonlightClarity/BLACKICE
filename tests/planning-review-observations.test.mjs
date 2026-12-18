@@ -48,12 +48,14 @@ test('chronological bounded selection keeps complete JSON and makes omissions ex
 });
 
 test('conversation curation durably retains only bounded linked guest receipts and revalidates them after restart and recent-run eviction',async t=>{
-  const directory=await mkdtemp(path.join(tmpdir(),'guest-observation-archive-'));t.after(()=>rm(directory,{recursive:true,force:true}));
+  const directory=await mkdtemp(path.join(tmpdir(),'guest-observation-archive-'));
+  let restarted=null;
+  t.after(async ()=>{if(restarted)await restarted.close();await rm(directory,{recursive:true,force:true,maxRetries:5,retryDelay:50});});
   const run=observationRun(),events=structuredClone(run.events),before=planningReviewObservationSources({run,planRef:ref});let live=true;
   const engine=Object.assign(new EventEmitter(),{listRuns:()=>live?[structuredClone(run)]:[],getRun:()=>{if(!live)throw Error('Evicted');return structuredClone(run);},rememberClientRequest:()=>{}});
   const archive=await new ConversationArchive({dataDir:directory,engine}).init();await archive.chain;live=false;await archive.close();
   const persisted=JSON.parse(await readFile(path.join(directory,'conversations',run.id+'.json'),'utf8'));assert.deepEqual(persisted.events,[]);assert.equal(persisted.planningGuestObservationEvents.events.length,4);assert.deepEqual(run.events,events);
-  const restarted=await new ConversationArchive({dataDir:directory,engine}).init();t.after(()=>restarted.close());
+  restarted=await new ConversationArchive({dataDir:directory,engine}).init();
   const after=planningReviewObservationSources({run:await restarted.get(run.id),planRef:ref});assert.deepEqual(after,before,'No claimed baseline or synthetic receipts may replace the original linked observations.');
   const changed=structuredClone(persisted);changed.planningGuestObservationEvents.events[1].data.item.arguments.script+=' changed';assert.throws(()=>planningReviewObservationSources({run:changed,planRef:ref}),{code:'PLANNING_OBSERVATION_BINDING'});
 });
@@ -84,14 +86,16 @@ test('retention omissions and conflicting terminal tombstones survive recapture 
 });
 
 test('archive settlement capture, sparse live readback, bootstrap and restart preserve original witnesses after the event ring rolls',async t=>{
-  const directory=await mkdtemp(path.join(tmpdir(),'guest-observation-rollover-'));t.after(()=>rm(directory,{recursive:true,force:true}));
+  const directory=await mkdtemp(path.join(tmpdir(),'guest-observation-rollover-'));
+  let archive=null;
+  t.after(async ()=>{if(archive)await archive.close();await rm(directory,{recursive:true,force:true,maxRetries:5,retryDelay:50});});
   const run=observationRun(),complete=structuredClone(run),before=planningReviewObservationSources({run,planRef:ref});run.events=[];let live=true;
   const engine=Object.assign(new EventEmitter(),{listRuns:()=>live?[structuredClone(run)]:[],getRun:()=>{if(!live)throw Error('Evicted');return structuredClone(run);},rememberClientRequest:()=>{}});
-  let archive=await new ConversationArchive({dataDir:directory,engine}).init();
+  archive=await new ConversationArchive({dataDir:directory,engine}).init();
   for(const event of complete.events){run.events.push(event);engine.emit('event',{...event,type:'agent.event'});}
   await archive.chain;const liveRead=await archive.get(run.id);assert.deepEqual(planningReviewObservationSources({run:liveRead,planRef:ref}),before);await archive.capture(liveRead);assert.deepEqual(planningReviewObservationSources({run:await archive.get(run.id),planRef:ref}),before,'Presentation timeline annotations must neither conflict with nor replace original receipt identities.');
   run.events=Array.from({length:2500},(_,index)=>({runId:run.id,nodeId:'agent',at:'2026-11-02T08:03:00Z',data:{type:'delta',text:String(index)}}));
   await archive.capture(run);assert.deepEqual(planningReviewObservationSources({run:await archive.get(run.id),planRef:ref}),before);
   await archive.close();archive=await new ConversationArchive({dataDir:directory,engine}).init();assert.deepEqual(planningReviewObservationSources({run:await archive.get(run.id),planRef:ref}),before,'Bootstrap cannot replace the archive with the sparser canonical event ring.');
-  await archive.close();live=false;archive=await new ConversationArchive({dataDir:directory,engine}).init();t.after(()=>archive.close());assert.deepEqual(planningReviewObservationSources({run:await archive.get(run.id),planRef:ref}),before);
+  await archive.close();live=false;archive=await new ConversationArchive({dataDir:directory,engine}).init();assert.deepEqual(planningReviewObservationSources({run:await archive.get(run.id),planRef:ref}),before);
 });
