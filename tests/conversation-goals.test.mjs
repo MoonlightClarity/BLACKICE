@@ -269,8 +269,8 @@ for(const isolatedHistory of [false,true])for(const remote of [false,true])test(
         assert.ok(delivered.remainingMs>=current.remainingMs);
         assert.ok(delivered.remainingMs<=Date.parse(delivered.deadlineAt)-Date.parse(delivered.nowUtc));
       }
-      assert.match(contract,/Use the user’s hard constraints and current evidence/);
-      assert.match(contract,/Respect user cancellation and the host deadline/);
+      assert.match(contract,/Use hard constraints and current evidence/);
+      assert.match(contract,/UNATTENDED GOAL MODE:/);
       assert.doesNotMatch(contract,/remote-only filters|routine card rejection|years-of-experience|citizenship/,'Task-specific rules belong to the actual user/skill context, not the Goal runtime');
       if(n===2){
         assert.equal(goals.skillObjectiveForDispatch(run),objective);
