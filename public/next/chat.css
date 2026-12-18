@@ -105,7 +105,7 @@
 @media(max-width:650px){.next-chat-outline-line{gap:5px}.next-chat-outline-state{white-space:normal}.next-chat-audit-node time{display:none}}
 @media(prefers-reduced-motion:reduce){.next-chat-details>summary::before,.next-chat-outline-node>summary::before,.next-chat-outline-history>summary::before,.next-chat-audit-node>summary::before{transition:none}}
 .next-context-controls{border:1px solid var(--line,#343b48);border-radius:10px;padding:8px 12px;margin:0 0 10px;min-width:0;box-sizing:border-box}
-.next-chat-composer-area>.next-context-controls{max-width:840px;margin:0 auto 10px}
+.next-chat-composer-area>.next-context-controls{max-width:960px;margin:0 auto 6px}
 .next-context-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .next-context-heading>button:first-child{font-weight:600;text-align:left}
 .next-context-heading>span{flex:1;min-width:140px}
@@ -129,7 +129,8 @@
 .next-context-controls[data-scope="chat"] .next-context-heading>button:first-child{flex:none;min-height:24px;padding:2px 6px;border:0;border-radius:4px;background:transparent;box-shadow:none;color:var(--muted,#a4b5c5);font-size:11px;font-weight:400;line-height:1.4}
 .next-context-controls[data-scope="chat"] .next-context-heading>button:first-child:is(:hover,[aria-expanded="true"]){background:rgba(143,159,178,.1);box-shadow:none;color:var(--text,#e1e7ee);transform:none}
 .next-context-controls[data-scope="chat"] .next-context-heading>button:first-child:focus-visible{outline:2px solid var(--accent,#8bbbd9);outline-offset:2px}
-.next-context-controls[data-scope="chat"][data-expanded="false"]>.next-context-result{flex-basis:100%}
+.next-context-controls[data-scope="chat"][data-expanded="false"]>.next-context-result{flex:0 1 auto;margin-left:auto}
+.next-context-controls[data-scope="chat"][data-expanded="false"]>.next-context-result:has(.next-context-feedback:not(:empty)){flex-basis:100%;margin-left:0}
 .next-context-meter{display:flex;align-items:center;flex-wrap:wrap;gap:3px 9px;min-width:0;padding:0 2px;font-size:11px;line-height:1.4;color:var(--muted,#a4b5c5);font-variant-numeric:tabular-nums}
 .next-context-meter meter{width:40px;height:8px;flex:none;accent-color:var(--accent,#8bbbd9)}
 .next-context-meter>span:nth-child(3)::before{content:"";display:inline-block;width:3px;height:3px;margin:0 7px 2px 0;border-radius:50%;background:currentColor}

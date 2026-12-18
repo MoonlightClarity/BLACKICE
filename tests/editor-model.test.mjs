@@ -120,3 +120,17 @@ test('diagnostic tables render through chat markdown with escaped cell content',
   assert.match(result, /<td>A\|B<\/td><td>&lt;check&gt;<\/td>/);
   assert.doesNotMatch(renderMarkdown('| A | B |\n|invalid|---|'), /<table>/);
 });
+
+test('inline italics and bold-italics render cleanly without mangling math, code, or escaping', () => {
+  const output = renderMarkdown('Check *Asynchronous* and (*bivalent*) and _underscore italics_ and ***both*** and **bold *nested* text**.\nKeep 2 * 3 * 4 literal, snake_case_word literal, `*code*` literal, and *<script>bad</script>* inert.');
+  assert.ok(output.includes('<em>Asynchronous</em>'));
+  assert.ok(output.includes('(<em>bivalent</em>)'));
+  assert.ok(output.includes('<em>underscore italics</em>'));
+  assert.ok(output.includes('<strong><em>both</em></strong>'));
+  assert.ok(output.includes('<strong>bold <em>nested</em> text</strong>'));
+  assert.ok(output.includes('2 * 3 * 4'));
+  assert.ok(output.includes('snake_case_word'));
+  assert.ok(output.includes('<code>*code*</code>'));
+  assert.ok(output.includes('<em>&lt;script&gt;bad&lt;/script&gt;</em>'));
+  assert.ok(!output.includes('<script>'));
+});

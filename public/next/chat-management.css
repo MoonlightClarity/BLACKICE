@@ -99,9 +99,9 @@
 .next-chat .next-conversation-list{padding:5px 7px 12px}
 .next-chat .next-conversation-title{font-weight:500}
 .next-chat .next-chat-compose{max-width:960px;border-radius:14px;background:linear-gradient(165deg,#252c34,#171c23);box-shadow:0 8px 26px rgba(0,0,0,.2)}
-.next-chat .next-chat-composer-area{padding:10px 20px 9px;background:linear-gradient(0deg,rgba(15,19,25,.96),rgba(15,19,25,.88));border-top:1px solid rgba(160,177,196,.12)}
-.next-chat .next-chat-input{min-height:52px;padding:12px 14px 5px}
-.next-chat .next-chat-options{padding:7px 12px 10px;gap:9px}
+.next-chat .next-chat-composer-area{padding:8px 20px 7px;background:linear-gradient(0deg,rgba(15,19,25,.96),rgba(15,19,25,.88));border-top:1px solid rgba(160,177,196,.12)}
+.next-chat .next-chat-input{min-height:44px;padding:10px 14px 4px}
+.next-chat .next-chat-options{padding:5px 12px 8px;gap:7px}
 .next-chat .next-chat-hint{margin:5px auto 0;max-width:960px;font-size:10px}
 .next-chat .next-chat-intro:has(h1){max-width:560px;min-height:min(340px,42vh);padding:24px 8px}
 .next-chat .next-chat-intro h1{font-size:clamp(21px,2.4vw,29px);line-height:1.2;letter-spacing:-.035em}

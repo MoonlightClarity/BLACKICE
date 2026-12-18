@@ -125,18 +125,50 @@ function linkToken(value, start) {
   }
   return null;
 }
+function emEnd(value, start) {
+  if (!value[start + 1] || value[start + 1] === '*' || /\s/.test(value[start + 1])) return -1;
+  for (let i = start + 1; i < value.length && value[i] !== '\n'; i++) {
+    if (value[i] === '`') {
+      const close = value.indexOf('`', i + 1);
+      if (close > i && !value.slice(i, close).includes('\n')) { i = close; continue; }
+    }
+    if (value[i] !== '*') continue;
+    if (value[i + 1] === '*') { while (value[i + 1] === '*') i++; continue; }
+    if (i > start + 1 && !/\s/.test(value[i - 1])) return i;
+  }
+  return -1;
+}
+function underscoreEmEnd(value, start) {
+  if (start > 0 && /[a-zA-Z0-9_]/.test(value[start - 1])) return -1;
+  if (!value[start + 1] || value[start + 1] === '_' || /\s/.test(value[start + 1])) return -1;
+  for (let i = start + 1; i < value.length && value[i] !== '\n'; i++) {
+    if (value[i] === '`') {
+      const close = value.indexOf('`', i + 1);
+      if (close > i && !value.slice(i, close).includes('\n')) { i = close; continue; }
+    }
+    if (value[i] !== '_') continue;
+    if (value[i + 1] === '_') { while (value[i + 1] === '_') i++; continue; }
+    if (i > start + 1 && !/\s/.test(value[i - 1]) && !(value[i + 1] && /[a-zA-Z0-9_]/.test(value[i + 1]))) return i;
+  }
+  return -1;
+}
 function inlineMarkdown(value, { links = true, depth = 0, resolveArtifact } = {}) {
   if (depth >= 8) return html(value);
   let out = '', cursor = 0;
   for (let index = 0; index < value.length; index++) {
     let token, kind, end;
     if (value[index] === '`' && (end = value.indexOf('`', index + 1)) > index + 1 && !value.slice(index, end).includes('\n')) { kind = 'code'; token = { end: end + 1 }; }
+    else if (value.startsWith('***', index) && (end = value.indexOf('***', index + 3)) > index + 3 && !value.slice(index, end).includes('\n')) { kind = 'strong-em'; token = { end: end + 3 }; }
     else if (value.startsWith('**', index) && (end = value.indexOf('**', index + 2)) > index + 2 && !value.slice(index, end).includes('\n')) { kind = 'strong'; token = { end: end + 2 }; }
+    else if (value[index] === '*' && (end = emEnd(value, index)) > index + 1) { kind = 'em'; token = { end: end + 1 }; }
+    else if (value[index] === '_' && (end = underscoreEmEnd(value, index)) > index + 1) { kind = 'em'; token = { end: end + 1 }; }
     else if (links && value[index] === '[') { kind = 'link'; token = linkToken(value, index); }
     if (!token) continue;
     out += html(value.slice(cursor, index)); const source = value.slice(index, token.end);
     if (kind === 'code') out += `<code>${html(source.slice(1, -1))}</code>`;
+    else if (kind === 'strong-em') out += `<strong><em>${inlineMarkdown(source.slice(3, -3), { links, depth: depth + 1, resolveArtifact })}</em></strong>`;
     else if (kind === 'strong') out += `<strong>${inlineMarkdown(source.slice(2, -2), { links, depth: depth + 1, resolveArtifact })}</strong>`;
+    else if (kind === 'em') out += `<em>${inlineMarkdown(source.slice(1, -1), { links, depth: depth + 1, resolveArtifact })}</em>`;
     else {
       const { label, href } = token; let safe = false;
       try { safe = ['http:', 'https:'].includes(new URL(href).protocol); } catch {}
