@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.52.1 - Visible internal reasoning in Adversarial Audit, and core observation hygiene
+
+- **Adversarial audit (Crude & RAE)**: shows the unfiltered `[Internal]` assessment and tagged checks visibly before `[Public]` in normal replies so the user gets the full thought process, while still yielding to explicit output/format limits when a prompt asks for a bare answer.
+- **Core execution defaults**: preserves contradicting direct observations over expectations and keeps planned, conditional, or hypothetical descriptions distinct from completed states across all chats.
 ## BLACKICE 2.52.0 - Adversarial audit toggle in Chat, prompt caching, and UI polish
 
 - **Adversarial audit (Chat)**: opt-in 3-state selector (**Off / Crude / RAE**) in Chat. When enabled, the audit runs on every answer, separating expectation-independent raw-source extraction and literal question checks from the public reply, with full `instructionAudit` tracking.
