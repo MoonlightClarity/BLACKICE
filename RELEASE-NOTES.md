@@ -8,6 +8,7 @@ This file lists Windows releases. Published installers and release evidence are 
 - **Inline SVG visuals in Chat**: drawings created during a conversation now render inline inside the originating chat turn instead of accumulating at the bottom of the chat below all subsequent messages.
 - **Attachment unattach fix**: attachment chips and error banners now always render a visible `×` remove/dismiss control (including in Chat, Draw, and Tasks), and removing the last file cleans up persisted draft state.
 - **Draw tab MCP discoverability & listing**: `blackice_visual` now explicitly advertises BLACKICE's Draw tab and supports unfiltered `action: "list"` without a `conversationId` to return all Draw tab drawings; `blackice_frontend` explicitly names all workspace tabs including Draw.
+- **Follow-up session handoff fix**: toggling the Analysis tool on/off, editing Runtime tool descriptions, or continuing an existing chat after a BLACKICE version update now cleanly hands off to a fresh provider session on the first follow-up instead of failing with `TASK_CONTRACT_FRESH_SESSION_REQUIRED`.
 - **Documentation & test runner**: refreshed `README.md` (removed outdated staging demo, added Draw, Analysis, and Adversarial Audit / RAE guidance including Claude model recommendations) and added a grouped/sharded test runner (`scripts/run-tests.mjs`).
 ## BLACKICE 2.52.1 - Visible internal reasoning in Adversarial Audit, and core observation hygiene
 
