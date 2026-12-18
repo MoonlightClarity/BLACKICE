@@ -1,16 +1,16 @@
 {
     "format":  1,
-    "version":  "2.52.1",
+    "version":  "2.53.0",
     "publish":  true,
-    "appFingerprint":  "dbb3821aad00811f424d09b9d1c4430240315918f8437ea6adf912880652bb71",
-    "sourceTestReceipt":  "verification/windows-2.52.1.json",
+    "appFingerprint":  "af6ebce0998fcc32a678b3363137d87aa499c15f81dd807ec314bdfaeaebf8f6",
+    "sourceTestReceipt":  "verification/windows-2.53.0.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
-                          "reviewedVersion":  "2.52.1",
-                          "reviewedAppFingerprint":  "dbb3821aad00811f424d09b9d1c4430240315918f8437ea6adf912880652bb71",
+                          "reviewedVersion":  "2.53.0",
+                          "reviewedAppFingerprint":  "af6ebce0998fcc32a678b3363137d87aa499c15f81dd807ec314bdfaeaebf8f6",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "The lineage inspector reports that the candidate includes the independently accepted development tip 15d9927a. 2.52.1 restores visible [Internal] / [Public] reasoning in Adversarial audit (Crude and RAE) while honoring explicit output limits, and adds minimal observation-hygiene defaults to core execution instructions."
+                          "note":  "The lineage inspector reports that the candidate includes the independently accepted development tip 15d9927a. 2.53.0 adds Draw tab reference image uploads, inline SVG visuals in Chat, attachment unattach fixes, Draw tab MCP discoverability and unfiltered listing, follow-up session handoff fixes, mandatory [Internal]/[Public] RAE tags, and refreshed README documentation."
                       }
 }
