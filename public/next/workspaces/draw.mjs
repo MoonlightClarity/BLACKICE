@@ -60,7 +60,8 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
   const stop = button('Stop', { onclick: () => void cancel() });
   const state = el('span', { className: 'next-draw-state', role: 'status' });
   // Templates supply the vocabulary: pick plain choices, read the wording they become.
-  let template = null; const answers = new Map();
+  // A new drawing offers the "Draw:" templates; an open drawing offers the "Revise:" ones.
+  let template = null, catalog = [], shownPrefix = null; const answers = new Map();
   const templateSelect = el('select', { className: 'next-field', ariaLabel: 'Prompt template' }, el('option', { value: '', textContent: 'No template' }));
   const guide = el('div', { className: 'next-draw-guide' });
   const preview = el('pre'), previewBox = el('details', { className: 'next-draw-preview' }, el('summary', { textContent: 'What will be sent' }), preview);
@@ -119,8 +120,16 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
 
   async function loadTemplates() {
     const result = await api('/api/prompts');
-    const mine = (result.templates || []).filter(item => item.title.startsWith('Draw:'));
-    templateSelect.replaceChildren(el('option', { value: '', textContent: 'No template' }), ...mine.map(item => el('option', { value: item.id, textContent: item.title.slice(5).trim() })));
+    catalog = (result.templates || []).filter(item => /^(Draw|Revise):/.test(item.title));
+    shownPrefix = null; fillTemplates();
+  }
+
+  function fillTemplates() {
+    const prefix = record ? 'Revise:' : 'Draw:';
+    if (prefix === shownPrefix) return;
+    shownPrefix = prefix;
+    if (template && !template.title.startsWith(prefix)) { template = null; answers.clear(); guide.replaceChildren(); compose(); }
+    templateSelect.replaceChildren(el('option', { value: '', textContent: 'No template' }), ...catalog.filter(item => item.title.startsWith(prefix)).map(item => el('option', { value: item.id, textContent: item.title.slice(prefix.length).trim() })));
     templateSelect.value = template?.id || '';
   }
 
@@ -150,11 +159,12 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
       const values = Object.fromEntries([...answers].filter(([key]) => keys.has(key)));
       text = renderPromptTemplate(template, { ...values, task: subject }).text;
     }
-    preview.textContent = text || 'Type the subject to see the message.';
+    preview.textContent = text || (record ? 'Type the change to see the message.' : 'Type the subject to see the message.');
     return text;
   }
 
   function render() {
+    fillTemplates();
     list.replaceChildren(...drawings.map(item => {
       const row = button('', { className: 'next-draw-entry', ariaCurrent: String(item.id === current), onclick: () => void open(item.id) });
       row.append(el('strong', { textContent: item.title }), el('small', { textContent: `${item.revision} revision${item.revision === 1 ? '' : 's'} · ${new Date(item.updatedAt).toLocaleString()}` }));
@@ -181,9 +191,8 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
     canvas.hidden = !source.hidden;
     input.placeholder = record ? 'What should change?' : 'What should it draw?';
     send.textContent = record ? 'Revise' : 'Draw';
-    templates.hidden = Boolean(record);
     previewBox.hidden = guide.hidden = !template;
-    if (template && !record) input.placeholder = 'Subject: what should it draw?';
+    if (template) input.placeholder = record ? 'Change: what should be different?' : 'Subject: what should it draw?';
     send.disabled = Boolean(work) || attachmentsPending;
     stop.hidden = !work?.runId;
     attachmentsUI?.refreshEditability();
@@ -233,7 +242,7 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
     const typed = input.value.trim();
     if (!typed || work || attachmentsPending) return;
     let wish = typed;
-    try { if (!record) wish = compose(); } catch (error) { state.textContent = error.message; return; }
+    try { wish = compose(); } catch (error) { state.textContent = error.message; return; }
     const currentDraft = draftKey(), attached = [...(attachmentIds.get(currentDraft) || [])];
     work = { conversationId: record?.conversationId || null, artifactId: record?.id || null, runId: null, wish: typed };
     state.textContent = 'Starting…'; render();
