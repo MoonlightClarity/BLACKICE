@@ -68,14 +68,14 @@ export function contextBudgetPreview(options={},info={}){
 }
 
 // The server's defaults (lib/context.mjs), shown so the summary point is never silent.
-export const DEFAULT_SUMMARY_TOKENS=160_000,UNKNOWN_CAPACITY_SUMMARY_TOKENS=96_000;
+export const DEFAULT_SUMMARY_TOKENS=512_000,UNKNOWN_CAPACITY_SUMMARY_TOKENS=96_000;
 const summaryPresets=[64_000,128_000,256_000,512_000];
 /** Choices for when older history is summarized. Blank keeps the default. */
 export function summaryPointChoices(inputBudget){
   const near=inputBudget?Math.floor(inputBudget*.8):null;
   const standard=near?Math.min(near,DEFAULT_SUMMARY_TOKENS):UNKNOWN_CAPACITY_SUMMARY_TOKENS;
   const choices=[{value:'',label:tokens(standard)+' tokens (default)'}];
-  for(const size of summaryPresets)if(!inputBudget||size<=inputBudget)choices.push({value:String(size),label:tokens(size)+' tokens'});
+  for(const size of summaryPresets)if((!inputBudget||size<=inputBudget)&&size!==standard)choices.push({value:String(size),label:tokens(size)+' tokens'});
   if(near&&near>standard&&!summaryPresets.includes(near))choices.push({value:String(near),label:tokens(near)+' tokens (near the model limit)'});
   // The ceiling is the model's own usable input; nothing below it is withheld.
   if(inputBudget&&inputBudget>(near||0)&&!summaryPresets.includes(inputBudget))choices.push({value:String(inputBudget),label:tokens(inputBudget)+' tokens (the model limit)'});

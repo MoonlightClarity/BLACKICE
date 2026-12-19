@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CodexRuntime } from '../lib/codex.mjs';
-import { normalizeContextOptions, contextSnapshot, estimateContextTokens, splitContext, summarySource, reportedWindowFromError, contextTextChunks, DEFAULT_MODEL_AUTO_COMPACT_MAX_TOKENS } from '../lib/context.mjs';
+import { normalizeContextOptions, contextSnapshot, estimateContextTokens, splitContext, summarySource, reportedWindowFromError, contextTextChunks, DEFAULT_COMPACT_AT_TOKENS } from '../lib/context.mjs';
 import { ProviderRuntime } from '../lib/providers.mjs';
 import { renderContextStatus, renderContextFields } from '../public/context-ui.mjs';
 
@@ -537,13 +537,15 @@ test('multi-chunk compaction fits tight windows with rolling checkpoint overhead
   assert.ok(recovered.context.compactionCount >= 1);
 });
 
-test('huge-window model default preset caps auto-compaction trigger while explicit presets retain full scaling', () => {
+test('default compaction point stops at 512k on huge windows and keeps 80% on smaller ones', () => {
   const modelDefault = contextSnapshot({ options: { preset: 'model' }, modelWindowTokens: 1048576, modelWindowSource: 'provider-reported' });
-  assert.equal(modelDefault.compactAtTokens, DEFAULT_MODEL_AUTO_COMPACT_MAX_TOKENS);
-  assert.equal(modelDefault.compactAtTokens, 160000);
+  assert.equal(modelDefault.compactAtTokens, DEFAULT_COMPACT_AT_TOKENS);
+  assert.equal(modelDefault.compactAtTokens, 512000);
+  const smaller = contextSnapshot({ options: { preset: 'model' }, modelWindowTokens: 200000, modelWindowSource: 'provider-reported' });
+  assert.equal(smaller.compactAtTokens, Math.floor(smaller.inputBudgetTokens * 0.8));
   assert.equal(modelDefault.compactionTriggerSource, 'model-window');
   const explicit900k = contextSnapshot({ options: { preset: '900k' }, modelWindowTokens: 1048576, modelWindowSource: 'provider-reported' });
-  assert.equal(explicit900k.compactAtTokens, Math.floor(explicit900k.inputBudgetTokens * 0.8));
+  assert.equal(explicit900k.compactAtTokens, 512000);
   const explicitTrigger = contextSnapshot({ options: { preset: 'model', compactAtTokens: 500000 }, modelWindowTokens: 1048576, modelWindowSource: 'provider-reported' });
   assert.equal(explicitTrigger.compactAtTokens, 500000);
 });

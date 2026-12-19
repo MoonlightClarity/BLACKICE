@@ -1095,8 +1095,9 @@ test('Chat shows when history is summarized and offers presets for it',t=>{
 test('summary presets fit the model and default to what the server does',async()=>{
   const {summaryPointChoices,DEFAULT_SUMMARY_TOKENS,UNKNOWN_CAPACITY_SUMMARY_TOKENS}=await import('../public/next/core/context-controls.mjs');
   const server=await import('../lib/context.mjs');
-  assert.equal(DEFAULT_SUMMARY_TOKENS,server.DEFAULT_MODEL_AUTO_COMPACT_MAX_TOKENS);
+  assert.equal(DEFAULT_SUMMARY_TOKENS,server.DEFAULT_COMPACT_AT_TOKENS);
   assert.equal(UNKNOWN_CAPACITY_SUMMARY_TOKENS,server.UNRESOLVED_CAPACITY_COMPACT_AT_TOKENS);
-  assert.deepEqual(summaryPointChoices(1032192).map(choice=>choice.value),['','64000','128000','256000','512000','825753','1032192']);
+  assert.equal(summaryPointChoices(1032192)[0].label,'512,000 tokens (default)');
+  assert.deepEqual(summaryPointChoices(1032192).map(choice=>choice.value),['','64000','128000','256000','825753','1032192']);
   assert.deepEqual(summaryPointChoices(100000).map(choice=>choice.value),['','64000','100000']);
 });

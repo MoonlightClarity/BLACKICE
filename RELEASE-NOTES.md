@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.54.1 - 512k compression default and correct OpenScale output limits
+
+2.54.0 was not published on its own; this release also carries its Draw template changes, listed below.
+
+- **Compression default**: chats now summarize older history at 512k tokens by default, or at 80% of the model's usable input when that is lower. The previous 160k default made long agent chats on 1M-window models such as DeepSeek compress every few minutes. A per-chat compression setting still overrides the default.
+- **OpenScale output limits**: BLACKICE now reads the limits OpenScale publishes on each model's text input and output, so requests no longer send an output limit borrowed from another provider (which OpenScale rejected as above its 384,000-token limit), and saved limits keep their real source.
+
 ## BLACKICE 2.54.0 - Draw prompt templates rebuilt around what people ask image models for
 
 - **Draw templates by use**: the Draw tab's templates now follow what people most often ask image models for, based on public prompt logs (DiffusionDB, Midjourney, Civitai) and Google's 2026 study of 2.1 million Nano Banana conversations: Person or character, Scene or illustration, Sticker/emoji/cartoon, Product shot, Poster/flyer/social post, Logo or icon, Room/building/space, Diagram or infographic, Comic or storyboard, Pattern/wallpaper/colouring page, Game or interface asset, UI mockup, and From a reference image.

@@ -70,6 +70,6 @@ test('malformed placeholder syntax is literal and does not create hidden variabl
 });
 
 test('every built-in is immutable, independently renderable, and provider-neutral', () => {
-  assert.equal(BUILTIN_PROMPT_TEMPLATES.length, 11);
+  assert.equal(BUILTIN_PROMPT_TEMPLATES.length, 23);
   for (const template of BUILTIN_PROMPT_TEMPLATES) { assert.equal(template.builtin, true); assert.ok(Object.isFrozen(template)); assert.ok(Object.isFrozen(template.sections)); assert.ok(Object.isFrozen(template.sections[0])); const rendered = renderPromptTemplate(template, { task: 'A concrete requested result' }); assert.match(rendered.text, /A concrete requested result/); assert.equal(rendered.template.revision, 1); assert.doesNotMatch(rendered.text, /OPENAI_API_KEY|anthropic_version|<\|im_start\|>/); }
 });
