@@ -140,6 +140,8 @@ export async function createHarnessServer(options = {}) {
     nativeHistoryOwner:!options.runtime||options.runtime.status().isolatedHistory===true?'relay':'codex' }).init();
   const showBrowserOS = options.showBrowserOS || revealBrowserOS;
   const runtime = options.runtime || new ProviderRuntime({ codex: new CodexRuntime({ isolatedHistory: true }), dataDir, ...options.secretStorage });
+  runtime.getPromptGatewayEnabled = id => (runtimeSettings.get().promptGatewayProviders || []).includes(id);
+  runtime.getPromptGatewayConfig = id => (runtimeSettings.get().promptGatewayConfig || {})[id] || null;
   await runtime.init?.();
   const localModels = options.localModels || new LocalModelManager({dataDir});
   await localModels.init?.();
@@ -1568,6 +1570,27 @@ export async function createHarnessServer(options = {}) {
         runtimeUpdate();
         return json(res, 200, saved);
       }
+      if (pathname === '/api/runtime/settings/prompt-gateway' && req.method === 'POST') {
+        const value = await body(req);
+        if (!value || Array.isArray(value) || typeof value.providerId !== 'string' || typeof value.enabled !== 'boolean') {
+          return json(res, 400, { error: 'Supply providerId and enabled.' });
+        }
+        if (value.enabled === true && value.acknowledgedRisk !== true) {
+          return json(res, 400, { error: 'Explicit risk confirmation (acknowledgedRisk: true) is required before enabling Prompt Gateway.' });
+        }
+        const saved = await runtimeSettings.setPromptGateway(value.providerId, value.enabled);
+        runtimeUpdate();
+        return json(res, 200, saved);
+      }
+      if (pathname === '/api/runtime/settings/prompt-gateway/config' && req.method === 'POST') {
+        const value = await body(req);
+        if (!value || Array.isArray(value) || typeof value.providerId !== 'string' || (!Object.hasOwn(value, 'config') || (value.config !== null && (typeof value.config !== 'object' || Array.isArray(value.config))))) {
+          return json(res, 400, { error: 'Supply providerId and config object (or null to reset).' });
+        }
+        const saved = await runtimeSettings.setPromptGatewayConfig(value.providerId, value.config);
+        runtimeUpdate();
+        return json(res, 200, saved);
+      }
       if (pathname === '/api/runtime/working-folder' && req.method === 'POST') {
         const value=await body(req);
         const cwd=typeof value?.cwd==='string'?value.cwd.trim():'';
@@ -1750,7 +1773,7 @@ export async function createHarnessServer(options = {}) {
         'browser.css','skills.css','runtime.css','workspaces/runtime.mjs','core/folder-tree.mjs',
         'workspaces/browser.mjs','workspaces/activity.mjs','workspaces/activity-overview.mjs','workspaces/activity-model.mjs','activity.css','workspaces/settings.mjs','workspaces/instruction-audit.mjs','instruction-audit.css','workspaces/settings-passwords.mjs','workspaces/settings-storage.mjs','workspaces/settings-context-cleanup.mjs','workspaces/settings-gemini-connector.mjs','workspaces/settings-claude-connector.mjs','workspaces/settings-mcp-apps.mjs','workspaces/settings-restart.mjs',
         'settings.css','settings-passwords.css','settings-identity.css','settings-providers.css',
-        'workspaces/settings-identity.mjs','workspaces/applications.mjs','workspaces/settings-subscriptions.mjs','workspaces/settings-local-models.mjs','workspaces/settings-remote-gpu.mjs','workspaces/llama-launch-settings.mjs','workspaces/settings-providers.mjs','workspaces/settings-github.mjs','workspaces/native-write-recovery.mjs',
+        'workspaces/settings-identity.mjs','workspaces/applications.mjs','workspaces/settings-subscriptions.mjs','workspaces/settings-prompt-gateway.mjs','workspaces/prompt-gateway-ui.mjs','workspaces/settings-local-models.mjs','workspaces/settings-remote-gpu.mjs','workspaces/llama-launch-settings.mjs','workspaces/settings-providers.mjs','workspaces/settings-github.mjs','workspaces/native-write-recovery.mjs',
         'workspaces/settings-remote-access.mjs','workspaces/settings-file-changes.mjs',
         'workspaces/settings-diagnostics.mjs','workspaces/analysis.mjs','analysis.css','workspaces/draw.mjs','draw.css'];
       for (const file of nextFiles) files['/next/' + file] = 'next/' + file;

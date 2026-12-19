@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 2.55.0 - Prompt Gateway, Raw Chain of Thought & Wire Trace, Antigravity MCP Fixes, and Analysis Proactive Wiring
+
+- **Prompt Gateway (Subscriptions & API Connections)**: added a dedicated **Config → Prompt Gateway** tab covering both subscription CLI routes and API connections, with transparent risk disclosures and per-route wire overrides (`temperature`, `topP`, `maxOutputTokens`, `includeThoughts`, `capturePayload`) that stay separate from Chat's `Reasoning` selector. When Prompt Gateway is ON for the active route, Chat exposes live editable **Gateway wire** controls, backed by `POST /api/runtime/settings/prompt-gateway/config` and `outboundSystemPrompt` capture across providers.
+- **Raw Chain of Thought & Wire Trace in Chat**: preserved `rawThoughts` and `wireAudit` across live streaming and saved conversation history, rendering wire stats, `Wire generationConfig`, a nested `Outbound systemInstruction sent on wire` drawer with a Copy button, and verbatim Raw CoT with a Copy button.
+- **Antigravity (`google-account`) MCP tool bridge fixes**: replaced the colliding per-turn `'blackice'` MCP server name with a unique 9-character `bi_<6-hex>` identifier (avoiding collisions with the global OAuth-protected `"blackice"` MCP entry), added MCP protocol version `'2025-11-25'` and pre-initialize `server/discover` support, and enforced `maxRemoteNameLength: 48` so `mcp_<serverName>_<remoteName>` stays at or under 62 characters (below Antigravity's 64-character silent drop limit).
+- **Analysis Workspace proactive wiring & tightened RAE**: added `ANALYSIS_ACTIVE_DIRECTIVE` (`## Analysis Workspace (Chat mode: ON)`) to final `developerInstructions` assembly when Analysis mode is enabled in Chat, and tightened RAE's `Invented-rule check` to require verbatim quotation of literal instruction or source substrings.
+
 ## BLACKICE 2.54.1 - 512k compression default and correct OpenScale output limits
 
 2.54.0 was not published on its own; this release also carries its Draw template changes, listed below.

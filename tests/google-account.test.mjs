@@ -166,7 +166,7 @@ test('runGoogleAgent configures family/effort, approves call_mcp_tool MCP calls,
       if (method === 'session/prompt') {
         permissions.push(await onPermRequest('session/request_permission', {
           sessionId: sessionUuid,
-          toolCall: { name: 'call_mcp_tool', title: 'MCP Tool ' + remoteObserveName, args: { ServerName: 'blackice_1', ToolName: remoteObserveName } },
+          toolCall: { name: 'call_mcp_tool', title: 'MCP Tool ' + remoteObserveName, args: { ServerName: mcpServer.name, ToolName: remoteObserveName } },
           options: [{ kind: 'allow_once', optionId: 'allow' }, { kind: 'reject_once', optionId: 'reject' }],
         }));
         const headers = { 'Content-Type': 'application/json', Authorization: mcpServer.headers[0].value, 'Mcp-Session-Id': mcpServer._sessionId };

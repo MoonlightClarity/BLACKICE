@@ -17,8 +17,9 @@ Its guiding principle is **user sovereignty**: follow user intent, carry out del
 
 - **Human-in-the-loop desktop & browser workspace:** Browse in one tab while the AI agent operates in another. Hand off an authenticated tab to the agent with sign-in state and unsaved inputs intact, then review changes back in Chat.
 - **Draw tab (SVG artwork studio with reference images):** Ask any model to draw or revise detailed SVG artwork, diagrams, charts, and mockups up to 8 MB, step through revisions, edit SVG source directly, use guided Draw prompt templates, and upload, drop, or paste reference images. Drawings created during a chat render inline right beneath the originating turn.
-- **Analysis workspace:** Organize observations, structured analytical methods, page-cited sources, and untested gaps across Map, Outline, and Model views, with live model edits and a reusable personal methods library.
-- **Opt-in Adversarial Audit (Off / Crude / RAE):** Toggle per-chat adversarial auditing to separate visible `[Internal]` reasoning traces and expectation-independent checks from `[Public]` replies.
+- **Analysis workspace:** Organize observations, structured analytical methods, page-cited sources, and untested gaps across Map, Outline, and Model views, with proactive Chat-mode wiring (`Analysis: ON`), live model edits, and a reusable personal methods library.
+- **Prompt Gateway & Wire Trace:** Configure per-route wire overrides (`temperature`, `topP`, `maxOutputTokens`, `includeThoughts`, `capturePayload`) across both subscriptions and API connections in **Config → Prompt Gateway** with live editable **Gateway wire** controls in Chat, plus verbatim **Raw Chain of Thought**, wire stats, `Wire generationConfig`, and nested `Outbound systemInstruction sent on wire` inspection drawers with one-click Copy.
+- **Opt-in Adversarial Audit (Off / Crude / RAE):** Toggle per-chat adversarial auditing to separate visible `[Internal]` reasoning traces and expectation-independent checks (including verbatim-quoted rule verification in RAE) from `[Public]` replies.
 - **Autonomous multi-turn Goals:** Keep long tasks running across turns with configurable objectives, completion criteria, turn limits, and stop times.
 - **Keep-awake & desktop notifications:** While a task or enabled Goal is pending, BLACKICE asks Windows not to sleep (while allowing the display to turn off) and sends notifications when a Goal completes, blocks, is interrupted, or hits its stop time while unfocused.
 - **Editable runtime & auditable actions:** Inspect saved action records, tool results, and failures, and customize agent instructions, skills, and model-facing internal tool descriptions directly in **Runtime**.
@@ -53,16 +54,23 @@ For detailed setup, see [API providers](docs/API-PROVIDERS.md), [local models](d
 
 | Tab | Capabilities |
 | --- | --- |
-| **Chat** | Run tasks with any configured model, attach or remove files, view generated SVG drawings inline beneath their turn, search and archive conversation history, toggle Adversarial Audit, and configure autonomous Goals. |
+| **Chat** | Run tasks with any configured model, attach or remove files, view generated SVG drawings inline beneath their turn, adjust live **Gateway wire** overrides and inspect verbatim Raw Chain of Thought & wire traces, search and archive conversation history, toggle Adversarial Audit, and configure autonomous Goals. |
 | **Browser** | Browse interactively or monitor the agent's live web sessions with bookmarks, downloads, find-in-page, zoom, and Chrome extensions. |
-| **Analysis** | Build structured analytical outlines across Map, Outline, and Model views with reusable methods, page-cited sources, gap tracking, and live model edits. |
+| **Analysis** | Build structured analytical outlines across Map, Outline, and Model views with reusable methods, page-cited sources, gap tracking, proactive Chat-mode wiring, and live model edits. |
 | **Draw** | Generate and revise detailed SVG artwork, diagrams, and mockups with guided prompt templates, reference image uploads (file picker, drag-and-drop, or paste), revision history, and direct SVG source editing. |
 | **Runtime** | Manage reusable skills, custom instructions, model instruction roles, internal tool descriptions/inputs, and historical instruction audits. |
-| **Config** | Configure models, working folders, GitHub CLI integration, saved website credentials, storage cleanup, diagnostics, and external MCP app connections. |
+| **Config** | Configure models, **Prompt Gateway** wire overrides, working folders, GitHub CLI integration, saved website credentials, storage cleanup, diagnostics, and external MCP app connections. |
+
+### Prompt Gateway & Wire Trace Inspection
+
+Open **Config → Prompt Gateway** to configure per-route wire overrides across both subscription CLI routes and API connections (`temperature`, `topP`, `maxOutputTokens`, `includeThoughts`, and `capturePayload`), complete with transparent risk disclosures. These wire overrides stay independent from Chat's `Reasoning` selector. When Prompt Gateway is ON for the active route:
+
+- **Live Gateway wire controls in Chat:** Adjust wire parameters directly in the Chat composer without leaving the conversation.
+- **Raw Chain of Thought & Wire Trace:** Live streaming and saved conversation history preserve `rawThoughts` and `wireAudit`, displaying wire stats, `Wire generationConfig`, a nested `Outbound systemInstruction sent on wire` drawer with a Copy button, and verbatim Raw CoT with a Copy button.
 
 ### Adversarial Audit (Off / Crude / RAE)
 
-Chat includes an opt-in 3-state **Adversarial audit** selector (**Off / Crude / RAE**) for hard programming, reasoning, or cognitive-distortion checks. When enabled, the audit runs on every answer and requires visible `[Internal]` and `[Public]` sections (while honoring explicit bare-output format limits). The `[Internal]` section captures visible **reasoning traces** and expectation-independent checks generated as part of the reply—not the model's hidden internal chain of thought (CoT).
+Chat includes an opt-in 3-state **Adversarial audit** selector (**Off / Crude / RAE**) for hard programming, reasoning, or cognitive-distortion checks. When enabled, the audit runs on every answer and requires visible `[Internal]` and `[Public]` sections (while honoring explicit bare-output format limits). RAE's `Invented-rule check` requires verbatim quotation of literal instruction or source substrings. The `[Internal]` section captures visible **reasoning traces** and expectation-independent checks generated as part of the reply—distinct from the verbatim Raw Chain of Thought captured on the wire when Prompt Gateway is enabled.
 
 > **Note on Claude models and RAE:** **RAE is not recommended for later Claude models**, as its structured audit prompts can potentially get flagged for reasoning extraction. If you want to use RAE, **switching to Opus 5 or Sonnet 5 is recommended**.
 
@@ -119,7 +127,7 @@ To run a model on a Google Colab GPU, which paid Google AI plans include, see [R
 
 | Platform | Connect External Assistant to BLACKICE Tools | Use Platform Models Inside BLACKICE |
 | --- | --- | --- |
-| **Antigravity** | **Config → App connections → Antigravity**: add the displayed `serverUrl` to your Antigravity MCP config, choose **Authenticate**, approve in BLACKICE, and paste the callback code into Antigravity. | Model provider retired (existing chats preserve original attribution). |
+| **Antigravity** | **Config → App connections → Antigravity**: add the displayed `serverUrl` to your Antigravity MCP config, choose **Authenticate**, approve in BLACKICE, and paste the callback code into Antigravity. | Signed-in Antigravity CLI (`google-account` / `agy acp`) with collision-free per-turn `bi_<6-hex>` MCP tool bridging (`2025-11-25`, pre-initialize `server/discover`, 48-char remote tool name cap). |
 | **MiniMax Code** | **Config → App connections → MiniMax Code**: add a Streamable HTTP server with the displayed URL and scopes in MiniMax desktop and approve in BLACKICE. | Sign in with the standalone `mcode` CLI (distinct from bundled `mcode-tools`), then run **Config → Models → Accounts → Refresh MiniMax Code models**. |
 
 ## GitHub CLI Integration

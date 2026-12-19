@@ -24,6 +24,8 @@ export function projectFamily(family) {
         turnId:node.turnId,turnStatus:node.turnStatus,runtimePhase:node.runtimePhase,model:models[id]?.model,resolvedModel:node.resolvedModel,
         modelEvidence:models[id],
         ...(isChatServiceTier(node.serviceTier)?{serviceTier:node.serviceTier}:{}),
+        ...(typeof node.rawThoughts==='string'&&node.rawThoughts?{rawThoughts:node.rawThoughts}:{}),
+        ...(node.wireAudit&&typeof node.wireAudit==='object'?{wireAudit:node.wireAudit}:{}),
         contextStatus:contextStatistics(node.contextStatus||node.context),lastCompaction:compactionStatistics(node.lastCompaction),
         output:node.output,...(chatErrorText(node.error)?{error:chatErrorText(node.error)}:{})},
     ]));

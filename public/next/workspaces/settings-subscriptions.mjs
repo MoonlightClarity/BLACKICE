@@ -162,6 +162,12 @@ export function createSubscriptionModelSettings(props, createProvider) {
     enter(){if(destroyed||active)return;active=true;selectModelSection(modelSection);render();void load();},
     leave(){active=false;providers.setCodexActive?.(false);revision++;local.leave();remoteGpu.leave();render();if(expanded){providers.leave?.();expanded=false;}},
     updateStatus,
+    updateRuntimeSettings(value){
+      if(destroyed||!value||typeof value!=='object')return;
+      if(currentStatus)currentStatus={...currentStatus,runtimeSettings:value};
+      providers.updateRuntimeSettings?.(value);
+      render();
+    },
     async focusProvider(id){
       if(destroyed||!active)return false;
       if(id==='local'){selectModelSection('local');return true;}

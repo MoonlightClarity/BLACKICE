@@ -71,6 +71,7 @@ export function createChatFrame(mount) {
     '<label title="Let the model use the Analysis workspace in this conversation. It is slower and costs more, so it is only on when you turn it on. Saves when you send.">Analysis tool <select id="next-chat-analysis" aria-label="Let the model use the Analysis workspace"><option value="off">Off</option><option value="on">On</option></select></label>',
     '<label title="Opt-in adversarial audit for hard programming or cognitive-distortion tasks. Off by default; Crude is a cheaper unfiltered split, RAE adds the full audit toolkit. Saves when you send.">Adversarial audit <select id="next-chat-elicitation" aria-label="Adversarial audit mode"><option value="off">Off</option><option value="crude">Crude</option><option value="rae">RAE</option></select></label>',
     '<details class="next-chat-advanced-diagnostics"><summary>Advanced</summary><label title="Capture an expanded local provider and tool activity trace for the next turn. Export it from Receipts. Private inputs are redacted. Leave Off for ordinary use.">Deep diagnostics <select id="next-chat-debug-trace" aria-label="Capture deep diagnostics for the next response"><option value="off">Off</option><option value="on">On</option></select></label></details>',
+    '<details id="next-chat-gateway-controls" class="next-chat-advanced-diagnostics" hidden><summary id="next-chat-gateway-summary">Gateway wire</summary><div class="next-stack" style="gap:6px;padding:6px 0;"><div class="next-row" style="flex-wrap:wrap;gap:8px;"><label>Temp <input id="next-chat-gateway-temperature" type="number" min="0" max="2" step="0.05" placeholder="Default" style="width:74px;"></label><label>Top P <input id="next-chat-gateway-top-p" type="number" min="0" max="1" step="0.05" placeholder="Default" style="width:74px;"></label><label>Max out <input id="next-chat-gateway-max-output-tokens" type="number" min="1" max="1000000" step="1" placeholder="Default" style="width:92px;"></label></div><label style="display:flex;align-items:center;gap:6px;"><input id="next-chat-gateway-include-thoughts" type="checkbox" checked> Raw thoughts on wire</label><label style="display:flex;align-items:center;gap:6px;"><input id="next-chat-gateway-capture-payload" type="checkbox" checked> Capture outbound payload</label><div class="next-row" style="gap:6px;"><button id="next-chat-gateway-save" type="button" class="next-primary">Save</button><button id="next-chat-gateway-reset" type="button">Reset</button><span id="next-chat-gateway-status" class="next-help" role="status"></span></div></div></details>',
     '<input id="next-chat-execution-mode" type="hidden" value="automatic">',
     '<button id="next-chat-cwd" class="next-chat-cwd-button" type="button" title="Set or switch working folder">Folder…</button>',
     '<button id="next-chat-goal-toggle" class="next-chat-goal-toggle" type="button" role="switch" aria-checked="false">Goal: Off</button><span class="next-chat-spacer"></span><button class="next-primary" type="submit" id="next-chat-send">Send</button></div>',
@@ -108,7 +109,8 @@ export function createChatFrame(mount) {
     cycleNotice:find('next-chat-cycle-notice'),cycleStatus:find('next-chat-cycle-status'),openPlan:find('next-chat-open-plan'),executionMode:find('next-chat-execution-mode'),
     form:find('next-chat-form'),input:find('next-chat-input'),attachments:find('next-chat-attachments'),model:find('next-chat-model'),cwdButton:find('next-chat-cwd'),
     goalToggle:find('next-chat-goal-toggle'),goalCard:find('next-chat-goal-card'),goalDetails:find('next-chat-goal-details'),goalDeadlineBrief:find('next-chat-goal-deadline-brief'),goalStatus:find('next-chat-goal-status'),goalObjective:find('next-chat-goal-objective'),goalProgress:find('next-chat-goal-progress'),goalDeadline:find('next-chat-goal-deadline'),goalReason:find('next-chat-goal-reason'),goalFinishMode:find('next-chat-goal-finish-mode'),goalCriteriaSummary:find('next-chat-goal-criteria-summary'),goalCriteriaList:find('next-chat-goal-criteria-list'),goalCompletionReport:find('next-chat-goal-completion-report'),goalCompletionRationale:find('next-chat-goal-completion-rationale'),goalCompletionProof:find('next-chat-goal-completion-proof'),goalEdit:find('next-chat-goal-edit'),goalPause:find('next-chat-goal-pause'),goalResume:find('next-chat-goal-resume'),goalClear:find('next-chat-goal-clear'),goalDialog:find('next-chat-goal-dialog'),goalForm:find('next-chat-goal-form'),goalTitle:find('next-chat-goal-title'),goalInput:find('next-chat-goal-input'),goalCriteriaInput:find('next-chat-goal-criteria-input'),goalCompletionMode:find('next-chat-goal-completion-mode'),goalContext:find('next-chat-goal-context'),goalLimit:find('next-chat-goal-limit'),goalDeadlineInput:find('next-chat-goal-deadline-input'),goalError:find('next-chat-goal-error'),goalCancel:find('next-chat-goal-cancel'),goalSave:find('next-chat-goal-save'),
-    effort:find('next-chat-effort'),tier:find('next-chat-tier'),debugTrace:find('next-chat-debug-trace'),pastChats:find('next-chat-past-chats'),analysis:find('next-chat-analysis'),elicitation:find('next-chat-elicitation'),send:find('next-chat-send'),hint:find('next-chat-hint') };
+    effort:find('next-chat-effort'),tier:find('next-chat-tier'),debugTrace:find('next-chat-debug-trace'),pastChats:find('next-chat-past-chats'),analysis:find('next-chat-analysis'),elicitation:find('next-chat-elicitation'),send:find('next-chat-send'),hint:find('next-chat-hint'),
+    gatewayControls:find('next-chat-gateway-controls'),gatewaySummary:find('next-chat-gateway-summary'),gatewayTemp:find('next-chat-gateway-temperature'),gatewayTopP:find('next-chat-gateway-top-p'),gatewayMaxOut:find('next-chat-gateway-max-output-tokens'),gatewayIncludeThoughts:find('next-chat-gateway-include-thoughts'),gatewayCapturePayload:find('next-chat-gateway-capture-payload'),gatewaySave:find('next-chat-gateway-save'),gatewayReset:find('next-chat-gateway-reset'),gatewayStatus:find('next-chat-gateway-status') };
 }
 
 // Keep DOM identity while live metadata changes. The cache contains only the
@@ -680,6 +682,66 @@ export function paintHistory(view, runs, { count=12, markdown, goal=null, onOlde
         // Preserve the draft and saved context. Never replay an empty turn's tools.
         followup.addEventListener('click',()=>view.input.focus());
       }
+    }
+    const traceNodes=Object.values(run.nodes||{}).filter(node=>node&&(node.rawThoughts||node.wireAudit));
+    const rawThoughtsText=traceNodes.map(node=>typeof node.rawThoughts==='string'?node.rawThoughts.trim():'').filter(Boolean).join('\n\n---\n\n');
+    const wireAudits=traceNodes.map(node=>node.wireAudit).filter(audit=>audit&&typeof audit==='object');
+    if(rawThoughtsText||wireAudits.length){
+      const {node:details,summary}=disclosure(section,run.id+':raw-cot','next-chat-details');
+      const totalRewritten=wireAudits.reduce((sum,a)=>sum+(Number(a.rewrittenRequests)||0),0);
+      const summaryParts=[];
+      if(rawThoughtsText)summaryParts.push('Raw Chain of Thought & Wire Trace · '+rawThoughtsText.length.toLocaleString()+' chars');
+      else summaryParts.push('Raw Chain of Thought & Wire Trace');
+      if(wireAudits.length)summaryParts.push('Gateway '+totalRewritten+' rewritten');
+      summary.textContent=summaryParts.join(' · ');
+      populate(details,()=>{
+        for(const audit of wireAudits){
+          const lr=audit.lastRewrite||{};
+          const bits=[
+            audit.route?('Route: '+audit.route):'',
+            lr.upstreamModel?('Model: '+lr.upstreamModel):'',
+            Number.isFinite(lr.originalSystemChars)||Number.isFinite(lr.gatewaySystemChars)?('System prompt: '+(lr.originalSystemChars??0)+' -> '+(lr.gatewaySystemChars??0)+' chars'):'',
+            Number.isFinite(lr.strippedTools)&&lr.strippedTools>0?('Stripped '+lr.strippedTools+' vendor tools'):'',
+            Array.isArray(lr.keptTools)&&lr.keptTools.length?('Kept tools: '+lr.keptTools.join(', ')):'',
+            Number.isFinite(lr.upstreamStatus)?('HTTP '+lr.upstreamStatus):'',
+            Number.isFinite(lr.requestBytes)?(lr.requestBytes.toLocaleString()+' B'):'',
+          ].filter(Boolean);
+          if(bits.length)text(details,bits.join(' · '),'p','next-help');
+          if(lr.generationConfig&&typeof lr.generationConfig==='object'&&Object.keys(lr.generationConfig).length){
+            text(details,'Wire generationConfig: '+JSON.stringify(lr.generationConfig),'p','next-help');
+          }
+          if(typeof lr.outboundSystemPrompt==='string'&&lr.outboundSystemPrompt.length){
+            const {node:sysDetails,summary:sysSummary}=disclosure(details,run.id+':wire-sys:'+(audit.route||'route'),'next-chat-details');
+            sysSummary.textContent='Outbound systemInstruction sent on wire · '+lr.outboundSystemPrompt.length.toLocaleString()+' chars';
+            populate(sysDetails,()=>{
+              const sysActions=text(sysDetails,'','div','next-turn-meta');
+              const copySys=text(sysActions,'Copy outbound system prompt','button');copySys.type='button';copySys.title='Copy exact outbound systemInstruction sent on the wire';
+              copySys.addEventListener('click',async()=>{
+                if(copySys.disabled)return;
+                copySys.disabled=true;
+                try{await writeClipboard(lr.outboundSystemPrompt);copySys.textContent='Copied';}
+                catch{copySys.textContent='Copy failed';}
+                finally{copySys.disabled=false;setTimeout(()=>{copySys.textContent='Copy outbound system prompt';},1800);}
+              });
+              const sysPre=text(sysDetails,lr.outboundSystemPrompt,'pre','next-chat-raw-cot');
+              sysPre.style.cssText='white-space:pre-wrap;word-break:break-word;max-height:20rem;overflow:auto;font-size:12px;line-height:1.45;padding:10px;border-radius:6px;margin-top:6px;background:rgba(0,0,0,0.22);';
+            });
+          }
+        }
+        if(rawThoughtsText){
+          const actions=text(details,'','div','next-turn-meta');
+          const copyCot=text(actions,'Copy raw CoT','button');copyCot.type='button';copyCot.title='Copy verbatim captured chain of thought';
+          copyCot.addEventListener('click',async()=>{
+            if(copyCot.disabled)return;
+            copyCot.disabled=true;
+            try{await writeClipboard(rawThoughtsText);copyCot.textContent='Copied';}
+            catch{copyCot.textContent='Copy failed';}
+            finally{copyCot.disabled=false;setTimeout(()=>{copyCot.textContent='Copy raw CoT';},1800);}
+          });
+          const pre=text(details,rawThoughtsText,'pre','next-chat-raw-cot');
+          pre.style.cssText='white-space:pre-wrap;word-break:break-word;max-height:28rem;overflow:auto;font-size:12px;line-height:1.45;padding:10px;border-radius:6px;margin-top:6px;background:rgba(0,0,0,0.22);';
+        }
+      });
     }
     const footer=text(section,'','div','next-turn-meta');
     const directoryIncomplete=Object.values(run.nodes||{}).some(node=>node.directoryOutcome==='incomplete');

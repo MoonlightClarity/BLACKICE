@@ -478,8 +478,11 @@ export function mergeChatRunUpdate(previous, updated) {
   const remembered=recordedChatModels(previous);
   const observed=evidence=>['resolvedModel','thread','saved-thread','saved'].includes(evidence?.source);
   const nodes=Object.fromEntries(Object.entries(rawNodes).map(([id,node])=>{
+    const prevNode=previous.nodes?.[id]||{};
     const evidence=observed(fresh[id])?fresh[id]:observed(remembered[id])?remembered[id]:fresh[id]||remembered[id];
-    return [id,{...node,...(Object.hasOwn(node,'error')?{error:chatErrorText(node.error)||undefined}:{}),...(evidence?{modelEvidence:evidence}:{})}];
+    const rawThoughts=typeof node.rawThoughts==='string'&&node.rawThoughts?node.rawThoughts:prevNode.rawThoughts;
+    const wireAudit=node.wireAudit&&typeof node.wireAudit==='object'?node.wireAudit:prevNode.wireAudit;
+    return [id,{...node,...(rawThoughts?{rawThoughts}:{}),...(wireAudit?{wireAudit}:{}),...(Object.hasOwn(node,'error')?{error:chatErrorText(node.error)||undefined}:{}),...(evidence?{modelEvidence:evidence}:{})}];
   }));
   const result={...previous,status:updated.status??previous.status,settled:updated.settled??previous.settled,
     nodes,output:updated.output??previous.output,updatedAt:updated.updatedAt||previous.updatedAt};

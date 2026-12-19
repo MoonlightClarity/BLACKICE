@@ -137,6 +137,74 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   // A saved native variant can carry a reasoning choice even when the picker shows its family.
   const currentEffort=()=>effortSelections.read(root(),state.runs,runtimeStatus,modelSelections.read(root(),state.runs).model);
   const currentServiceTier=()=>tierSelections.read(root(),state.runs,runtimeStatus,state.options.model);
+  let gatewaySyncedKey = '';
+  let gatewayBusy = false;
+  const activeGatewayProviderId = () => {
+    const chosen = state.options.model && state.options.model !== 'default'
+      ? state.options.model
+      : (runtimeStatus?.defaultModelSelection || 'default');
+    if (typeof chosen === 'string' && chosen.includes('::')) return chosen.split('::')[0];
+    return 'codex';
+  };
+  const syncGatewayControls = () => {
+    if (!view.gatewayControls) return;
+    const providerId = activeGatewayProviderId();
+    const enabledList = runtimeStatus?.runtimeSettings?.promptGatewayProviders;
+    const enabled = Array.isArray(enabledList) && enabledList.includes(providerId);
+    view.gatewayControls.hidden = !enabled;
+    if (!enabled) return;
+    const cfg = runtimeStatus?.runtimeSettings?.promptGatewayConfig?.[providerId] || {};
+    const bits = [];
+    if (cfg.temperature !== undefined) bits.push('temp=' + cfg.temperature);
+    if (cfg.topP !== undefined) bits.push('topP=' + cfg.topP);
+    if (cfg.maxOutputTokens !== undefined) bits.push('maxOut=' + cfg.maxOutputTokens);
+    if (cfg.includeThoughts === false) bits.push('thoughts=off');
+    if (cfg.capturePayload === false) bits.push('trace=off');
+    view.gatewaySummary.textContent = bits.length ? ('Gateway wire · ' + bits.join(', ')) : 'Gateway wire';
+    const key = providerId + ':' + JSON.stringify(cfg);
+    if (key !== gatewaySyncedKey) {
+      gatewaySyncedKey = key;
+      view.gatewayTemp.value = cfg.temperature !== undefined && cfg.temperature !== null ? String(cfg.temperature) : '';
+      view.gatewayTopP.value = cfg.topP !== undefined && cfg.topP !== null ? String(cfg.topP) : '';
+      view.gatewayMaxOut.value = cfg.maxOutputTokens !== undefined && cfg.maxOutputTokens !== null ? String(cfg.maxOutputTokens) : '';
+      view.gatewayIncludeThoughts.checked = cfg.includeThoughts !== false;
+      view.gatewayCapturePayload.checked = cfg.capturePayload !== false;
+    }
+    view.gatewaySave.disabled = gatewayBusy;
+    view.gatewayReset.disabled = gatewayBusy;
+  };
+  const saveChatGatewayConfig = async (reset = false) => {
+    const providerId = activeGatewayProviderId();
+    if (!providerId || gatewayBusy) return;
+    gatewayBusy = true;
+    view.gatewayStatus.textContent = reset ? 'Resetting…' : 'Saving…';
+    syncGatewayControls();
+    try {
+      let config = null;
+      if (!reset) {
+        config = {};
+        if (view.gatewayTemp.value.trim() !== '') config.temperature = Number(view.gatewayTemp.value);
+        if (view.gatewayTopP.value.trim() !== '') config.topP = Number(view.gatewayTopP.value);
+        if (view.gatewayMaxOut.value.trim() !== '') config.maxOutputTokens = Number(view.gatewayMaxOut.value);
+        if (!view.gatewayIncludeThoughts.checked) config.includeThoughts = false;
+        if (!view.gatewayCapturePayload.checked) config.capturePayload = false;
+      }
+      const saved = await api('/api/runtime/settings/prompt-gateway/config', 'POST', { providerId, config });
+      if (saved && typeof saved === 'object') {
+        runtimeStatus = { ...runtimeStatus, runtimeSettings: saved };
+      }
+      gatewaySyncedKey = '';
+      view.gatewayStatus.textContent = reset ? 'Reset to defaults.' : 'Saved.';
+    } catch (error) {
+      view.gatewayStatus.textContent = error?.message || 'Could not save.';
+    } finally {
+      gatewayBusy = false;
+      syncGatewayControls();
+    }
+  };
+  view.gatewaySave?.addEventListener('click', () => void saveChatGatewayConfig(false));
+  view.gatewayReset?.addEventListener('click', () => void saveChatGatewayConfig(true));
+
   let modelChoices;
   const refreshChoices=(status=getStatus?.()||runtimeStatus)=>{
     runtimeStatus=status;
@@ -153,6 +221,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     state.options=normalizeChatOptions({model:choices.selected.model,effort:view.effort.value,
       serviceTier:view.tier.value,planningExecutionMode:view.executionMode.value});
     syncContext();
+    syncGatewayControls();
   };
   const persistOptions=()=>{try{const general=normalizeChatOptions(state.options);localStorage.setItem('blackice.next.chatOptions',JSON.stringify({...general,effort:undefined,serviceTier:undefined,model:'default',planningExecutionMode:newPlanningExecutionMode}));}catch{}};
   try{const saved=JSON.parse(localStorage.getItem('blackice.next.drafts')||'{}');
@@ -804,11 +873,19 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       if(node)node.contextStatus=contextStatistics(data.context);
       updateHead();
     }
+    if(event.type==='agent.event'&&data.type==='reasoning.trace'){
+      const node=currentRun.nodes?.[event.nodeId];
+      if(node){
+        if(typeof data.rawThoughts==='string'&&data.rawThoughts)node.rawThoughts=data.rawThoughts;
+        if(data.wireAudit&&typeof data.wireAudit==='object')node.wireAudit=data.wireAudit;
+        render({preserve:true});
+      }
+    }
     if(event.type==='node.updated'){
       const node=currentRun.nodes?.[event.nodeId],updated=data.node||data.state||data;
       if(node){
         // A node can finish or open for direction before the next run snapshot.
-        for(const field of ['status','runtimePhase','threadId','turnId'])if(Object.hasOwn(updated,field))node[field]=updated[field];
+        for(const field of ['status','runtimePhase','threadId','turnId','rawThoughts','wireAudit'])if(Object.hasOwn(updated,field))node[field]=updated[field];
         if(updated.contextStatus)node.contextStatus=contextStatistics(updated.contextStatus);
         if(updated.lastCompaction)node.lastCompaction=compactionStatistics(updated.lastCompaction);
         if(concreteChatModel(updated.resolvedModel))node.resolvedModel=updated.resolvedModel;
