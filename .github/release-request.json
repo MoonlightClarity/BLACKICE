@@ -1,16 +1,16 @@
 {
     "format":  1,
-    "version":  "2.53.1",
+    "version":  "2.54.1",
     "publish":  true,
-    "appFingerprint":  "bdda495993160d3635002e1f9cd2ef3b14b6743b7712ba356c3f8d78df5572fc",
-    "sourceTestReceipt":  "verification/windows-2.53.1.json",
+    "appFingerprint":  "a161efa3980becebcea12f145af3ed7669dcb1cd53deb7f63947cb46acd185cc",
+    "sourceTestReceipt":  "verification/windows-2.54.1.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
-                          "reviewedVersion":  "2.53.1",
-                          "reviewedAppFingerprint":  "bdda495993160d3635002e1f9cd2ef3b14b6743b7712ba356c3f8d78df5572fc",
+                          "reviewedVersion":  "2.54.1",
+                          "reviewedAppFingerprint":  "a161efa3980becebcea12f145af3ed7669dcb1cd53deb7f63947cb46acd185cc",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "The lineage inspector reports that the candidate includes the independently accepted development tip 15d9927a. 2.53.1 adds Markdown italics and bold-italic rendering (*italic*, ***bold italic***, word-boundary _italic_ while keeping snake_case_word literal) and compacts the Chat context bar and composer."
+                          "note":  "The lineage inspector reports that the candidate includes the independently accepted development tip 15d9927a. 2.54.1 carries the unpublished 2.54.0 Draw prompt template rebuild, reads OpenScale\u0027s per-modality catalog limits so requests stop sending a borrowed output limit, and sets the default compression point to 512k (80% of usable input when lower) in place of the 160k cap."
                       }
 }
