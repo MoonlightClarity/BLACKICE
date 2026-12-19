@@ -1,0 +1,61 @@
+{
+  "format": 1,
+  "product": "BLACKICE",
+  "scope": "source-publication",
+  "sourceCommit": "15a9947202c0b613101ac998ec280b0c094762a7",
+  "workflowControllerCommit": null,
+  "sourceCommitOrigin": "git-rev-parse-HEAD",
+  "checkoutUnchanged": true,
+  "version": "2.55.0",
+  "startedAt": "2026-12-19T14:26:49.475Z",
+  "checkedAt": "2026-12-19T15:08:08.366Z",
+  "node": "v22.23.5",
+  "platform": "win32",
+  "appFingerprint": "1cf0ef8470146407692c2f69dd56dff838f41eb5a62f2f1b1851044d2c632467",
+  "sourceIndexSha256": "7f32910abaa45b018c341921d760361c52f2eacfa1e9d73a8d46c249791c23c1",
+  "sourceFilesVerified": 2726,
+  "testFiles": 1289,
+  "testInventorySha256": "a91f165e9f938ae06660a69b34d74f5150511433e82aad02f6745d7f04dee208",
+  "state": "passed",
+  "passed": true,
+  "fullSuite": true,
+  "countsComplete": true,
+  "sourceUnchanged": true,
+  "fingerprintUnchanged": true,
+  "tests": {
+    "total": 13185,
+    "passed": 13183,
+    "failed": 0,
+    "requiredSkipped": 0,
+    "optionalSkipped": 2,
+    "cancelled": 0,
+    "todo": 0,
+    "exitCode": 0,
+    "signal": null
+  },
+  "testLogSha256": "a919fa3ce60631889fe163e79e7ff659e46fb44d5efdd8537403b8bda9a5e899",
+  "execution": {
+    "kind": "node-test-explicit-inventory",
+    "concurrency": 1,
+    "uniqueCoverageVerified": true
+  },
+  "optionalSkips": [
+    "actual hidden Chromium fill commits trusted form state across replacement empty Unicode and iframe cases",
+    "real packaged desktop main reaches ready with UIA retired and no launcher window"
+  ],
+  "fileSymlinkCapabilitySkips": [],
+  "skipDetails": [
+    {
+      "name": "actual hidden Chromium fill commits trusted form state across replacement empty Unicode and iframe cases",
+      "reason": "Set RELAY_TRUSTED_FILL_QA=1 for the isolated native fixture.",
+      "assertionsRan": false
+    },
+    {
+      "name": "real packaged desktop main reaches ready with UIA retired and no launcher window",
+      "reason": null,
+      "assertionsRan": false
+    }
+  ],
+  "unexpectedSkips": [],
+  "validationScope": "Windows source suite only. Named skipped assertions were not exercised. Live model and installed runtime require separate verification."
+}
