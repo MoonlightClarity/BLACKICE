@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.1",
+  "version": "3.0.2",
   "publish": true,
-  "appFingerprint": "b6607867e1b564b10401c216cda25f3913a6c699ecd459ba0ebfe01584a3aa71",
-  "sourceTestReceipt": "verification/windows-3.0.1.json",
+  "appFingerprint": "a6766119d64db22b0810a2f6e16970d2aec9ce2eb64ab354505bafbb9e80a871",
+  "sourceTestReceipt": "verification/windows-3.0.2.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.1",
-    "reviewedAppFingerprint": "b6607867e1b564b10401c216cda25f3913a6c699ecd459ba0ebfe01584a3aa71",
+    "reviewedVersion": "3.0.2",
+    "reviewedAppFingerprint": "a6766119d64db22b0810a2f6e16970d2aec9ce2eb64ab354505bafbb9e80a871",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.1 adds wire thinking trace fidelity classification (summary vs. raw CoT), opt-in client-side wire JSONL transcripts with Storage Management cleanup, and accurate local Prompt Gateway boundary disclosures in UI and README."
+    "note": "Includes accepted development tip 15d9927a. 3.0.2 fixes contained browser window.close() closing the BLACKICE host BrowserWindow by bridging page-world window.close() to Chromium isolated-world native close in desktop/browser-compatibility."
   }
 }
