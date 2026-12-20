@@ -1,0 +1,37 @@
+{
+  "name": "blackice-mcp-bridge",
+  "version": "3.0.1",
+  "mcpName": "io.github.MoonlightClarity/blackice",
+  "description": "Stdio MCP bridge for BLACKICE — an open-source Windows AI desktop agent, contained browser workspace, and bidirectional agentic harness.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "blackice-mcp-bridge": "./bin/blackice-mcp-bridge.mjs"
+  },
+  "files": [
+    "bin/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "blackice",
+    "ai-agent",
+    "agentic-harness",
+    "windows",
+    "browser-automation",
+    "stdio"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MoonlightClarity/BLACKICE.git",
+    "directory": "packages/blackice-mcp-bridge"
+  },
+  "homepage": "https://github.com/MoonlightClarity/BLACKICE#readme",
+  "bugs": {
+    "url": "https://github.com/MoonlightClarity/BLACKICE/issues"
+  }
+}

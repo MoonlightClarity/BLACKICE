@@ -2,11 +2,35 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.MoonlightClarity/blackice",
   "title": "BLACKICE",
-  "description": "Open-source Windows AI desktop agent, contained browser workspace, and bidirectional MCP harness.",
+  "description": "MCP bridge for BLACKICE — Windows AI desktop agentic harness, contained browser, and Draw studio.",
   "websiteUrl": "https://github.com/MoonlightClarity/BLACKICE",
   "repository": {
     "url": "https://github.com/MoonlightClarity/BLACKICE",
     "source": "github"
   },
-  "version": "3.0.1"
+  "version": "3.0.1",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "blackice-mcp-bridge",
+      "version": "3.0.1",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "BLACKICE_MCP_URL",
+          "description": "Streamable HTTP MCP endpoint URL from your running BLACKICE Windows desktop app.",
+          "isRequired": true,
+          "isSecret": false
+        },
+        {
+          "name": "BLACKICE_MCP_TOKEN",
+          "description": "Optional bearer token for authenticating with your BLACKICE MCP endpoint.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
 }
