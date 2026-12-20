@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.MoonlightClarity/blackice",
   "title": "BLACKICE",
-  "description": "MCP bridge for BLACKICE — Windows AI desktop agentic harness, contained browser, and Draw studio.",
+  "description": "MCP bridge for BLACKICE \u2014 Windows AI desktop agentic harness, contained browser, and Draw studio.",
   "websiteUrl": "https://github.com/MoonlightClarity/BLACKICE",
   "repository": {
     "url": "https://github.com/MoonlightClarity/BLACKICE",
@@ -11,26 +11,13 @@
   "version": "3.0.1",
   "packages": [
     {
-      "registryType": "npm",
-      "identifier": "blackice-mcp-bridge",
+      "registryType": "mcpb",
+      "identifier": "https://github.com/MoonlightClarity/BLACKICE/releases/download/v3.0.1/blackice-mcp-bridge-3.0.1.mcpb",
       "version": "3.0.1",
+      "fileSha256": "24efc0c5d42ee5dc1fe0f4c5cf17762b95bd4eefe16f29732cdd524e589dbe5d",
       "transport": {
         "type": "stdio"
-      },
-      "environmentVariables": [
-        {
-          "name": "BLACKICE_MCP_URL",
-          "description": "Streamable HTTP MCP endpoint URL from your running BLACKICE Windows desktop app.",
-          "isRequired": true,
-          "isSecret": false
-        },
-        {
-          "name": "BLACKICE_MCP_TOKEN",
-          "description": "Optional bearer token for authenticating with your BLACKICE MCP endpoint.",
-          "isRequired": false,
-          "isSecret": true
-        }
-      ]
+      }
     }
   ]
 }
