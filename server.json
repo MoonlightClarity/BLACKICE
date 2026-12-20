@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.MoonlightClarity/blackice",
+  "title": "BLACKICE",
+  "description": "Open-source Windows AI desktop agent, contained browser workspace, and bidirectional MCP harness.",
+  "websiteUrl": "https://github.com/MoonlightClarity/BLACKICE",
+  "repository": {
+    "url": "https://github.com/MoonlightClarity/BLACKICE",
+    "source": "github"
+  },
+  "version": "3.0.1"
+}
