@@ -88,7 +88,7 @@ test('the tool teaches the routine on open, honours the picture switch and read-
   const handle = createAnalysisToolHandler({ store, renderPicture: async compiled => { drawn.push(compiled); return { imageUrl: 'data:image/png;base64,AA==' }; } });
   const call = args => handle({ name: 'relay_analysis', arguments: args });
   assert.equal((await call({ action: 'open' })).code, 'ANALYSIS_NOT_FOUND');
-  assert.match(body(await call({ action: 'create', title: 'Fox' })).routine, /Support it as if it were true\. Then try to falsify it/);
+  assert.match(body(await call({ action: 'create', title: 'Fox' })).routine, /Intelligence Analysis Workbench.*ICD-203/);
   assert.equal((await call({ action: 'add', title: 'Eyes' })).success, true);
   assert.equal((await call({ action: 'picture' })).contentItems[1].type, 'inputImage');
   assert.equal(drawn[0].trusted, true);
@@ -246,7 +246,7 @@ test('points can be given a role, linked and anchored to a source quote, and the
   let view = await call({ action: 'open' });
   assert.deepEqual(view.outline[0].tags, ['plan', 'board']);
   assert.deepEqual(view.checks.map(check => check.message).sort(), [
-    'Evidence with no source anchor.', 'Hypothesis with no evidence linked.', 'Nothing has been linked as contradicting any hypothesis, so none has been tried against evidence that could refute it.', 'Question still open.',
+    'Evidence with no source anchor (ground it via add_source + ground, or tag prompt-stated facts epistemicStatus="given").', 'Hypothesis with no evidence linked.', 'Nothing has been linked as contradicting or falsifying any hypothesis, so none has been tried against evidence that could refute it.', 'Question still open.',
   ].sort());
   // An anchor must be real text on that page.
   assert.equal((await call({ action: 'ground', address: 'O 2', source: 'D 1', page: 1, quote: 'The board rejected the budget' })).code, 'ANALYSIS_GROUND');
