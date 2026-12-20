@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.0",
+  "version": "3.0.1",
   "publish": true,
-  "appFingerprint": "8f15d3274c996f85ef474b7e6a06a34b4536bf004e595c487693e2cba6f2babe",
-  "sourceTestReceipt": "verification/windows-3.0.0.json",
+  "appFingerprint": "b6607867e1b564b10401c216cda25f3913a6c699ecd459ba0ebfe01584a3aa71",
+  "sourceTestReceipt": "verification/windows-3.0.1.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.0",
-    "reviewedAppFingerprint": "8f15d3274c996f85ef474b7e6a06a34b4536bf004e595c487693e2cba6f2babe",
+    "reviewedVersion": "3.0.1",
+    "reviewedAppFingerprint": "b6607867e1b564b10401c216cda25f3913a6c699ecd459ba0ebfe01584a3aa71",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "The lineage inspector reports that the candidate includes the independently accepted development tip 15d9927a. 3.0.0 delivers Analysis Ontology v2 with epistemic integrity checks and provider-safe batched operations, mid-turn provider role:system and classifier injection visibility banners in Chat, a dedicated Gateway wire modal dialog, MiniMax Prompt Gateway preload interception and defaults, google-account thinkingBudget clamping, and UTF-8/UI polish."
+    "note": "Includes accepted development tip 15d9927a. 3.0.1 adds wire thinking trace fidelity classification (summary vs. raw CoT), opt-in client-side wire JSONL transcripts with Storage Management cleanup, and accurate local Prompt Gateway boundary disclosures in UI and README."
   }
 }
