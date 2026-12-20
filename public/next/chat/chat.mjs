@@ -392,7 +392,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     if (cfg.capturePayload === false) bits.push('trace=off');
     if (cfg.sanitizeParams === true) bits.push('sanitize=on');
     const summaryText = bits.length ? ('Gateway wire · ' + bits.join(', ')) : 'Gateway wire';
-    view.gatewaySummary.textContent = summaryText;
+    view.gatewaySummary.textContent = 'Gateway wire';
     view.gatewayControls.dataset.active = bits.length ? 'true' : 'false';
     view.gatewayControls.title = summaryText + ' — click to open Gateway wire settings';
     const key = providerId + ':' + JSON.stringify(cfg);
