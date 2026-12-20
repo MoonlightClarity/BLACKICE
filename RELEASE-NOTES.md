@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.2 - Prevent Contained Browser `window.close()` From Closing BLACKICE
+
+- **Contained browser `window.close()` isolation**: Electron's unsandboxed renderer (`sandbox: false`, used to avoid Windows 11 sandbox startup failures) replaced page-world `window.close()` with `BrowserWindow.close()`, so any webpage calling `window.close()` inside a conversation-owned `WebContentsView` (such as Gmail's standalone `?view=cm&fs=1` compose view after sending an email) closed the containing BLACKICE shell window and triggered a clean shutdown of the app. `desktop/browser-compatibility/prompt-main.js` and `prompt-native.js` now bridge page-world `window.close()` to Chromium's isolated-world native `window.close()`, closing only the tab's `WebContents` while keeping BLACKICE and active chats running.
+
 ## BLACKICE 3.0.1 - Wire Thinking Trace Fidelity, Opt-In Disk Wire Transcripts, Storage Cleanup, and Accurate Gateway Disclosures
 
 - **Wire thinking trace fidelity tagging (`summary` vs. `raw`)**: `lib/prompt-gateway.mjs` now classifies extracted reasoning streams across all 4 wire protocols (`extractThoughtDetails`) and surfaces `thoughtFidelity` and captured-vs-billed thinking token counts in Chat. Closed-weight APIs (Google Gemini `part.thought`, Anthropic Claude 4+ `thinking_delta`, OpenAI `reasoning_summary_text`) are labeled **Thinking Summary & Wire Trace**, while open-weight/local models (DeepSeek, MiniMax, Gemma, Qwen, `gpt-oss`) are labeled **Raw Chain of Thought & Wire Trace**.

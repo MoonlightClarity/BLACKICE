@@ -14,8 +14,9 @@ export function createLiveBrowserWindow({ WebContentsView, BaseWindow, options, 
   // Electron supplies the exact popup WebContents in createWindow's options.
   // Adopting it preserves the opener and satisfies Electron's guest identity.
   // Sandboxed Chromium keeps native window.close(). Electron's unsandboxed
-  // renderer replaces it with BrowserWindow.close(), which cannot close a
-  // WebContentsView and can instead target its containing shell window.
+  // renderer replaces page-world window.close() with BrowserWindow.close(),
+  // which would close the containing shell window; desktop/browser-compatibility
+  // bridges page-world window.close() to Chromium's isolated-world native close.
   let view;
   try {
     view = new WebContentsView({ ...(options.webContents ? { webContents: options.webContents } : {}),
