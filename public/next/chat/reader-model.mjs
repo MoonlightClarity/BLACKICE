@@ -26,6 +26,7 @@ export function projectFamily(family) {
         ...(isChatServiceTier(node.serviceTier)?{serviceTier:node.serviceTier}:{}),
         ...(typeof node.rawThoughts==='string'&&node.rawThoughts?{rawThoughts:node.rawThoughts}:{}),
         ...(node.wireAudit&&typeof node.wireAudit==='object'?{wireAudit:node.wireAudit}:{}),
+        ...(Array.isArray(node.injectedSystemInstructions)&&node.injectedSystemInstructions.length?{injectedSystemInstructions:node.injectedSystemInstructions}:{}),
         contextStatus:contextStatistics(node.contextStatus||node.context),lastCompaction:compactionStatistics(node.lastCompaction),
         output:node.output,...(chatErrorText(node.error)?{error:chatErrorText(node.error)}:{})},
     ]));

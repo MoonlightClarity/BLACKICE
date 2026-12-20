@@ -482,7 +482,8 @@ export function mergeChatRunUpdate(previous, updated) {
     const evidence=observed(fresh[id])?fresh[id]:observed(remembered[id])?remembered[id]:fresh[id]||remembered[id];
     const rawThoughts=typeof node.rawThoughts==='string'&&node.rawThoughts?node.rawThoughts:prevNode.rawThoughts;
     const wireAudit=node.wireAudit&&typeof node.wireAudit==='object'?node.wireAudit:prevNode.wireAudit;
-    return [id,{...node,...(rawThoughts?{rawThoughts}:{}),...(wireAudit?{wireAudit}:{}),...(Object.hasOwn(node,'error')?{error:chatErrorText(node.error)||undefined}:{}),...(evidence?{modelEvidence:evidence}:{})}];
+    const injectedSystemInstructions=Array.isArray(node.injectedSystemInstructions)&&node.injectedSystemInstructions.length?node.injectedSystemInstructions:prevNode.injectedSystemInstructions;
+    return [id,{...node,...(rawThoughts?{rawThoughts}:{}),...(wireAudit?{wireAudit}:{}),...(injectedSystemInstructions?.length?{injectedSystemInstructions}:{}),...(Object.hasOwn(node,'error')?{error:chatErrorText(node.error)||undefined}:{}),...(evidence?{modelEvidence:evidence}:{})}];
   }));
   const result={...previous,status:updated.status??previous.status,settled:updated.settled??previous.settled,
     nodes,output:updated.output??previous.output,updatedAt:updated.updatedAt||previous.updatedAt};

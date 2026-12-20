@@ -289,3 +289,30 @@
 @media (max-width:1180px){.next-analysis{grid-template-columns:clamp(180px,18vw,220px) minmax(0,1fr) clamp(280px,30vw,330px);gap:10px;padding:10px}}
 @media (max-width:1000px){.next-analysis{grid-template-columns:1fr;overflow:auto}.next-analysis-main{min-height:420px}}
 @media (prefers-reduced-motion:reduce){.next-analysis *{transition:none!important;transform:none!important}}
+
+/* Intelligence Assessment report view */
+.next-analysis-report{max-width:920px;margin:0 auto;padding:20px 24px 48px;display:flex;flex-direction:column;gap:18px;overflow:auto;height:100%}
+.next-analysis-report-masthead{border:1px solid var(--line);border-top:3px solid var(--accent,#2563eb);border-radius:8px;padding:16px 18px;background:var(--surface-2,rgba(255,255,255,0.03));display:flex;flex-direction:column;gap:12px}
+.next-analysis-report-kicker{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:var(--muted)}
+.next-analysis-report-badges{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.next-analysis-report-field{display:flex;flex-direction:column;gap:4px}
+.next-analysis-report-field label{font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted)}
+.next-analysis-report-field textarea{width:100%;resize:vertical}
+.next-analysis-report-section{border:1px solid var(--line);border-radius:8px;padding:14px 16px;background:var(--surface,transparent);display:flex;flex-direction:column;gap:10px}
+.next-analysis-report-section h3{margin:0;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;justify-content:space-between}
+.next-analysis-report-card{border:1px solid var(--line);border-left:3px solid var(--accent,#2563eb);border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;cursor:pointer;background:var(--surface-2,rgba(255,255,255,0.02))}
+.next-analysis-report-card:hover{border-color:var(--accent,#2563eb)}
+.next-analysis-report-card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.next-analysis-report-card p{margin:0;white-space:pre-wrap;line-height:1.5;font-size:13px}
+.next-analysis-report-links{display:flex;flex-wrap:wrap;gap:6px;font-size:12px}
+.next-analysis-report-sat-step{border-top:1px solid var(--line);padding-top:8px;margin-top:4px;display:flex;flex-direction:column;gap:4px}
+.next-analysis-report-sat-step.unanswered{border-left:2px solid #d97706;padding-left:8px}
+.next-analysis-report-quote{font-size:12px;color:var(--muted);border-left:2px solid var(--line);padding-left:8px;margin:2px 0}
+.next-analysis-cal-panel{border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--surface,transparent);display:flex;flex-direction:column;gap:10px}
+.next-analysis-cal-panel summary{cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:var(--muted)}
+.next-analysis-cal-bar{height:6px;border-radius:999px;background:rgba(148,163,184,0.2);overflow:hidden;margin-top:8px}
+.next-analysis-cal-fill{height:100%;background:#d97706;border-radius:999px;transition:width 180ms ease}
+.next-analysis-cal-fill.met{background:#2e8b57}
+.next-analysis-cal-metrics{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.next-analysis-cal-gaps{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:12.5px;line-height:1.45}
+

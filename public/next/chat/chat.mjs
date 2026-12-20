@@ -22,6 +22,7 @@ import { createArtifactViewer } from './artifacts.mjs';
 import { createPromptTemplates } from './prompt-templates.mjs';
 import { planningActivityForEvent, mergePlanningActivity, chatProgressPreview } from './planning-timeline.mjs';
 import { createContextControls, conversationContext, contextStatistics, compactionStatistics } from '../core/context-controls.mjs';
+import { GATEWAY_PRESETS, PROVIDER_TOOL_SUGGESTIONS, defaultAllowedProviderToolsFor, applyGatewayPreset, allGatewayPresets, matchGatewayPresetId, populateGatewayPresetSelect, describeProviderTool } from '../workspaces/prompt-gateway-ui.mjs';
 
 export function createChatWorkspace({ mount, api, events, getStatus, notify = () => {}, onNavigate }) {
   const view = createChatFrame(mount);
@@ -146,6 +147,209 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     if (typeof chosen === 'string' && chosen.includes('::')) return chosen.split('::')[0];
     return 'codex';
   };
+  const parseChatProviderTools = () => [...new Set((view.gatewayProviderTools?.value || '').split(/\r?\n|,/).map(s => s.trim()).filter(Boolean))];
+  let chatToolChipButtons = [];
+  let lastChatToolChipKey = '';
+  const syncChatToolChips = () => {
+    const active = new Set(parseChatProviderTools().map(s => s.toLowerCase()));
+    for (const { toolName, btn } of chatToolChipButtons) {
+      btn.className = active.has(toolName.toLowerCase()) ? 'next-primary' : '';
+    }
+  };
+  const renderChatToolChips = providerId => {
+    if (!view.gatewayToolChips) return;
+    const observed = Array.isArray(runtimeStatus?.promptGatewayObservedTools?.[providerId])
+      ? runtimeStatus.promptGatewayObservedTools[providerId]
+      : [];
+    const key = providerId + ':' + observed.map(t => `${t.name}:${t.detected ? 1 : 0}`).join('|');
+    if (key === lastChatToolChipKey) { syncChatToolChips(); return; }
+    lastChatToolChipKey = key;
+    view.gatewayToolChips.innerHTML = '';
+    chatToolChipButtons = [];
+    const items = [
+      ...observed.map(t => ({
+        toolName: t.name,
+        label: t.detected ? `● ${t.name}` : t.name,
+        def: describeProviderTool(t.name, t.description || '', providerId),
+        title: `${t.detected ? 'Auto-detected on this route — ' : ''}${describeProviderTool(t.name, t.description || '', providerId)}`,
+      })),
+      { toolName: '*', label: '* (all provider schemas)', def: describeProviderTool('*', '', providerId), title: describeProviderTool('*', '', providerId) },
+    ];
+    if (!observed.length) {
+      const hint = document.createElement('span');
+      hint.className = 'next-help';
+      hint.textContent = 'Auto-detects provider tools on first request for this route · ';
+      view.gatewayToolChips.append(hint);
+    }
+    for (const item of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = item.label;
+      btn.title = item.title;
+      btn.style.fontSize = '11px';
+      btn.style.padding = '2px 7px';
+      const showDef = () => { if (view.gatewayToolDef) view.gatewayToolDef.textContent = item.def; };
+      btn.addEventListener('mouseenter', showDef);
+      btn.addEventListener('focus', showDef);
+      btn.addEventListener('click', () => {
+        showDef();
+        if (!view.gatewayProviderTools) return;
+        const list = parseChatProviderTools();
+        const idx = list.findIndex(x => x.toLowerCase() === item.toolName.toLowerCase());
+        if (idx >= 0) list.splice(idx, 1);
+        else list.push(item.toolName);
+        view.gatewayProviderTools.value = list.join(', ');
+        syncChatToolChips();
+        void saveChatGatewayConfig(false);
+      });
+      view.gatewayToolChips.append(btn);
+      chatToolChipButtons.push({ toolName: item.toolName, btn });
+    }
+    syncChatToolChips();
+  };
+  view.gatewayProviderTools?.addEventListener('input', syncChatToolChips);
+  const getChatCustomPresets = () => Array.isArray(runtimeStatus?.runtimeSettings?.promptGatewayCustomPresets)
+    ? runtimeStatus.runtimeSettings.promptGatewayCustomPresets
+    : [];
+  const syncChatPresetSelect = cfg => {
+    if (!view.gatewayPreset) return;
+    const custom = getChatCustomPresets();
+    const matchedId = matchGatewayPresetId(cfg, custom);
+    populateGatewayPresetSelect(view.gatewayPreset, custom, matchedId);
+    if (view.gatewayDeletePreset) {
+      view.gatewayDeletePreset.hidden = !custom.some(p => p.id === matchedId);
+    }
+  };
+  if (view.gatewayPreset) {
+    populateGatewayPresetSelect(view.gatewayPreset, [], '');
+  }
+  const readChatGatewayInputs = () => {
+    const config = {};
+    const num = (el, k) => { if (el && el.value.trim() !== '') config[k] = Number(el.value); };
+    num(view.gatewayTemp, 'temperature');
+    num(view.gatewayTopP, 'topP');
+    num(view.gatewayTopK, 'topK');
+    num(view.gatewayMinP, 'minP');
+    num(view.gatewayFreqPen, 'frequencyPenalty');
+    num(view.gatewayPresPen, 'presencePenalty');
+    num(view.gatewayRepPen, 'repetitionPenalty');
+    num(view.gatewaySeed, 'seed');
+    num(view.gatewayMaxOut, 'maxOutputTokens');
+    if (view.gatewayRespMime?.value) config.responseMimeType = view.gatewayRespMime.value;
+    num(view.gatewayThinkingBudget, 'thinkingBudget');
+    const stops = (view.gatewayStop?.value || '').split(/\r?\n|,/).map(s => s.trim()).filter(Boolean);
+    if (stops.length) config.stopSequences = stops;
+    if (view.gatewayPrefill?.value?.length) config.assistantPrefill = view.gatewayPrefill.value;
+    if (view.gatewayCacheKey?.value?.trim()) config.promptCacheKey = view.gatewayCacheKey.value.trim();
+    const providerTools = parseChatProviderTools();
+    const defaultTools = defaultAllowedProviderToolsFor(activeGatewayProviderId());
+    const sameAsDefault = providerTools.length === defaultTools.length
+      && providerTools.every((t, i) => t.toLowerCase() === defaultTools[i].toLowerCase());
+    if (!sameAsDefault) config.allowedProviderTools = providerTools;
+    if (!view.gatewayIncludeThoughts.checked) config.includeThoughts = false;
+    if (!view.gatewayCapturePayload.checked) config.capturePayload = false;
+    if (view.gatewaySanitizeParams?.checked) config.sanitizeParams = true;
+    return config;
+  };
+  const applyChatGatewayInputs = cfg => {
+    const c = cfg && typeof cfg === 'object' ? cfg : {};
+    const numStr = v => (v !== undefined && v !== null ? String(v) : '');
+    view.gatewayTemp.value = numStr(c.temperature);
+    view.gatewayTopP.value = numStr(c.topP);
+    if (view.gatewayTopK) view.gatewayTopK.value = numStr(c.topK);
+    if (view.gatewayMinP) view.gatewayMinP.value = numStr(c.minP);
+    if (view.gatewayFreqPen) view.gatewayFreqPen.value = numStr(c.frequencyPenalty);
+    if (view.gatewayPresPen) view.gatewayPresPen.value = numStr(c.presencePenalty);
+    if (view.gatewayRepPen) view.gatewayRepPen.value = numStr(c.repetitionPenalty);
+    if (view.gatewaySeed) view.gatewaySeed.value = numStr(c.seed);
+    view.gatewayMaxOut.value = numStr(c.maxOutputTokens);
+    if (view.gatewayRespMime) view.gatewayRespMime.value = c.responseMimeType || '';
+    if (view.gatewayThinkingBudget) view.gatewayThinkingBudget.value = numStr(c.thinkingBudget);
+    if (view.gatewayStop) view.gatewayStop.value = Array.isArray(c.stopSequences) ? c.stopSequences.join(', ') : '';
+    if (view.gatewayPrefill) view.gatewayPrefill.value = c.assistantPrefill || '';
+    if (view.gatewayCacheKey) view.gatewayCacheKey.value = c.promptCacheKey || '';
+    if (view.gatewayProviderTools) {
+      const effectiveTools = Array.isArray(c.allowedProviderTools)
+        ? c.allowedProviderTools
+        : defaultAllowedProviderToolsFor(activeGatewayProviderId());
+      view.gatewayProviderTools.value = effectiveTools.join(', ');
+    }
+    syncChatToolChips();
+    view.gatewayIncludeThoughts.checked = c.includeThoughts !== false;
+    view.gatewayCapturePayload.checked = c.capturePayload !== false;
+    if (view.gatewaySanitizeParams) view.gatewaySanitizeParams.checked = c.sanitizeParams === true;
+  };
+  view.gatewayPreset?.addEventListener('change', () => {
+    const preset = allGatewayPresets(getChatCustomPresets()).find(p => p.id === view.gatewayPreset.value);
+    if (!preset) return;
+    const merged = applyGatewayPreset(readChatGatewayInputs(), preset);
+    applyChatGatewayInputs(merged);
+    syncChatPresetSelect(merged);
+    void saveChatGatewayConfig(false, `Applied & saved "${preset.label}" across all chats for this provider.`, merged);
+  });
+  const commitChatCustomPreset = async () => {
+    const label = view.gatewayPresetName?.value?.trim() || '';
+    if (!label) { view.gatewayPresetName?.focus(); return; }
+    const cfg = readChatGatewayInputs();
+    if (!Object.keys(cfg).length) {
+      view.gatewayStatus.textContent = 'Set at least one wire parameter before saving a custom preset.';
+      return;
+    }
+    if (gatewayBusy) return;
+    gatewayBusy = true;
+    view.gatewayStatus.textContent = `Saving preset "${label}"…`;
+    try {
+      const saved = await api('/api/runtime/settings/prompt-gateway/presets', 'POST', { label, cfg });
+      if (saved && typeof saved === 'object') {
+        runtimeStatus = { ...runtimeStatus, runtimeSettings: saved };
+      }
+      if (view.gatewayPresetName) { view.gatewayPresetName.value = ''; view.gatewayPresetName.hidden = true; }
+      if (view.gatewaySavePreset) view.gatewaySavePreset.textContent = 'Save preset';
+      gatewaySyncedKey = '';
+      view.gatewayStatus.textContent = `Saved custom preset "${label}" — available in Chat & Config.`;
+    } catch (error) {
+      view.gatewayStatus.textContent = error?.message || 'Could not save custom preset.';
+    } finally {
+      gatewayBusy = false;
+      syncGatewayControls();
+    }
+  };
+  view.gatewaySavePreset?.addEventListener('click', () => {
+    if (gatewayBusy) return;
+    if (view.gatewayPresetName?.hidden) {
+      view.gatewayPresetName.hidden = false;
+      view.gatewaySavePreset.textContent = 'Confirm save';
+      view.gatewayPresetName.focus();
+    } else {
+      void commitChatCustomPreset();
+    }
+  });
+  view.gatewayPresetName?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); void commitChatCustomPreset(); }
+    if (e.key === 'Escape') { view.gatewayPresetName.hidden = true; view.gatewayPresetName.value = ''; if (view.gatewaySavePreset) view.gatewaySavePreset.textContent = 'Save preset'; }
+  });
+  view.gatewayDeletePreset?.addEventListener('click', async () => {
+    const id = view.gatewayPreset?.value;
+    if (!id || gatewayBusy) return;
+    gatewayBusy = true;
+    view.gatewayStatus.textContent = 'Deleting custom preset…';
+    try {
+      const saved = await api('/api/runtime/settings/prompt-gateway/presets/' + encodeURIComponent(id), 'DELETE');
+      if (saved && typeof saved === 'object') {
+        runtimeStatus = { ...runtimeStatus, runtimeSettings: saved };
+      }
+      gatewaySyncedKey = '';
+      view.gatewayStatus.textContent = 'Deleted custom preset.';
+    } catch (error) {
+      view.gatewayStatus.textContent = error?.message || 'Could not delete custom preset.';
+    } finally {
+      gatewayBusy = false;
+      syncGatewayControls();
+    }
+  });
+  view.gatewayIncludeThoughts?.addEventListener('change', () => void saveChatGatewayConfig(false));
+  view.gatewayCapturePayload?.addEventListener('change', () => void saveChatGatewayConfig(false));
+  view.gatewaySanitizeParams?.addEventListener('change', () => void saveChatGatewayConfig(false));
   const syncGatewayControls = () => {
     if (!view.gatewayControls) return;
     const providerId = activeGatewayProviderId();
@@ -153,48 +357,65 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     const enabled = Array.isArray(enabledList) && enabledList.includes(providerId);
     view.gatewayControls.hidden = !enabled;
     if (!enabled) return;
-    const cfg = runtimeStatus?.runtimeSettings?.promptGatewayConfig?.[providerId] || {};
+    const defCfg = runtimeStatus?.runtimeSettings?.promptGatewayDefaultConfig || {};
+    const routeCfg = runtimeStatus?.runtimeSettings?.promptGatewayConfig?.[providerId] || {};
+    const hasDef = Object.keys(defCfg).length > 0;
+    const hasRoute = Object.keys(routeCfg).length > 0;
+    const cfg = { ...defCfg, ...routeCfg };
+    if (view.gatewayScopeHint) {
+      view.gatewayScopeHint.textContent = hasRoute
+        ? `Custom for ${providerId}${hasDef ? ' (overrides Global Default)' : ''}`
+        : hasDef
+          ? `Using Global Default across all routes`
+          : `Provider defaults · click Save as default to reuse everywhere`;
+    }
     const bits = [];
     if (cfg.temperature !== undefined) bits.push('temp=' + cfg.temperature);
     if (cfg.topP !== undefined) bits.push('topP=' + cfg.topP);
+    if (cfg.topK !== undefined) bits.push('topK=' + cfg.topK);
+    if (cfg.minP !== undefined) bits.push('minP=' + cfg.minP);
+    if (cfg.frequencyPenalty !== undefined) bits.push('freq=' + cfg.frequencyPenalty);
+    if (cfg.presencePenalty !== undefined) bits.push('pres=' + cfg.presencePenalty);
+    if (cfg.repetitionPenalty !== undefined) bits.push('rep=' + cfg.repetitionPenalty);
+    if (cfg.seed !== undefined) bits.push('seed=' + cfg.seed);
     if (cfg.maxOutputTokens !== undefined) bits.push('maxOut=' + cfg.maxOutputTokens);
+    if (cfg.responseMimeType) bits.push('fmt=' + (cfg.responseMimeType === 'application/json' ? 'json' : 'text'));
+    if (cfg.stopSequences?.length) bits.push('stops=' + cfg.stopSequences.length);
+    if (cfg.assistantPrefill) bits.push('prefill=on');
+    if (cfg.thinkingBudget !== undefined) bits.push('budget=' + cfg.thinkingBudget);
+    if (cfg.promptCacheKey) bits.push('cache=' + cfg.promptCacheKey);
+    if (cfg.allowedProviderTools?.length) bits.push('tools=' + (cfg.allowedProviderTools.includes('*') ? 'all' : cfg.allowedProviderTools.length));
     if (cfg.includeThoughts === false) bits.push('thoughts=off');
     if (cfg.capturePayload === false) bits.push('trace=off');
+    if (cfg.sanitizeParams === true) bits.push('sanitize=on');
     view.gatewaySummary.textContent = bits.length ? ('Gateway wire · ' + bits.join(', ')) : 'Gateway wire';
     const key = providerId + ':' + JSON.stringify(cfg);
     if (key !== gatewaySyncedKey) {
       gatewaySyncedKey = key;
-      view.gatewayTemp.value = cfg.temperature !== undefined && cfg.temperature !== null ? String(cfg.temperature) : '';
-      view.gatewayTopP.value = cfg.topP !== undefined && cfg.topP !== null ? String(cfg.topP) : '';
-      view.gatewayMaxOut.value = cfg.maxOutputTokens !== undefined && cfg.maxOutputTokens !== null ? String(cfg.maxOutputTokens) : '';
-      view.gatewayIncludeThoughts.checked = cfg.includeThoughts !== false;
-      view.gatewayCapturePayload.checked = cfg.capturePayload !== false;
+      applyChatGatewayInputs(cfg);
     }
+    syncChatPresetSelect(cfg);
+    renderChatToolChips(providerId);
     view.gatewaySave.disabled = gatewayBusy;
+    if (view.gatewaySaveDefault) view.gatewaySaveDefault.disabled = gatewayBusy;
     view.gatewayReset.disabled = gatewayBusy;
   };
-  const saveChatGatewayConfig = async (reset = false) => {
+  const saveChatGatewayConfig = async (reset = false, customMsg = '', explicitConfig = null) => {
     const providerId = activeGatewayProviderId();
     if (!providerId || gatewayBusy) return;
+    const config = reset ? null : (explicitConfig ?? readChatGatewayInputs());
     gatewayBusy = true;
     view.gatewayStatus.textContent = reset ? 'Resetting…' : 'Saving…';
-    syncGatewayControls();
+    view.gatewaySave.disabled = true;
+    if (view.gatewaySaveDefault) view.gatewaySaveDefault.disabled = true;
+    view.gatewayReset.disabled = true;
     try {
-      let config = null;
-      if (!reset) {
-        config = {};
-        if (view.gatewayTemp.value.trim() !== '') config.temperature = Number(view.gatewayTemp.value);
-        if (view.gatewayTopP.value.trim() !== '') config.topP = Number(view.gatewayTopP.value);
-        if (view.gatewayMaxOut.value.trim() !== '') config.maxOutputTokens = Number(view.gatewayMaxOut.value);
-        if (!view.gatewayIncludeThoughts.checked) config.includeThoughts = false;
-        if (!view.gatewayCapturePayload.checked) config.capturePayload = false;
-      }
       const saved = await api('/api/runtime/settings/prompt-gateway/config', 'POST', { providerId, config });
       if (saved && typeof saved === 'object') {
         runtimeStatus = { ...runtimeStatus, runtimeSettings: saved };
       }
       gatewaySyncedKey = '';
-      view.gatewayStatus.textContent = reset ? 'Reset to defaults.' : 'Saved.';
+      view.gatewayStatus.textContent = customMsg || (reset ? 'Cleared provider override (inherits Global Default if set).' : 'Saved for this provider across all chats.');
     } catch (error) {
       view.gatewayStatus.textContent = error?.message || 'Could not save.';
     } finally {
@@ -202,7 +423,28 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       syncGatewayControls();
     }
   };
+  const saveChatGatewayDefault = async () => {
+    if (gatewayBusy) return;
+    gatewayBusy = true;
+    view.gatewayStatus.textContent = 'Saving global default…';
+    syncGatewayControls();
+    try {
+      const config = readChatGatewayInputs();
+      const saved = await api('/api/runtime/settings/prompt-gateway/default-config', 'POST', { config });
+      if (saved && typeof saved === 'object') {
+        runtimeStatus = { ...runtimeStatus, runtimeSettings: saved };
+      }
+      gatewaySyncedKey = '';
+      view.gatewayStatus.textContent = 'Saved as Global Default for all enabled routes & future chats.';
+    } catch (error) {
+      view.gatewayStatus.textContent = error?.message || 'Could not save global default.';
+    } finally {
+      gatewayBusy = false;
+      syncGatewayControls();
+    }
+  };
   view.gatewaySave?.addEventListener('click', () => void saveChatGatewayConfig(false));
+  view.gatewaySaveDefault?.addEventListener('click', () => void saveChatGatewayDefault());
   view.gatewayReset?.addEventListener('click', () => void saveChatGatewayConfig(true));
 
   let modelChoices;
@@ -878,6 +1120,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       if(node){
         if(typeof data.rawThoughts==='string'&&data.rawThoughts)node.rawThoughts=data.rawThoughts;
         if(data.wireAudit&&typeof data.wireAudit==='object')node.wireAudit=data.wireAudit;
+        if(Array.isArray(data.injectedSystemInstructions)&&data.injectedSystemInstructions.length)node.injectedSystemInstructions=data.injectedSystemInstructions;
         render({preserve:true});
       }
     }
@@ -885,7 +1128,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       const node=currentRun.nodes?.[event.nodeId],updated=data.node||data.state||data;
       if(node){
         // A node can finish or open for direction before the next run snapshot.
-        for(const field of ['status','runtimePhase','threadId','turnId','rawThoughts','wireAudit'])if(Object.hasOwn(updated,field))node[field]=updated[field];
+        for(const field of ['status','runtimePhase','threadId','turnId','rawThoughts','wireAudit','injectedSystemInstructions'])if(Object.hasOwn(updated,field))node[field]=updated[field];
         if(updated.contextStatus)node.contextStatus=contextStatistics(updated.contextStatus);
         if(updated.lastCompaction)node.lastCompaction=compactionStatistics(updated.lastCompaction);
         if(concreteChatModel(updated.resolvedModel))node.resolvedModel=updated.resolvedModel;

@@ -71,7 +71,32 @@ export function createChatFrame(mount) {
     '<label title="Let the model use the Analysis workspace in this conversation. It is slower and costs more, so it is only on when you turn it on. Saves when you send.">Analysis tool <select id="next-chat-analysis" aria-label="Let the model use the Analysis workspace"><option value="off">Off</option><option value="on">On</option></select></label>',
     '<label title="Opt-in adversarial audit for hard programming or cognitive-distortion tasks. Off by default; Crude is a cheaper unfiltered split, RAE adds the full audit toolkit. Saves when you send.">Adversarial audit <select id="next-chat-elicitation" aria-label="Adversarial audit mode"><option value="off">Off</option><option value="crude">Crude</option><option value="rae">RAE</option></select></label>',
     '<details class="next-chat-advanced-diagnostics"><summary>Advanced</summary><label title="Capture an expanded local provider and tool activity trace for the next turn. Export it from Receipts. Private inputs are redacted. Leave Off for ordinary use.">Deep diagnostics <select id="next-chat-debug-trace" aria-label="Capture deep diagnostics for the next response"><option value="off">Off</option><option value="on">On</option></select></label></details>',
-    '<details id="next-chat-gateway-controls" class="next-chat-advanced-diagnostics" hidden><summary id="next-chat-gateway-summary">Gateway wire</summary><div class="next-stack" style="gap:6px;padding:6px 0;"><div class="next-row" style="flex-wrap:wrap;gap:8px;"><label>Temp <input id="next-chat-gateway-temperature" type="number" min="0" max="2" step="0.05" placeholder="Default" style="width:74px;"></label><label>Top P <input id="next-chat-gateway-top-p" type="number" min="0" max="1" step="0.05" placeholder="Default" style="width:74px;"></label><label>Max out <input id="next-chat-gateway-max-output-tokens" type="number" min="1" max="1000000" step="1" placeholder="Default" style="width:92px;"></label></div><label style="display:flex;align-items:center;gap:6px;"><input id="next-chat-gateway-include-thoughts" type="checkbox" checked> Raw thoughts on wire</label><label style="display:flex;align-items:center;gap:6px;"><input id="next-chat-gateway-capture-payload" type="checkbox" checked> Capture outbound payload</label><div class="next-row" style="gap:6px;"><button id="next-chat-gateway-save" type="button" class="next-primary">Save</button><button id="next-chat-gateway-reset" type="button">Reset</button><span id="next-chat-gateway-status" class="next-help" role="status"></span></div></div></details>',
+    '<details id="next-chat-gateway-controls" class="next-chat-advanced-diagnostics" hidden><summary id="next-chat-gateway-summary" title="Per-provider Prompt Gateway wire controls (falls back to your saved Global Default across all chats and providers).">Gateway wire</summary><div class="next-stack" style="gap:10px;padding:8px 0;min-width:0;max-width:100%;box-sizing:border-box;">' +
+    '<div class="next-row" style="flex-wrap:wrap;gap:6px;align-items:center;"><label title="Apply and auto-save a built-in research-backed preset or one of your own custom presets. Selecting a preset updates the fields and saves immediately for this provider.">Preset <select id="next-chat-gateway-preset"><option value="">Custom / choose preset…</option></select></label><input id="next-chat-gateway-preset-name" type="text" hidden placeholder="New preset name…" maxlength="80" style="width:140px;"><button id="next-chat-gateway-save-preset" type="button" title="Save your current wire settings as a named custom preset reusable across all chats and Config.">Save preset</button><button id="next-chat-gateway-delete-preset" type="button" hidden title="Delete the currently selected custom preset.">Delete preset</button><span id="next-chat-gateway-scope-hint" class="next-help">Saves per provider · inherits Global Default</span></div>' +
+    '<div class="next-stack" style="gap:4px;"><div class="next-help" style="font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">1. Sampling &amp; Decoding</div><div class="next-row" style="flex-wrap:wrap;gap:8px;">' +
+    '<label title="Temperature (0–2): Controls how sharp or random token selection is. Examples: 0.0 for deterministic code/math/JSON; 0.3 for balanced analysis; 0.8–1.2 for creative brainstorming.">Temp <input id="next-chat-gateway-temperature" type="number" min="0" max="2" step="0.05" placeholder="Default" style="width:68px;"></label>' +
+    '<label title="Top P / Nucleus Sampling (0–1): Keeps only the smallest set of top tokens whose probabilities sum to P. Examples: 0.05–0.2 cuts tail hallucinations sharply; 0.9–0.95 is a balanced default. Avoid stacking with Min P.">Top P <input id="next-chat-gateway-top-p" type="number" min="0" max="1" step="0.05" placeholder="Default" style="width:68px;"></label>' +
+    '<label title="Top K (1–500): Hard cap on how many candidate tokens the model can consider per step (Gemini, Anthropic, Compatible). Examples: 20–40 for focused prose/code; leave blank for provider default.">Top K <input id="next-chat-gateway-top-k" type="number" min="1" max="500" step="1" placeholder="Default" style="width:68px;"></label>' +
+    '<label title="Min P (0–1): Dynamic probability floor relative to the top token (DeepSeek, Qwen, vLLM, llama.cpp). Example: 0.05 drops any token <5% as likely as the top choice. Best used as the primary truncation sampler without Top P (ICLR 2025).">Min P <input id="next-chat-gateway-min-p" type="number" min="0" max="1" step="0.01" placeholder="Default" style="width:68px;"></label>' +
+    '<label title="Frequency Penalty (-2 to 2): Penalizes tokens proportional to how many times they already appeared (OpenAI, Compatible, Gemini). Example: 0.1–0.4 breaks repetitive phrasing without hurting syntax.">Freq <input id="next-chat-gateway-freq-pen" type="number" min="-2" max="2" step="0.1" placeholder="Default" style="width:64px;"></label>' +
+    '<label title="Presence Penalty (-2 to 2): Flat nudge against any already-used token to encourage fresh topics and vocabulary. Example: 0.2–0.5 for creative writing or divergent brainstorming.">Pres <input id="next-chat-gateway-pres-pen" type="number" min="-2" max="2" step="0.1" placeholder="Default" style="width:64px;"></label>' +
+    '<label title="Repetition Penalty (0.5–2): Multiplicative anti-loop factor for Compatible / vLLM / DeepSeek / llama.cpp. Examples: 1.0 = off; 1.05–1.12 gently breaks degenerate loops in long reasoning.">Rep <input id="next-chat-gateway-rep-pen" type="number" min="0.5" max="2" step="0.05" placeholder="Default" style="width:64px;"></label>' +
+    '<label title="Seed (32-bit integer): Best-effort deterministic random seed for reproducible A/B prompt testing (OpenAI, Compatible, Gemini). Example: 42 or 1337.">Seed <input id="next-chat-gateway-seed" type="number" step="1" placeholder="Random" style="width:82px;"></label></div></div>' +
+    '<div class="next-stack" style="gap:4px;"><div class="next-help" style="font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">2. Output Budget, Stopping &amp; Steering</div><div class="next-row" style="flex-wrap:wrap;gap:8px;">' +
+    '<label title="Max Output Tokens: Hard ceiling on generated tokens for one response (includes internal CoT + visible reply on reasoning models). Examples: 4096 for concise answers; 32768+ for long code or deep reasoning.">Max out <input id="next-chat-gateway-max-output-tokens" type="number" min="1" max="1000000" step="1" placeholder="Default" style="width:86px;"></label>' +
+    '<label title="Response Format: Forces native structured output where supported (Gemini responseMimeType, OpenAI text.format, Compatible response_format). Example: JSON for strict machine-parseable objects.">Format <select id="next-chat-gateway-response-mime"><option value="">Default</option><option value="application/json">JSON</option><option value="text/plain">Plain text</option></select></label>' +
+    '<label title="Stop Sequences (up to 8, comma-separated): Halts generation the instant any exact string appears. Examples: END, </answer>, ###">Stop <input id="next-chat-gateway-stop" type="text" placeholder="END, </answer>" style="width:130px;"></label>' +
+    '<label title="Assistant Prefill (Anthropic &amp; Compatible, user turns only): Pre-seeds the opening characters of the assistant reply. Examples: { to force JSON, or ## Verdict to enforce a starting heading.">Prefill <input id="next-chat-gateway-prefill" type="text" placeholder="{ or ## Verdict" style="width:130px;"></label></div></div>' +
+    '<div class="next-stack" style="gap:4px;"><div class="next-help" style="font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">3. Caching &amp; CoT Budget</div><div class="next-row" style="flex-wrap:wrap;gap:8px;">' +
+    '<label title="CoT Token Budget Cap (Gemini &amp; Anthropic): Optional hard token ceiling for internal thinking. Google Account/Gemini accepts 0–65535 (higher values are clamped automatically on the wire). Examples: 4096 for bounded reasoning; 16384 for deep analysis. Reasoning level (Low/Medium/High/Extra High) stays exclusively in Chat\'s Reasoning selector.">CoT budget cap <input id="next-chat-gateway-thinking-budget" type="number" min="0" max="500000" step="512" placeholder="Default" style="width:92px;"></label>' +
+    '<label title="Prompt Cache Key: Sticky prefix-caching key for OpenAI prompt_cache_key; on Anthropic routes also marks tool schemas with ephemeral cache_control. Example: project-alpha-v1.">Cache key <input id="next-chat-gateway-cache-key" type="text" placeholder="project-v1" style="width:130px;"></label></div></div>' +
+    '<div class="next-stack" style="gap:4px;"><div class="next-help" style="font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">4. Provider Tool Schemas (Auto-Detected)</div><div id="next-chat-gateway-tool-chips" class="next-row" style="flex-wrap:wrap;gap:4px;max-width:100%;min-width:0;max-height:112px;overflow-y:auto;overflow-x:hidden;align-content:flex-start;padding:2px 0;"></div><div id="next-chat-gateway-tool-def" class="next-help" style="font-size:11.5px;">Hover or click any tool pill above to see what it does.</div>' +
+    '<label title="Allowed Provider Tools: Keeps BLACKICE as the sole system prompt while passing through only the provider-native tools you pick. Click detected pills above (● = auto-detected on wire) or type comma-separated names/wildcards. Examples: search_web, read_url_content or browser_* or * for all.">Allowed tools <input id="next-chat-gateway-provider-tools" type="text" placeholder="Click detected tools above or enter *" style="width:min(260px,100%);max-width:100%;box-sizing:border-box;"></label></div>' +
+    '<div class="next-stack" style="gap:4px;"><div class="next-help" style="font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">5. Wire Inspection &amp; Compatibility Flags</div>' +
+    '<label style="display:flex;align-items:center;gap:6px;" title="Raw thoughts on wire (includeThoughts: true): Requests raw Chain of Thought tokens on the wire and displays them in Chat\'s Prompt Gateway trace disclosure. It is recommended not to enable raw CoT capture for Anthropic."><input id="next-chat-gateway-include-thoughts" type="checkbox" checked> Raw thoughts on wire</label>' +
+    '<label style="display:flex;align-items:center;gap:6px;" title="Capture outbound payload: Records the exact sole systemInstruction, generationConfig, and per-component Wire Token Attribution (System / Tools / History / User) in Chat\'s trace panel."><input id="next-chat-gateway-capture-payload" type="checkbox" checked> Capture outbound payload</label>' +
+    '<label style="display:flex;align-items:center;gap:6px;" title="Sanitize incompatible sampling params (OFF by default): Opt-in helper that drops fields known to cause upstream HTTP 400s — e.g. strips temperature/top_p on OpenAI o1/o3/o4 or temperature when Anthropic thinking is enabled."><input id="next-chat-gateway-sanitize-params" type="checkbox"> Sanitize incompatible sampling params</label></div>' +
+    '<div class="next-row" style="gap:6px;align-items:center;flex-wrap:wrap;"><button id="next-chat-gateway-save" type="button" class="next-primary" title="Save these settings for the current provider across all conversations.">Save</button><button id="next-chat-gateway-save-default" type="button" title="Save these settings as your Global Default — automatically inherited by EVERY enabled Prompt Gateway route and conversation unless overridden per provider.">Save as default</button><button id="next-chat-gateway-reset" type="button" title="Clear this provider\'s custom override (reverts to your Global Default if one is saved, otherwise provider defaults).">Reset</button><span id="next-chat-gateway-status" class="next-help" role="status"></span></div></div></details>',
     '<input id="next-chat-execution-mode" type="hidden" value="automatic">',
     '<button id="next-chat-cwd" class="next-chat-cwd-button" type="button" title="Set or switch working folder">Folder…</button>',
     '<button id="next-chat-goal-toggle" class="next-chat-goal-toggle" type="button" role="switch" aria-checked="false">Goal: Off</button><span class="next-chat-spacer"></span><button class="next-primary" type="submit" id="next-chat-send">Send</button></div>',
@@ -110,7 +135,7 @@ export function createChatFrame(mount) {
     form:find('next-chat-form'),input:find('next-chat-input'),attachments:find('next-chat-attachments'),model:find('next-chat-model'),cwdButton:find('next-chat-cwd'),
     goalToggle:find('next-chat-goal-toggle'),goalCard:find('next-chat-goal-card'),goalDetails:find('next-chat-goal-details'),goalDeadlineBrief:find('next-chat-goal-deadline-brief'),goalStatus:find('next-chat-goal-status'),goalObjective:find('next-chat-goal-objective'),goalProgress:find('next-chat-goal-progress'),goalDeadline:find('next-chat-goal-deadline'),goalReason:find('next-chat-goal-reason'),goalFinishMode:find('next-chat-goal-finish-mode'),goalCriteriaSummary:find('next-chat-goal-criteria-summary'),goalCriteriaList:find('next-chat-goal-criteria-list'),goalCompletionReport:find('next-chat-goal-completion-report'),goalCompletionRationale:find('next-chat-goal-completion-rationale'),goalCompletionProof:find('next-chat-goal-completion-proof'),goalEdit:find('next-chat-goal-edit'),goalPause:find('next-chat-goal-pause'),goalResume:find('next-chat-goal-resume'),goalClear:find('next-chat-goal-clear'),goalDialog:find('next-chat-goal-dialog'),goalForm:find('next-chat-goal-form'),goalTitle:find('next-chat-goal-title'),goalInput:find('next-chat-goal-input'),goalCriteriaInput:find('next-chat-goal-criteria-input'),goalCompletionMode:find('next-chat-goal-completion-mode'),goalContext:find('next-chat-goal-context'),goalLimit:find('next-chat-goal-limit'),goalDeadlineInput:find('next-chat-goal-deadline-input'),goalError:find('next-chat-goal-error'),goalCancel:find('next-chat-goal-cancel'),goalSave:find('next-chat-goal-save'),
     effort:find('next-chat-effort'),tier:find('next-chat-tier'),debugTrace:find('next-chat-debug-trace'),pastChats:find('next-chat-past-chats'),analysis:find('next-chat-analysis'),elicitation:find('next-chat-elicitation'),send:find('next-chat-send'),hint:find('next-chat-hint'),
-    gatewayControls:find('next-chat-gateway-controls'),gatewaySummary:find('next-chat-gateway-summary'),gatewayTemp:find('next-chat-gateway-temperature'),gatewayTopP:find('next-chat-gateway-top-p'),gatewayMaxOut:find('next-chat-gateway-max-output-tokens'),gatewayIncludeThoughts:find('next-chat-gateway-include-thoughts'),gatewayCapturePayload:find('next-chat-gateway-capture-payload'),gatewaySave:find('next-chat-gateway-save'),gatewayReset:find('next-chat-gateway-reset'),gatewayStatus:find('next-chat-gateway-status') };
+    gatewayControls:find('next-chat-gateway-controls'),gatewaySummary:find('next-chat-gateway-summary'),gatewayPreset:find('next-chat-gateway-preset'),gatewayPresetName:find('next-chat-gateway-preset-name'),gatewaySavePreset:find('next-chat-gateway-save-preset'),gatewayDeletePreset:find('next-chat-gateway-delete-preset'),gatewayScopeHint:find('next-chat-gateway-scope-hint'),gatewayTemp:find('next-chat-gateway-temperature'),gatewayTopP:find('next-chat-gateway-top-p'),gatewayTopK:find('next-chat-gateway-top-k'),gatewayMinP:find('next-chat-gateway-min-p'),gatewayFreqPen:find('next-chat-gateway-freq-pen'),gatewayPresPen:find('next-chat-gateway-pres-pen'),gatewayRepPen:find('next-chat-gateway-rep-pen'),gatewaySeed:find('next-chat-gateway-seed'),gatewayMaxOut:find('next-chat-gateway-max-output-tokens'),gatewayRespMime:find('next-chat-gateway-response-mime'),gatewayThinkingBudget:find('next-chat-gateway-thinking-budget'),gatewayStop:find('next-chat-gateway-stop'),gatewayPrefill:find('next-chat-gateway-prefill'),gatewayCacheKey:find('next-chat-gateway-cache-key'),gatewayProviderTools:find('next-chat-gateway-provider-tools'),gatewayToolChips:find('next-chat-gateway-tool-chips'),gatewayToolDef:find('next-chat-gateway-tool-def'),gatewayIncludeThoughts:find('next-chat-gateway-include-thoughts'),gatewayCapturePayload:find('next-chat-gateway-capture-payload'),gatewaySanitizeParams:find('next-chat-gateway-sanitize-params'),gatewaySave:find('next-chat-gateway-save'),gatewaySaveDefault:find('next-chat-gateway-save-default'),gatewayReset:find('next-chat-gateway-reset'),gatewayStatus:find('next-chat-gateway-status') };
 }
 
 // Keep DOM identity while live metadata changes. The cache contains only the
@@ -683,10 +708,64 @@ export function paintHistory(view, runs, { count=12, markdown, goal=null, onOlde
         followup.addEventListener('click',()=>view.input.focus());
       }
     }
-    const traceNodes=Object.values(run.nodes||{}).filter(node=>node&&(node.rawThoughts||node.wireAudit));
-    const rawThoughtsText=traceNodes.map(node=>typeof node.rawThoughts==='string'?node.rawThoughts.trim():'').filter(Boolean).join('\n\n---\n\n');
-    const wireAudits=traceNodes.map(node=>node.wireAudit).filter(audit=>audit&&typeof audit==='object');
-    if(rawThoughtsText||wireAudits.length){
+    const traceNodes=Object.values(run.nodes||{}).filter(node=>node&&(node.rawThoughts||node.wireAudit||Array.isArray(node.injectedSystemInstructions)&&node.injectedSystemInstructions.length));
+    const wireAudits=traceNodes.map(node=>node.wireAudit).filter(audit=>audit&&typeof audit==='object'&&audit.gatewayActive!==false);
+    const injectedItems=[];
+    const seenInjected=new Set();
+    const pushInjected=list=>{
+      if(!Array.isArray(list))return;
+      for(const item of list){
+        if(!item||typeof item!=='object'||!String(item.text||'').trim())continue;
+        const key=`${item.direction||''}|${item.tag||''}|${item.kind||''}|${item.stripped?1:0}|${String(item.text).slice(0,240)}`;
+        if(seenInjected.has(key))continue;
+        seenInjected.add(key);
+        injectedItems.push(item);
+      }
+    };
+    for(const node of traceNodes){
+      pushInjected(node.injectedSystemInstructions);
+      pushInjected(node.wireAudit?.injectedSystemInstructions);
+      pushInjected(node.wireAudit?.lastRewrite?.injectedSystemInstructions);
+    }
+    if(injectedItems.length){
+      const banner=document.createElement('div');
+      banner.className='next-chat-system-injection-banner';
+      banner.setAttribute('role','status');
+      banner.style.cssText='margin:10px 0;padding:10px 12px;border-radius:8px;border:1px solid rgba(245,158,11,0.55);background:rgba(245,158,11,0.10);';
+      const header=document.createElement('div');
+      header.style.cssText='display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;';
+      const titleEl=text(header,`Mid-turn provider system instruction${injectedItems.length>1?'s':''} detected (${injectedItems.length})`,'strong');
+      titleEl.style.cssText='font-size:12.5px;color:#fbbf24;';
+      const allText=injectedItems.map((it,idx)=>`[${idx+1}] ${it.tag||it.kind||'role:system'} (${it.stripped?'stripped by Prompt Gateway':'injected during inference'})\n${it.text}`).join('\n\n---\n\n');
+      const copyBtn=text(header,'Copy injected text','button');copyBtn.type='button';copyBtn.style.cssText='font-size:11px;padding:2px 8px;';
+      copyBtn.addEventListener('click',async()=>{
+        if(copyBtn.disabled)return;
+        copyBtn.disabled=true;
+        try{await writeClipboard(allText);copyBtn.textContent='Copied';}
+        catch{copyBtn.textContent='Copy failed';}
+        finally{copyBtn.disabled=false;setTimeout(()=>{copyBtn.textContent='Copy injected text';},1800);}
+      });
+      banner.appendChild(header);
+      for(const item of injectedItems){
+        const entry=document.createElement('div');
+        entry.style.cssText='margin-top:6px;padding-top:6px;border-top:1px solid rgba(245,158,11,0.22);';
+        const metaRow=document.createElement('div');
+        metaRow.style.cssText='display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11.5px;margin-bottom:4px;opacity:0.9;';
+        const badge=text(metaRow,item.stripped?'Intercepted & stripped by Prompt Gateway':'Injected during inference (active)','span');
+        badge.style.cssText=item.stripped
+          ?'padding:1px 6px;border-radius:4px;background:rgba(16,185,129,0.18);color:#6ee7b7;font-weight:600;'
+          :'padding:1px 6px;border-radius:4px;background:rgba(239,68,68,0.22);color:#fca5a5;font-weight:600;';
+        const metaBits=[item.tag||item.kind||'role:system',item.source||'',item.direction==='outbound-request'?'payload':'response'].filter(Boolean);
+        text(metaRow,metaBits.join(' · '),'span','next-help');
+        entry.appendChild(metaRow);
+        const pre=text(entry,item.text,'pre','next-chat-raw-cot');
+        pre.style.cssText='white-space:pre-wrap;word-break:break-word;max-height:16rem;overflow:auto;font-size:12px;line-height:1.45;padding:8px 10px;border-radius:6px;margin:0;background:rgba(0,0,0,0.26);';
+        banner.appendChild(entry);
+      }
+      section.appendChild(banner);
+    }
+    const rawThoughtsText=wireAudits.length?traceNodes.map(node=>typeof node.rawThoughts==='string'?node.rawThoughts.trim():'').filter(Boolean).join('\n\n---\n\n'):'';
+    if(wireAudits.length){
       const {node:details,summary}=disclosure(section,run.id+':raw-cot','next-chat-details');
       const totalRewritten=wireAudits.reduce((sum,a)=>sum+(Number(a.rewrittenRequests)||0),0);
       const summaryParts=[];
@@ -707,6 +786,29 @@ export function paintHistory(view, runs, { count=12, markdown, goal=null, onOlde
             Number.isFinite(lr.requestBytes)?(lr.requestBytes.toLocaleString()+' B'):'',
           ].filter(Boolean);
           if(bits.length)text(details,bits.join(' · '),'p','next-help');
+          if(Array.isArray(lr.sanitizedParams)&&lr.sanitizedParams.length){
+            text(details,'Sanitized incompatible params: '+lr.sanitizedParams.join(', '),'p','next-help');
+          }
+          if(lr.breakdown&&typeof lr.breakdown==='object'&&lr.breakdown.totalEstimatedTokens>0){
+            const b=lr.breakdown,tot=b.totalEstimatedTokens;
+            const segs=[
+              {label:'System',val:b.systemTokens||0,color:'#3b82f6'},
+              {label:'Tools'+(b.toolCount?` (${b.toolCount})`:''),val:b.toolsTokens||0,color:'#8b5cf6'},
+              {label:'History',val:b.historyTokens||0,color:'#10b981'},
+              {label:'User',val:b.userTokens||0,color:'#f59e0b'},
+            ];
+            text(details,'Wire token attribution (~'+tot.toLocaleString()+' est.): '+segs.filter(s=>s.val>0).map(s=>`${s.label} ${s.val.toLocaleString()} (${Math.round(s.val*100/tot)}%)`).join(' · '),'p','next-help');
+            const bar=document.createElement('div');
+            bar.style.cssText='display:flex;height:6px;border-radius:999px;overflow:hidden;margin:4px 0 8px;background:rgba(148,163,184,0.2);';
+            for(const s of segs){
+              if(!s.val)continue;
+              const seg=document.createElement('div');
+              seg.style.cssText=`width:${(s.val*100/tot).toFixed(2)}%;background:${s.color};`;
+              seg.title=`${s.label}: ~${s.val.toLocaleString()} tokens`;
+              bar.appendChild(seg);
+            }
+            details.appendChild(bar);
+          }
           if(lr.generationConfig&&typeof lr.generationConfig==='object'&&Object.keys(lr.generationConfig).length){
             text(details,'Wire generationConfig: '+JSON.stringify(lr.generationConfig),'p','next-help');
           }

@@ -1,4 +1,5 @@
 import {ToolDescriptionOverrides} from './lib/tool-description-overrides.mjs';
+import { getObservedProviderTools } from './lib/prompt-gateway.mjs';
 import { AnalysisStore, searchMethods } from './lib/analysis-store.mjs';
 import { analysisPicture } from './lib/analysis-picture.mjs';
 import { ANALYSIS_SKILL } from './lib/analysis-tool.mjs';
@@ -141,7 +142,12 @@ export async function createHarnessServer(options = {}) {
   const showBrowserOS = options.showBrowserOS || revealBrowserOS;
   const runtime = options.runtime || new ProviderRuntime({ codex: new CodexRuntime({ isolatedHistory: true }), dataDir, ...options.secretStorage });
   runtime.getPromptGatewayEnabled = id => (runtimeSettings.get().promptGatewayProviders || []).includes(id);
-  runtime.getPromptGatewayConfig = id => (runtimeSettings.get().promptGatewayConfig || {})[id] || null;
+  runtime.getPromptGatewayConfig = id => {
+    const s = runtimeSettings.get();
+    const def = s.promptGatewayDefaultConfig && typeof s.promptGatewayDefaultConfig === 'object' ? s.promptGatewayDefaultConfig : {};
+    const routeCfg = (s.promptGatewayConfig || {})[id] || {};
+    return Object.keys(def).length || Object.keys(routeCfg).length ? { ...def, ...routeCfg } : null;
+  };
   await runtime.init?.();
   const localModels = options.localModels || new LocalModelManager({dataDir});
   await localModels.init?.();
@@ -389,7 +395,7 @@ export async function createHarnessServer(options = {}) {
   const assertRestartPrepared = () => restartBarrier.assertPrepared();
   const beginRestart = context => restartBarrier.begin(context);
   const endRestart = () => restartBarrier.end();
-  const status = req => { const info = runtime.status(); return { ...info, localModelProfile:req?.headers?.['x-blackice-remote'] === '1' ? {available:false, offerSetup:false} : localModelProfile.summary(), remoteGpu: req?.headers?.['x-blackice-remote'] === '1' ? null : remoteGpu.summary?.() ?? null, chatGPTConnector: connectorPresence(), browserCredentials: { available: true, localManagement: req?.headers?.['x-blackice-remote'] !== '1' }, error: info.error || info.lastError || null, cwd: defaultCwd, app: 'relay-agent-harness', version: APP_VERSION, maintenance:options.maintenanceStatus?.()||null, diagnostics:diagnostics.status(), desktopApp: Boolean(options.installPath), ...(options.installPath ? { installPath: options.installPath } : {}), runtimeSettings: runtimeSettings.get(), execution: engine.executionStatus(), planningBrowser: planningBrowserRuntime.status(), storage: engine.storageStatus(), prompts: prompts.status(), email: email?.status?.() || { available: false, retired: true }, browser: browserStatus(req), applicationSessions:applicationWorkspace.status(), nativeWindows:nativeWindows?.availability()||{available:false}, identity: identity.status(), connections: connections.status(), mcpConnections: toolConnections.status(), attachments: attachments.status(), inbox: inbox.status(), conversations:conversations.status(),conversationFolders:conversationFolders.status(),operations:operations.status(),projects:projects.status(),capabilities:capabilities.status(),methods:methods.status() }; };
+  const status = req => { const info = runtime.status(); return { ...info, localModelProfile:req?.headers?.['x-blackice-remote'] === '1' ? {available:false, offerSetup:false} : localModelProfile.summary(), remoteGpu: req?.headers?.['x-blackice-remote'] === '1' ? null : remoteGpu.summary?.() ?? null, chatGPTConnector: connectorPresence(), browserCredentials: { available: true, localManagement: req?.headers?.['x-blackice-remote'] !== '1' }, error: info.error || info.lastError || null, cwd: defaultCwd, app: 'relay-agent-harness', version: APP_VERSION, maintenance:options.maintenanceStatus?.()||null, diagnostics:diagnostics.status(), desktopApp: Boolean(options.installPath), ...(options.installPath ? { installPath: options.installPath } : {}), runtimeSettings: runtimeSettings.get(), promptGatewayObservedTools: getObservedProviderTools(), execution: engine.executionStatus(), planningBrowser: planningBrowserRuntime.status(), storage: engine.storageStatus(), prompts: prompts.status(), email: email?.status?.() || { available: false, retired: true }, browser: browserStatus(req), applicationSessions:applicationWorkspace.status(), nativeWindows:nativeWindows?.availability()||{available:false}, identity: identity.status(), connections: connections.status(), mcpConnections: toolConnections.status(), attachments: attachments.status(), inbox: inbox.status(), conversations:conversations.status(),conversationFolders:conversationFolders.status(),operations:operations.status(),projects:projects.status(),capabilities:capabilities.status(),methods:methods.status() }; };
   const diagnosticRunStates=new Map();
   const supportSnapshot=()=>{const value=status();return diagnostics.snapshot({version:APP_VERSION,counts:{savedRuns:engine.runCount(),activeRuns:value.execution.activeCount,conversations:value.conversations.conversations,providers:value.providers?.length||0,connections:value.connections?.connections?.length||value.connections?.count||0},health:{storageHealthy:value.storage.healthy,conversationStorageHealthy:value.conversations.healthy,identityHealthy:value.identity.healthy,attachmentsHealthy:value.attachments.healthy,promptsHealthy:value.prompts.healthy,browserAvailable:value.browser.available,desktopAvailable:value.desktop?.available,inboxPaused:value.inbox.paused,operationsPaused:value.operations.paused}});};
   const sendEvent = event => {
@@ -1588,6 +1594,30 @@ export async function createHarnessServer(options = {}) {
           return json(res, 400, { error: 'Supply providerId and config object (or null to reset).' });
         }
         const saved = await runtimeSettings.setPromptGatewayConfig(value.providerId, value.config);
+        runtimeUpdate();
+        return json(res, 200, saved);
+      }
+      if (pathname === '/api/runtime/settings/prompt-gateway/default-config' && req.method === 'POST') {
+        const value = await body(req);
+        if (!value || Array.isArray(value) || (!Object.hasOwn(value, 'config') || (value.config !== null && (typeof value.config !== 'object' || Array.isArray(value.config))))) {
+          return json(res, 400, { error: 'Supply a config object (or null to clear the global default).' });
+        }
+        const saved = await runtimeSettings.setPromptGatewayDefaultConfig(value.config);
+        runtimeUpdate();
+        return json(res, 200, saved);
+      }
+      if (pathname === '/api/runtime/settings/prompt-gateway/presets' && req.method === 'POST') {
+        const value = await body(req);
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+          return json(res, 400, { error: 'Supply a custom preset object with label and cfg.' });
+        }
+        const saved = await runtimeSettings.savePromptGatewayCustomPreset(value);
+        runtimeUpdate();
+        return json(res, 200, saved);
+      }
+      const presetDeleteMatch = pathname.match(/^\/api\/runtime\/settings\/prompt-gateway\/presets\/([a-zA-Z0-9_-]{1,64})$/);
+      if (presetDeleteMatch && req.method === 'DELETE') {
+        const saved = await runtimeSettings.deletePromptGatewayCustomPreset(presetDeleteMatch[1]);
         runtimeUpdate();
         return json(res, 200, saved);
       }

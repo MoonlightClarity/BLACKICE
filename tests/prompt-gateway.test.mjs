@@ -65,8 +65,18 @@ describe('Prompt Gateway rewriting', () => {
     assert.deepEqual(out.body.request.systemInstruction, { role: 'user', parts: [{ text: sole }] });
     assert.equal(out.body.request.contents[0].parts[0].text, 'Hello world');
     const keptNames = out.body.request.tools[0].functionDeclarations.map(f => f.name);
-    assert.deepEqual(keptNames, ['call_mcp_tool', 'blackice_draw']);
-    assert.equal(out.stats.strippedTools, 3);
+    assert.deepEqual(keptNames, ['call_mcp_tool', 'search_web', 'blackice_draw']);
+    assert.equal(out.stats.strippedTools, 2);
+
+    const outAllOff = rewriteGatewayRequest({
+      route: 'google-account',
+      requestPath: '/v1internal:streamGenerateContent?alt=sse',
+      body: mainReq,
+      soleSystemPrompt: sole,
+      gatewayConfig: { allowedProviderTools: [] },
+    });
+    assert.deepEqual(outAllOff.body.request.tools[0].functionDeclarations.map(f => f.name), ['call_mcp_tool', 'blackice_draw']);
+    assert.equal(outAllOff.stats.strippedTools, 3);
   });
 
   it('rewrites Claude Code /v1/messages: keeps billing header, replaces vendor identity, strips Environment and system-reminder', () => {
