@@ -356,7 +356,10 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     const enabledList = runtimeStatus?.runtimeSettings?.promptGatewayProviders;
     const enabled = Array.isArray(enabledList) && enabledList.includes(providerId);
     view.gatewayControls.hidden = !enabled;
-    if (!enabled) return;
+    if (!enabled) {
+      if (view.gatewayDialog?.open) view.gatewayDialog.close();
+      return;
+    }
     const defCfg = runtimeStatus?.runtimeSettings?.promptGatewayDefaultConfig || {};
     const routeCfg = runtimeStatus?.runtimeSettings?.promptGatewayConfig?.[providerId] || {};
     const hasDef = Object.keys(defCfg).length > 0;
@@ -388,7 +391,10 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     if (cfg.includeThoughts === false) bits.push('thoughts=off');
     if (cfg.capturePayload === false) bits.push('trace=off');
     if (cfg.sanitizeParams === true) bits.push('sanitize=on');
-    view.gatewaySummary.textContent = bits.length ? ('Gateway wire · ' + bits.join(', ')) : 'Gateway wire';
+    const summaryText = bits.length ? ('Gateway wire · ' + bits.join(', ')) : 'Gateway wire';
+    view.gatewaySummary.textContent = summaryText;
+    view.gatewayControls.dataset.active = bits.length ? 'true' : 'false';
+    view.gatewayControls.title = summaryText + ' — click to open Gateway wire settings';
     const key = providerId + ':' + JSON.stringify(cfg);
     if (key !== gatewaySyncedKey) {
       gatewaySyncedKey = key;
@@ -446,6 +452,26 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   view.gatewaySave?.addEventListener('click', () => void saveChatGatewayConfig(false));
   view.gatewaySaveDefault?.addEventListener('click', () => void saveChatGatewayDefault());
   view.gatewayReset?.addEventListener('click', () => void saveChatGatewayConfig(true));
+  const closeGatewayDialog = () => {
+    if (!view.gatewayDialog) return;
+    if (typeof view.gatewayDialog.close === 'function' && view.gatewayDialog.open) view.gatewayDialog.close();
+    else view.gatewayDialog.removeAttribute('open');
+  };
+  view.gatewayControls?.addEventListener('click', () => {
+    if (!view.gatewayDialog) return;
+    syncGatewayControls();
+    if (view.gatewayStatus) view.gatewayStatus.textContent = '';
+    if (typeof view.gatewayDialog.showModal === 'function') {
+      if (!view.gatewayDialog.open) view.gatewayDialog.showModal();
+    } else {
+      view.gatewayDialog.setAttribute('open', '');
+    }
+  });
+  view.gatewayClose?.addEventListener('click', closeGatewayDialog);
+  view.gatewayCloseTop?.addEventListener('click', closeGatewayDialog);
+  view.gatewayDialog?.addEventListener('click', event => {
+    if (event.target === view.gatewayDialog) closeGatewayDialog();
+  });
 
   let modelChoices;
   const refreshChoices=(status=getStatus?.()||runtimeStatus)=>{
