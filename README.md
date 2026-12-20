@@ -77,6 +77,18 @@ Most AI demos are 90-second highlight reels of toy prompts. This demo takes the 
 
 </details>
 
+## Interface Screenshots
+
+| Structured Analysis Workbench (`Analysis`) | SVG Artwork & Briefing Studio (`Draw`) |
+| :---: | :---: |
+| ![BLACKICE Analysis Workbench](docs/screenshots/blackice-analysis.png) | ![BLACKICE Draw Studio](docs/screenshots/blackice-draw.png) |
+
+<p align="center">
+  <img src="docs/screenshots/blackice-runtime.png" alt="BLACKICE Editable Runtime" width="85%" />
+  <br />
+  <em>Editable Runtime — inspect and customize system instructions, planning & routing, internal tool descriptions, and skills</em>
+</p>
+
 ## Key Features
 
 - **Human-in-the-loop desktop & browser workspace:** Browse in one tab while the AI agent operates in another. Hand off an authenticated tab to the agent with sign-in state and unsaved inputs intact, then review changes back in Chat.
@@ -93,6 +105,7 @@ Most AI demos are 90-second highlight reels of toy prompts. This demo takes the 
 ## Quick Start on Windows
 
 1. Download and run the latest **64-bit Windows** installer from [Releases](https://github.com/MoonlightClarity/BLACKICE/releases/latest).
+   > **Windows / Edge download notice:** Because BLACKICE is a newly published open-source release with low initial download volume, Edge or Windows SmartScreen may show a **"not commonly downloaded"** reputation warning (not a malware flag). Choose **Keep** / **More info → Run anyway**, or inspect the repository and build directly from source (`npm install && npm run desktop`).
 2. Open **Config → Models** and configure a model route (Codex account, Claude Code account, API connection, local LLM runtime, or Google Colab Remote GPU). Provider accounts and model weights are separate from the installer.
 3. Choose a **Local working folder** in **Config → General** (used as the default folder for new chats).
 4. Open **Chat**, select a model, and run a task. Saved conversations retain their own model choice and history.
