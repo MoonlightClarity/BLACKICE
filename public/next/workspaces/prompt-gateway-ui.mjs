@@ -687,13 +687,16 @@ export function createPromptGatewayControl({
     makeLabeledField(doc, 'Allowed provider tools (keeps BLACKICE sole system prompt)', allowedToolsInput),
   ]);
 
-  const includeThoughtsCheck = makeCheckbox(doc, 'Request raw thoughts on wire (includeThoughts: true — not recommended for Anthropic)', idPrefix ? idPrefix + 'include-thoughts' : '');
-  includeThoughtsCheck.label.title = 'Requests raw Chain of Thought tokens on the wire. It is recommended not to enable raw CoT capture for Anthropic.';
-  const capturePayloadCheck = makeCheckbox(doc, 'Capture exact outbound systemInstruction & generationConfig in Chat trace', idPrefix ? idPrefix + 'capture-payload' : '');
+  const includeThoughtsCheck = makeCheckbox(doc, 'Capture wire thinking trace (sets includeThoughts: true on Google/Antigravity; summaries on closed-weight APIs, raw CoT on open-weight)', idPrefix ? idPrefix + 'include-thoughts' : '');
+  includeThoughtsCheck.label.title = 'Sets includeThoughts: true on Google/Antigravity outbound requests and records reasoning/summary streams returned on the wire. Hosted closed-weight APIs (Gemini, Claude 4+, OpenAI) return provider-synthesized thinking summaries; open-weight models (DeepSeek, MiniMax, Gemma, gpt-oss) return raw CoT.';
+  const capturePayloadCheck = makeCheckbox(doc, 'Capture client-side outbound systemInstruction & generationConfig in Chat trace', idPrefix ? idPrefix + 'capture-payload' : '');
+  const saveWireTranscriptCheck = makeCheckbox(doc, 'Save full client-side wire JSONL transcript to disk (opt-in; cleanable in Storage & Data)', idPrefix ? idPrefix + 'save-wire-transcript' : '');
+  saveWireTranscriptCheck.label.title = 'OFF by default to save disk space. Writes complete client-side outbound JSON + raw inbound SSE stream (auth headers redacted) to data/wire-transcripts/. Clean up under Config → Storage & Data → Prompt Gateway wire transcripts.';
   const sanitizeParamsCheck = makeCheckbox(doc, 'Sanitize incompatible sampling params (strip temperature/top_p when upstream model rejects them)', idPrefix ? idPrefix + 'sanitize-params' : '');
   const flagsGroup = makeGroup('5. Wire Inspection & Compatibility Flags', [
     includeThoughtsCheck.label,
     capturePayloadCheck.label,
+    saveWireTranscriptCheck.label,
     sanitizeParamsCheck.label,
   ]);
 
@@ -758,6 +761,7 @@ export function createPromptGatewayControl({
     syncToolChips();
     includeThoughtsCheck.input.checked = c.includeThoughts !== false;
     capturePayloadCheck.input.checked = c.capturePayload !== false;
+    saveWireTranscriptCheck.input.checked = c.saveWireTranscript === true;
     sanitizeParamsCheck.input.checked = c.sanitizeParams === true;
   };
 
@@ -786,6 +790,7 @@ export function createPromptGatewayControl({
     if (!sameAsDefault) cfg.allowedProviderTools = allowedTools;
     if (!includeThoughtsCheck.input.checked) cfg.includeThoughts = false;
     if (!capturePayloadCheck.input.checked) cfg.capturePayload = false;
+    if (saveWireTranscriptCheck.input.checked) cfg.saveWireTranscript = true;
     if (sanitizeParamsCheck.input.checked) cfg.sanitizeParams = true;
     return cfg;
   };
@@ -827,6 +832,7 @@ export function createPromptGatewayControl({
       if (cfg.allowedProviderTools?.length) activeOverrides.push('tools=' + (cfg.allowedProviderTools.includes('*') ? 'all' : cfg.allowedProviderTools.length));
       if (cfg.includeThoughts === false) activeOverrides.push('thoughts=off');
       if (cfg.capturePayload === false) activeOverrides.push('trace=off');
+      if (cfg.saveWireTranscript === true) activeOverrides.push('jsonl=on');
       if (cfg.sanitizeParams === true) activeOverrides.push('sanitize=on');
     }
     badge.textContent = enabled

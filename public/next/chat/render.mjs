@@ -102,8 +102,9 @@ export function createChatFrame(mount) {
     '<section class="next-chat-gateway-section"><h3>4. Provider Tool Schemas (Auto-Detected)</h3><div id="next-chat-gateway-tool-chips" class="next-chat-gateway-tool-chips"></div><div id="next-chat-gateway-tool-def" class="next-help">Hover or click any tool pill above to see what it does.</div>' +
     '<label class="next-chat-gateway-field next-chat-gateway-field-full" title="Allowed Provider Tools: Keeps BLACKICE as the sole system prompt while passing through only the provider-native tools you pick. Click detected pills above (● = auto-detected on wire) or type comma-separated names/wildcards. Examples: search_web, read_url_content or browser_* or * for all."><span>Allowed tools</span><input id="next-chat-gateway-provider-tools" class="next-field" type="text" placeholder="Click detected tools above or enter *"></label></section>' +
     '<section class="next-chat-gateway-section"><h3>5. Wire Inspection &amp; Compatibility Flags</h3><div class="next-chat-gateway-flags">' +
-    '<label class="next-chat-gateway-check" title="Raw thoughts on wire (includeThoughts: true): Requests raw Chain of Thought tokens on the wire and displays them in Chat\'s Prompt Gateway trace disclosure. It is recommended not to enable raw CoT capture for Anthropic."><input id="next-chat-gateway-include-thoughts" type="checkbox" checked><span>Raw thoughts on wire</span></label>' +
-    '<label class="next-chat-gateway-check" title="Capture outbound payload: Records the exact sole systemInstruction, generationConfig, and per-component Wire Token Attribution (System / Tools / History / User) in Chat\'s trace panel."><input id="next-chat-gateway-capture-payload" type="checkbox" checked><span>Capture outbound payload</span></label>' +
+    '<label class="next-chat-gateway-check" title="Wire thinking trace: Sets includeThoughts: true on Google/Antigravity and records wire reasoning traces. Hosted closed-weight APIs (Gemini, Claude 4+, OpenAI) return thinking summaries; open-weight models (DeepSeek, MiniMax, Gemma, gpt-oss) return raw CoT."><input id="next-chat-gateway-include-thoughts" type="checkbox" checked><span>Wire thinking trace</span></label>' +
+    '<label class="next-chat-gateway-check" title="Capture outbound payload: Records the exact client-side systemInstruction, generationConfig, and per-component Wire Token Attribution (System / Tools / History / User) in Chat\'s trace panel."><input id="next-chat-gateway-capture-payload" type="checkbox" checked><span>Capture outbound payload</span></label>' +
+    '<label class="next-chat-gateway-check" title="Save full wire JSONL transcript (OFF by default): Opt-in disk capture of the complete client-side outbound JSON and raw inbound SSE stream (auth headers redacted) under data/wire-transcripts/. Can grow large over many turns; clean up anytime in Config → Storage &amp; Data."><input id="next-chat-gateway-save-wire-transcript" type="checkbox"><span>Save full wire JSONL to disk</span></label>' +
     '<label class="next-chat-gateway-check" title="Sanitize incompatible sampling params (OFF by default): Opt-in helper that drops fields known to cause upstream HTTP 400s — e.g. strips temperature/top_p on OpenAI o1/o3/o4 or temperature when Anthropic thinking is enabled."><input id="next-chat-gateway-sanitize-params" type="checkbox"><span>Sanitize incompatible sampling params</span></label></div></section>' +
     '<div class="next-chat-dialog-actions next-chat-gateway-dialog-actions"><span id="next-chat-gateway-status" class="next-help" role="status"></span><div class="next-chat-gateway-dialog-buttons"><button id="next-chat-gateway-reset" type="button" title="Clear this provider\'s custom override (reverts to your Global Default if one is saved, otherwise provider defaults).">Reset</button><button id="next-chat-gateway-save-default" type="button" title="Save these settings as your Global Default — automatically inherited by EVERY enabled Prompt Gateway route and conversation unless overridden per provider.">Save as default</button><button id="next-chat-gateway-save" type="button" class="next-primary" title="Save these settings for the current provider across all conversations.">Save</button><button id="next-chat-gateway-close" type="button">Done</button></div></div></div></dialog>',
     '<dialog id="next-chat-goal-dialog" class="next-chat-management-dialog next-chat-goal-dialog" aria-labelledby="next-chat-goal-title"><form id="next-chat-goal-form"><h2 id="next-chat-goal-title">Create Goal</h2><p>Goal Mode tracks one explicit objective and its completion evidence.</p><p id="next-chat-goal-context" class="next-chat-goal-context" hidden></p><label class="next-label">Objective<textarea id="next-chat-goal-input" class="next-field" rows="4" maxlength="12000" required placeholder="Describe what you want BLACKICE to accomplish."></textarea></label><label class="next-label">Done when… (optional)<textarea id="next-chat-goal-criteria-input" class="next-field" rows="3" maxlength="20000" aria-describedby="next-chat-goal-criteria-help" placeholder="For example: Compare the leading options and save a recommendation with sources."></textarea></label><p id="next-chat-goal-criteria-help" class="next-help">One completion criterion per line. These add to your objective. Leave empty to let the agent judge the scope and explain why the work is sufficient.</p><label class="next-label">When to finish<select id="next-chat-goal-completion-mode" class="next-field" aria-describedby="next-chat-goal-completion-help"><option value="objective">Finish when the objective and criteria are met</option><option value="manual">Keep working until I stop it or a limit is reached</option></select></label><p id="next-chat-goal-completion-help" class="next-help">Limits stop work without marking the goal complete.</p><label class="next-label">Turn limit (optional)<input id="next-chat-goal-limit" class="next-field" type="number" min="1" step="1" inputmode="numeric" placeholder="No limit"></label><label class="next-label">Stop at computer-local time (optional)<input id="next-chat-goal-deadline-input" class="next-field" type="datetime-local" step="1"></label><p class="next-help">A phrase such as until 6 AM EST also establishes an automatic stop. EST is fixed UTC-05:00; Eastern follows daylight saving time. Saved deadlines do not reset on Resume.</p><p class="next-help">Goal Mode is optional. Turning it off retains the saved goal and progress.</p><p id="next-chat-goal-error" role="alert" hidden></p><div class="next-chat-dialog-actions"><button id="next-chat-goal-cancel" type="button">Cancel</button><button id="next-chat-goal-save" type="submit" class="next-primary">Save Goal</button></div></form></dialog><dialog id="next-chat-trash-dialog" class="next-chat-management-dialog" aria-labelledby="next-chat-trash-title">',
@@ -138,7 +139,7 @@ export function createChatFrame(mount) {
     form:find('next-chat-form'),input:find('next-chat-input'),attachments:find('next-chat-attachments'),model:find('next-chat-model'),cwdButton:find('next-chat-cwd'),
     goalToggle:find('next-chat-goal-toggle'),goalCard:find('next-chat-goal-card'),goalDetails:find('next-chat-goal-details'),goalDeadlineBrief:find('next-chat-goal-deadline-brief'),goalStatus:find('next-chat-goal-status'),goalObjective:find('next-chat-goal-objective'),goalProgress:find('next-chat-goal-progress'),goalDeadline:find('next-chat-goal-deadline'),goalReason:find('next-chat-goal-reason'),goalFinishMode:find('next-chat-goal-finish-mode'),goalCriteriaSummary:find('next-chat-goal-criteria-summary'),goalCriteriaList:find('next-chat-goal-criteria-list'),goalCompletionReport:find('next-chat-goal-completion-report'),goalCompletionRationale:find('next-chat-goal-completion-rationale'),goalCompletionProof:find('next-chat-goal-completion-proof'),goalEdit:find('next-chat-goal-edit'),goalPause:find('next-chat-goal-pause'),goalResume:find('next-chat-goal-resume'),goalClear:find('next-chat-goal-clear'),goalDialog:find('next-chat-goal-dialog'),goalForm:find('next-chat-goal-form'),goalTitle:find('next-chat-goal-title'),goalInput:find('next-chat-goal-input'),goalCriteriaInput:find('next-chat-goal-criteria-input'),goalCompletionMode:find('next-chat-goal-completion-mode'),goalContext:find('next-chat-goal-context'),goalLimit:find('next-chat-goal-limit'),goalDeadlineInput:find('next-chat-goal-deadline-input'),goalError:find('next-chat-goal-error'),goalCancel:find('next-chat-goal-cancel'),goalSave:find('next-chat-goal-save'),
     effort:find('next-chat-effort'),tier:find('next-chat-tier'),debugTrace:find('next-chat-debug-trace'),pastChats:find('next-chat-past-chats'),analysis:find('next-chat-analysis'),elicitation:find('next-chat-elicitation'),send:find('next-chat-send'),hint:find('next-chat-hint'),
-    gatewayControls:find('next-chat-gateway-controls'),gatewayDialog:find('next-chat-gateway-dialog'),gatewayClose:find('next-chat-gateway-close'),gatewayCloseTop:find('next-chat-gateway-close-top'),gatewaySummary:find('next-chat-gateway-summary'),gatewayPreset:find('next-chat-gateway-preset'),gatewayPresetName:find('next-chat-gateway-preset-name'),gatewaySavePreset:find('next-chat-gateway-save-preset'),gatewayDeletePreset:find('next-chat-gateway-delete-preset'),gatewayScopeHint:find('next-chat-gateway-scope-hint'),gatewayTemp:find('next-chat-gateway-temperature'),gatewayTopP:find('next-chat-gateway-top-p'),gatewayTopK:find('next-chat-gateway-top-k'),gatewayMinP:find('next-chat-gateway-min-p'),gatewayFreqPen:find('next-chat-gateway-freq-pen'),gatewayPresPen:find('next-chat-gateway-pres-pen'),gatewayRepPen:find('next-chat-gateway-rep-pen'),gatewaySeed:find('next-chat-gateway-seed'),gatewayMaxOut:find('next-chat-gateway-max-output-tokens'),gatewayRespMime:find('next-chat-gateway-response-mime'),gatewayThinkingBudget:find('next-chat-gateway-thinking-budget'),gatewayStop:find('next-chat-gateway-stop'),gatewayPrefill:find('next-chat-gateway-prefill'),gatewayCacheKey:find('next-chat-gateway-cache-key'),gatewayProviderTools:find('next-chat-gateway-provider-tools'),gatewayToolChips:find('next-chat-gateway-tool-chips'),gatewayToolDef:find('next-chat-gateway-tool-def'),gatewayIncludeThoughts:find('next-chat-gateway-include-thoughts'),gatewayCapturePayload:find('next-chat-gateway-capture-payload'),gatewaySanitizeParams:find('next-chat-gateway-sanitize-params'),gatewaySave:find('next-chat-gateway-save'),gatewaySaveDefault:find('next-chat-gateway-save-default'),gatewayReset:find('next-chat-gateway-reset'),gatewayStatus:find('next-chat-gateway-status') };
+    gatewayControls:find('next-chat-gateway-controls'),gatewayDialog:find('next-chat-gateway-dialog'),gatewayClose:find('next-chat-gateway-close'),gatewayCloseTop:find('next-chat-gateway-close-top'),gatewaySummary:find('next-chat-gateway-summary'),gatewayPreset:find('next-chat-gateway-preset'),gatewayPresetName:find('next-chat-gateway-preset-name'),gatewaySavePreset:find('next-chat-gateway-save-preset'),gatewayDeletePreset:find('next-chat-gateway-delete-preset'),gatewayScopeHint:find('next-chat-gateway-scope-hint'),gatewayTemp:find('next-chat-gateway-temperature'),gatewayTopP:find('next-chat-gateway-top-p'),gatewayTopK:find('next-chat-gateway-top-k'),gatewayMinP:find('next-chat-gateway-min-p'),gatewayFreqPen:find('next-chat-gateway-freq-pen'),gatewayPresPen:find('next-chat-gateway-pres-pen'),gatewayRepPen:find('next-chat-gateway-rep-pen'),gatewaySeed:find('next-chat-gateway-seed'),gatewayMaxOut:find('next-chat-gateway-max-output-tokens'),gatewayRespMime:find('next-chat-gateway-response-mime'),gatewayThinkingBudget:find('next-chat-gateway-thinking-budget'),gatewayStop:find('next-chat-gateway-stop'),gatewayPrefill:find('next-chat-gateway-prefill'),gatewayCacheKey:find('next-chat-gateway-cache-key'),gatewayProviderTools:find('next-chat-gateway-provider-tools'),gatewayToolChips:find('next-chat-gateway-tool-chips'),gatewayToolDef:find('next-chat-gateway-tool-def'),gatewayIncludeThoughts:find('next-chat-gateway-include-thoughts'),gatewayCapturePayload:find('next-chat-gateway-capture-payload'),gatewaySaveWireTranscript:find('next-chat-gateway-save-wire-transcript'),gatewaySanitizeParams:find('next-chat-gateway-sanitize-params'),gatewaySave:find('next-chat-gateway-save'),gatewaySaveDefault:find('next-chat-gateway-save-default'),gatewayReset:find('next-chat-gateway-reset'),gatewayStatus:find('next-chat-gateway-status') };
 }
 
 // Keep DOM identity while live metadata changes. The cache contains only the
@@ -771,9 +772,15 @@ export function paintHistory(view, runs, { count=12, markdown, goal=null, onOlde
     if(wireAudits.length){
       const {node:details,summary}=disclosure(section,run.id+':raw-cot','next-chat-details');
       const totalRewritten=wireAudits.reduce((sum,a)=>sum+(Number(a.rewrittenRequests)||0),0);
+      const fidelitySet=new Set(wireAudits.map(a=>a.thoughtFidelity).filter(f=>f&&f!=='none'));
+      const inferredFidelity=fidelitySet.size===1?[...fidelitySet][0]:fidelitySet.size>1?'mixed':(wireAudits.some(a=>a.route==='google-account'||a.route==='claude-code-account')?'summary':'');
+      const traceTitle=inferredFidelity==='summary'?'Thinking Summary & Wire Trace':inferredFidelity==='raw'?'Raw Chain of Thought & Wire Trace':'Wire Thinking Trace & Audit';
+      const billedThoughtTokens=traceNodes.reduce((sum,node)=>sum+(Number(node?.usage?.thoughtTokens)||Number(node?.usage?.reasoningOutputTokens)||0),0);
       const summaryParts=[];
-      if(rawThoughtsText)summaryParts.push('Raw Chain of Thought & Wire Trace · '+rawThoughtsText.length.toLocaleString()+' chars');
-      else summaryParts.push('Raw Chain of Thought & Wire Trace');
+      if(rawThoughtsText){
+        const ratioNote=billedThoughtTokens>0?` (~${Math.round(rawThoughtsText.length/4).toLocaleString()} est. / ${billedThoughtTokens.toLocaleString()} billed tok)`:'';
+        summaryParts.push(traceTitle+' · '+rawThoughtsText.length.toLocaleString()+' chars'+ratioNote);
+      } else summaryParts.push(traceTitle);
       if(wireAudits.length)summaryParts.push('Gateway '+totalRewritten+' rewritten');
       summary.textContent=summaryParts.join(' · ');
       populate(details,()=>{
@@ -782,7 +789,8 @@ export function paintHistory(view, runs, { count=12, markdown, goal=null, onOlde
           const bits=[
             audit.route?('Route: '+audit.route):'',
             lr.upstreamModel?('Model: '+lr.upstreamModel):'',
-            Number.isFinite(lr.originalSystemChars)||Number.isFinite(lr.gatewaySystemChars)?('System prompt: '+(lr.originalSystemChars??0)+' -> '+(lr.gatewaySystemChars??0)+' chars'):'',
+            audit.thoughtFidelity&&audit.thoughtFidelity!=='none'?('Trace fidelity: '+(audit.thoughtFidelity==='summary'?'provider thinking summary':audit.thoughtFidelity==='raw'?'raw CoT':'mixed (summary + raw)')):'',
+            Number.isFinite(lr.originalSystemChars)||Number.isFinite(lr.gatewaySystemChars)?('Client system prompt: '+(lr.originalSystemChars??0)+' -> '+(lr.gatewaySystemChars??0)+' chars'):'',
             Number.isFinite(lr.strippedTools)&&lr.strippedTools>0?('Stripped '+lr.strippedTools+' vendor tools'):'',
             Array.isArray(lr.keptTools)&&lr.keptTools.length?('Kept tools: '+lr.keptTools.join(', ')):'',
             Number.isFinite(lr.upstreamStatus)?('HTTP '+lr.upstreamStatus):'',
@@ -800,7 +808,7 @@ export function paintHistory(view, runs, { count=12, markdown, goal=null, onOlde
               {label:'History',val:b.historyTokens||0,color:'#10b981'},
               {label:'User',val:b.userTokens||0,color:'#f59e0b'},
             ];
-            text(details,'Wire token attribution (~'+tot.toLocaleString()+' est.): '+segs.filter(s=>s.val>0).map(s=>`${s.label} ${s.val.toLocaleString()} (${Math.round(s.val*100/tot)}%)`).join(' · '),'p','next-help');
+            text(details,'Client-wire token attribution (~'+tot.toLocaleString()+' est.): '+segs.filter(s=>s.val>0).map(s=>`${s.label} ${s.val.toLocaleString()} (${Math.round(s.val*100/tot)}%)`).join(' · '),'p','next-help');
             const bar=document.createElement('div');
             bar.style.cssText='display:flex;height:6px;border-radius:999px;overflow:hidden;margin:4px 0 8px;background:rgba(148,163,184,0.2);';
             for(const s of segs){
@@ -815,12 +823,26 @@ export function paintHistory(view, runs, { count=12, markdown, goal=null, onOlde
           if(lr.generationConfig&&typeof lr.generationConfig==='object'&&Object.keys(lr.generationConfig).length){
             text(details,'Wire generationConfig: '+JSON.stringify(lr.generationConfig),'p','next-help');
           }
+          if(typeof audit.wireTranscriptPath==='string'&&audit.wireTranscriptPath){
+            const txRow=text(details,'','div','next-turn-meta');
+            const sizeLabel=Number.isFinite(audit.wireTranscriptBytes)?` (${audit.wireTranscriptBytes.toLocaleString()} B)`:'';
+            text(txRow,'Wire transcript on disk'+sizeLabel+': '+audit.wireTranscriptPath,'span','next-help');
+            const copyPathBtn=text(txRow,'Copy path','button');copyPathBtn.type='button';copyPathBtn.title='Copy full client-side wire JSONL transcript path (outbound JSON + raw inbound SSE, auth headers redacted)';
+            copyPathBtn.addEventListener('click',async()=>{
+              if(copyPathBtn.disabled)return;
+              copyPathBtn.disabled=true;
+              try{await writeClipboard(audit.wireTranscriptPath);copyPathBtn.textContent='Copied';}
+              catch{copyPathBtn.textContent='Copy failed';}
+              finally{copyPathBtn.disabled=false;setTimeout(()=>{copyPathBtn.textContent='Copy path';},1800);}
+            });
+          }
           if(typeof lr.outboundSystemPrompt==='string'&&lr.outboundSystemPrompt.length){
             const {node:sysDetails,summary:sysSummary}=disclosure(details,run.id+':wire-sys:'+(audit.route||'route'),'next-chat-details');
-            sysSummary.textContent='Outbound systemInstruction sent on wire · '+lr.outboundSystemPrompt.length.toLocaleString()+' chars';
+            sysSummary.textContent='Client-side outbound systemInstruction sent on wire · '+lr.outboundSystemPrompt.length.toLocaleString()+' chars';
             populate(sysDetails,()=>{
+              text(sysDetails,'Local gateway controls the client-to-server wire only. Hosted closed-weight providers (Google, Anthropic, OpenAI) may still inject server-side policy blocks behind the endpoint.','p','next-help');
               const sysActions=text(sysDetails,'','div','next-turn-meta');
-              const copySys=text(sysActions,'Copy outbound system prompt','button');copySys.type='button';copySys.title='Copy exact outbound systemInstruction sent on the wire';
+              const copySys=text(sysActions,'Copy outbound system prompt','button');copySys.type='button';copySys.title='Copy exact client-side outbound systemInstruction sent on the wire';
               copySys.addEventListener('click',async()=>{
                 if(copySys.disabled)return;
                 copySys.disabled=true;
@@ -835,13 +857,14 @@ export function paintHistory(view, runs, { count=12, markdown, goal=null, onOlde
         }
         if(rawThoughtsText){
           const actions=text(details,'','div','next-turn-meta');
-          const copyCot=text(actions,'Copy raw CoT','button');copyCot.type='button';copyCot.title='Copy verbatim captured chain of thought';
+          const copyLabel=inferredFidelity==='summary'?'Copy thinking summary':inferredFidelity==='raw'?'Copy raw CoT':'Copy thinking trace';
+          const copyCot=text(actions,copyLabel,'button');copyCot.type='button';copyCot.title='Copy captured wire thinking trace';
           copyCot.addEventListener('click',async()=>{
             if(copyCot.disabled)return;
             copyCot.disabled=true;
             try{await writeClipboard(rawThoughtsText);copyCot.textContent='Copied';}
             catch{copyCot.textContent='Copy failed';}
-            finally{copyCot.disabled=false;setTimeout(()=>{copyCot.textContent='Copy raw CoT';},1800);}
+            finally{copyCot.disabled=false;setTimeout(()=>{copyCot.textContent=copyLabel;},1800);}
           });
           const pre=text(details,rawThoughtsText,'pre','next-chat-raw-cot');
           pre.style.cssText='white-space:pre-wrap;word-break:break-word;max-height:28rem;overflow:auto;font-size:12px;line-height:1.45;padding:10px;border-radius:6px;margin-top:6px;background:rgba(0,0,0,0.22);';

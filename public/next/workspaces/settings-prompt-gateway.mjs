@@ -144,8 +144,9 @@ export function createPromptGatewaySettings(props) {
     {
       title: '5. Wire Inspection & Compatibility Flags',
       items: [
-        ['Raw thoughts on wire', 'Requests raw Chain of Thought tokens on the wire (includeThoughts: true) and surfaces them in Chat\'s Prompt Gateway trace disclosure. It is recommended not to enable raw CoT capture for Anthropic.'],
-        ['Capture outbound payload', 'Records the exact sole systemInstruction, generationConfig, and per-component Wire Token Attribution (System / Tools / History / User) in Chat\'s trace panel.'],
+        ['Wire thinking trace', 'Sets includeThoughts: true on Google/Antigravity outbound requests and records whatever reasoning stream arrives on the wire. Hosted closed-weight APIs (Gemini, Claude 4+, OpenAI) return provider-synthesized thinking summaries (raw thoughts are not exposed); open-weight models (DeepSeek, MiniMax, Gemma, gpt-oss) return raw CoT.'],
+        ['Capture outbound payload', 'Records the exact client-side outbound systemInstruction, generationConfig, and Wire Token Attribution in Chat\'s trace panel. Note: local gateways control the client wire only and cannot see server-side policy blocks injected behind a hosted provider endpoint.'],
+        ['Save full wire JSONL transcript (opt-in)', 'OFF by default to save disk space. When enabled, writes the complete client-side outbound JSON and raw inbound SSE stream (auth headers redacted) to data/wire-transcripts/ per turn. Clean up anytime under Config → Storage & Data → Prompt Gateway wire transcripts.'],
         ['Sanitize incompatible sampling params', 'Opt-in helper (OFF by default): automatically drops sampling fields known to trigger upstream HTTP 400s (e.g., temperature/top_p on OpenAI o1/o3/o4, or temperature when Anthropic thinking is enabled).'],
       ],
     },

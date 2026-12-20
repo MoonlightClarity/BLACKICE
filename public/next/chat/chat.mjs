@@ -248,6 +248,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     if (!sameAsDefault) config.allowedProviderTools = providerTools;
     if (!view.gatewayIncludeThoughts.checked) config.includeThoughts = false;
     if (!view.gatewayCapturePayload.checked) config.capturePayload = false;
+    if (view.gatewaySaveWireTranscript?.checked) config.saveWireTranscript = true;
     if (view.gatewaySanitizeParams?.checked) config.sanitizeParams = true;
     return config;
   };
@@ -277,6 +278,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     syncChatToolChips();
     view.gatewayIncludeThoughts.checked = c.includeThoughts !== false;
     view.gatewayCapturePayload.checked = c.capturePayload !== false;
+    if (view.gatewaySaveWireTranscript) view.gatewaySaveWireTranscript.checked = c.saveWireTranscript === true;
     if (view.gatewaySanitizeParams) view.gatewaySanitizeParams.checked = c.sanitizeParams === true;
   };
   view.gatewayPreset?.addEventListener('change', () => {
@@ -349,6 +351,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   });
   view.gatewayIncludeThoughts?.addEventListener('change', () => void saveChatGatewayConfig(false));
   view.gatewayCapturePayload?.addEventListener('change', () => void saveChatGatewayConfig(false));
+  view.gatewaySaveWireTranscript?.addEventListener('change', () => void saveChatGatewayConfig(false));
   view.gatewaySanitizeParams?.addEventListener('change', () => void saveChatGatewayConfig(false));
   const syncGatewayControls = () => {
     if (!view.gatewayControls) return;
@@ -390,6 +393,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     if (cfg.allowedProviderTools?.length) bits.push('tools=' + (cfg.allowedProviderTools.includes('*') ? 'all' : cfg.allowedProviderTools.length));
     if (cfg.includeThoughts === false) bits.push('thoughts=off');
     if (cfg.capturePayload === false) bits.push('trace=off');
+    if (cfg.saveWireTranscript === true) bits.push('jsonl=on');
     if (cfg.sanitizeParams === true) bits.push('sanitize=on');
     const summaryText = bits.length ? ('Gateway wire · ' + bits.join(', ')) : 'Gateway wire';
     view.gatewaySummary.textContent = 'Gateway wire';
