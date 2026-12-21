@@ -19,7 +19,7 @@ Its guiding principle is **user sovereignty**: follow user intent, carry out del
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">
-    <img src="https://img.youtube.com/vi/g6vcYIN7DMc/maxresdefault.jpg" alt="BLACKICE Live Demo: 57-Minute End-to-End Intelligence Analysis (Gemini Web + Neon + BLACKICE)" width="100%" />
+    <img src="docs/screenshots/blackice-demo.gif" alt="BLACKICE Live Demo: 57-Minute End-to-End Intelligence Analysis (Gemini Web + Neon + BLACKICE)" width="100%" />
   </a>
 </p>
 
