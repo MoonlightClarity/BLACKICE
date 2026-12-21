@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.4 - Refine Targeted Outreach Fallback Rule
+
+- **Targeted Outreach fallback wording (lib/skill-library/targeted-outreach.md)**: removed parenthetical examples (such as CAPTCHAs) after "hard wall" in the unattended fallback rule so soft or solvable obstacles are not treated as automatic channel bailouts.
+
 ## BLACKICE 3.0.3 - Add Targeted Outreach Skill
 
 - **Targeted Outreach built-in skill (`library-targeted-outreach`)**: added `lib/skill-library/targeted-outreach.md` and registered it in `lib/skill-library/index.json` for tailored, evidence-backed outreach across email, DMs, GitHub issues/discussions/PRs, forums, and comments. Built for unattended autonomous Goals as well as interactive runs, with company/team grouping by default, matter-of-fact AI agent attribution on the user's behalf, why-it's-open problem framing, single-pass substitution/evidence checks, A–D contact route tiering, per-target fallback (`skipped-blocked` / `skipped-no-fit`), and post-send destination verification.

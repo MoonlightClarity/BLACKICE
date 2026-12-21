@@ -45,7 +45,7 @@ Review the draft once before sending and fix anything that fails:
   - **B (Published org/role):** Published by their organization for that person or role.
   - **C (Pattern-derived):** Derived from the organization's confirmed address/handle pattern.
   - **D (Best available / unconfirmed):** Best assessed route when A–C are unavailable.
-- **Unattended fallback & isolation:** If a target's primary channel hits a hard wall (CAPTCHA, auth wall, closed DMs, rate limit, or invalid address), pivot to the next viable channel/route for that target. If no route works, log `skipped-blocked` with the blocker and immediately move to the next target—never halt the Goal over one blocked recipient.
+- **Unattended fallback & isolation:** If a target's primary channel hits a hard wall, pivot to the next viable channel/route for that target. If no route works, log `skipped-blocked` with the blocker and immediately move to the next target—never halt the Goal over one blocked recipient.
 - **Self-verify before submitting:** Check recipient, subject/title, body, links, and attachments right before sending, then submit directly.
 - **Post-send verification:** After submitting, inspect the destination (sent folder, posted thread, DM log, or server response) to confirm delivery. Distinguish **attempted**, **dispatched**, and **verified**. If delivery is uncertain, check the destination before retrying so you do not duplicate a sent message.
 
