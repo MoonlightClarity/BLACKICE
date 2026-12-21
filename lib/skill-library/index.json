@@ -2907,6 +2907,34 @@
         "revision": "rea-curation-20261204"
       },
       "bodyFile": "scanned-document-translation.md"
+    },
+    {
+      "id": "library-targeted-outreach",
+      "title": "Targeted Outreach",
+      "description": "Research, draft, and send tailored, evidence-backed outreach to specific people, teams, or projects across email, direct messages, GitHub issues/discussions/PRs, forums, or comments, including unattended autonomous Goals.",
+      "tags": [
+        "outreach",
+        "communication",
+        "research",
+        "email",
+        "writing",
+        "autonomous",
+        "goals"
+      ],
+      "aliases": [
+        "targeted outreach",
+        "cold outreach",
+        "cold email",
+        "tailored outreach",
+        "outreach campaign",
+        "contact maintainers",
+        "send outreach"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "targeted-outreach-20261221"
+      },
+      "bodyFile": "targeted-outreach.md"
     }
   ]
 }

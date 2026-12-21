@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.3 - Add Targeted Outreach Skill
+
+- **Targeted Outreach built-in skill (`library-targeted-outreach`)**: added `lib/skill-library/targeted-outreach.md` and registered it in `lib/skill-library/index.json` for tailored, evidence-backed outreach across email, DMs, GitHub issues/discussions/PRs, forums, and comments. Built for unattended autonomous Goals as well as interactive runs, with company/team grouping by default, matter-of-fact AI agent attribution on the user's behalf, why-it's-open problem framing, single-pass substitution/evidence checks, A–D contact route tiering, per-target fallback (`skipped-blocked` / `skipped-no-fit`), and post-send destination verification.
+
 ## BLACKICE 3.0.2 - Prevent Contained Browser `window.close()` From Closing BLACKICE
 
 - **Contained browser `window.close()` isolation**: Electron's unsandboxed renderer (`sandbox: false`, used to avoid Windows 11 sandbox startup failures) replaced page-world `window.close()` with `BrowserWindow.close()`, so any webpage calling `window.close()` inside a conversation-owned `WebContentsView` (such as Gmail's standalone `?view=cm&fs=1` compose view after sending an email) closed the containing BLACKICE shell window and triggered a clean shutdown of the app. `desktop/browser-compatibility/prompt-main.js` and `prompt-native.js` now bridge page-world `window.close()` to Chromium's isolated-world native `window.close()`, closing only the tab's `WebContents` while keeping BLACKICE and active chats running.
