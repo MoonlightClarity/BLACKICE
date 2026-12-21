@@ -1,16 +1,16 @@
 {
     "format":  1,
-    "version":  "3.0.3",
-    "publish":  false,
-    "appFingerprint":  "0e6978750c0808477b5a8ede6705e937b66f9790c61252eb2d6cbbe9522619a9",
-    "sourceTestReceipt":  "verification/windows-3.0.3.json",
+    "version":  "3.0.4",
+    "publish":  true,
+    "appFingerprint":  "42efd54dabc6c680aff79a63481827a3dbeb7ba7c962e48fa9892fcc7e987378",
+    "sourceTestReceipt":  "verification/windows-3.0.4.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
-                          "reviewedVersion":  "3.0.3",
-                          "reviewedAppFingerprint":  "0e6978750c0808477b5a8ede6705e937b66f9790c61252eb2d6cbbe9522619a9",
+                          "reviewedVersion":  "3.0.4",
+                          "reviewedAppFingerprint":  "42efd54dabc6c680aff79a63481827a3dbeb7ba7c962e48fa9892fcc7e987378",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "Includes accepted development tip 15d9927a. 3.0.3 adds the built-in Targeted Outreach skill (library-targeted-outreach) in lib/skill-library/targeted-outreach.md and registers it in lib/skill-library/index.json, verified by windows-3.0.3.json (13194 passed, 0 failed)."
+                          "note":  "Includes accepted development tip 15d9927a. 3.0.4 refines the Targeted Outreach fallback rule in lib/skill-library/targeted-outreach.md to remove parenthetical hard-wall examples (such as CAPTCHAs), verified by windows-3.0.4.json (13181 passed, 0 failed)."
                       }
 }
