@@ -1,16 +1,16 @@
 {
     "format":  1,
-    "version":  "3.0.4",
-    "publish":  false,
-    "appFingerprint":  "42efd54dabc6c680aff79a63481827a3dbeb7ba7c962e48fa9892fcc7e987378",
-    "sourceTestReceipt":  "verification/windows-3.0.4.json",
+    "version":  "3.0.5",
+    "publish":  true,
+    "appFingerprint":  "8767ea446213fbbdcba2d11ba38af780ca8e127fffd4c9b737b8e8c351ac44e5",
+    "sourceTestReceipt":  "verification/windows-3.0.5.json",
     "lineageReview":  {
                           "format":  1,
                           "acknowledged":  true,
-                          "reviewedVersion":  "3.0.4",
-                          "reviewedAppFingerprint":  "42efd54dabc6c680aff79a63481827a3dbeb7ba7c962e48fa9892fcc7e987378",
+                          "reviewedVersion":  "3.0.5",
+                          "reviewedAppFingerprint":  "8767ea446213fbbdcba2d11ba38af780ca8e127fffd4c9b737b8e8c351ac44e5",
                           "reviewedAcceptedTip":  "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
                           "reviewedOutcome":  "included",
-                          "note":  "Includes accepted development tip 15d9927a. 3.0.4 refines the Targeted Outreach fallback rule in lib/skill-library/targeted-outreach.md to remove parenthetical hard-wall examples (such as CAPTCHAs), verified by windows-3.0.4.json (13181 passed, 0 failed)."
+                          "note":  "Includes accepted development tip 15d9927a. 3.0.5 fixes Anthropic cache_control.ttl ordering in lib/prompt-gateway.mjs with regression tests in tests/prompt-gateway.test.mjs, verified by windows-3.0.5.json (13183 passed, 0 failed)."
                       }
 }
