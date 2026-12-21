@@ -7,6 +7,7 @@
 [![Platform: Windows x64](https://img.shields.io/badge/Platform-Windows%20x64-0078D6.svg)](https://github.com/MoonlightClarity/BLACKICE/releases/latest)
 [![Node.js >=22.23.5](https://img.shields.io/badge/Node.js-%3E%3D22.23.5-339933.svg)](package.json)
 [![Live Demo: 57-Min YouTube](https://img.shields.io/badge/Live%20Demo-57--Min%20YouTube-FF0000.svg?logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=g6vcYIN7DMc)
+[![Glama MCP Server](https://glama.ai/mcp/servers/MoonlightClarity/BLACKICE/badges/score.svg)](https://glama.ai/mcp/servers/MoonlightClarity/BLACKICE)
 
 [Download for Windows](https://github.com/MoonlightClarity/BLACKICE/releases/latest) · [Watch the 57-Min Live Demo](https://www.youtube.com/watch?v=g6vcYIN7DMc) · [Release notes](RELEASE-NOTES.md) · [Report an issue](https://github.com/MoonlightClarity/BLACKICE/issues)
 
