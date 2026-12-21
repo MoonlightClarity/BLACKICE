@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "blackice-mcp-bridge",
   "display_name": "BLACKICE MCP Bridge",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "description": "Stdio MCP bridge for BLACKICE — an open-source Windows AI desktop agentic harness, contained browser workspace, Draw Studio, and bidirectional MCP host.",
   "author": {
     "name": "MoonlightClarity",

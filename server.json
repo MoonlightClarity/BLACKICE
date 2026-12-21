@@ -1,23 +1,23 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.MoonlightClarity/blackice",
-  "title": "BLACKICE",
-  "description": "MCP bridge for BLACKICE \u2014 Windows AI desktop agentic harness, contained browser, and Draw studio.",
-  "websiteUrl": "https://github.com/MoonlightClarity/BLACKICE",
-  "repository": {
-    "url": "https://github.com/MoonlightClarity/BLACKICE",
-    "source": "github"
-  },
-  "version": "3.0.1",
-  "packages": [
-    {
-      "registryType": "mcpb",
-      "identifier": "https://github.com/MoonlightClarity/BLACKICE/releases/download/v3.0.1/blackice-mcp-bridge-3.0.1.mcpb",
-      "version": "3.0.1",
-      "fileSha256": "24efc0c5d42ee5dc1fe0f4c5cf17762b95bd4eefe16f29732cdd524e589dbe5d",
-      "transport": {
-        "type": "stdio"
-      }
-    }
-  ]
+    "$schema":  "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+    "name":  "io.github.MoonlightClarity/blackice",
+    "title":  "BLACKICE",
+    "description":  "MCP bridge for BLACKICE — Windows AI desktop agentic harness, contained browser, and Draw studio.",
+    "websiteUrl":  "https://github.com/MoonlightClarity/BLACKICE",
+    "repository":  {
+                       "url":  "https://github.com/MoonlightClarity/BLACKICE",
+                       "source":  "github"
+                   },
+    "version":  "3.0.2",
+    "packages":  [
+                     {
+                         "registryType":  "mcpb",
+                         "identifier":  "https://github.com/MoonlightClarity/BLACKICE/releases/download/v3.0.2/blackice-mcp-bridge-3.0.2.mcpb",
+                         "version":  "3.0.2",
+                         "fileSha256":  "de9e650346a1d0b48822381442b08b3d75204a51cb80e3c6e073a47d168fb380",
+                         "transport":  {
+                                           "type":  "stdio"
+                                       }
+                     }
+                 ]
 }

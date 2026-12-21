@@ -1,6 +1,6 @@
 {
   "name": "blackice-mcp-bridge",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "mcpName": "io.github.MoonlightClarity/blackice",
   "description": "Stdio MCP bridge for BLACKICE — an open-source Windows AI desktop agent, contained browser workspace, and bidirectional agentic harness.",
   "license": "Apache-2.0",
