@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.5 - Fix Anthropic cache_control.ttl Ordering in Prompt Gateway
+
+- **Anthropic cache_control.ttl ordering (lib/prompt-gateway.mjs)**: rewriting system or 	ools on Anthropic Messages requests (such as Claude Code sessions) previously wrote { type: 'ephemeral' } without preserving 	tl: '1h', causing Anthropic to reject turns with 400 when a later messages block carried 	tl: '1h' after a default 5m block. The gateway now preserves existing 	tl values and enforces monotonic non-increasing cache_control.ttl ordering across 	ools, system, and messages. Added regression tests in 	ests/prompt-gateway.test.mjs.
+
 ## BLACKICE 3.0.4 - Refine Targeted Outreach Fallback Rule
 
 - **Targeted Outreach fallback wording (lib/skill-library/targeted-outreach.md)**: removed parenthetical examples (such as CAPTCHAs) after "hard wall" in the unattended fallback rule so soft or solvable obstacles are not treated as automatic channel bailouts.

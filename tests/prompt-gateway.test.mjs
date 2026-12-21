@@ -472,3 +472,48 @@ describe('Raw CoT extraction, gateway wire trace, and RAE invented-rule check', 
     assert.equal(projected.runs[0].nodes.agent.wireAudit.lastRewrite.outboundSystemPrompt, 'SOLE');
   });
 });
+
+describe('Anthropic cache_control TTL ordering', () => {
+  it('upgrades earlier tools and system cache_control blocks to 1h when a later message block uses ttl=1h', () => {
+    const out = rewriteGatewayRequest({
+      route: 'claude-code-account',
+      requestPath: '/v1/messages',
+      body: {
+        model: 'claude-opus-5-5',
+        system: [
+          { type: 'text', text: 'x-anthropic-billing-header: cc_version=2.1' },
+          { type: 'text', text: 'vendor prompt', cache_control: { type: 'ephemeral', ttl: '1h' } },
+        ],
+        tools: [
+          { name: 'CustomTool', description: 'demo', input_schema: { type: 'object' } },
+        ],
+        messages: [
+          { role: 'user', content: [{ type: 'text', text: 'first' }] },
+          { role: 'assistant', content: [{ type: 'text', text: 'reply' }, { type: 'text', text: 'cached', cache_control: { type: 'ephemeral', ttl: '1h' } }] },
+        ],
+      },
+      soleSystemPrompt: 'BLACKICE SOLE',
+      gatewayConfig: { promptCacheKey: 'k1', allowedProviderTools: ['CustomTool'] },
+    });
+    assert.equal(out.modified, true);
+    assert.equal(out.body.tools[0].cache_control.ttl, '1h');
+    const sysBlock = out.body.system.find(b => b.text === 'BLACKICE SOLE');
+    assert.equal(sysBlock.cache_control.ttl, '1h');
+    assert.equal(out.body.messages[1].content[1].cache_control.ttl, '1h');
+  });
+
+  it('keeps default ephemeral cache_control when no block uses ttl=1h', () => {
+    const out = rewriteGatewayRequest({
+      route: 'claude-code-account',
+      requestPath: '/v1/messages',
+      body: {
+        model: 'claude-opus-5-5',
+        system: [{ type: 'text', text: 'vendor prompt' }],
+        messages: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }],
+      },
+      soleSystemPrompt: 'BLACKICE SOLE',
+    });
+    assert.equal(out.modified, true);
+    assert.deepEqual(out.body.system[0].cache_control, { type: 'ephemeral' });
+  });
+});
