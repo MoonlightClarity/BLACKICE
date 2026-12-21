@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.2",
+  "version": "3.0.3",
   "publish": true,
-  "appFingerprint": "a6766119d64db22b0810a2f6e16970d2aec9ce2eb64ab354505bafbb9e80a871",
-  "sourceTestReceipt": "verification/windows-3.0.2.json",
+  "appFingerprint": "0e6978750c0808477b5a8ede6705e937b66f9790c61252eb2d6cbbe9522619a9",
+  "sourceTestReceipt": "verification/windows-3.0.3.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.2",
-    "reviewedAppFingerprint": "a6766119d64db22b0810a2f6e16970d2aec9ce2eb64ab354505bafbb9e80a871",
+    "reviewedVersion": "3.0.3",
+    "reviewedAppFingerprint": "0e6978750c0808477b5a8ede6705e937b66f9790c61252eb2d6cbbe9522619a9",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.2 fixes contained browser window.close() closing the BLACKICE host BrowserWindow by bridging page-world window.close() to Chromium isolated-world native close in desktop/browser-compatibility."
+    "note": "Includes accepted development tip 15d9927a. 3.0.3 adds the built-in Targeted Outreach skill (library-targeted-outreach) in lib/skill-library/targeted-outreach.md and registers it in lib/skill-library/index.json."
   }
 }
