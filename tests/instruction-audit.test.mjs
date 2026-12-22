@@ -201,7 +201,7 @@ test('delegated execution has a separate exact audit with frozen SOUL and assign
  await catalog.save({id:method.id,value:{expectedRevision:method.revision,content:'# Completion\nOWNER_SHARED_COMPLETION'}});
  const jobMethod=await catalog.detail({id:'library-job-search'});
  await catalog.save({id:jobMethod.id,value:{expectedRevision:jobMethod.revision,content:'# Job search\nOWNER_JOB_ONLY'}});
- const invoiceMethod=await catalog.create({value:{content:'# Invoice Matching\n\nReconcile supplier invoices against the bank ledger.\n\n## Procedure\nOWNER_INVOICE_ONLY'}});
+ const invoiceMethod=await catalog.create({value:{content:'---\ndelivery: auto\n---\n# Invoice Matching\n\nReconcile supplier invoices against the bank ledger.\n\n## Procedure\nOWNER_INVOICE_ONLY'}});
 
  let childCall;
  class Runtime extends EventEmitter {

@@ -126,5 +126,6 @@ test('lightweight preview capture is local-only with an exact contained document
   ]) await assert.rejects(browser.perform({ ...preview, ...change }, { source: 'user' }), { code: 'BROWSER_VALIDATION', actionDispatched: false });
   await assert.rejects(browser.perform(preview, { source: 'agent', owner }), { code: 'BROWSER_VALIDATION', actionDispatched: false });
   assert.equal(calls.length, 1);
-  assert.equal(BROWSER_TOOL.inputSchema.properties.preview, undefined, 'The local frame optimization is not an agent screenshot-quality option.');
+  const screenshotVariants = (BROWSER_TOOL.inputSchema.anyOf || []).filter(v => v?.properties?.action?.const === 'screenshot' || v?.properties?.action?.enum?.includes('screenshot'));
+  assert.equal(screenshotVariants.some(v => Object.hasOwn(v.properties || {}, 'preview')), false, 'The local frame optimization is not an agent screenshot-quality option.');
 });

@@ -60,13 +60,9 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
     '<div id="storage-system" class="storage-usage-list"></div><p class="next-help" id="storage-count"></p>',
     '<p class="next-help" id="storage-external"></p></details></section>',
     '<section class="next-card" id="storage-workspace-panel"><div class="storage-heading"><div><h3>Workspace files</h3>',
-    '<p class="next-help">Select files or folders to review. Nothing is preselected; linked and unsupported items stay protected.</p></div>',
-    '<button type="button" id="storage-workspace-open">Review workspace files</button></div>',
-    '<div id="storage-workspace-browser" hidden><nav id="storage-workspace-breadcrumbs" aria-label="Workspace folders"></nav>',
-    '<p id="storage-workspace-status" class="next-help" role="status" aria-live="polite"></p>',
-    '<div id="storage-workspace-entries" class="storage-removal-list"></div>',
-    '<button type="button" id="storage-workspace-more" hidden>Load more</button>',
-    '<div id="storage-workspace-selected" class="next-help"></div></div></section>',
+    '<p class="next-help">Open your BLACKICE workspace folder in File Explorer to browse, organize, or remove files.</p></div>',
+    '<button type="button" id="storage-workspace-open">Open workspace folder</button></div>',
+    '<p id="storage-workspace-status" class="next-help" role="status" aria-live="polite"></p></section>',
     '<section class="next-card storage-cleanup" id="storage-automatic"><h3>Automatic cleanup</h3>',
     '<div class="storage-policy"><label class="storage-checkbox-row"><input type="checkbox" id="storage-auto">',
     '<span>Automatically clear temporary files when BLACKICE starts</span></label>',
@@ -135,9 +131,6 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
     if (id === 'cleanup' && !reclaimSnapshot) void loadReclaim();
     if(id==='delete')$('storage-delete').open=true;
   }
-  const reviewWorkspace=mount.ownerDocument.createElement('button');reviewWorkspace.type='button';reviewWorkspace.id='storage-review-workspace-selection';reviewWorkspace.textContent='Review selected files for deletion';
-  reviewWorkspace.addEventListener('click',()=>{selectView('delete');$('storage-tab-delete').focus();});
-  $('storage-workspace-browser').append(reviewWorkspace);
   selectView('usage');
   const refreshButton = $('storage-refresh'), list = $('storage-categories');
   const reclaimList = $('storage-reclaim-list'), reclaimStatus = $('storage-reclaim-status'), reclaimRefresh = $('storage-reclaim-refresh');
@@ -229,9 +222,9 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
   const auto = $('storage-auto'), savePolicy = $('storage-save-policy'), reviewTemporary = $('storage-review-temporary');
   let active = false, destroyed = false, busy = false, loading = false, scanFailed = false;
   let snapshot = null, readSequence = 0, lifecycle = 0, overviewRead = null;
-  const selected = new Set(), selectedWorkspace = new Map();
-  let workspaceLoading = false, workspaceSequence = 0, workspaceResult = null, workspaceFailed = false;
-  const workspaceOpen = $('storage-workspace-open'), workspaceMore = $('storage-workspace-more');
+  const selected = new Set();
+  let workspaceOpening = false;
+  const workspaceOpen = $('storage-workspace-open');
   const pendingNames = pending => [names(pending?.categories), ...(pending?.workspaceEntries || []).map(item => item.relativePath || item.name)].filter(Boolean).join(', ');
   const names = ids => (ids || []).map(id => categories[id]?.title || snapshot?.categories?.find(item => item.id === id)?.title || id).join(', ');
   const element = (tag, className, text) => {
@@ -245,44 +238,22 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
     const ready = active && Boolean(snapshot) && !loading && !scanFailed;
     const pending = Boolean(snapshot?.pending || snapshot?.pendingError);
     const temporary = snapshot?.categories?.find(item => item.id === 'temporary');
-    schedule.disabled = busy || !ready || pending || (!selected.size && !selectedWorkspace.size) || workspaceLoading || workspaceFailed || confirm.value !== 'DELETE SELECTED DATA';
+    schedule.disabled = busy || !ready || pending || !selected.size || confirm.value !== 'DELETE SELECTED DATA';
     cancel.hidden = !pending;
     cancel.disabled = busy || loading || !active;
     savePolicy.disabled = auto.disabled = busy || !ready;
     confirm.disabled = busy || !ready || pending;
-    refreshButton.disabled = busy || loading || workspaceLoading || !active;
-    workspaceOpen.disabled = busy || !ready || pending || workspaceLoading;
-    workspaceMore.disabled = busy || !ready || pending || workspaceLoading;
-    for (const input of $('storage-workspace-entries').querySelectorAll('input')) {
-      const item = workspaceResult?.entries?.find(value => value.id === input.value);
-      input.disabled = busy || !ready || pending || workspaceLoading || !item?.selectable;
-    }
-    for (const button of $('storage-workspace-breadcrumbs').querySelectorAll('button')) button.disabled = busy || !ready || workspaceLoading;
-    for (const button of $('storage-workspace-entries').querySelectorAll('button')) button.disabled = busy || !ready || workspaceLoading;
+    refreshButton.disabled = busy || loading || !active;
+    workspaceOpen.disabled = busy || workspaceOpening || !active;
     reviewTemporary.disabled = busy || !ready || pending || !temporary?.deletable || temporary.unsafe || !hasData(temporary);
     for (const input of list.querySelectorAll('input')) {
       const item = snapshot?.categories?.find(value => value.id === input.value);
       input.disabled = busy || !ready || pending || !item?.deletable || item.unsafe;
     }
     const chosen = (snapshot?.categories || []).filter(item => selected.has(item.id));
-    $('storage-workspace-selected').replaceChildren();
-    for (const [id, item] of selectedWorkspace) {
-      const row = element('div', 'next-row'), remove = element('button', '', 'Keep this item');
-      remove.setAttribute('type', 'button'); remove.disabled = busy || !ready || pending;
-      remove.addEventListener('click', () => {
-        if (remove.disabled) return;
-        selectedWorkspace.delete(id); confirm.value = ''; renderWorkspace(); updateControls();
-      });
-      row.append(element('span', '', (item.relativePath || item.name) + ' (' + size(item.bytes) + ')'), remove);
-      $('storage-workspace-selected').append(row);
-    }
     $('storage-selection').textContent = chosen.length
       ? chosen.length + (chosen.length === 1 ? ' category' : ' categories') + ' selected · ' + size(chosen.reduce((sum, item) => sum + item.bytes, 0)) + ' measured. Removes: ' + names(chosen.map(item => item.id)) + '.'
       : 'No categories selected.';
-    if (selectedWorkspace.size) $('storage-selection').textContent += ' ' + selectedWorkspace.size + ' workspace item(s) selected (' +
-      size([...selectedWorkspace.values()].reduce((sum, item) => sum + item.bytes, 0)) + '): ' +
-      [...selectedWorkspace.values()].map(item => item.relativePath || item.name).join(', ') + '.';
-    if (selectedWorkspace.size) $('storage-delete').open = true;
   };
   const note = (message, error = false) => {
     if (destroyed || !active) return;
@@ -339,7 +310,6 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
       list.append(label);
     }
     if (!removable.length) list.append(element('p', 'next-help storage-empty', 'There is no saved data available to delete.'));
-    if (result.pending || result.pendingError) selectedWorkspace.clear();
     const pending = result.pending, attention = result.pendingError || pending && pending.status !== 'queued';
     $('storage-pending-notice').hidden = !pending && !result.pendingError && !result.startupWarning;
     $('storage-pending-title').textContent = attention || result.startupWarning ? 'Cleanup needs attention' : 'Cleanup scheduled';
@@ -358,74 +328,37 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
       : 'No cleanup has been recorded.';
     updateControls();
   }
-  function renderWorkspace() {
-    if (!workspaceResult || destroyed) return;
-    const entries = $('storage-workspace-entries'), crumbs = $('storage-workspace-breadcrumbs');
-    crumbs.replaceChildren();
-    for (const crumb of workspaceResult.breadcrumbs || []) {
-      const button = element('button', '', crumb.name); button.setAttribute('type', 'button');
-      button.addEventListener('click', () => { if (!button.disabled) void browseWorkspace(crumb.id); });
-      crumbs.append(button);
-    }
-    entries.replaceChildren();
-    for (const item of workspaceResult.entries || []) {
-      const row = element('div', 'storage-removal-row'), label = element('label', 'storage-checkbox-row');
-      const check = element('input'); check.value = item.id;
-      check.setAttribute('type', 'checkbox'); check.setAttribute('aria-label', 'Delete ' + (item.relativePath || item.name));
-      check.checked = selectedWorkspace.has(item.id);
-      check.addEventListener('change', () => {
-        if (check.disabled) return;
-        if (check.checked) selectedWorkspace.set(item.id, item); else selectedWorkspace.delete(item.id);
-        confirm.value = ''; updateControls();
-      });
-      label.append(check, element('span', '', item.name));
-      const copy = element('div', 'storage-removal-copy'); copy.append(label);
-      if (!item.selectable) copy.append(element('span', 'next-help', item.reason || 'Linked or unsupported item. This item will not be deleted.'));
-      row.append(copy, element('span', 'storage-size', size(item.bytes)));
-      if (item.hasChildren) {
-        const open = element('button', '', 'Open folder'); open.setAttribute('type', 'button');
-        open.addEventListener('click', () => { if (!open.disabled) void browseWorkspace(item.id); });
-        row.append(open);
-      }
-      entries.append(row);
-    }
-    workspaceMore.hidden = workspaceResult.nextOffset == null;
-    $('storage-workspace-status').textContent = workspaceResult.entries?.length ? 'Sizes exclude linked targets. Select only items you want permanently deleted on next startup.' : 'This folder has no entries.';
+  async function openWorkspaceFolder() {
+    if (destroyed || !active || busy || workspaceOpening) return;
+    const view = lifecycle;
+    workspaceOpening = true;
+    workspaceOpen.textContent = 'Opening…';
+    $('storage-workspace-status').textContent = 'Opening workspace folder…';
     updateControls();
-  }
-  async function browseWorkspace(parent = null, more = false) {
-    if (destroyed || !active || busy || workspaceLoading || loading) return;
-    const sequence = ++workspaceSequence, view = lifecycle;
-    workspaceLoading = true; workspaceFailed = false; confirm.value = '';
-    workspaceNotice.textContent='Measuring workspace files. Deletion is unavailable until this check finishes.';workspaceNotice.hidden=false;
-    $('storage-workspace-browser').hidden = false;
-    $('storage-workspace-status').textContent = 'Measuring folder contents...'; updateControls();
     try {
-      const offset = more ? workspaceResult?.nextOffset || 0 : 0;
-      const result = await api('/api/storage/workspace?parent=' + encodeURIComponent(parent || '') + '&offset=' + offset, 'GET', undefined, { deadlineMs: 180000 });
-      if (!active || destroyed || sequence !== workspaceSequence || view !== lifecycle) return;
-      workspaceResult = more ? { ...result, entries: [...workspaceResult.entries, ...result.entries] } : result;
-      // Reconcile visible selections against the fresh measurement. Other folders
-      // are revalidated by the server when scheduling and again at startup.
-      for (const item of result.entries || []) if (selectedWorkspace.has(item.id)) {
-        if (item.selectable) selectedWorkspace.set(item.id, item); else selectedWorkspace.delete(item.id);
-      }
-      renderWorkspace();
+      const result = await api('/api/storage/workspace/open', 'POST', {});
+      if (!active || destroyed || view !== lifecycle) return;
+      $('storage-workspace-status').textContent = result?.path
+        ? 'Opened ' + result.path + ' in File Explorer.'
+        : 'Opened workspace folder in File Explorer.';
     } catch (error) {
-      if (active && !destroyed && sequence === workspaceSequence && view === lifecycle) {
-        workspaceFailed = true; $('storage-workspace-status').textContent = 'Folder scan failed. Review workspace files to retry. ' + error.message;
-        workspaceNotice.textContent='Folder scan failed. Open Workspace files and choose Review workspace files to retry. '+error.message;workspaceNotice.hidden=false;
+      if (active && !destroyed && view === lifecycle) {
+        $('storage-workspace-status').textContent = 'Could not open workspace folder. ' + error.message;
+        notify('Could not open workspace folder. ' + error.message, true);
       }
-    } finally { if (!destroyed && sequence === workspaceSequence) { workspaceLoading = false;if(!workspaceFailed){workspaceNotice.textContent='';workspaceNotice.hidden=true;} updateControls(); } }
+    } finally {
+      workspaceOpening = false;
+      if (!destroyed) {
+        workspaceOpen.textContent = 'Open workspace folder';
+        updateControls();
+      }
+    }
   }
-  workspaceOpen.addEventListener('click', () => { if (!workspaceOpen.disabled) void browseWorkspace(); });
-  workspaceMore.addEventListener('click', () => { if (!workspaceMore.disabled) void browseWorkspace(workspaceResult?.parent, true); });
+  workspaceOpen.addEventListener('click', () => { if (!workspaceOpen.disabled) void openWorkspaceFolder(); });
   async function refresh() {
     if (destroyed || !active) return;
     const read = ++readSequence;
-    selectedWorkspace.clear(); confirm.value = ''; workspaceFailed = false;workspaceNotice.textContent='';workspaceNotice.hidden=true;
-    workspaceResult = null; workspaceSequence++; workspaceLoading = false;
-    $('storage-workspace-browser').hidden = true;
+    confirm.value = ''; workspaceNotice.textContent = ''; workspaceNotice.hidden = true;
     loading = true;
     updateControls();
     $('storage-scan-status').textContent = snapshot ? 'Refreshing usage… Previous measurement shown.' : 'Measuring saved files… Large workspaces can take a minute.';
@@ -463,7 +396,7 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
   refreshButton.addEventListener('click', () => { if (!busy && !loading) void refresh(); });
   reviewTemporary.addEventListener('click', () => {
     if (reviewTemporary.disabled) return;
-    selected.clear(); selectedWorkspace.clear(); selected.add('temporary'); confirm.value = '';
+    selected.clear(); selected.add('temporary'); confirm.value = '';
     for (const input of list.querySelectorAll('input')) input.checked = input.value === 'temporary';
     selectView('delete');
     updateControls();
@@ -475,8 +408,7 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
     busy = true; updateControls();
     const ids = [...selected], view = lifecycle;
     try {
-      const saved = await api('/api/storage/cleanup', 'POST', { categories: ids, confirmation: confirm.value,
-        ...(selectedWorkspace.size ? { workspaceEntries: [...selectedWorkspace.keys()] } : {}) });
+      const saved = await api('/api/storage/cleanup', 'POST', { categories: ids, confirmation: confirm.value });
       if (destroyed || !active || view !== lifecycle) return;
       selected.clear(); confirm.value = '';
       snapshot = { ...snapshot, pending: saved.pending, pendingError: null, startupWarning: null };
@@ -537,8 +469,9 @@ export function createStorageSettings({ mount, api, notify = () => {} }) {
     leave() {
       if (destroyed) return;
       active = false; lifecycle++; readSequence++; loading = false;
-      selected.clear(); selectedWorkspace.clear(); workspaceResult = null; workspaceSequence++; workspaceLoading = false; workspaceFailed = false; $('storage-workspace-browser').hidden = true; confirm.value = ''; snapshot = null; scanFailed = false; reclaimSnapshot = null;
+      selected.clear(); workspaceOpening = false; confirm.value = ''; snapshot = null; scanFailed = false; reclaimSnapshot = null;
       $('storage-delete').open = false; selectView('usage');workspaceNotice.textContent='';workspaceNotice.hidden=true;
+      $('storage-workspace-status').textContent = ''; workspaceOpen.textContent = 'Open workspace folder';
       $('storage-feedback').textContent = ''; $('storage-policy-feedback').textContent = '';
       updateControls();
     },

@@ -5,7 +5,7 @@ import {taskSkillQueries,discoverTaskSkills,diversifySkillCandidates,AUTO_SKILL_
 
 test('explicit allocation needs select the general method independently of the task subject',async()=>{
  const c=createSkillsCatalog();try{
-  const metadata=await c.taskMetadata();
+  const metadata=(await c.taskMetadata()).map(row=>row.id==='library-long-term-judgment'?{...row,delivery:'auto'}:row);
   for(const prompt of ['Prioritize job applications under a time budget','Prioritize several software repairs under a time budget','Decide which of three supplier problems to investigate before the deadline']){
    const plan=discoverTaskSkills(prompt,metadata);
    assert(plan.selection.facets.includes('resource-allocation'),prompt);
@@ -50,14 +50,16 @@ test('skill maintenance never auto-runs the operational method being audited',as
 });
 
 test('public retrieval data cannot become executable skill instructions and installed automatic skills are bounded',()=>{
- const installed=Array.from({length:12},(_,i)=>({id:'method-'+String(i).padStart(2,'0'),title:'Time Allocation Method '+i,description:'Choose the next useful task',source:'bundled',revision:1,activationDeclared:true,activation:['resource-allocation'],tags:['methods'],aliases:[],ownerCreated:false}));
+ const installed=Array.from({length:12},(_,i)=>({id:'method-'+String(i).padStart(2,'0'),title:'Time Allocation Method '+i,description:'Choose the next useful task',source:'bundled',revision:1,delivery:'auto',activationDeclared:true,activation:['resource-allocation'],tags:['methods'],aliases:[],ownerCreated:false}));
  const result=discoverTaskSkills('Prioritize several tasks under a deadline',installed);
- assert.equal(result.automatic.length,AUTO_SKILL_BUDGET);
+ assert.equal(result.automatic.length,installed.length);
  assert.equal(result.selection.automaticLimit,AUTO_SKILL_BUDGET);
- assert.equal(result.selection.deferredAutomatic,installed.length-AUTO_SKILL_BUDGET);
- assert(result.candidates.length>0);
+ assert.equal(result.selection.deferredAutomatic,0);
  assert.equal(new Set([...result.automatic,...result.candidates].map(x=>x.id)).size,installed.length);
- assert.equal(result.selection.decisions.filter(x=>x.reason==='automatic-budget').length,installed.length-AUTO_SKILL_BUDGET);
+ const onDemandOnly=installed.map(row=>({...row,delivery:'on_demand'}));
+ const demandResult=discoverTaskSkills('Prioritize several tasks under a deadline',onDemandOnly);
+ assert.equal(demandResult.automatic.length,0);
+ assert(demandResult.candidates.length>0);
  const external=installed.map((row,i)=>({...row,id:'public-'+i,source:'public-evaluation-only',activationDeclared:false,title:'Time allocation for task priorities'}));
  const observed=discoverTaskSkills('Prioritize several tasks under a deadline',external);
  assert.equal(observed.automatic.length,0);

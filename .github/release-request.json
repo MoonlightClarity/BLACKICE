@@ -1,7 +1,7 @@
 {
     "format": 1,
     "version": "3.0.6",
-    "publish": true,
+    "publish": false,
     "appFingerprint": "6e7f27b32ec9effebb3ccc9a742e9f8ac355f0ea041c1131b682f0ee66266b8c",
     "sourceTestReceipt": "verification/windows-3.0.6.json",
     "lineageReview": {

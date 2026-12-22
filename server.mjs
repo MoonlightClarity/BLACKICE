@@ -1186,6 +1186,21 @@ export async function createHarnessServer(options = {}) {
       if (pathname.startsWith('/api/storage/') && req.headers['x-blackice-remote'] === '1') return json(res, 403, { error: 'Manage saved data in BLACKICE on this computer.', code: 'STORAGE_LOCAL_REQUIRED' });
       if (pathname === '/api/storage/context-retention/preview' && req.method === 'POST') return json(res, 200, await contextRetention.preview(await body(req, 8192)));
       if (pathname === '/api/storage/context-retention/apply' && req.method === 'POST') return json(res, 200, await mutateStorage(async () => contextRetention.apply(await body(req, 8192))));
+      if (pathname === '/api/storage/workspace/open' && req.method === 'POST') {
+        await body(req, 8192);
+        const target = storageManager.workspaceDir || path.join(path.dirname(path.resolve(dataDir)), 'workspace');
+        await fs.mkdir(target, { recursive: true });
+        if (typeof options.openWorkspaceFolder === 'function') {
+          await options.openWorkspaceFolder(target);
+        } else if (process.platform === 'win32') {
+          const { spawn } = await import('node:child_process');
+          const child = spawn('explorer.exe', [target], { detached: true, stdio: 'ignore', windowsHide: false });
+          child.unref();
+        } else {
+          return json(res, 503, { error: 'Opening folders in the desktop file manager is unavailable here.', code: 'WORKSPACE_OPEN_UNAVAILABLE' });
+        }
+        return json(res, 200, { opened: true, path: target });
+      }
       if (pathname === '/api/storage/workspace' && req.method === 'GET') return json(res, 200, await storageManager.workspaceItems({ parent: new URL(req.url, 'http://' + host).searchParams.get('parent') || null, offset: new URL(req.url, 'http://' + host).searchParams.get('offset') || 0 }));
       if (pathname === '/api/storage/overview' && req.method === 'GET') return json(res, 200, { ...await storageManager.overview(), startupWarning: storageStartupWarning });
       if (pathname === '/api/storage/cleanup' && req.method === 'POST') return json(res, 202, await mutateStorage(async () => storageManager.schedule(await body(req, 8192))));

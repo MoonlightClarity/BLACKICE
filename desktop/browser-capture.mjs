@@ -33,24 +33,33 @@ export function nativeFrameBoundary(contents) {
 // boundary and the final capturePage copy. Overlapping readers share ownership
 // so one reader's cancellation cannot stop another reader's frame supply.
 const nativeCaptureDemand = new WeakMap();
-function acquireCaptureDemand(contents) {
+export function acquireFrameSubscription(contents, onFrame = null) {
   if (contents.isOffscreen?.() || typeof contents.beginFrameSubscription !== 'function'
       || typeof contents.endFrameSubscription !== 'function') return () => {};
   let state = nativeCaptureDemand.get(contents);
   if (!state) {
-    contents.beginFrameSubscription(() => {});
-    state = { readers: 0 };
+    state = { readers: 0, listeners: new Set() };
     nativeCaptureDemand.set(contents, state);
+    contents.beginFrameSubscription((image, dirtyRect) => {
+      for (const fn of state.listeners) {
+        try { fn(image, dirtyRect); } catch {}
+      }
+    });
   }
   state.readers++;
+  if (typeof onFrame === 'function') state.listeners.add(onFrame);
   let released = false;
   return () => {
     if (released) return;
     released = true;
+    if (typeof onFrame === 'function') state.listeners.delete(onFrame);
     if (--state.readers !== 0) return;
     nativeCaptureDemand.delete(contents);
     if (!contents.isDestroyed()) contents.endFrameSubscription();
   };
+}
+function acquireCaptureDemand(contents) {
+  return acquireFrameSubscription(contents, null);
 }
 
 /** Demand a current compositor frame without copying a bitmap (for DOM inspection). */

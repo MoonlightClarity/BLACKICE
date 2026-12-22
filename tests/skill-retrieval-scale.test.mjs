@@ -193,9 +193,15 @@ test('actual provider admission carries the full shortlist in Chat Mode with pla
   const dir=await mkdtemp(path.join(tmpdir(),'blackice-scale-provider-'));
   const dataDir=path.join(dir,'engine'),ownerDir=path.join(dataDir,'skill-edits');
   await mkdir(ownerDir,{recursive:true});
-  const omitted = omittedFixtureSkills(base, size);
+  const activeBase = base.filter(row => !row.id.startsWith('library-fp-') || queriedIds.has(row.id));
+  const omitted = omittedFixtureSkills(activeBase, size);
   const entries = Object.fromEntries(omitted.map(row => [row.id, {revision: row.revision + 1, deleted: true}]));
-  const paddingCount = size - (base.length - omitted.length);
+  for (const [slug] of queries) {
+   const id = 'library-fp-' + slug;
+   const raw = await readFile(new URL('../lib/skill-library/fp-' + slug + '.md', import.meta.url), 'utf8');
+   entries[id] = {revision: 2, content: '---\ndelivery: on_demand\n---\n' + raw};
+  }
+  const paddingCount = size - (activeBase.length - omitted.length);
   for(let i=0;i<paddingCount;i++)entries['user-scale-'+i]={revision:2,content:'# Marine coral cultivation '+i+'\n\nOcean habitat salinity routine.\n\nBODY_SCALE_SENTINEL_'+i};
   await writeFile(path.join(ownerDir,'skills.json'),JSON.stringify({version:1,entries}));
   let engine,catalog,wantedId,query,body,readRequested=false,captures=0;
@@ -231,7 +237,7 @@ test('actual provider admission carries the full shortlist in Chat Mode with pla
    for(let i=0;i<queries.length;i++){
     const [slug,text]=queries[i];wantedId='library-fp-'+slug;query=text;
     readRequested=size===10000&&i===0;
-    body=readRequested?await readFile(new URL('../lib/skill-library/fp-audit-selection.md',import.meta.url),'utf8'):null;
+    body=readRequested?'---\ndelivery: on_demand\n---\n'+await readFile(new URL('../lib/skill-library/fp-audit-selection.md',import.meta.url),'utf8'):null;
     const workflow=createMissionWorkflow({id:'mission_chat_scale_'+size+'_'+i,task:query,model:'fixture',cwd:dir,planningMode:'off'});
     const started=engine.startRun({workflow,input:{task:query,planningMode:'off',directoryMode:'off',directoryActions:'off',chatPlanning:'off',pastChats:'off'}});
     await engine.executions.get(started.id);

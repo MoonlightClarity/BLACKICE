@@ -1184,6 +1184,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     };
     this.session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, this.beforeRequest);
     this.diagnostics = new BrowserDiagnostics();
+    this.vision = null;
     this.cookieListener = (_event, cookie, cause, removed) => this.diagnostics.cookie(cookie, cause, removed);
     this.session.cookies.on('changed', this.cookieListener);
     const recordNetwork = (stage, details) => {
@@ -1824,6 +1825,7 @@ export class ElectronBrowserDriver extends EventEmitter {
     } finally { clearTimeout(timer); }
   }
   closeTab(tab) {
+    this.vision?.stopForTab(tab.id).catch(() => {});
     this.cancelAuthentication(tab);
     this.revokeTabSurfaces(tab);
     tab.closing = true; tab.suspending = false;
@@ -1832,6 +1834,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   }
   rendererGone(tab, window, details = {}) {
     if (this.closed || tab.closing || tab.suspending || tab.window !== window) return;
+    this.vision?.stopForTab(tab.id).catch(() => {});
     // Preserve the page identity, but discard every renderer-owned target and
     // release the dead window's native resources. Never replay a website load
     // or input here: even a completed click may have lost its response.
@@ -3880,7 +3883,19 @@ export class ElectronBrowserDriver extends EventEmitter {
     // Any non-observational action retires the untouched-open provenance,
     // even if later input is rejected. A failed action is not permission to
     // discard a document that may contain prepared or uncertain work.
-    if (!['open','read','snapshot','screenshot','wait'].includes(args.action)) tab.capacityReadOnlyOpen = null;
+    if (!['open','read','snapshot','screenshot','wait','vision'].includes(args.action)) tab.capacityReadOnlyOpen = null;
+    if (args.action === 'vision') {
+      if (source !== 'user' && tab.purpose === 'chat-mode') throw capacityError('The human ChatGPT tab is reserved for its caller.', 'BROWSER_HUMAN_CHAT_RESERVED');
+      if (tab.providerKeyProtected) throw capacityError('Visual stream capture is unavailable while credential capture is protected.', 'BROWSER_VISION_PROTECTED');
+      if (!this.vision) {
+        const [{ BrowserVisionService }, electronMod] = await Promise.all([
+          import('./browser-vision.mjs'),
+          import('electron').catch(() => ({})),
+        ]);
+        this.vision = new BrowserVisionService({ driver: this, nativeImage: electronMod?.nativeImage || null });
+      }
+      return await this.vision.execute(args, { tab, signal });
+    }
     if (args.action === 'handoff') {
       if (tab.purpose === 'chat-mode' || tab.providerKeyProtected) throw capacityError('This reserved tab cannot be handed to another surface.', 'BROWSER_HUMAN_CHAT_RESERVED');
       if (!this.liveSurface || typeof this.handoffToUser !== 'function' || !tab.window?.liveSurface || tab.window.isDestroyed() || tab.pendingURL)
@@ -4649,6 +4664,7 @@ export class ElectronBrowserDriver extends EventEmitter {
   }
   close() {
     if (this.closePromise) return this.closePromise;
+    this.vision?.stopAll().catch(() => {});
     this.personalBrowser?.dispose();
     for (const surface of this.allSurfaces()) surface.hide();
     this.persist(); this.closed = true;

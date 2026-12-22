@@ -26,7 +26,7 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "recording-action-review-20261206"
+        "revision": "vision-routing-20261222"
       },
       "bodyFile": "browser-navigation.md"
     },
@@ -55,6 +55,34 @@
         "revision": "vision-ui-20261125"
       },
       "bodyFile": "browser-captcha.md"
+    },
+    {
+      "id": "library-unfamiliar-interactive-app",
+      "title": "Explore and Operate an Unfamiliar Interactive App",
+      "description": "Learn an unfamiliar, opaque, real-time, or single-shot interactive web app through bounded read-only reconnaissance before committing live actions, then execute with verified state transitions and low-latency control.",
+      "tags": [
+        "browser",
+        "interactive",
+        "canvas",
+        "real-time",
+        "reconnaissance",
+        "single-shot",
+        "vision",
+        "unfamiliar"
+      ],
+      "aliases": [
+        "learn an unfamiliar interactive app",
+        "operate an opaque web app",
+        "single-shot interactive task",
+        "play an unfamiliar browser game",
+        "real-time canvas interaction",
+        "bounded reconnaissance before live attempt"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "unfamiliar-interactive-app-20261222"
+      },
+      "bodyFile": "unfamiliar-interactive-app.md"
     },
     {
       "id": "library-pdf-evidence",

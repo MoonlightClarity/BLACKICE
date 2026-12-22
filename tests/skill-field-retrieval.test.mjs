@@ -91,7 +91,7 @@ test('owner edits inherit bundled applicability without importing private skill 
  try{
   const original=await c.detail({id:'builtin-decomposition'});
   await c.save({id:'builtin-decomposition',value:{expectedRevision:original.revision,
-   content:'# Task decomposition\n\nOwner-edited process for splitting a task into observed steps and consequences.'}});
+   content:'---\ndelivery: auto\n---\n# Task decomposition\n\nOwner-edited process for splitting a task into observed steps and consequences.'}});
   const metadata=await c.taskMetadata();
   const decomposition=metadata.find(x=>x.id==='builtin-decomposition');
   const analysis=metadata.find(x=>x.id==='builtin-structured-analysis');
@@ -102,7 +102,7 @@ test('owner edits inherit bundled applicability without importing private skill 
   assert(analysis?.activation.includes('competing-interpretations'));
   const task=discoverTaskSkills('Break down a complex migration with dependent steps',metadata);
   assert(task.automatic.some(x=>x.id==='builtin-decomposition'));
-  const critique=discoverTaskSkills('Analyze this document, reconcile competing explanations and evaluate implications',metadata);
+  const critique=discoverTaskSkills('Analyze this document, reconcile competing explanations and evaluate implications',metadata.map(x=>x.id==='builtin-structured-analysis'?{...x,delivery:'auto'}:x));
   assert(critique.automatic.some(x=>x.id==='builtin-structured-analysis'));
  }finally{await c.close();await rm(dataDir,{recursive:true,force:true});}
 });

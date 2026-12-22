@@ -73,7 +73,7 @@ test('owner-created methods are eligible from paraphrases but still require real
  const dir=await mkdtemp(path.join(os.tmpdir(),'blackice-hybrid-automatic-'));
  const catalog=createSkillsCatalog({dataDir:dir});
  t.after(async()=>{await catalog.close();await rm(dir,{recursive:true,force:true});});
- const added=await catalog.create({value:{content:'# Web Input Repair\n\nRestore stale browser form controls and navigate interrupted website interactions.'}});
+ const added=await catalog.create({value:{content:'---\ndelivery: auto\n---\n# Web Input Repair\n\nRestore stale browser form controls and navigate interrupted website interactions.'}});
  const metadata=await catalog.taskMetadata();
  const request='Recover website interactions after stale input controls stop responding.';
  assert.ok(discoverTaskSkills(request,metadata).automatic.some(entry=>entry.id===added.id));

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {skillDocumentTitle,skillApplicability} from '../lib/skill-document-metadata.mjs';
+import {skillDocumentTitle,skillApplicability,extractCompactSkillSection} from '../lib/skill-document-metadata.mjs';
 
 const base={description:'Base summary',activation:['judgment']};
-const emptyFields={appliesWhen:'',scope:'',exclusions:''};
+const defaultDelivery={delivery:'on_demand',deliveryDeclared:false,triggers:[],triggersDeclared:false,match:[],matchDeclared:false};
+const emptyFields={...defaultDelivery,appliesWhen:'',scope:'',exclusions:''};
 
 test('title and introductory purpose exclude later method instructions',()=>{
  const content='# Title\n\nA clear purpose.\n\n## Later\nLong instructions.';
@@ -20,7 +21,7 @@ test('front matter supplies explicit applicability, activation and scope',()=>{
  assert.equal(skillDocumentTitle(content),'Name');
  assert.deepEqual(skillApplicability(content,base),{
   description:'Specific purpose',activation:['judgment','resource-allocation'],activationDeclared:true,
-  appliesWhen:'',scope:'Budget',exclusions:'',
+  ...defaultDelivery,appliesWhen:'',scope:'Budget',exclusions:'',
  });
 });
 
@@ -47,7 +48,7 @@ test('an invalid declared activation does not silently inherit base activation',
  assert.equal(skillDocumentTitle(content),'Heading');
  assert.deepEqual(skillApplicability(content,base),{
   description:'Useful cases',activation:[],activationDeclared:true,
-  appliesWhen:'Useful cases',scope:'',exclusions:'Obvious lookup',
+  ...defaultDelivery,appliesWhen:'Useful cases',scope:'',exclusions:'Obvious lookup',
  });
 });
 
@@ -58,7 +59,7 @@ test('explicit empty activation remains empty while absent descriptions use base
   ...base,appliesWhen:'Substantive decision',scope:'Narrow domain',
  }),{
   description:'Base summary',activation:[],activationDeclared:true,
-  appliesWhen:'Substantive decision',scope:'Narrow domain',exclusions:'',
+  ...defaultDelivery,appliesWhen:'Substantive decision',scope:'Narrow domain',exclusions:'',
  });
 });
 
@@ -72,4 +73,17 @@ test('frontmatter comments never become titles, including BOM and CRLF documents
  assert.equal(skillDocumentTitle('\uFEFF# Without frontmatter\n'),'Without frontmatter');
  assert.equal(skillDocumentTitle('---\n---\n# Empty metadata\n'),'Empty metadata');
  assert.equal(skillDocumentTitle('---\n# Unclosed frontmatter\n'),'Unclosed frontmatter');
+});
+
+test('delivery, triggers, match, and compact section metadata are parsed cleanly',()=>{
+ const content='---\ndelivery: hook\ntriggers: [relay_browser, relay_files]\nmatch: [canvas, interactive app]\n---\n# Browser Hook\n\nBrowser hook guidance.\n\n## Compact\nKeep interactions concise.\n\n## Details\nFull manual.';
+ const meta=skillApplicability(content,{id:'library-demo'});
+ assert.equal(meta.delivery,'hook');
+ assert.equal(meta.deliveryDeclared,true);
+ assert.deepEqual(meta.triggers,['relay_browser','relay_files']);
+ assert.equal(meta.triggersDeclared,true);
+ assert.deepEqual(meta.match,['canvas','interactive app']);
+ assert.equal(meta.matchDeclared,true);
+ assert.equal(extractCompactSkillSection(content),'Keep interactions concise.');
+ assert.equal(skillApplicability('# FP Method\n\nArchived by default.',{id:'library-fp-demo'}).delivery,'archived');
 });

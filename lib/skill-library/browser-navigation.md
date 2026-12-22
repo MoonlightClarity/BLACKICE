@@ -68,6 +68,13 @@ For sign-in, list the existing exact-origin credential first. CREDENTIAL_EXISTS 
 4. Use a visible refresh or accessibility alternative when it addresses the observed problem. Re-inspect each new stage before acting; old coordinates or a previous challenge answer may no longer apply. Preserve filled work, and reconcile any uncertain submission before refreshing or retrying.
 5. Verify the resulting page or record. Dismissing or completing an obstacle does not by itself complete the surrounding task. If this route remains blocked, record the exact observed limitation and continue independent authorized work.
 
+## Real-time canvases and sustained input (`action: "vision"`)
+
+1. Ordinary `click` and `press` actions are discrete one-shot inputs (down and immediate release) and require a fresh `observationReceipt` between mutations; they cannot hold a key or mouse button continuously or react at frame rate.
+2. When a page hosts a real-time canvas, WebGL/WASM/Ruffle stage, interactive simulation, or game requiring held keys (`hold_key`), held mouse buttons (`hold_button`), continuous pointer steering, or frame-rate visual tracking, switch to `relay_browser` `action:"vision"` instead of chaining single `click`/`press`/`screenshot` calls.
+3. Lifecycle: `start(tabId, fps, roi)` -> `watch(motion, colors, templates, regions, mask, scroll, preview:true)` -> `loop(controller or rules, wakeOn, maxDurationMs, preview:true)` -> `stop`. Call `relay_browser` `action:"describe", query:"vision"` for the exact schema and working examples.
+4. `loop` with `preview:true` returns an annotated PNG and a usable `observationReceipt`, and automatically releases all held inputs on exit.
+
 ## Recover from an input error
 
 1. Read whether the tool sent the input.

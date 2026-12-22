@@ -64,6 +64,13 @@
 #next-settings-storage .storage-removal-copy{display:block;min-width:0}
 #next-settings-storage .storage-removal-copy>strong{display:block;font-weight:600;line-height:1.5}
 #next-settings-storage .storage-removal-copy>.next-help{display:block;margin:4px 0 0}
+#next-settings-storage .storage-workspace-row{display:flex;align-items:center;gap:12px;min-height:48px;padding:8px 12px;cursor:default}
+#next-settings-storage .storage-workspace-row>.storage-removal-copy{flex:1 1 0;min-width:0}
+#next-settings-storage .storage-workspace-row .storage-checkbox-row{min-height:0;padding:4px 0;align-items:center}
+#next-settings-storage .storage-workspace-row .storage-checkbox-row>span{overflow-wrap:anywhere}
+#next-settings-storage .storage-workspace-row>.storage-size{flex:none;white-space:nowrap}
+#next-settings-storage .storage-workspace-row>button{flex:none;white-space:nowrap}
+#next-settings-storage #storage-workspace-breadcrumbs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:12px 0 8px}
 #next-settings-storage .storage-selection{margin:16px 0 12px;padding:12px;border:1px solid var(--line);border-radius:5px;background:var(--raised);font-weight:600}
 #next-settings-storage #storage-confirm{max-width:440px;margin:6px 0 12px}
 #next-settings-storage :is(.storage-feedback,#storage-feedback,#storage-policy-feedback){display:block;min-width:0;margin-top:10px;overflow-wrap:anywhere}
@@ -82,6 +89,9 @@
   #next-settings-storage .storage-size{text-align:left}
   #next-settings-storage .storage-removal-row{grid-template-columns:18px minmax(0,1fr);gap:6px 10px;padding:12px 4px}
   #next-settings-storage .storage-removal-row>.storage-size{grid-column:2}
+  #next-settings-storage .storage-workspace-row{display:flex;flex-wrap:wrap;gap:6px 10px;padding:10px 4px}
+  #next-settings-storage .storage-workspace-row>.storage-removal-copy{flex:1 1 100%}
+  #next-settings-storage .storage-workspace-row>.storage-size{grid-column:auto}
   #next-settings-storage .storage-delete>summary{padding:14px}
   #next-settings-storage .storage-delete-body{padding:14px}
   #next-settings-storage #storage-confirm{max-width:100%}

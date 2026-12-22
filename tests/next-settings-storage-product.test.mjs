@@ -207,66 +207,39 @@ test('acknowledged cleanup stays cancellable after a scan failure and recovery c
   assert.equal(d.$('#storage-feedback').dataset.state, 'info');
 });
 
-test('workspace drilldown protects links but permits safe siblings and sends exact item IDs', async t => {
-  const root = { parent: null, breadcrumbs: [{id:null,name:'Workspace files'}], nextOffset: null, entries: [
-    {id:'folder',name:'experiments',relativePath:'workspace/experiments',kind:'directory',bytes:8192,files:4,selectable:false,reason:'Contains linked items',hasChildren:true},
-    {id:'safe',name:'notes.txt',relativePath:'workspace/notes.txt',kind:'file',bytes:128,files:1,selectable:true,hasChildren:false}
-  ] };
-  const nested = { parent:'folder',breadcrumbs:[{id:null,name:'Workspace files'},{id:'folder',name:'experiments'}], nextOffset:null, entries:[
-    {id:'link',name:'node_modules',relativePath:'workspace/experiments/node_modules',kind:'link',bytes:0,files:0,selectable:false,reason:'Linked target is protected',hasChildren:false},
-    {id:'report',name:'report.json',relativePath:'workspace/experiments/report.json',kind:'file',bytes:512,files:1,selectable:true,hasChildren:false}
-  ]};
-  const d = await setup(t, {beforeApi: route => route.startsWith('/api/storage/workspace?') ? structuredClone(route.includes('parent=folder') ? nested : root) : undefined});
+test('workspace files tab opens the workspace folder in File Explorer', async t => {
+  const calls = [];
+  const d = await setup(t, { beforeApi: (route, method) => {
+    if (route === '/api/storage/workspace/open' && method === 'POST') {
+      calls.push({ route, method });
+      return { opened: true, path: 'C:\\Users\\user\\AppData\\Roaming\\Relay\\workspace' };
+    }
+  } });
   assert.equal(d.inputFor('workspaceFiles'), undefined);
+  await d.click('#storage-tab-workspace');
+  assert.equal(d.$('#storage-workspace-open').disabled, false);
   await d.click('#storage-workspace-open');
-  await until(() => d.$('#storage-workspace-entries').querySelectorAll('input').length === 2 && !d.$('#storage-workspace-open').disabled);
-  let checks = d.$('#storage-workspace-entries').querySelectorAll('input');
-  assert.equal(checks[0].disabled,true); assert.equal(checks[1].disabled,false);
-  checks[1].checked=true; await checks[1].dispatch('change');
-  await d.$('#storage-workspace-entries').querySelector('button').dispatch('click');
-  await until(() => /node_modules/.test(d.$('#storage-workspace-entries').textContent) && !d.$('#storage-workspace-open').disabled);
-  checks=d.$('#storage-workspace-entries').querySelectorAll('input');
-  assert.equal(checks[0].disabled,true);
-  checks[1].checked=true; await checks[1].dispatch('change');
-  assert.match(d.$('#storage-selection').textContent,/2 workspace item/);
-  assert.match(d.$('#storage-selection').textContent,/notes.txt/);
-  assert.match(d.$('#storage-selection').textContent,/report.json/);
-  await d.input('#storage-confirm','DELETE SELECTED DATA');
-  await d.click('#storage-schedule');
-  assert.deepEqual(d.posts()[0].body,{categories:[],confirmation:'DELETE SELECTED DATA',workspaceEntries:['safe','report']});
+  await until(() => /Opened/.test(d.$('#storage-workspace-status').textContent));
+  assert.equal(calls.length, 1);
+  assert.match(d.$('#storage-workspace-status').textContent, /workspace/);
+  assert.equal(d.$('#storage-workspace-open').disabled, false);
 });
 
-test('workspace refresh and leaving invalidate selections; late folder response is ignored', async t => {
-  const hold=deferred(); let reads=0;
-  const listing={parent:null,breadcrumbs:[{id:null,name:'Workspace files'}],nextOffset:null,entries:[{id:'safe',name:'notes',bytes:128,files:1,selectable:true}]};
-  const d=await setup(t,{beforeApi:route=>route.startsWith('/api/storage/workspace?') ? (++reads===2 ? hold.promise : listing) : undefined});
+test('workspace folder open failure reports error and allows retry without affecting cleanup controls', async t => {
+  let attempts = 0;
+  const d = await setup(t, { beforeApi: (route, method) => {
+    if (route === '/api/storage/workspace/open' && method === 'POST') {
+      if (++attempts === 1) throw Error('Explorer unavailable');
+      return { opened: true, path: 'C:\\Users\\user\\AppData\\Roaming\\Relay\\workspace' };
+    }
+  } });
+  await d.click('#storage-tab-workspace');
   await d.click('#storage-workspace-open');
-  await until(()=>d.$('#storage-workspace-entries').querySelectorAll('input').length===1 && !d.$('#storage-workspace-open').disabled);
-  const check=d.$('#storage-workspace-entries').querySelector('input'); check.checked=true; await check.dispatch('change');
-  await d.input('#storage-confirm','DELETE SELECTED DATA');
-  await d.click('#storage-refresh'); await until(()=>!d.$('#storage-refresh').disabled);
-  assert.equal(d.$('#storage-confirm').value,'');
-  assert.equal(d.$('#storage-schedule').disabled,true);
+  await until(() => /Could not open workspace folder/.test(d.$('#storage-workspace-status').textContent));
+  assert.equal(d.$('#storage-workspace-open').disabled, false);
   await d.click('#storage-workspace-open');
-  d.workspace.leave(); d.workspace.enter();
-  hold.resolve(listing); await tick(); await until(()=>!d.$('#storage-refresh').disabled);
-  assert.equal(d.$('#storage-workspace-browser').hidden,true);
-  assert.equal(d.$('#storage-schedule').disabled,true);
-});
-
-test('workspace listing failure blocks stale deletion and recovers on retry', async t => {
-  let reads=0;
-  const d=await setup(t,{beforeApi:route=>{
-    if(!route.startsWith('/api/storage/workspace?'))return;
-    if(++reads===1)throw Error('Folder unavailable');
-    return {parent:null,breadcrumbs:[{id:null,name:'Workspace files'}],nextOffset:null,entries:[]};
-  }});
-  await d.click('#storage-workspace-open');
-  await until(()=>/scan failed/.test(d.$('#storage-workspace-status').textContent));
-  assert.equal(d.$('#storage-schedule').disabled,true);
-  assert.equal(d.$('#storage-workspace-open').disabled,false);
-  await d.click('#storage-workspace-open');
-  await until(()=>/no entries/.test(d.$('#storage-workspace-status').textContent));
+  await until(() => /Opened/.test(d.$('#storage-workspace-status').textContent));
+  assert.equal(attempts, 2);
 });
 
 test('storage task tabs isolate controls, preserve selection across views, and never mutate on navigation', async t => {
@@ -299,17 +272,16 @@ test('temporary cleanup review switches to deletion view but never schedules aut
  assert.deepEqual(d.posts(),[]);
 });
 
-test('a folder scan failing after a tab switch stays visible and clears after retry',async t=>{
- const hold=deferred();let reads=0;
- const d=await setup(t,{beforeApi:route=>route.startsWith('/api/storage/workspace?')?(++reads===1?hold.promise:{entries:[],breadcrumbs:[],nextOffset:null}):undefined});
- await d.click('#storage-tab-workspace');await d.click('#storage-workspace-open');await d.click('#storage-tab-delete');
- assert.equal(d.$('#storage-workspace-notice').hidden,false);
- hold.reject(Error('Synthetic access failure'));await until(()=>/Folder scan failed/.test(d.$('#storage-workspace-notice').textContent));
- assert.equal(d.$('#storage-view-workspace').hidden,true);assert.equal(d.$('#storage-workspace-notice').hidden,false);
- assert.match(d.$('#storage-workspace-notice').textContent,/Open Workspace files/);
+test('leaving storage resets workspace open status without mutating cleanup state',async t=>{
+ const hold=deferred();
+ const d=await setup(t,{beforeApi:(route,method)=>route==='/api/storage/workspace/open'&&method==='POST'?hold.promise:undefined});
+ await d.click('#storage-tab-workspace');await d.click('#storage-workspace-open');
+ assert.equal(d.$('#storage-workspace-open').disabled,true);
+ d.workspace.leave();d.workspace.enter();
+ hold.resolve({opened:true,path:'C:\\workspace'});await tick();await until(()=>!d.$('#storage-refresh').disabled);
+ assert.equal(d.$('#storage-workspace-status').textContent,'');
+ assert.equal(d.$('#storage-workspace-open').disabled,false);
  assert.equal(d.$('#storage-schedule').disabled,true);
- await d.click('#storage-tab-workspace');await d.click('#storage-workspace-open');await until(()=>d.$('#storage-workspace-notice').hidden);
- assert.deepEqual(d.posts(),[]);
 });
 
 test('dated context cleanup previews local midnight and deletes only the reviewed archives', async t => {

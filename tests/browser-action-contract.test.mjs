@@ -51,7 +51,7 @@ test('advertised field inputs and pure admission agree on actionable and invalid
 test('action-specific input branches retain every unrelated browser action', () => {
   for (const action of BROWSER_ACTIONS.filter(action => !['fill', 'type', 'press'].includes(action))) {
     const dependent=BROWSER_DEPENDENT_ACTIONS.includes(action);
-    const request=action==='handoff'?{action,tabId:'one',...identity}:action==='recording'?{action,operation:'status'}:dependent?{action,tabId:'one',observationMode:'initial',...(action==='navigate'?{url:identity.expectedUrl}:action==='upload'?{paths:['C:\\resume.pdf'],ref:'file-input'}:['click','hover'].includes(action)?{ref:'observed-control'}:{})}:{action};
+    const request=action==='handoff'?{action,tabId:'one',...identity}:action==='recording'?{action,operation:'status'}:action==='vision'?{action,operation:'state',visionId:'vis_1'}:dependent?{action,tabId:'one',observationMode:'initial',...(action==='navigate'?{url:identity.expectedUrl}:action==='upload'?{paths:['C:\\resume.pdf'],ref:'file-input'}:['click','hover'].includes(action)?{ref:'observed-control'}:{})}:{action};
     if(action==='interaction')Object.assign(request,{
       browser:'relay',...identity,interactionId:'browser_input_00000000-0000-4000-8000-000000000001',decision:'dismiss',
     });
@@ -59,6 +59,7 @@ test('action-specific input branches retain every unrelated browser action', () 
     if(dependent)assert.equal(validDirectArguments({action},BROWSER_TOOL.inputSchema),false,action+' requires an explicit lifecycle basis');
   }
   assert.equal(validDirectArguments({ action: 'recording' }, BROWSER_TOOL.inputSchema), false, 'Recording requires an explicit operation');
+  assert.equal(validDirectArguments({ action: 'vision' }, BROWSER_TOOL.inputSchema), false, 'Vision requires an explicit operation');
   assert.equal(validDirectArguments({ action: 'imaginary-action' }, BROWSER_TOOL.inputSchema), false);
 });
 

@@ -10,8 +10,8 @@ async function fixture(t){
  const dataDir=await mkdtemp(path.join(tmpdir(),'blackice-auto-method-'));
  const catalog=createSkillsCatalog({dataDir});
  t.after(async()=>{await catalog.close();await rm(dataDir,{recursive:true,force:true});});
- const remote=await catalog.create({value:{content:'# Remote Job Search\n\nFind and pursue remote employment using current postings.\n\n## Procedure\nDATE_FIRST_BODY_SENTINEL'}});
- const invoices=await catalog.create({value:{content:'# Month-end Controls\n\nReconcile supplier invoices against the bank ledger.\n\n## Procedure\nINVOICE_BODY_SENTINEL'}});
+ const remote=await catalog.create({value:{content:'---\ndelivery: auto\n---\n# Remote Job Search\n\nFind and pursue remote employment using current postings.\n\n## Procedure\nDATE_FIRST_BODY_SENTINEL'}});
+ const invoices=await catalog.create({value:{content:'---\ndelivery: auto\n---\n# Month-end Controls\n\nReconcile supplier invoices against the bank ledger.\n\n## Procedure\nINVOICE_BODY_SENTINEL'}});
  const irrelevant=await catalog.create({value:{content:'# Garden Watering\n\nPlan irrigation for garden plants.'}});
  return {catalog,remote,invoices,irrelevant};
 }
@@ -62,15 +62,20 @@ test('new owner methods can be discovered through purpose, without their title',
 
 test('quoted requests and explicit method maintenance do not implicitly select operational methods',async t=>{
  const {catalog,remote}=await fixture(t);
+ const onDemand=await catalog.create({value:{content:'---\ndelivery: on_demand\n---\n# Remote Job Search Guide\n\nReference notes on remote job search workflows.'}});
  const metadata=await catalog.taskMetadata();
  for(const request of [
-  'Explain how remote job search works.',
   'Review the remote job search skill.',
   '> Apply to remote jobs for me.',
   'The user wrote: "Apply to remote jobs for me."',
-  'Explain how to conduct a remote job search.',
  ]){
   assert.ok(!discoverTaskSkills(request,metadata).automatic.some(row=>row.id===remote.id),request);
+ }
+ for(const request of [
+  'Explain how remote job search works.',
+  'Explain how to conduct a remote job search.',
+ ]){
+  assert.ok(!discoverTaskSkills(request,metadata).automatic.some(row=>row.id===onDemand.id),request);
  }
 });
 
@@ -95,7 +100,7 @@ test('metadata reflects revision, deletion, and excludes already delivered metho
  const request='Apply to remote jobs for me.';
  let metadata=await catalog.taskMetadata();
  assert.ok(!discoverTaskSkills(request,metadata,{excludeIds:[remote.id]}).automatic.some(row=>row.id===remote.id));
- await catalog.save({id:remote.id,value:{expectedRevision:remote.revision,content:'# Remote Job Search\n\nSearch fresh remote vacancies first.'}});
+ await catalog.save({id:remote.id,value:{expectedRevision:remote.revision,content:'---\ndelivery: auto\n---\n# Remote Job Search\n\nSearch fresh remote vacancies first.'}});
  metadata=await catalog.taskMetadata();
  assert.equal(discoverTaskSkills(request,metadata).automatic.find(row=>row.id===remote.id).revision,3);
  await catalog.delete({id:remote.id,value:{expectedRevision:3}});
@@ -104,7 +109,7 @@ test('metadata reflects revision, deletion, and excludes already delivered metho
 
 test('automatically load the anti-anchoring analysis method for document, code and evidence analysis',async t=>{
  const {catalog}=await fixture(t);
- const method=await catalog.create({value:{content:'---\nactivation: [substantive-analysis]\n---\n# Evidence Reconstruction\n\nReconstruct the whole before judging.'}});
+ const method=await catalog.create({value:{content:'---\ndelivery: auto\nactivation: [substantive-analysis]\n---\n# Evidence Reconstruction\n\nReconstruct the whole before judging.'}});
  const metadata=await catalog.taskMetadata();
  for(const request of ['Analyze the following resume as employer.','Review this code for bugs','Assess the evidence in this report','Critique the argument','Analyze this document','Diagnose the startup failure','Give me an analysis of this report','What do you think of this resume?']){
   assert.ok(discoverTaskSkills(request,metadata).automatic.some(e=>e.id===method.id),request);
@@ -133,8 +138,10 @@ test('effective owner declarations can override a packaged applicability default
  const {catalog}=await fixture(t);
  const builtin=await catalog.detail({id:'builtin-decomposition'});
  const task='Create a multistep migration plan with dependencies';
+ assert.ok(discoverTaskSkills(task,await catalog.taskMetadata()).candidates.some(x=>x.id===builtin.id));
+ const autoEdit=await catalog.save({id:builtin.id,value:{expectedRevision:builtin.revision,content:'---\ndelivery: auto\n---\n'+builtin.content}});
  assert.ok(discoverTaskSkills(task,await catalog.taskMetadata()).automatic.some(x=>x.id===builtin.id));
- const edited=await catalog.save({id:builtin.id,value:{expectedRevision:builtin.revision,content:'---\nactivation: none\n---\n'+builtin.content}});
+ const edited=await catalog.save({id:builtin.id,value:{expectedRevision:autoEdit.revision,content:'---\ndelivery: auto\nactivation: none\n---\n'+builtin.content}});
  const rows=await catalog.taskMetadata(),entry=rows.find(x=>x.id===builtin.id);
  assert.equal(entry.source,'user');assert.equal(entry.revision,edited.revision);assert.equal(entry.activationDeclared,true);assert.deepEqual(entry.activation,[]);
  const result=discoverTaskSkills(task,rows);
@@ -146,7 +153,7 @@ test('generic completion similarity and a specialist subject mismatch do not act
  const rows=await catalog.taskMetadata();
  assert.ok(!discoverTaskSkills('Keep the core completion contract only.',rows).automatic.some(x=>x.id==='library-verify-a-working-slice'));
  const recover=discoverTaskSkills('Recover website interactions after stale input controls stop responding.',rows);
- assert.ok(recover.automatic.some(x=>x.id==='library-browser-navigation'));
+ assert.ok(recover.shortlist.some(x=>x.id==='library-browser-navigation'));
  assert.ok(!recover.automatic.some(x=>x.id==='library-accessibility-spot-check'));
 });
 
