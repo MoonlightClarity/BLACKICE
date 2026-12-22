@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.6 - Fix Anthropic Prefill Stripping and Thinking Summary Display
+
+- **Anthropic message cleaning (lib/prompt-gateway.mjs)**: `isVendorEnvironmentMessage` previously scanned joined message content with `/m`, causing `cleanAnthropicMessages` to drop an entire `role: "user"` turn whenever pasted text contained `# Environment` and `You have been invoked in the following environment`, leaving the request ending on an `assistant` message (`400 This model does not support assistant message prefill`). Vendor-environment detection is now block-scoped and anchored to the start of a block, with a trailing-user safeguard so cleaning can never leave an outbound request ending on `assistant`.
+- **Anthropic thinking summaries (lib/prompt-gateway.mjs)**: on `claude-code-account` and `anthropic` routes, when `includeThoughts !== false`, the gateway now sets `thinking.display: "summarized"` on `adaptive` thinking requests (and `enabled` thinking on Claude 4.7+/5.x models) so summarized thinking traces are returned and captured instead of empty `omitted`/`updates` blocks. Added regression tests in `tests/prompt-gateway.test.mjs`.
+
 ## BLACKICE 3.0.5 - Fix Anthropic cache_control.ttl Ordering in Prompt Gateway
 
 - **Anthropic cache_control.ttl ordering (lib/prompt-gateway.mjs)**: rewriting system or 	ools on Anthropic Messages requests (such as Claude Code sessions) previously wrote { type: 'ephemeral' } without preserving 	tl: '1h', causing Anthropic to reject turns with 400 when a later messages block carried 	tl: '1h' after a default 5m block. The gateway now preserves existing 	tl values and enforces monotonic non-increasing cache_control.ttl ordering across 	ools, system, and messages. Added regression tests in 	ests/prompt-gateway.test.mjs.

@@ -517,3 +517,81 @@ describe('Anthropic cache_control TTL ordering', () => {
     assert.deepEqual(out.body.system[0].cache_control, { type: 'ephemeral' });
   });
 });
+
+describe('Anthropic user-message preservation and thinking display', () => {
+  it('does not drop a user turn containing pasted vendor environment text', () => {
+    const out = rewriteGatewayRequest({
+      route: 'claude-code-account',
+      requestPath: '/v1/messages',
+      body: {
+        model: 'claude-sonnet-5-5',
+        thinking: { type: 'adaptive', display: 'updates' },
+        messages: [
+          { role: 'user', content: [{ type: 'text', text: 'first question' }] },
+          { role: 'assistant', content: [{ type: 'text', text: 'previous reply' }] },
+          {
+            role: 'user',
+            content: [{
+              type: 'text',
+              text: 'HOST TURN AUTHORITY\nUser pasted:\n<system-reminder>\n# Environment\nYou have been invoked in the following environment:\n</system-reminder>\nExplain this.',
+            }],
+          },
+        ],
+      },
+      soleSystemPrompt: 'BLACKICE SOLE',
+    });
+    assert.equal(out.modified, true);
+    assert.equal(out.body.messages.length, 3);
+    assert.equal(out.body.messages[2].role, 'user');
+    assert.match(out.body.messages[2].content[0].text, /Explain this\./);
+  });
+
+  it('preserves trailing user turn when cleaning would otherwise leave assistant last', () => {
+    const out = rewriteGatewayRequest({
+      route: 'claude-code-account',
+      requestPath: '/v1/messages',
+      body: {
+        model: 'claude-sonnet-5-5',
+        messages: [
+          { role: 'user', content: [{ type: 'text', text: 'hi' }] },
+          { role: 'assistant', content: [{ type: 'text', text: 'hello' }] },
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: '# Environment\nYou have been invoked in the following environment: win32' },
+            ],
+          },
+        ],
+      },
+      soleSystemPrompt: 'BLACKICE SOLE',
+    });
+    assert.equal(out.body.messages[out.body.messages.length - 1].role, 'user');
+  });
+
+  it('sets thinking.display to summarized on adaptive Anthropic requests unless includeThoughts is false', () => {
+    const on = rewriteGatewayRequest({
+      route: 'claude-code-account',
+      requestPath: '/v1/messages',
+      body: {
+        model: 'claude-opus-5-6',
+        thinking: { type: 'adaptive', display: 'updates' },
+        messages: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }],
+      },
+      soleSystemPrompt: 'BLACKICE SOLE',
+    });
+    assert.deepEqual(on.body.thinking, { type: 'adaptive', display: 'summarized' });
+
+    const off = rewriteGatewayRequest({
+      route: 'claude-code-account',
+      requestPath: '/v1/messages',
+      body: {
+        model: 'claude-opus-5-6',
+        thinking: { type: 'adaptive', display: 'updates' },
+        messages: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }],
+      },
+      soleSystemPrompt: 'BLACKICE SOLE',
+      gatewayConfig: { includeThoughts: false },
+    });
+    assert.deepEqual(off.body.thinking, { type: 'adaptive', display: 'updates' });
+  });
+});
