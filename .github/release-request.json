@@ -1,16 +1,16 @@
 {
+  "format": 1,
+  "version": "3.0.8",
+  "publish": true,
+  "appFingerprint": "c2861db96da83f3575741e66b930db923c229be1ba91a92dc05af6651d75c552",
+  "sourceTestReceipt": "verification/windows-3.0.8.json",
+  "lineageReview": {
     "format": 1,
-    "version": "3.0.7",
-    "publish": true,
-    "appFingerprint": "89ffd6ef6d00310528aac08faa448e18ec9a4275b1fed4adef48976cb49fb9f9",
-    "sourceTestReceipt": "verification/windows-3.0.7.json",
-    "lineageReview": {
-        "format": 1,
-        "acknowledged": true,
-        "reviewedVersion": "3.0.7",
-        "reviewedAppFingerprint": "89ffd6ef6d00310528aac08faa448e18ec9a4275b1fed4adef48976cb49fb9f9",
-        "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
-        "reviewedOutcome": "included",
-        "note": "Includes accepted development tip 15d9927a. 3.0.7 adds the real-time browser vision subsystem, skill delivery modes and unfamiliar-app skill, and direct File Explorer workspace folder opening in Storage & Data, verified by windows-3.0.7.json (13189 passed, 0 failed)."
-    }
+    "acknowledged": true,
+    "reviewedVersion": "3.0.8",
+    "reviewedAppFingerprint": "c2861db96da83f3575741e66b930db923c229be1ba91a92dc05af6651d75c552",
+    "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
+    "reviewedOutcome": "included",
+    "note": "Includes accepted development tip 15d9927a. 3.0.8 removes the silent 400k-char reasoning trace caps in lib/prompt-gateway.mjs and lib/providers.mjs and switches ProviderRuntime.recordReasoningTrace to emit incremental rawThoughtsDelta events, verified by windows-3.0.8.json (13190 passed, 0 failed)."
+  }
 }
