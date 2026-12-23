@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.10 - Fix MiniMax PTC Prompt Gateway Tool Loop
+
+- **Preserve `run_code` for MiniMax Code Programmatic Tool Calling (PTC) mode (`lib/prompt-gateway.mjs`, `public/next/workspaces/prompt-gateway-ui.mjs`)**: added `run_code` to `DEFAULT_ALLOWED_PROVIDER_TOOLS['minimax-account']` (`['web_search', 'web_fetch', 'run_code', 'tool_search']`). In MiniMax Code PTC mode, attached BLACKICE MCP tools are hidden behind `run_code` rather than declared at the top level; stripping `run_code` while keeping `tool_search` previously left `tool_search` as the only callable tool on the wire and trapped MiniMax in an infinite discovery loop.
+- **Orphaned `tool_search` coherence guard (`lib/prompt-gateway.mjs`, `tests/analysis-and-gateway-fixes.test.mjs`)**: when a custom `minimax-account` allowlist explicitly excludes `run_code` on a PTC payload (no top-level MCP tools), Prompt Gateway now also strips orphaned `tool_search` so it cannot loop indefinitely, while continuing to pass both MCP tools and `tool_search` through normally in non-PTC direct-tool mode. Added regression tests covering default PTC, explicit `run_code` exclusion, and direct-MCP modes.
+
 ## BLACKICE 3.0.9 - Direct Connector Analysis Tool, Colab GPU Allocation & Custom Model Fixes, and Skill Archiving
 
 - **Expose `blackice_analysis` on the Direct Execution MCP connector (`lib/analysis-tool.mjs`, `server.mjs`)**: added `analysisDirectTool()` and registered `blackice_analysis` alongside `blackice_visual` in `DirectExecutionAPI` so external MCP clients (such as Claude Code) can list, create, open, and edit calibrated intelligence assessments in BLACKICE's Analysis tab, with `files:write` authorization on mutations and shutdown protection. Added unit tests in `tests/analysis-direct-tool.test.mjs` and updated the full direct-catalog fixture.

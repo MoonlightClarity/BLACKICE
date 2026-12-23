@@ -17,7 +17,7 @@ export const PROVIDER_TOOL_DEFINITIONS = Object.freeze({
   search_web: 'Provider built-in web search — lets the model query live web results through the vendor search backend.',
   web_search: 'Provider built-in web search (OpenAI/Codex/MiniMax) — searches the live web via the provider backend.',
   web_fetch: 'Provider built-in URL fetcher (MiniMax) — downloads and reads content from a webpage URL.',
-  run_code: 'MiniMax Code sandboxed runner — executes code/file/shell operations inside MiniMax Code (BLACKICE already provides workspace tools).',
+  run_code: 'MiniMax Code Programmatic Tool Calling (PTC) runner — required to invoke BLACKICE MCP tools (await tools.<name>) when MiniMax PTC mode is enabled.',
   tool_search: 'MiniMax on-demand tool discovery — searches MiniMax harness tools and integrations.',
   skill: 'MiniMax local/plugin skill loader — loads MiniMax CLI skill instructions.',
   ask_user: 'MiniMax CLI interactive question prompt — pauses for MiniMax CLI user input.',
@@ -73,7 +73,7 @@ export const DEFAULT_ALLOWED_PROVIDER_TOOLS = Object.freeze({
   'google-account': Object.freeze(['search_web', 'read_url_content', 'google_search', 'url_context']),
   'claude-code-account': Object.freeze(['WebSearch', 'WebFetch']),
   'codex': Object.freeze(['web_search', 'view_image']),
-  'minimax-account': Object.freeze(['web_search', 'web_fetch', 'tool_search']),
+  'minimax-account': Object.freeze(['web_search', 'web_fetch', 'run_code', 'tool_search']),
 });
 
 export function defaultAllowedProviderToolsFor(providerId = '') {

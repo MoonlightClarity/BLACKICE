@@ -509,12 +509,56 @@ test('Provider Tool Schema Compatibility Layer (allowedProviderTools) keeps sele
   // 10. MiniMax default allowed tools match between backend and UI
   const { DEFAULT_ALLOWED_PROVIDER_TOOLS: BACKEND_DEFAULTS, defaultAllowedProviderToolsFor: backendDefaultsFor } = await import('../lib/prompt-gateway.mjs');
   const { DEFAULT_ALLOWED_PROVIDER_TOOLS: UI_DEFAULTS, defaultAllowedProviderToolsFor: uiDefaultsFor } = await import('../public/next/workspaces/prompt-gateway-ui.mjs');
-  assert.deepEqual(BACKEND_DEFAULTS['minimax-account'], ['web_search', 'web_fetch', 'tool_search']);
-  assert.deepEqual(UI_DEFAULTS['minimax-account'], ['web_search', 'web_fetch', 'tool_search']);
+  assert.deepEqual(BACKEND_DEFAULTS['minimax-account'], ['web_search', 'web_fetch', 'run_code', 'tool_search']);
+  assert.deepEqual(UI_DEFAULTS['minimax-account'], ['web_search', 'web_fetch', 'run_code', 'tool_search']);
   assert.deepEqual(backendDefaultsFor('minimax-account'), uiDefaultsFor('minimax-account'));
   const observedMm = getObservedProviderTools('minimax-account');
   assert.ok(observedMm.some(item => item.name === 'run_code'));
   assert.ok(observedMm.some(item => item.name === 'web_search'));
+
+  // 11. MiniMax PTC mode: default keeps run_code + tool_search; explicit exclusion of run_code also strips orphaned tool_search
+  const ptcTools = [
+    { name: 'run_code', description: 'PTC runner', input_schema: { type: 'object' } },
+    { name: 'tool_search', description: 'Search deferred tools', input_schema: { type: 'object' } },
+    { name: 'ask_user', description: 'Ask user', input_schema: { type: 'object' } },
+    { name: 'website_deploy', description: 'Deploy site', input_schema: { type: 'object' } },
+  ];
+  const mmPtcDefault = rewriteGatewayRequest({
+    route: 'minimax-account',
+    requestPath: '/v1/messages',
+    soleSystemPrompt: 'SOLE',
+    body: { model: 'MiniMax-M3.1-Flash', messages: [{ role: 'user', content: 'hi' }], tools: ptcTools },
+  });
+  assert.deepEqual(mmPtcDefault.body.tools.map(t => t.name), ['run_code', 'tool_search']);
+  assert.equal(mmPtcDefault.stats.strippedTools, 2);
+
+  const mmPtcNoRunCode = rewriteGatewayRequest({
+    route: 'minimax-account',
+    requestPath: '/v1/messages',
+    soleSystemPrompt: 'SOLE',
+    gatewayConfig: { allowedProviderTools: ['web_search', 'tool_search'] },
+    body: { model: 'MiniMax-M3.1-Flash', messages: [{ role: 'user', content: 'hi' }], tools: ptcTools },
+  });
+  assert.equal(mmPtcNoRunCode.body.tools, undefined);
+  assert.equal(mmPtcNoRunCode.stats.strippedTools, 4);
+
+  // Non-PTC mode (top-level MCP tools present, no run_code) keeps both MCP tools and tool_search
+  const mmDirectMcp = rewriteGatewayRequest({
+    route: 'minimax-account',
+    requestPath: '/v1/messages',
+    soleSystemPrompt: 'SOLE',
+    gatewayConfig: { allowedProviderTools: ['tool_search'] },
+    body: {
+      model: 'MiniMax-M3.1-Flash',
+      messages: [{ role: 'user', content: 'hi' }],
+      tools: [
+        { name: 'mcp__blackice__relay_workspace', description: 'BLACKICE workspace', input_schema: { type: 'object' } },
+        { name: 'tool_search', description: 'Search deferred tools', input_schema: { type: 'object' } },
+        { name: 'ask_user', description: 'Ask user', input_schema: { type: 'object' } },
+      ],
+    },
+  });
+  assert.deepEqual(mmDirectMcp.body.tools.map(t => t.name), ['mcp__blackice__relay_workspace', 'tool_search']);
 });
 
 test('Mid-turn provider role:system & classifier injections are captured verbatim across protocols and responses', async () => {
