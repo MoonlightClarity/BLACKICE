@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.8",
+  "version": "3.0.9",
   "publish": true,
-  "appFingerprint": "c2861db96da83f3575741e66b930db923c229be1ba91a92dc05af6651d75c552",
-  "sourceTestReceipt": "verification/windows-3.0.8.json",
+  "appFingerprint": "197766ab32871dd43a3850788816d005f8416cd98ee757ab28050c8dec54f1aa",
+  "sourceTestReceipt": "verification/windows-3.0.9.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.8",
-    "reviewedAppFingerprint": "c2861db96da83f3575741e66b930db923c229be1ba91a92dc05af6651d75c552",
+    "reviewedVersion": "3.0.9",
+    "reviewedAppFingerprint": "197766ab32871dd43a3850788816d005f8416cd98ee757ab28050c8dec54f1aa",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.8 removes the silent 400k-char reasoning trace caps in lib/prompt-gateway.mjs and lib/providers.mjs and switches ProviderRuntime.recordReasoningTrace to emit incremental rawThoughtsDelta events, verified by windows-3.0.8.json (13190 passed, 0 failed)."
+    "note": "Includes accepted development tip 15d9927a. 3.0.9 exposes blackice_analysis on the Direct Execution MCP connector, fixes Colab GPU allocation progress/error classification and Add models + live Chat/Colab model picker updates, and adds skill archiving and recovery fixes, verified by windows-3.0.9.json (13200 passed, 0 failed)."
   }
 }
