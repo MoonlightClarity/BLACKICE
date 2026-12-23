@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.8 - Uncapped Reasoning Traces and Delta Trace Emission
+
+- **Remove silent 400k-character reasoning trace truncation (`lib/prompt-gateway.mjs`, `lib/providers.mjs`)**: removed `MAX_THOUGHT_CHARS = 400_000` in `createThoughtTap` and the gateway `onThought` accumulator (which previously dropped the tail of long reasoning traces without notice) and removed `.slice(-400000)` in `ProviderRuntime.recordReasoningTrace` (which previously dropped the head). Full reasoning traces are now preserved verbatim across single high-budget responses and multi-step agentic turns.
+- **Incremental `rawThoughtsDelta` trace events (`lib/providers.mjs`, `lib/engine.mjs`, `public/next/chat/chat.mjs`)**: `recordReasoningTrace` now emits `rawThoughtsDelta` on `reasoning.trace` events instead of resending the entire accumulated `state.rawThoughts` string on every tool-loop step, keeping multi-step IPC/SSE traffic linear ($O(N)$ instead of $O(S^2)$) while remaining backward-compatible with full `rawThoughts` payloads. Added regression tests in `tests/prompt-gateway.test.mjs`.
+
 ## BLACKICE 3.0.7 - General-Purpose Browser Vision Subsystem and Unfamiliar Interactive App Skill
 
 - **Real-time browser vision (`relay_browser` `action: "vision"`)**: added `desktop/browser-vision.mjs`, `desktop/browser-vision-worker.mjs`, ref-counted frame fan-out (`acquireFrameSubscription`) in `desktop/browser-capture.mjs`, and driver wiring in `desktop/browser-driver.mjs`. Supports `start`, `watch`, `state`, `wait_for`, `loop`, and `stop` with 2× coarse pyramid + circular-masked rotatable template matching, scroll-compensated motion blobs, color-signature blob tracking, region fill/change monitors, static edge occupancy masks (`isBlocked`/`lineClear`), and annotated PNG previews with usable `observationReceipt` continuity.

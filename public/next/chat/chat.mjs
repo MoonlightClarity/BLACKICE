@@ -1148,7 +1148,8 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     if(event.type==='agent.event'&&data.type==='reasoning.trace'){
       const node=currentRun.nodes?.[event.nodeId];
       if(node){
-        if(typeof data.rawThoughts==='string'&&data.rawThoughts)node.rawThoughts=data.rawThoughts;
+        if(typeof data.rawThoughtsDelta==='string'&&data.rawThoughtsDelta)node.rawThoughts=(node.rawThoughts||'')+data.rawThoughtsDelta;
+        else if(typeof data.rawThoughts==='string'&&data.rawThoughts)node.rawThoughts=data.rawThoughts;
         if(data.wireAudit&&typeof data.wireAudit==='object')node.wireAudit=data.wireAudit;
         if(Array.isArray(data.injectedSystemInstructions)&&data.injectedSystemInstructions.length)node.injectedSystemInstructions=data.injectedSystemInstructions;
         render({preserve:true});

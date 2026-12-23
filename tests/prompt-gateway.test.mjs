@@ -594,4 +594,39 @@ describe('Anthropic user-message preservation and thinking display', () => {
     });
     assert.deepEqual(off.body.thinking, { type: 'adaptive', display: 'updates' });
   });
+
+  it('preserves reasoning traces exceeding 400k characters without silent truncation in createThoughtTap and recordReasoningTrace', async () => {
+    const { createThoughtTap } = await import('../lib/prompt-gateway.mjs');
+    const { ProviderRuntime } = await import('../lib/providers.mjs');
+
+    const head = 'HEAD_MARKER_' + 'a'.repeat(250_000);
+    const tail = 'b'.repeat(250_000) + '_TAIL_MARKER';
+    const tap = createThoughtTap({ contentType: 'text/event-stream', source: 'compatible', model: 'deepseek-r1' });
+    tap.push(Buffer.from(`data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: head } }] })}\n\n`));
+    tap.push(Buffer.from(`data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: tail } }] })}\n\n`));
+    tap.end();
+
+    assert.equal(tap.getChars(), head.length + tail.length);
+    assert.ok(tap.getText().startsWith('HEAD_MARKER_'));
+    assert.ok(tap.getText().endsWith('_TAIL_MARKER'));
+
+    const emitted = [];
+    const manager = Object.create(ProviderRuntime.prototype);
+    manager.getPromptGatewayRouteConfig = () => ({ includeThoughts: true });
+    manager.emitRun = (_state, event) => emitted.push(event);
+    const state = {};
+    const config = { id: 'test-prov' };
+    const gwResult = { modified: true, stats: {} };
+
+    manager.recordReasoningTrace(state, config, head, gwResult, {});
+    manager.recordReasoningTrace(state, config, tail, gwResult, {});
+
+    assert.equal(state.rawThoughts, `${head}\n\n${tail}`);
+    assert.equal(state.wireAudit.thoughtChars, head.length + 2 + tail.length);
+    assert.equal(emitted.length, 2);
+    assert.equal(emitted[0].rawThoughtsDelta, head);
+    assert.equal(emitted[0].rawThoughts, undefined);
+    assert.equal(emitted[1].rawThoughtsDelta, `\n\n${tail}`);
+    assert.equal(emitted[1].rawThoughts, undefined);
+  });
 });
