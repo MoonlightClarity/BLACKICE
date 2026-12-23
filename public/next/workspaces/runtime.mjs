@@ -67,6 +67,7 @@ const GROUPS=[
  ['execution','Execution & browser'],
  ['tool','Internal tools'],
  ['skill','Skills & methods'],
+ ['archived','Archived skills'],
  ['deleted','Deleted skills']
 ];
 const ROOT=id=>'runtime:'+id;
@@ -155,6 +156,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
     <label class="next-label" id="runtime-schema-row" for="runtime-schema" hidden>Model-visible input schema (JSON)<span class="next-help">Edit descriptions, titles, examples and defaults. Executable actions, required fields and validation rules come from the tool handler and cannot be changed through text alone.</span><textarea id="runtime-schema" class="next-field" rows="9" spellcheck="false" maxlength="100000"></textarea></label>
     <details id="runtime-original"><summary>View shipped/observed original</summary><pre id="runtime-default"></pre></details>
     <div class="next-skills-actions"><button type="submit" id="runtime-save" class="next-primary">Save changes</button>
+     <button type="button" id="runtime-archive" hidden>Archive</button>
      <button type="button" id="runtime-delete">Delete / disable</button>
      <button type="button" id="runtime-restore">Restore</button><button type="button" id="runtime-discard">Discard draft</button></div>
     <p id="runtime-save-status" role="status"></p>
@@ -206,7 +208,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   core=null,coreDefault=null,coreDelivery=coreDeliveryStatus(),current=null,editDrafts=new Map(),confirmation=null,
   organization=null,organizationReady=false,organizing=false,categoryParent=null,orgEpoch=0,
   newKind='skill',newDrafts=new Map(),newContext=null,newReturnSelection=null,createdEntry=null,uncertainCreation=null,lastLoadError='';
- const expanded=new Set(GROUPS.filter(([id])=>id!=='deleted').map(([id])=>ROOT(id)));
+ const expanded=new Set(GROUPS.filter(([id])=>id!=='deleted'&&id!=='archived').map(([id])=>ROOT(id)));
  const itemPages=new Map();
  const selectedItem=()=>items.find(item=>item.key===selected);
  const changed=()=>{
@@ -236,6 +238,10 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   $('role').disabled=saving||loading||current?.item?.kind!=='layer';
   $('text').disabled=saving||loading||Boolean(current?.item?.deleted);
   $('save').disabled=saving||loading||!current||current.item.deleted||!changed();
+  const archivable=Boolean(current?.item?.kind==='skill'&&!current.item.deleted);
+  $('archive').hidden=!archivable;
+  $('archive').textContent=current?.item?.archived?'Unarchive':'Archive';
+  $('archive').disabled=saving||loading||!archivable;
   $('delete').disabled=saving||loading||!current||current.item.deleted||
    (current.item.kind==='tool'&&!current.item.enabled)||
    (current.item.kind==='layer'&&!current.item.enabled&&!current.item.custom);
@@ -287,6 +293,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   }
   const place=item=>{
    if(item.deleted)return ROOT('deleted');
+   if(item.archived)return ROOT('archived');
    const defaultId=item.kind==='skill'?skillCategory(item):ROOT(item.group);
    const explicit=item.kind==='skill'?organization?.assignments?.[item.id]:organization?.runtimeAssignments?.[item.key];
    return nodes.has(explicit)?explicit:nodes.has(defaultId)?defaultId:'category:Other skills';
@@ -338,7 +345,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
     const button=nice(li,'button',item.name,'skills-document-row');
     button.type='button';button.dataset.runtimeItem=item.key;button.setAttribute('aria-pressed',String(selected===item.key));
     button.addEventListener('click',()=>void select(item.key,true));
-    nice(li,'span',item.deleted?'Deleted':item.enabled===false?'Disabled':item.kind==='skill'?'Skill':item.kind==='tool'?'Tool':'Layer','runtime-kind');
+    nice(li,'span',item.deleted?'Deleted':item.archived?'Archived':item.enabled===false?'Disabled':item.kind==='skill'?'Skill':item.kind==='tool'?'Tool':'Layer','runtime-kind');
    }
     if(open&&documents.length>RUNTIME_ROWS_PER_PAGE){
      const pager=nice(children,'li','','skills-pagination'),pages=Math.ceil(documents.length/RUNTIME_ROWS_PER_PAGE);
@@ -507,8 +514,11 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   }
   for(const [kind,catalog] of [['skill',data.skill],['deleted',data.deleted]]){
    for(const skill of catalog.entries||[]){
-    rows.push({kind:'skill',key:key(kind,skill.id),group:kind==='deleted'?'deleted':'skill',id:skill.id,name:skill.title,
-     description:skill.description||'',source:skill.source,catalog:skill.catalog,enabled:kind!=='deleted',deleted:kind==='deleted',
+    const isDeleted=kind==='deleted';
+    const isArchived=!isDeleted&&(skill.delivery==='archived'||skill.loaded==='archived');
+    const rowGroup=isDeleted?'deleted':isArchived?'archived':'skill';
+    rows.push({kind:'skill',key:key(rowGroup,skill.id),group:rowGroup,id:skill.id,name:skill.title,
+     description:skill.description||'',source:skill.source,catalog:skill.catalog,enabled:!isDeleted&&!isArchived,archived:isArchived,deleted:isDeleted,
      revision:skill.revision,loaded:skill.loaded,tags:skill.tags||[]});
    }
   }
@@ -658,6 +668,22 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
  $('editor').addEventListener('change',()=>{draft();controls();});
  $('editor').addEventListener('submit',event=>{event.preventDefault();void mutate('save');});
  $('discard').addEventListener('click',()=>{if(current){const target=current.item.key;editDrafts.delete(target);current=null;void select(target);}});
+ $('archive').addEventListener('click',async()=>{
+  if(!current||saving||loading)return;
+  const item=current.item;
+  if(item.kind!=='skill'||item.deleted)return;
+  const endpoint=item.archived?'/unarchive':'/archive';
+  const expectedRevision=current.skillRevision??item.detail?.revision??item.revision;
+  saving=true;controls();status((item.archived?'Unarchiving ':'Archiving ')+item.name+'…',true);
+  try{
+   await api('/api/skills/'+enc(item.id)+endpoint,'POST',{expectedRevision});
+   editDrafts.delete(item.key);
+   pendingSelection=key(item.archived?'skill':'archived',item.id);
+   current=null;saving=false;
+   await load();
+   status(item.archived?'Skill unarchived and returned to active skills.':'Skill moved to Archived skills.',true);
+  }catch(error){saving=false;controls();status(err(error),true);}
+ });
  $('delete').addEventListener('click',()=>{
   if(!current)return;
   confirmation={item:current.item};
@@ -875,7 +901,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   },
   leave(){active=false;epoch++;loading=false;},
   destroy(){this.leave();destroyed=true;hostWindow.removeEventListener('beforeunload',beforeUnload);mount.replaceChildren();},
-  openSkillId(id){const target=items.some(item=>item.key===key('deleted',id))?key('deleted',id):key('skill',id);this.selectItem(target.split(':')[0],id);},
+  openSkillId(id){const target=items.some(item=>item.key===key('deleted',id))?key('deleted',id):items.some(item=>item.key===key('archived',id))?key('archived',id):key('skill',id);this.selectItem(target.split(':')[0],id);},
   selectItem(kind,id){const target=key(kind,id);newContext=target;if(!active||loading||!items.length){pendingSelection=target;return;}void select(target,true);}
  };
 }

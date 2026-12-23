@@ -8,6 +8,7 @@ export async function fullDirectCatalog(root = fileURLToPath(new URL('../../', i
   const sources = {}, additional = [];
   const add = (file, factory, entries) => { for (const entry of entries) { additional.push(entry); sources[entry.definition.name] = { file: 'lib/' + file, factory }; } };
   add('visual-artifacts.mjs','visualTool',[(await load('visual-artifacts.mjs')).visualTool({})]);
+  add('analysis-tool.mjs','analysisDirectTool',[(await load('analysis-tool.mjs')).analysisDirectTool({})]);
   add('conversation-goals-direct-tool.mjs','conversationGoalsDirectTool',[(await load('conversation-goals-direct-tool.mjs')).conversationGoalsDirectTool({ goals: { get: unavailable, control: unavailable } })]);
   add('native-task-context-bridge.mjs','createNativeTaskContextTool',[(await load('native-task-context-bridge.mjs')).createNativeTaskContextTool({ getBridge: unavailable })]);
   const store = Object.fromEntries(['list','get','create','addNode','updateNode','link','addSource'].map(name => [name, unavailable]));

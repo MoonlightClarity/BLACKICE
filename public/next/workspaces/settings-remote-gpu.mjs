@@ -57,6 +57,7 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
   const status = node('p', 'Checking…', 'next-help', 'next-remote-gpu-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   const install = button('Install Colab tool', 'next-remote-gpu-install', 'next-primary');
   const signIn = button('Sign in', 'next-remote-gpu-sign-in');
+  const accountRow = node('div', '', 'next-row'); accountRow.append(install, signIn);
   const signInBox = node('div', '', 'next-stack', 'next-remote-gpu-sign-in-box'); signInBox.hidden = true;
   const signInLink = link('Open Google sign-in', ''); signInLink.id = 'next-remote-gpu-sign-in-link';
   const code = field('next-remote-gpu-code'); code.autocomplete = 'off';
@@ -69,31 +70,59 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
   const rows = node('ul');
   table.append(node('summary', 'GPU hours and tested models'), rows);
   const repo = field('next-remote-gpu-repo'), file = field('next-remote-gpu-file');
+  repo.placeholder = 'owner/repo-GGUF (or paste a Hugging Face URL)';
+  file.placeholder = 'path/to/model.gguf (for split models, use -00001-of-…)';
   const context = field('next-remote-gpu-context', 'number'), idle = field('next-remote-gpu-idle', 'number'), reserve = field('next-remote-gpu-reserve', 'number');
+  context.placeholder = '65536';
   const guard = field('next-remote-gpu-stop-before-free', 'checkbox'), onClose = field('next-remote-gpu-stop-on-close', 'checkbox');
   const stopAt = field('next-remote-gpu-stop-at', 'time');
   const more = node('details', '', 'next-provider-advanced', 'next-remote-gpu-options');
-  const add = button('Add model', 'next-remote-gpu-add'), remove = button('Remove model', 'next-remote-gpu-remove'), refreshNow = button('Refresh', 'next-remote-gpu-refresh');
+  const add = button('Add model', 'next-remote-gpu-add', 'next-primary'), remove = button('Remove model', 'next-remote-gpu-remove'), clearForm = button('Clear', 'next-remote-gpu-clear'), refreshNow = button('Refresh', 'next-remote-gpu-refresh');
   const models = node('details', '', 'next-provider-advanced', 'next-remote-gpu-add-models');
-  const addRow = node('div', '', 'next-row'); addRow.append(add, remove);
-  models.append(node('summary', 'Add models'),
-    label('Hugging Face repository', repo), label('GGUF file in that repository', file), label('Context length (tokens)', context), addRow);
-  more.append(node('summary', 'Automatic stops'),
-    label('Stop after this many idle minutes (0 = never)', idle), toggle('Stop when BLACKICE closes', onClose), toggle('Stop before units run out, so it never continues on the free tier', guard), label('Minutes of units to keep in reserve', reserve));
+  const addRow = node('div', '', 'next-row'); addRow.append(add, remove, clearForm);
+  const modelFeedback = node('p', '', 'next-help', 'next-remote-gpu-model-feedback'); modelFeedback.setAttribute('role', 'status'); modelFeedback.hidden = true;
+  Object.assign(modelFeedback.style || {}, { margin: '0', padding: '8px 10px', borderRadius: '6px' });
+  const setModelFeedback = (text, kind = 'info') => {
+    const message = text || '';
+    modelFeedback.textContent = message;
+    modelFeedback.hidden = !message;
+    if (modelFeedback.style) {
+      if (kind === 'error') Object.assign(modelFeedback.style, { border: '1px solid #a26762', background: '#2a1c20', color: '#f2c6c0' });
+      else Object.assign(modelFeedback.style, { border: '1px solid #4a7c59', background: '#1c2a22', color: '#c6f2d4' });
+    }
+  };
+  const modelsBody = node('div', '', 'next-stack');
+  modelsBody.append(label('Hugging Face repository', repo), label('GGUF file in that repository', file), label('Context length (tokens)', context), addRow, modelFeedback);
+  models.append(node('summary', 'Add models'), modelsBody);
+  const moreBody = node('div', '', 'next-stack');
+  moreBody.append(label('Stop after this many idle minutes (0 = never)', idle), toggle('Stop when BLACKICE closes', onClose), toggle('Stop before units run out, so it never continues on the free tier', guard), label('Minutes of units to keep in reserve', reserve));
+  more.append(node('summary', 'Automatic stops'), moreBody);
   const start = button('Start', 'next-remote-gpu-start', 'next-primary');
   const stop = button('Stop', 'next-remote-gpu-stop');
-  const run = node('div', '', 'next-row'); run.append(label('GPU', gpu), label('Model', model), start, stop, label('Stop at (optional)', stopAt), refreshNow);
-  const feedback = node('p', '', 'next-help', 'next-remote-gpu-feedback'); feedback.setAttribute('role', 'alert');
+  const run = node('div', '', 'next-row');
+  Object.assign(run.style || {}, { alignItems: 'flex-end' });
+  run.append(label('GPU', gpu), label('Model', model), start, stop, label('Stop at (optional)', stopAt), refreshNow);
+  const feedback = node('p', '', 'next-help', 'next-remote-gpu-feedback'); feedback.setAttribute('role', 'alert'); feedback.hidden = true;
+  Object.assign(feedback.style || {}, { margin: '0', padding: '10px 12px', borderRadius: '6px', border: '1px solid #a26762', background: '#2a1c20', color: '#f2c6c0' });
+  const setFeedback = text => { const message = text || ''; feedback.textContent = message; feedback.hidden = !message; };
   const patience = node('p', 'Start usually takes 3 to 10 minutes before the model is ready. Keep BLACKICE open until it says Running.', 'next-help', 'next-remote-gpu-wait');
-  card.append(guide, status, install, signIn, signInBox, run, patience, table, models, more, feedback);
+  card.append(guide, status, accountRow, signInBox, run, feedback, patience, table, models, more);
   mount.append(card);
 
   const fields = { gpu, modelRepo: repo, modelFile: file, contextLength: context };
   const limits = { idleMinutes: idle, reserveMinutes: reserve };
   const numeric = new Set(['contextLength']);
   const edited = new Set();
-  let active = false, destroyed = false, busy = false, timer = null, snapshot = null, lastState = null;
-  for (const [key, control] of Object.entries(fields)) control.addEventListener('change', () => { edited.add(key); });
+  let active = false, destroyed = false, busy = false, timer = null, tickTimer = null, snapshot = null, lastState = null;
+  for (const [key, control] of Object.entries(fields)) {
+    const markEdited = () => { edited.add(key); };
+    control.addEventListener('change', markEdited);
+    if (control.tagName === 'INPUT') control.addEventListener('input', () => {
+      edited.add(key);
+      setModelFeedback('');
+      if (snapshot) { modelChoices(snapshot); remove.disabled = busy || !chosen(snapshot)?.own; }
+    });
+  }
   // The automatic stops apply at once, including to a runtime that is already running.
   const automatic = () => ({ idleMinutes: Number(idle.value), reserveMinutes: Number(reserve.value), stopBeforeFree: guard.checked !== false, stopOnClose: onClose.checked === true });
   for (const control of [idle, reserve, guard, onClose]) control.addEventListener('change', () => {
@@ -102,10 +131,23 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
   });
   stopAt.addEventListener('change', () => void act('stop-at', { time: stopAt.value }));
 
+  const formatElapsed = ms => {
+    const total = Math.max(0, Math.round(ms / 1000));
+    const minutes = Math.floor(total / 60), seconds = total % 60;
+    if (!minutes) return `${seconds}s`;
+    return seconds ? `${minutes}m ${seconds}s` : `${minutes}m`;
+  };
+
   function describe(value) {
     if (!value.installed) return 'The Colab tool is not installed yet.';
     const units = value.usage ? ` ${value.usage.balance.toFixed(2)} compute units left${value.usage.ratePerHour ? `, using ${value.usage.ratePerHour} an hour` : ''}.` : '';
     if (value.state === 'running') return `Running on ${value.gpu ? `${value.gpu.name} with ${(value.gpu.vramMiB / 1024).toFixed(0)} GB VRAM` : value.settings.gpu}: ${value.model}.${units}`;
+    if (value.state === 'starting' && value.request?.startedAt && value.request?.timeoutMs) {
+      const elapsed = formatElapsed(Date.now() - value.request.startedAt);
+      const budget = formatElapsed(value.request.timeoutMs);
+      const attempt = value.request.attempt > 1 ? ` (attempt ${value.request.attempt})` : '';
+      return `Requesting the ${value.request.gpu} — trying for ${elapsed} out of ${budget}${attempt}…`;
+    }
     if (value.state !== 'stopped') return `${value.detail || 'Working'}…`;
     if (value.session) return `Not connected. Your GPU may still be running and using units.${units}`;
     if (!value.signedIn) return 'Sign in to see your compute units.';
@@ -116,7 +158,10 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
   const hours = (choice, balance) => !choice.unitsPerHour ? ''
     : balance > 0 ? `, about ${Math.floor(balance / choice.unitsPerHour)} h` : `, ${choice.unitsPerHour} units/h`;
   const usable = (value, id) => (value.models || []).filter(item => item.minVramGB <= (value.gpus.find(choice => choice.id === id)?.vramGB || 0));
-  const chosen = value => (value.models || []).find(item => item.modelRepo === repo.value && item.modelFile === file.value);
+  const chosen = value => {
+    const ctx = Number(context.value);
+    return (value.models || []).find(item => item.modelRepo === repo.value && item.modelFile === file.value && item.contextLength === ctx);
+  };
   function use(preset) {
     repo.value = preset.modelRepo; file.value = preset.modelFile; context.value = String(preset.contextLength);
     for (const key of ['modelRepo', 'modelFile', 'contextLength']) edited.add(key);
@@ -125,7 +170,7 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
   let offered = '';
   function modelChoices(value) {
     const list = usable(value, gpu.value), current = chosen(value);
-    const key = gpu.value + list.map(item => item.id).join() + (current ? '' : 'own');
+    const key = gpu.value + list.map(item => `${item.id}:${item.name}`).join() + (current ? '' : 'own');
     if (key !== offered) {
       offered = key; model.textContent = '';
       for (const item of list) {
@@ -149,10 +194,12 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     const list = usable(snapshot, gpu.value), preset = list.find(item => item.tested[gpu.value]) || list[0];
     if (preset) use(preset);
     modelChoices(snapshot);
+    remove.disabled = busy || !chosen(snapshot)?.own;
   });
   model.addEventListener('change', () => {
     const preset = snapshot?.models?.find(item => item.id === model.value);
     if (preset) use(preset);
+    if (snapshot) remove.disabled = busy || !chosen(snapshot)?.own;
   });
 
   function draw(value) {
@@ -171,13 +218,17 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     status.textContent = describe(value);
     modelChoices(value); compatibility(value);
     // A finished attempt's reason stays visible until the next action.
-    feedback.textContent = value.error || '';
+    setFeedback(value.error || '');
+    clearInterval(tickTimer); tickTimer = null;
+    if (active && !destroyed && value.state === 'starting' && value.request?.startedAt && value.request?.timeoutMs) {
+      tickTimer = setInterval(() => { if (active && !destroyed && snapshot) status.textContent = describe(snapshot); }, 1000);
+    }
     install.hidden = value.installed; install.disabled = busy || working;
     signIn.hidden = !value.installed; signIn.disabled = busy || working || live;
     signIn.textContent = value.signedIn ? 'Sign in again' : 'Sign in';
     run.hidden = !value.installed; patience.hidden = !value.installed || live; more.hidden = !value.installed; models.hidden = !value.installed;
     // The list of models can be edited at any time; only the running choice is held.
-    add.disabled = busy; remove.disabled = busy || !chosen(value)?.own; refreshNow.disabled = busy || working;
+    add.disabled = busy; remove.disabled = busy || !chosen(value)?.own; clearForm.disabled = busy; refreshNow.disabled = busy || working;
     model.disabled = working || live;
     start.disabled = busy || working || live || value.session === true || !value.signedIn;
     stop.disabled = busy || !(live || value.session === true || value.state === 'starting');
@@ -199,9 +250,9 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     catch (error) { if (active && !destroyed) status.textContent = error?.message || 'Could not read the remote GPU status.'; }
     schedule();
   }
-  async function act(action, body = {}) {
+  async function act(action, body = {}, { onError = setFeedback } = {}) {
     if (busy || destroyed) return null;
-    busy = true; feedback.textContent = '';
+    busy = true; setFeedback('');
     if (snapshot) draw(snapshot);
     let result = null, failure = '';
     try { result = await api(`/api/remote-gpu/${action}`, 'POST', body); }
@@ -209,7 +260,7 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     busy = false;
     if (destroyed) return result;
     await refresh();
-    if (failure) feedback.textContent = failure;
+    if (failure) onError(failure);
     return result;
   }
 
@@ -221,7 +272,7 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
   });
   finish.addEventListener('click', async () => {
     const value = code.value.trim();
-    if (!value) { feedback.textContent = 'Paste the code from Google first.'; return; }
+    if (!value) { setFeedback('Paste the code from Google first.'); return; }
     code.value = '';
     // Either way the code is spent, so a retry needs a new address.
     signInBox.hidden = true;
@@ -241,18 +292,58 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
   stop.addEventListener('click', () => void act('stop'));
   refreshNow.addEventListener('click', () => void act('refresh'));
   const typed = () => ({ modelRepo: repo.value.trim(), modelFile: file.value.trim(), contextLength: Number(context.value) });
+  const clearModelEdited = () => { for (const key of ['modelRepo', 'modelFile', 'contextLength']) edited.delete(key); };
+  clearForm.addEventListener('click', () => {
+    repo.value = ''; file.value = ''; context.value = '65536';
+    for (const key of ['modelRepo', 'modelFile', 'contextLength']) edited.add(key);
+    setModelFeedback('');
+    if (snapshot) { modelChoices(snapshot); remove.disabled = busy || !chosen(snapshot)?.own; }
+    repo.focus?.();
+  });
   add.addEventListener('click', async () => {
     // Selected as well, so Start runs what was just added. While a GPU is loading or running it is only listed.
+    const entry = typed();
+    setModelFeedback('');
     const held = snapshot && (snapshot.session === true || ['installing', 'starting', 'stopping', 'running'].includes(snapshot.state));
-    if (!await act('add-model', typed())) return;
-    if (held) { feedback.textContent = 'Added. It can be chosen once the GPU is stopped.'; return; }
-    if (await act('settings', typed())) { edited.clear(); await refresh(); }
+    const reportModelError = msg => setModelFeedback(msg, 'error');
+    const beforeIds = new Set((snapshot?.models || []).map(item => item.id));
+    const added = await act('add-model', entry, { onError: reportModelError });
+    if (!added) return;
+    const saved = (added.models || []).find(item => !beforeIds.has(item.id))
+      || (added.models || []).find(item => item.modelRepo === entry.modelRepo && item.modelFile === entry.modelFile && item.contextLength === entry.contextLength)
+      || (added.models || []).slice().reverse().find(item => item.own);
+    if (held) {
+      onChanged();
+      setModelFeedback(saved?.own ? `Added ${saved.name}. It can be chosen once the GPU is stopped.` : 'That model is already in the built-in list.', 'info');
+      return;
+    }
+    const updated = await act('settings', entry, { onError: reportModelError });
+    if (updated) {
+      clearModelEdited();
+      await refresh();
+      onChanged();
+      const matched = (updated.models || []).find(item =>
+        item.modelRepo === updated.settings?.modelRepo
+        && item.modelFile === updated.settings?.modelFile
+        && item.contextLength === updated.settings?.contextLength
+      ) || saved;
+      setModelFeedback(matched?.own ? `Added ${matched.name} and selected it.` : `Selected ${matched?.name || 'model'} (${updated.settings?.contextLength || entry.contextLength} context).`, 'info');
+    }
   });
-  remove.addEventListener('click', async () => { if (await act('remove-model', typed())) { edited.clear(); await refresh(); } });
+  remove.addEventListener('click', async () => {
+    const entry = typed();
+    setModelFeedback('');
+    if (await act('remove-model', entry, { onError: msg => setModelFeedback(msg, 'error') })) {
+      clearModelEdited();
+      await refresh();
+      onChanged();
+      setModelFeedback('Removed custom model.', 'info');
+    }
+  });
 
   return {
     enter() { if (destroyed || active) return; active = true; void refresh(); },
-    leave() { active = false; clearTimeout(timer); },
+    leave() { active = false; clearTimeout(timer); clearInterval(tickTimer); tickTimer = null; },
     destroy() { this.leave(); destroyed = true; },
   };
 }

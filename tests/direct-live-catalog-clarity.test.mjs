@@ -6,7 +6,7 @@ import { fullDirectCatalog } from './fixtures/full-direct-catalog.mjs';
 test('full connector catalog references only tools that are attached by the server', async () => {
   const { catalog, sources } = await fullDirectCatalog();
   const tools = catalog.tools(), names = new Set(tools.map(tool => tool.name));
-  assert.equal(tools.length, 46);
+  assert.equal(tools.length, 47);
   assert.equal(Object.keys(sources).length, tools.length);
   assert.equal(names.has('blackice_planning_cycle'), false);
   const descriptions = value => Array.isArray(value) ? value.flatMap(descriptions) : value && typeof value === 'object'

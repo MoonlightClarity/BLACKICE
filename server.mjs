@@ -2,7 +2,7 @@ import {ToolDescriptionOverrides} from './lib/tool-description-overrides.mjs';
 import { getObservedProviderTools } from './lib/prompt-gateway.mjs';
 import { AnalysisStore, searchMethods } from './lib/analysis-store.mjs';
 import { analysisPicture } from './lib/analysis-picture.mjs';
-import { ANALYSIS_SKILL } from './lib/analysis-tool.mjs';
+import { ANALYSIS_SKILL, analysisDirectTool } from './lib/analysis-tool.mjs';
 import {ExecutionLayerOverrides} from './lib/execution-layer-overrides.mjs';
 import {handleTaskActionDirectoryHttp} from './lib/task-action-directory-http.mjs';
 import {handleTurnReceiptsHttp} from './lib/turn-receipts-http.mjs';
@@ -529,7 +529,7 @@ export async function createHarnessServer(options = {}) {
     ...(options.desktopRestart ? { desktopRestart: options.desktopRestart, restartStatus: context => options.desktopRestart.status({ ownerId: context.canRestart ? context.ownerId : undefined }) } : {}),
     // Vault health can change between startups or recover during this process.
     // Keep its tool definitions stable; every credential action checks the store.
-    additionalTools: [executionContext, visualTool(visuals,{isClosing:connectorClosing,authorizeWrite:client=>directExecution.require(client,['files:write'])}), conversationGoalsDirectTool({ goals, isClosing: connectorClosing }), createNativeTaskContextTool({getBridge:()=>engine.nativeTaskContextBridge}), ...createDirectPlanningBrowserTools({ store: planningBrowser, getExecutionSnapshot: () => planningBrowserRuntime.status(), getCatalog: () => planningBrowserCatalog({ store: planningBrowser, conversations, runtime, runtimeSettings, runner: planningBrowserRuntime }), onChange: sendEvent }), ...createDirectPlanningExecutionTools({store:planningBrowser,runner:planningBrowserRuntime,onChange:sendEvent}), ...createDirectProviderSetupTools({ runtime, browser, reauthorize: (client, { scopes }) => directExecution.require(client, scopes), isEncryptionAvailable: () => options.credentialStorage?.isEncryptionAvailable?.() === true, browserOwnerForClient: client => client.id === LOCAL_BROWSER_CLIENT.id && client.kind === LOCAL_BROWSER_CLIENT.kind ? null : connectorBrowserOwner(client.id) }), chatGPTFileImportTool({ directory: path.join(defaultCwd, 'blackice-imports') }), chatGPTStartChatTool({ engine, attachments, defaultCwd, isClosing: connectorClosing }), planningOntologyDirectTool({runtimeSettings}), ...createDirectConnectedBrowserTools({ manager: connections, connectChrome: options.connectChromeBrowser }), ...createDirectBrowserProfileTools({ profiles: browserProfiles, manager: connections, onChange: refreshBrowserProfiles }), ...(options.desktopRestart ? [desktopRestartTool({ restart: options.desktopRestart, getJob: id => directExecution.jobs.get(id) })] : []), ...(options.frontendDevtools ? [frontendDevtoolsTool({ frontend: options.frontendDevtools, artifactDirectory: path.join(dataDir, 'frontend-development') })] : []), ...createDirectBrowserCredentialTools({ vault: browserCredentials, browser, resolveBrowserConversationOwner: id => resolveBrowserConversationOwner(id, conversations), reauthorize: (client, { scopes }) => directExecution.require(client, scopes) })],
+    additionalTools: [executionContext, visualTool(visuals,{isClosing:connectorClosing,authorizeWrite:client=>directExecution.require(client,['files:write'])}), analysisDirectTool({store:analysis,renderPicture:engine.renderPicture,guide:engine.analysisGuide,isClosing:connectorClosing,authorizeWrite:client=>directExecution.require(client,['files:write'])}), conversationGoalsDirectTool({ goals, isClosing: connectorClosing }), createNativeTaskContextTool({getBridge:()=>engine.nativeTaskContextBridge}), ...createDirectPlanningBrowserTools({ store: planningBrowser, getExecutionSnapshot: () => planningBrowserRuntime.status(), getCatalog: () => planningBrowserCatalog({ store: planningBrowser, conversations, runtime, runtimeSettings, runner: planningBrowserRuntime }), onChange: sendEvent }), ...createDirectPlanningExecutionTools({store:planningBrowser,runner:planningBrowserRuntime,onChange:sendEvent}), ...createDirectProviderSetupTools({ runtime, browser, reauthorize: (client, { scopes }) => directExecution.require(client, scopes), isEncryptionAvailable: () => options.credentialStorage?.isEncryptionAvailable?.() === true, browserOwnerForClient: client => client.id === LOCAL_BROWSER_CLIENT.id && client.kind === LOCAL_BROWSER_CLIENT.kind ? null : connectorBrowserOwner(client.id) }), chatGPTFileImportTool({ directory: path.join(defaultCwd, 'blackice-imports') }), chatGPTStartChatTool({ engine, attachments, defaultCwd, isClosing: connectorClosing }), planningOntologyDirectTool({runtimeSettings}), ...createDirectConnectedBrowserTools({ manager: connections, connectChrome: options.connectChromeBrowser }), ...createDirectBrowserProfileTools({ profiles: browserProfiles, manager: connections, onChange: refreshBrowserProfiles }), ...(options.desktopRestart ? [desktopRestartTool({ restart: options.desktopRestart, getJob: id => directExecution.jobs.get(id) })] : []), ...(options.frontendDevtools ? [frontendDevtoolsTool({ frontend: options.frontendDevtools, artifactDirectory: path.join(dataDir, 'frontend-development') })] : []), ...createDirectBrowserCredentialTools({ vault: browserCredentials, browser, resolveBrowserConversationOwner: id => resolveBrowserConversationOwner(id, conversations), reauthorize: (client, { scopes }) => directExecution.require(client, scopes) })],
     authorizeClient: async (client, { requiredScopes }) => {
       if (client.id === 'local-browser-tools' && client.kind === 'local-browser') return !connectorClosing() && requiredScopes.every(scope => LOCAL_BROWSER_CLIENT.scopes.includes(scope));
       if (client.id === LOCAL_FRONTEND_CLIENT.id && client.kind === LOCAL_FRONTEND_CLIENT.kind) return Boolean(options.frontendDevtools) && !connectorClosing() && requiredScopes.every(scope => LOCAL_FRONTEND_CLIENT.scopes.includes(scope));
@@ -1328,6 +1328,7 @@ export async function createHarnessServer(options = {}) {
       if (pathname === '/api/remote-gpu' || pathname.startsWith('/api/remote-gpu/')) {
         const result = await remoteGpuHTTP({manager:remoteGpu, pathname, method:req.method,
           remote:req.headers['x-blackice-remote'] === '1', value:req.method === 'POST' ? await body(req, 15000) : undefined});
+        if (result?.status === 200 && req.method === 'POST') runtimeUpdate();
         if (result) return json(res, result.status, result.body);
       }
       if (pathname === '/api/providers/setup' || /^\/api\/providers\/setup\/jobs\/direct_[a-f0-9]{64}$/.test(pathname)) {
@@ -1560,6 +1561,16 @@ export async function createHarnessServer(options = {}) {
       if(restoreSkillId&&req.method==='POST'){
         if(req.headers['x-blackice-remote']==='1')return json(res,403,{error:'Edit skills in BLACKICE on this computer.'});
         const saved=await skillsCatalog.restore({id:restoreSkillId,value:await body(req)});sendEvent({type:'skills.updated',id:restoreSkillId});return json(res,200,saved);
+      }
+      const archiveSkillId=pathname.endsWith('/archive')?skillIdFromRequestPath(pathname.slice(0,-8)):null;
+      if(archiveSkillId&&req.method==='POST'){
+        if(req.headers['x-blackice-remote']==='1')return json(res,403,{error:'Edit skills in BLACKICE on this computer.'});
+        const saved=await skillsCatalog.archive({id:archiveSkillId,value:await body(req)});sendEvent({type:'skills.updated',id:archiveSkillId});return json(res,200,saved);
+      }
+      const unarchiveSkillId=pathname.endsWith('/unarchive')?skillIdFromRequestPath(pathname.slice(0,-10)):null;
+      if(unarchiveSkillId&&req.method==='POST'){
+        if(req.headers['x-blackice-remote']==='1')return json(res,403,{error:'Edit skills in BLACKICE on this computer.'});
+        const saved=await skillsCatalog.unarchive({id:unarchiveSkillId,value:await body(req)});sendEvent({type:'skills.updated',id:unarchiveSkillId});return json(res,200,saved);
       }
       const skillId=skillIdFromRequestPath(pathname);
       if(skillId&&req.method==='DELETE'){

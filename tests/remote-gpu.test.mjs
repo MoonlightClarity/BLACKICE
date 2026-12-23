@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream';
 import { access, mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { RemoteGpuManager, remoteGpuHTTP, validateSettings, remoteSetupScript, parseUsage, parseGpuLine, stopReason } from '../lib/remote-gpu.mjs';
+import { RemoteGpuManager, remoteGpuHTTP, validateSettings, remoteSetupScript, parseUsage, parseGpuLine, stopReason, formatDuration, classifyAllocationFailure } from '../lib/remote-gpu.mjs';
 
 test('settings accept listed GPUs and refuse shell text in model names', () => {
   assert.equal(validateSettings({ gpu: 'A100' }).gpu, 'A100');
@@ -50,8 +50,9 @@ async function fixture(t, { respond } = {}) {
   const calls = [], providers = new Map();
   let listed = '';
   const manager = new RemoteGpuManager({ dataDir, platform: 'linux', fetchImpl: async () => ({ ok: true, text: async () => '' }),
+    allocateTimeoutMs: 40, allocateRetryMs: 2,
     runtime: { listProviders: () => [...providers.values()], saveProvider: async value => { providers.set(value.id, { ...providers.get(value.id), ...value }); } },
-    spawnImpl(command, args) {
+    spawnImpl(command, args, options) {
       const child = new EventEmitter();
       child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.stdin = new PassThrough();
       child.kill = () => setImmediate(() => child.emit('close', 1));
@@ -59,7 +60,7 @@ async function fixture(t, { respond } = {}) {
       if (args[0] === 'new') listed = `[${args[2]}] T4`;
       if (args[0] === 'stop') listed = '';
       if (command !== 'ssh') setImmediate(() => {
-        const reply = respond?.(args, calls) ?? (args[0] === 'usage' ? 'Current balance: 200.00 compute units\nUsage rate: 0.00/hr\n'
+        const reply = respond?.(args, calls, options) ?? (args[0] === 'usage' ? 'Current balance: 200.00 compute units\nUsage rate: 0.00/hr\n'
           : args[0] === 'ssh' ? 'BLACKICE_GPU,Tesla T4, 15360, 6349\n' : args[0] === 'sessions' ? listed : '');
         const failed = reply instanceof Error;
         child.stdout.write(failed ? reply.message : reply);
@@ -254,6 +255,24 @@ test('a person can add their own model, keep it, and remove it', async t => {
   assert.equal((await next.refresh()).signedIn, true);
 });
 
+test('adding a built-in preset with a different context length creates a distinct custom entry', async t => {
+  const f = await fixture(t);
+  const customCtx = {
+    modelRepo: 'SC117/Qwen4-35B-A3B-abliterated-UD-GGUF',
+    modelFile: 'UD-IQ4_XS/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf',
+    contextLength: 128000,
+  };
+  const added = await f.manager.addModel(customCtx);
+  const own = added.models.filter(item => item.own);
+  assert.equal(own.length, 1);
+  assert.equal(own[0].contextLength, 128000);
+  assert.match(own[0].name, /128k context/);
+  await f.manager.configure(customCtx);
+  assert.equal(f.manager.summary().model, own[0].name);
+  const removed = await f.manager.removeModel(customCtx);
+  assert.equal(removed.models.filter(item => item.own).length, 0);
+});
+
 const until = async done => { for (let i = 0; i < 400 && !done(); i++) await new Promise(resolve => setTimeout(resolve, 5)); };
 
 test('Stop while Colab is still allocating aborts immediately and unlocks GPU switching', async t => {
@@ -347,10 +366,45 @@ test('a dropped setup connection is retried once on the same machine', async t =
   assert.deepEqual(f.calls.filter(call => call[1] === 'ssh' && call.join(' ').includes('base64 -d')).map(call => call.includes('--force')), [false, true]);
 });
 
-test('a busy GPU is explained plainly', async t => {
+test('a busy GPU is explained plainly with elapsed time and attempts', async t => {
   const f = await fixture(t, { respond: args => args[0] === 'new' ? new Error('[colab] Backend returned HTTP 503 while allocating A100. If this is a newly entitled account, open the site.') : args[0] === 'sessions' ? '[colab] No active sessions found on server.' : undefined });
   await f.manager.start(); await f.manager.operation?.done;
-  assert.equal(f.manager.error, 'Colab did not provide the A100. It may be busy: try again, or choose another GPU. No units were used.');
+  assert.match(f.manager.error, /^Tried for \S+ out of \S+ \(\d+ attempts?\) — Colab had no free A100 available\. Try again later or choose another GPU\. No units were used\.$/);
+  assert.ok(f.calls.filter(call => call[1] === 'new').length >= 2, 'retries while within budget');
+});
+
+test('an account entitlement rejection fails immediately without blaming capacity', async t => {
+  const f = await fixture(t, { respond: args => args[0] === 'new' ? new Error("[colab] Backend rejected accelerator 'H100'. You may not have quota or entitlement for this accelerator on your account.") : args[0] === 'sessions' ? '[colab] No active sessions found on server.' : undefined });
+  await f.manager.configure({ gpu: 'H100' });
+  await f.manager.start(); await f.manager.operation?.done;
+  assert.equal(f.calls.filter(call => call[1] === 'new').length, 1, 'does not retry entitlement rejections');
+  assert.match(f.manager.error, /not entitled to H100/);
+  assert.doesNotMatch(f.manager.error, /may be busy|no free/);
+});
+
+test('allocation passes COLAB_CLI_ASSIGN_RETRIES=0, exposes live request progress, and succeeds on retry', async t => {
+  let newCalls = 0, seenEnv = null, seenRequest = null;
+  const f = await fixture(t, { respond: (args, calls, options) => {
+    if (args[0] === 'new') {
+      newCalls++;
+      seenEnv = options?.env?.COLAB_CLI_ASSIGN_RETRIES;
+      seenRequest = f.manager.request ? { ...f.manager.request } : null;
+      if (newCalls === 1) return new Error('[colab] Backend returned HTTP 503 while allocating A100.');
+    }
+    return undefined;
+  } });
+  await f.manager.start(); await f.manager.operation?.done;
+  assert.equal(f.manager.state, 'running');
+  assert.equal(newCalls, 2);
+  assert.equal(seenEnv, '0');
+  assert.equal(seenRequest.gpu, 'A100');
+  assert.equal(seenRequest.attempt, 2);
+  assert.equal(seenRequest.timeoutMs, 40);
+  assert.equal(f.manager.request, null, 'cleared once allocation completes');
+  assert.equal(formatDuration(90000), '1m 30s');
+  assert.equal(formatDuration(300000), '5m');
+  assert.equal(classifyAllocationFailure('Backend rejected accelerator H100'), 'entitlement');
+  assert.equal(classifyAllocationFailure('HTTP 503 Service Unavailable'), 'capacity');
 });
 
 test('a machine left behind by a refused request is stopped', async t => {
