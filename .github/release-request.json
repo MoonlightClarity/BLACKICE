@@ -1,16 +1,16 @@
 {
     "format": 1,
-    "version": "3.0.6",
-    "publish": false,
-    "appFingerprint": "6e7f27b32ec9effebb3ccc9a742e9f8ac355f0ea041c1131b682f0ee66266b8c",
-    "sourceTestReceipt": "verification/windows-3.0.6.json",
+    "version": "3.0.7",
+    "publish": true,
+    "appFingerprint": "89ffd6ef6d00310528aac08faa448e18ec9a4275b1fed4adef48976cb49fb9f9",
+    "sourceTestReceipt": "verification/windows-3.0.7.json",
     "lineageReview": {
         "format": 1,
         "acknowledged": true,
-        "reviewedVersion": "3.0.6",
-        "reviewedAppFingerprint": "6e7f27b32ec9effebb3ccc9a742e9f8ac355f0ea041c1131b682f0ee66266b8c",
+        "reviewedVersion": "3.0.7",
+        "reviewedAppFingerprint": "89ffd6ef6d00310528aac08faa448e18ec9a4275b1fed4adef48976cb49fb9f9",
         "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
         "reviewedOutcome": "included",
-        "note": "Includes accepted development tip 15d9927a. 3.0.6 fixes Anthropic prefill message stripping and thinking summary display in lib/prompt-gateway.mjs with regression tests in tests/prompt-gateway.test.mjs, verified by windows-3.0.6.json (13186 passed, 0 failed)."
+        "note": "Includes accepted development tip 15d9927a. 3.0.7 adds the real-time browser vision subsystem, skill delivery modes and unfamiliar-app skill, and direct File Explorer workspace folder opening in Storage & Data, verified by windows-3.0.7.json (13189 passed, 0 failed)."
     }
 }
