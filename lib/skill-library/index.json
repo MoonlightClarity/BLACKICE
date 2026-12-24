@@ -3092,6 +3092,58 @@
         "revision": "blackice-improvements-20261224"
       },
       "bodyFile": "windows-node-no-focus-steal.md"
+    },
+    {
+      "id": "library-funnel-bottleneck-diagnosis",
+      "title": "Funnel Bottleneck Diagnosis",
+      "description": "Measure stage volume and conversion before optimizing multi-stage funnels, attack the binding bottleneck, match the audience's search vocabulary, and protect external channels from bursty spam.",
+      "tags": [
+        "funnel",
+        "bottleneck",
+        "growth",
+        "discovery",
+        "outreach",
+        "conversion",
+        "distribution"
+      ],
+      "aliases": [
+        "funnel bottleneck diagnosis",
+        "growth bottleneck",
+        "discovery and conversion funnel",
+        "outreach channel pacing",
+        "match search vocabulary"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "blackice-improvements-20261224"
+      },
+      "bodyFile": "funnel-bottleneck-diagnosis.md"
+    },
+    {
+      "id": "library-tiered-delegation-and-factual-audit",
+      "title": "Tiered Delegation and Factual Audit",
+      "description": "Delegate high-volume, well-scoped production work to a fast worker in an isolated workspace and audit the result specifically for factual, policy, edge-path, and provenance errors that automated checks miss.",
+      "tags": [
+        "delegation",
+        "handoff",
+        "review",
+        "audit",
+        "verification",
+        "provenance",
+        "quality"
+      ],
+      "aliases": [
+        "tiered delegation and factual audit",
+        "fast worker handoff review",
+        "audit delegated pr",
+        "factual audit beyond ci",
+        "version provenance check"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "blackice-improvements-20261224"
+      },
+      "bodyFile": "tiered-delegation-and-factual-audit.md"
     }
   ]
 }
