@@ -381,3 +381,74 @@ test('a changed URL is still rejected',async t=>{
   const out=await f.run([{ref:R(1),text:'A'}]);
   assert.equal(out.success,false);assert.ok(!f.calls.some(c=>c[0]==='fill'));
 });
+
+function comboFixture(optionsByTick) {
+  let selected = '', expanded = 'false', value = '', snapCount = 0;
+  const calls = [];
+  const browserCall = async req => {
+    calls.push(req);
+    if (req.action === 'click' && req.ref === 'combo') expanded = expanded === 'false' ? 'true' : 'false';
+    if (req.action === 'fill' && req.ref === 'combo') { value = req.text; snapCount = 0; }
+    if (req.action === 'snapshot' && value) snapCount++;
+    const currentOptions = req.action === 'click' && req.ref.startsWith('opt-')
+      ? optionsByTick.at(-1)
+      : (value ? (optionsByTick[Math.min(snapCount, optionsByTick.length - 1)] || []) : (optionsByTick[0] || []));
+    if (req.action === 'click' && req.ref.startsWith('opt-')) {
+      const hit = currentOptions.find(o => o.ref === req.ref);
+      selected = hit?.name || '';
+      value = selected;
+      expanded = 'false';
+    }
+    const frame = {
+      frame: 'main',
+      url: args.expectedUrl,
+      elements: [
+        unit('combo', 'Country', 'input', 'text', 'combobox', { expanded, value }),
+        unit('submit', 'Submit', 'button', 'submit', 'button'),
+      ],
+    };
+    if (expanded === 'true' && currentOptions.length) {
+      frame.interactionContext = { regions: [{ id: 'lb', role: 'listbox' }], relationships: [{ region: 'lb', controllerRef: 'combo' }] };
+      for (const opt of currentOptions) frame.elements.push(unit(opt.ref, opt.name, 'div', null, 'option', { interactionRegion: 'lb', selected: opt.name === selected }));
+    }
+    const page = {
+      tabId: args.tabId, url: req.action === 'click' && req.ref === 'submit' ? 'https://fixture.test/thanks' : args.expectedUrl,
+      documentId: req.action === 'click' && req.ref === 'submit' ? 'done' : args.expectedDocumentId,
+      frames: [frame],
+      ...(req.action !== 'snapshot' ? { actionDispatched: true, inputDispatched: true, receipt: req.action === 'click' ? { clicked: true } : { filled: true } } : {}),
+    };
+    return { success: true, contentItems: [{ type: 'inputText', text: JSON.stringify(page) }] };
+  };
+  return { calls, run: (fields, extra = {}) => executeBrowserForm({ ...args, fields, ...extra }, { browserCall }) };
+}
+
+test('combobox waits for delayed options, matches case-insensitively and unique word-boundary prefixes, reports selected label, and verifies before submit', async () => {
+  const delayed = comboFixture([
+    [],
+    [],
+    [{ ref: 'opt-1', name: 'United States of America' }, { ref: 'opt-2', name: 'Canada' }],
+  ]);
+  const res = await delayed.run([{ ref: 'combo', option: 'united states' }], { submitRef: 'submit' });
+  const body = unpack(res);
+  assert.equal(res.success, true, JSON.stringify(body));
+  assert.equal(body.fields[0].requested, 'united states');
+  assert.equal(body.fields[0].selected, 'United States of America');
+  assert.equal(body.page.url, 'https://fixture.test/thanks');
+});
+
+test('combobox rejects ambiguous prefix matches and missing options with availableOptions', async () => {
+  const ambig = comboFixture([[
+    { ref: 'opt-1', name: 'No, I do not require sponsorship' },
+    { ref: 'opt-2', name: 'No, I will need sponsorship later' },
+  ]]);
+  const r1 = await ambig.run([{ ref: 'combo', option: 'No' }]);
+  assert.equal(r1.code, 'FORM_OPTION_UNAVAILABLE');
+  assert.deepEqual(unpack(r1).stopped.availableOptions, [
+    'No, I do not require sponsorship',
+    'No, I will need sponsorship later',
+  ]);
+  const missing = comboFixture([[{ ref: 'opt-1', name: 'Norway' }]]);
+  const r2 = await missing.run([{ ref: 'combo', option: 'No' }]);
+  assert.equal(r2.code, 'FORM_OPTION_UNAVAILABLE');
+  assert.deepEqual(unpack(r2).stopped.availableOptions, ['Norway']);
+});
