@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.9",
+  "version": "3.0.10",
   "publish": true,
-  "appFingerprint": "197766ab32871dd43a3850788816d005f8416cd98ee757ab28050c8dec54f1aa",
-  "sourceTestReceipt": "verification/windows-3.0.9.json",
+  "appFingerprint": "aeb6bde0042a94e27dacdaa90afd9de02f0e4959267f94bfe8b07b5df9333a21",
+  "sourceTestReceipt": "verification/windows-3.0.10.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.9",
-    "reviewedAppFingerprint": "197766ab32871dd43a3850788816d005f8416cd98ee757ab28050c8dec54f1aa",
+    "reviewedVersion": "3.0.10",
+    "reviewedAppFingerprint": "aeb6bde0042a94e27dacdaa90afd9de02f0e4959267f94bfe8b07b5df9333a21",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.9 exposes blackice_analysis on the Direct Execution MCP connector, fixes Colab GPU allocation progress/error classification and Add models + live Chat/Colab model picker updates, and adds skill archiving and recovery fixes, verified by windows-3.0.9.json (13200 passed, 0 failed)."
+    "note": "Includes accepted development tip 15d9927a. 3.0.10 fixes the MiniMax Code PTC Prompt Gateway tool_search loop by preserving run_code in DEFAULT_ALLOWED_PROVIDER_TOOLS['minimax-account'] and stripping orphaned tool_search when run_code is explicitly excluded on PTC payloads, verified by windows-3.0.10.json (13200 passed, 0 failed)."
   }
 }
