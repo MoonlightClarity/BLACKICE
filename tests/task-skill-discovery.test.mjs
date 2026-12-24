@@ -170,3 +170,38 @@ test('specialist recovery methods stay out of ordinary correspondence and shoppi
   await catalog.close();
  }
 });
+
+test('explicit match predicates require a multi-word phrase or two distinct signals and record matched terms',()=>{
+ const jobSkill={
+  id:'user-remote-job-search',title:'Remote Job Search',source:'user',revision:114,delivery:'auto',
+  description:'Use when the user delegates job discovery or applications.',
+  match:['job','jobs','job search','apply to','job application','resume','hiring','recruiter','ats','greenhouse','lever','ashby','workday'],
+ };
+ for(const request of [
+  'Your job is to port this to HTML5.',
+  'Please resume the download after the check finishes.',
+  'For example, when job searching, there is inevitably going to be some uncertainty.',
+  'Compare my job and jobs notes.',
+  'Find me remote support roles.',
+ ]){
+  const result=discoverTaskSkills(request,[jobSkill]);
+  assert.equal(result.automatic.some(e=>e.id===jobSkill.id),false,request);
+  const receipt=result.selection.decisions.find(d=>d.id===jobSkill.id);
+  if(request.includes('job')||request.includes('resume')){
+   assert.ok(result.shortlist.some(e=>e.id===jobSkill.id),`weak match should remain shortlisted: ${request}`);
+   assert.ok(Array.isArray(receipt.matchedTerms)&&receipt.matchedTerms.length>0,request);
+  }
+ }
+ for(const [request,expectedTerms] of [
+  ['apply to jobs',['jobs','apply to']],
+  ['Start a job search for backend roles.',['job','job search']],
+  ['Check new jobs on Greenhouse.',['jobs','greenhouse']],
+  ['Update my resume for Workday.',['resume','workday']],
+ ]){
+  const result=discoverTaskSkills(request,[jobSkill]);
+  assert.equal(result.automatic.some(e=>e.id===jobSkill.id),true,request);
+  const receipt=result.selection.decisions.find(d=>d.id===jobSkill.id);
+  assert.equal(receipt.reason,'explicit-match',request);
+  for(const term of expectedTerms)assert.ok(receipt.matchedTerms.includes(term),`${request} missing ${term}`);
+ }
+});
