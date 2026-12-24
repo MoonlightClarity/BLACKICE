@@ -1,6 +1,6 @@
 # BLACKICE
 
-**An open-source AI agent for Windows, with its own browser that works in the background while you keep using your PC.**
+**BLACKICE is an open-source Windows AI agent. It lets Gemini, ChatGPT, or Claude use your PC's browser, files, and shell over MCP, and it also runs on its own with Codex, Claude Code, or local models.**
 
 [![Latest Release](https://img.shields.io/github/v/release/MoonlightClarity/BLACKICE?label=Release)](https://github.com/MoonlightClarity/BLACKICE/releases/latest)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
@@ -8,6 +8,14 @@
 [![Glama MCP Server](https://glama.ai/mcp/servers/MoonlightClarity/BLACKICE/badges/score.svg)](https://glama.ai/mcp/servers/MoonlightClarity/BLACKICE)
 
 [Download for Windows](https://github.com/MoonlightClarity/BLACKICE/releases/latest) · [Quick start](#quick-start-on-windows) · [Watch a full session](https://www.youtube.com/watch?v=g6vcYIN7DMc) · [Report an issue](https://github.com/MoonlightClarity/BLACKICE/issues)
+
+**What do you want to do?**
+
+- **Let Gemini use my PC** → [Gemini connector guide](docs/GEMINI-CONNECTOR.md)
+- **Let ChatGPT use my PC** → [ChatGPT connector guide](CHATGPT-CONNECTOR.md)
+- **Let Claude use my PC** → [remote access and Claude setup](REMOTE-ACCESS.md)
+- **Run models on my own machine** → [local models guide](docs/local-models.md) (bundled llama.cpp, Ollama, LM Studio)
+- **Let a task keep working on its own** → [Goal Mode guide](docs/GOAL-MODE.md)
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">

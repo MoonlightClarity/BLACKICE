@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Let ChatGPT control your Windows PC with BLACKICE</title>
+<meta name="description" content="Let ChatGPT control your Windows PC: connect ChatGPT to BLACKICE over MCP so it can read and write your files, run commands and use BLACKICE's own browser.">
+<link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/chatgpt-control-windows-pc/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BLACKICE">
+<meta property="og:title" content="Let ChatGPT control your Windows PC with BLACKICE">
+<meta property="og:description" content="Let ChatGPT control your Windows PC: connect ChatGPT to BLACKICE over MCP so it can read and write your files, run commands and use BLACKICE's own browser.">
+<meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/chatgpt-control-windows-pc/">
+<meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Let ChatGPT control your Windows PC with BLACKICE">
+<meta name="twitter:description" content="Connect ChatGPT to BLACKICE over MCP so it can use your files, commands and BLACKICE's own browser on 64-bit Windows.">
+<meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
+    <nav class="pages" aria-label="Main">
+      <a href="../gemini-control-windows-pc/">Gemini</a>
+      <a href="../chatgpt-control-windows-pc/">ChatGPT</a>
+      <a href="../claude-control-windows-pc/">Claude</a>
+      <a href="../windows-mcp-server/">MCP server</a>
+      <a href="../local-llm-agent-windows/">Local models</a>
+      <a href="../overnight-ai-agent/">Overnight Goals</a>
+      <a href="../openai-skydive-alternative/">Skydive</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap">
+
+  <div class="hero">
+    <p class="eyebrow">ChatGPT &#183; OAuth &#183; MCP &#183; 64-bit Windows</p>
+    <h1>Let ChatGPT control your Windows PC with BLACKICE</h1>
+    <p class="lead">To let ChatGPT control your Windows PC, you add BLACKICE to ChatGPT as a custom MCP server over HTTPS: ChatGPT then calls BLACKICE's tools to read and write local files, run shell commands, and drive BLACKICE's built-in browser. You prepare the connection in <strong>Config &#8594; App connections &#8594; ChatGPT</strong> and approve the request there, so the work stays on the Windows machine that runs BLACKICE.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
+      <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
+    </div>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/CHATGPT-CONNECTOR.md">ChatGPT connector guide in the repo</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/REMOTE-ACCESS.md">Remote access guide</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Latest release</a></p>
+  </div>
+
+  <h2>What "let ChatGPT control my Windows PC" means here</h2>
+  <p>It means ChatGPT reaches three things on the computer running BLACKICE: BLACKICE's own browser, your files, and your commands. ChatGPT can open and read pages in the built-in Chromium browser, read, write and patch local files, and run shell commands with the access of the Windows account that runs BLACKICE. It does not see your screen, move your physical mouse, press keys on your keyboard, or drive apps that are already open on your desktop, and there is no voice control.</p>
+  <p>The connection is one direction. ChatGPT is the client that reasons and calls tools; BLACKICE is the host that executes them and stores the results on that Windows machine. If you want a model to run <em>inside</em> BLACKICE instead, that is a different menu: <strong>Config &#8594; Models</strong>.</p>
+
+  <h2>Set up the ChatGPT connection</h2>
+  <p>The computer and BLACKICE must be running, awake, and reachable for the whole setup and afterwards, because every tool call executes on that machine. Sign in to Tailscale first: the shared HTTPS address comes from Tailscale, and ChatGPT has to reach it from the internet, so the public route is what matters here.</p>
+  <ol class="steps">
+    <li><strong>Open Config &#8594; App connections &#8594; ChatGPT and select "Prepare this computer".</strong> Preparation enables ChatGPT access and publishes this computer's authentication-protected HTTPS address. If the panel asks you to confirm publication, tick the box that says you agree to publish this computer's authentication-protected HTTPS address and access still requires your approval in BLACKICE, then select <strong>Prepare this computer</strong> again. Two more buttons sit next to it: <strong>Check preparation</strong> re-runs the preparation checks, and <strong>Check public connection</strong> tests this computer's discovery, OAuth and tool endpoints.</li>
+    <li><strong>Copy the server URL BLACKICE displays.</strong> Select <strong>Copy server URL</strong> and paste it later into ChatGPT. Copy the full address including any port number. It ends in <code>/mcp/chatgpt</code>.</li>
+    <li><strong>Add BLACKICE in ChatGPT once.</strong> Open <strong>ChatGPT Plugins</strong>, choose <strong>Add</strong> &#8594; <strong>Add custom MCP server</strong>, name it <strong>BLACKICE connection</strong>, and paste the server URL. Choose <strong>OAuth</strong>, open <strong>Advanced OAuth settings</strong>, and wait for <strong>Client Identifier Metadata Document (CIMD)</strong> to be selected: that is the client metadata discovery the connector expects, so no client secret and no Owner login key are needed. Choose <strong>Create as a plugin</strong>, then <strong>Connect BLACKICE connection</strong> in the connection dialog. If ChatGPT offers <strong>Install</strong> first, install it and then connect.</li>
+    <li><strong>Match the request code and connect.</strong> When ChatGPT requests access, the BLACKICE panel shows the request code and the requesting app's callback address. Compare both with what ChatGPT is showing, then select <strong>Connect with full BLACKICE access</strong> on the matching request. If the code or callback does not match, select <strong>Decline</strong> and start the connection again instead. The browser returns to ChatGPT on its own after your choice.</li>
+    <li><strong>Attach the BLACKICE plugin to your conversation.</strong> Start a new conversation in <strong>Chat mode</strong>, type <strong>@BLACKICE</strong>, and choose <strong>BLACKICE connection</strong> from <strong>Plugins</strong>. If the picker shows only <strong>Files</strong>, check <strong>Plugins &#8594; Installed</strong> in the same account and workspace.</li>
+    <li><strong>Run the status check.</strong> Select <strong>Copy status-check prompt</strong>, paste it into that conversation with BLACKICE selected, and compare the returned values with the table below. The panel also shows the nonce it expects, so you can compare the two strings directly. When the result matches, select <strong>I see the matching result in ChatGPT</strong> to record the confirmation.</li>
+  </ol>
+
+  <div class="note warn">
+    <span class="callout-title">Before you approve</span>
+    <p>Approving a pending request gives ChatGPT all available BLACKICE MCP tools, including reading and writing your local files, browser control, and running commands, with the access of the Windows account running BLACKICE. There are no per-tool approval checkboxes: the grant is one permission over the whole tool set. Approve only the request whose code and callback you recognize.</p>
+  </div>
+
+  <h2>Check that it works</h2>
+  <p>The status-check prompt asks ChatGPT to call <code>blackice_direct_status</code> with a unique test string called a nonce. The tool result should contain:</p>
+  <table>
+    <thead><tr><th>Field</th><th>Expected result</th></tr></thead>
+    <tbody>
+      <tr><td>nonce</td><td>The same nonce that was sent.</td></tr>
+      <tr><td>app</td><td><code>"BLACKICE"</code></td></tr>
+      <tr><td>mode</td><td><code>"direct-execution"</code></td></tr>
+      <tr><td>available</td><td><code>true</code></td></tr>
+      <tr><td>modelStarted</td><td><code>false</code></td></tr>
+      <tr><td>providerTurns</td><td><code>false</code></td></tr>
+      <tr><td>connectionId</td><td>Present. Keep it for diagnosis.</td></tr>
+      <tr><td>grantedScopes</td><td>Present. It shows the access the saved permission actually has.</td></tr>
+    </tbody>
+  </table>
+  <p>Only a successful status response proves a tool result reached your ChatGPT conversation. Approving access or seeing a tool list does not prove that by itself, and <code>modelStarted: false</code> with <code>providerTurns: false</code> is the expected result, not a fault: ChatGPT does the reasoning, and an ordinary direct tool call does not start another model inside BLACKICE.</p>
+
+  <figure class="shot">
+    <img src="../assets/blackice-runtime.png" alt="The BLACKICE desktop app on the Runtime tab, showing the list of runtime instruction sources and the selected system instructions layer">
+    <figcaption>BLACKICE is a desktop workspace, not a wrapper around ChatGPT. The ChatGPT connector lives in <strong>Config &#8594; App connections</strong>; the Runtime tab holds the saved instructions and tools that a ChatGPT call can reach.</figcaption>
+  </figure>
+
+  <h2>Keep the connection available</h2>
+  <p>Use the address BLACKICE displays. It may include a saved port, and the supported HTTPS ports are 443, 8443 and 10000. If a port is already in use, BLACKICE leaves unrelated routes unchanged rather than taking another application's route.</p>
+  <p>Reuse a working connection. You do not need to create a new one for each task. If ChatGPT shows old tools or omits a newer argument, refresh the tools in the existing plugin's settings; refreshing the conversation page is a different action. Changing the published address or revoking the saved OAuth permission is what forces a reconnect.</p>
+  <p>Tailscale unattended mode and BLACKICE's Windows sign-in startup option are separate settings. Check both if you need access after a restart, and note that <strong>Enable automatic startup</strong> only reports what it could verify: a restart itself is not tested by that check.</p>
+
+  <h2>ChatGPT availability, in OpenAI's own words</h2>
+  <p>OpenAI's help article on connecting custom MCP servers in ChatGPT confirms the following: custom MCP server connections and full MCP support are available for ChatGPT Business and Enterprise/Edu customers on ChatGPT web; in the current Plugins experience you add a custom MCP server from Plugins with the plus button, entering a public HTTPS MCP endpoint URL or a Secure MCP Tunnel, and then acknowledge the risk warning. Anything outside that list is not confirmed here, and the current in-app screen for adding a custom MCP server is described in the steps above.</p>
+  <p><a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">OpenAI help: connecting custom MCP servers in ChatGPT</a></p>
+
+  <h2>Requirements and limits</h2>
+  <table>
+    <thead><tr><th>Item</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td>Windows 64-bit</td><td>BLACKICE runs on 64-bit Windows (x64). Windows ARM64 needs a different build or a self-managed local runtime.</td></tr>
+      <tr><td>Unsigned installer</td><td>The published installer is unsigned, so Windows SmartScreen or Edge may show a "not commonly downloaded" warning. Choose <em>More info &#8594; Run anyway</em>, or build from source.</td></tr>
+      <tr><td>PC must stay on</td><td>The computer and BLACKICE must be running, awake, and reachable for ChatGPT's tool calls to execute. Execution and saved state stay on that computer.</td></tr>
+      <tr><td>Public HTTPS address</td><td>ChatGPT reaches the server from OpenAI's side, so the address has to be reachable from the public internet on HTTPS. BLACKICE publishes it through Tailscale; the panel shows the readiness state for the public route.</td></tr>
+      <tr><td>Account access</td><td>Commands and file changes run with the access of the Windows account that runs BLACKICE. The default working folder is a starting location, not a restriction on which paths the tools can reach.</td></tr>
+      <tr><td>Approval scope</td><td>Approving ChatGPT gives it all available BLACKICE MCP tools, including files, browser control, and commands, with that account's access. There are no per-tool checkboxes.</td></tr>
+      <tr><td>Model routing</td><td>ChatGPT does the reasoning for a direct tool call. Tools that explicitly start a chat or a Goal inside BLACKICE are the exception, and they start a BLACKICE model worker.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Troubleshooting</h2>
+  <table>
+    <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>The panel waits for public HTTPS</td><td>Select <strong>Prepare this computer</strong> and approve publishing the address, then run <strong>Check public connection</strong> and read the individual checks.</td></tr>
+      <tr><td>ChatGPT says it could not discover OAuth settings</td><td>Keep BLACKICE and Tailscale running and retry with the server URL the panel currently shows. Do not generate an Owner login key or fill in guessed client credentials.</td></tr>
+      <tr><td>The <strong>Add</strong> option is missing</td><td>Check the ChatGPT account and workspace you are using and ask its administrator whether custom MCP connections are available there.</td></tr>
+      <tr><td>A different connector appears in the list</td><td>Return to Plugins and add <strong>BLACKICE connection</strong> with the exact server URL from BLACKICE. An installed package alone does not register the connection.</td></tr>
+      <tr><td>The picker shows only Files</td><td>Check <strong>Plugins &#8594; Installed</strong> in the same account and workspace, then start a new conversation and pick <strong>BLACKICE connection</strong> again.</td></tr>
+      <tr><td>Tools or arguments look out of date</td><td>Refresh the tools in the existing plugin's settings. Reconnect only when ChatGPT asks or you need more permissions.</td></tr>
+      <tr><td>An action timed out</td><td>Read the saved job and inspect the resulting page or file before repeating it. A timeout does not prove the action failed.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Recover a lost or interrupted result</h2>
+  <p>BLACKICE saves direct actions as jobs, so a dropped response does not mean the action was lost. Keep the call's <code>requestId</code>, its arguments and the returned <code>jobId</code>, then read the job with <code>blackice_get_job</code> until it finishes. The states <code>queued</code>, <code>running</code> and <code>cancelling</code> are pending; <code>awaiting_input</code> means the result describes an interaction that needs a person, and the panel lists those under <strong>Actions waiting for you</strong>.</p>
+  <p>If a response was lost, read the saved job first. If no job ID arrived, repeat the same request ID with identical arguments while using the original connection grant. If the grant changed while the result was uncertain, inspect the original job and the affected file, page or destination before trying again: the same request ID under a different grant does not prevent duplicate execution.</p>
+
+  <h2>Disconnect ChatGPT</h2>
+  <p>Under <strong>Access controls</strong> in the ChatGPT connector panel, <strong>Revoke access</strong> removes the saved grant for a connected app, and <strong>Disable &amp; revoke access</strong> stops new actions and revokes this connection. Each outside app keeps its own saved permission, so disconnecting ChatGPT leaves a Gemini or Claude grant untouched.</p>
+
+  <h2>Running ChatGPT inside BLACKICE is a different thing</h2>
+  <p>To use an OpenAI model <em>inside</em> BLACKICE, open <strong>Config &#8594; Models</strong> and use <strong>Add API</strong> with the OpenAI Responses protocol, or connect an account in <strong>Config &#8594; Models &#8594; Accounts</strong>. Connecting an outside app happens in <strong>Config &#8594; App connections</strong>; adding a model happens in <strong>Config &#8594; Models</strong>. The two menus are not interchangeable, and the old experiment that used the ChatGPT website as a model provider inside BLACKICE is retired.</p>
+
+  <h2>Questions people ask</h2>
+  <details>
+    <summary>Does ChatGPT take over my screen and mouse?</summary>
+    <p>No. ChatGPT reaches BLACKICE's own browser, your files, and your commands over MCP. It does not see your screen, move your physical mouse, type on your keyboard, or control applications that are open on your desktop, and it has no voice control.</p>
+  </details>
+  <details>
+    <summary>Do I have to set up a new connection for every task?</summary>
+    <p>No. Reuse a working connection. If ChatGPT shows old tools or omits a newer argument, refresh the tools in the existing plugin's settings instead of changing the published address. Changing the address or revoking the saved permission is what requires a reconnect.</p>
+  </details>
+  <details>
+    <summary>Why does modelStarted say false in the status result?</summary>
+    <p>Because that is the expected value for a direct tool call. ChatGPT does the reasoning, and an ordinary direct file, browser or command call does not start another model inside BLACKICE. Only tools that explicitly start a chat or a Goal start a BLACKICE model worker.</p>
+  </details>
+  <details>
+    <summary>Can I use ChatGPT and Claude against the same computer?</summary>
+    <p>Yes. Each outside app keeps its own saved permission, called an OAuth grant, and the Claude panel even reports how many ChatGPT grants are active and unchanged. Connecting or disconnecting one app leaves the others connected.</p>
+  </details>
+  <details>
+    <summary>Can ChatGPT work while I am using the computer?</summary>
+    <p>Yes. The agent works in its own tabs of the built-in Chromium browser, so your desktop stays usable, and a site that needs you to sign in can be handed back and forth. See <a href="../background-browser-agent/">the background browser agent guide</a>.</p>
+  </details>
+
+  <div class="related">
+    <p><strong>More guides</strong></p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../windows-mcp-server/">Windows MCP server</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+    </ul>
+  </div>
+
+</div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../windows-mcp-server/">MCP server</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Demo notes</a></p>
+  </div>
+</footer>
+</body>
+</html>

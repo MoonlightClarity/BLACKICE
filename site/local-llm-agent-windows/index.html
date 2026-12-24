@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI agent with llama.cpp or LM Studio on Windows - BLACKICE</title>
+<meta name="description" content="Run an AI agent with llama.cpp or LM Studio on Windows: load a GGUF file with BLACKICE's bundled llama.cpp runtime, then set context, projector and threads.">
+<link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/local-llm-agent-windows/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BLACKICE">
+<meta property="og:title" content="AI agent with llama.cpp or LM Studio on Windows - BLACKICE">
+<meta property="og:description" content="Run an AI agent with llama.cpp or LM Studio on Windows: load a GGUF file with BLACKICE's bundled llama.cpp runtime, then set context, projector and threads.">
+<meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/local-llm-agent-windows/">
+<meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="AI agent with llama.cpp or LM Studio on Windows - BLACKICE">
+<meta name="twitter:description" content="BLACKICE bundles llama.cpp on Windows x64: load a GGUF model, pick a GPU or CPU build, and set context, vision projector and YaRN.">
+<meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
+    <nav class="pages" aria-label="Main">
+      <a href="../gemini-control-windows-pc/">Gemini</a>
+      <a href="../chatgpt-control-windows-pc/">ChatGPT</a>
+      <a href="../claude-control-windows-pc/">Claude</a>
+      <a href="../windows-mcp-server/">MCP server</a>
+      <a href="../local-llm-agent-windows/">Local models</a>
+      <a href="../overnight-ai-agent/">Overnight Goals</a>
+      <a href="../openai-skydive-alternative/">Skydive</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap">
+
+  <div class="hero">
+    <p class="eyebrow">Bundled llama.cpp &#183; LM Studio &#183; GGUF</p>
+    <h1>Run an AI agent with llama.cpp or LM Studio on Windows</h1>
+    <p class="lead">To run an AI agent with llama.cpp or LM Studio on Windows, load a local model in BLACKICE under <strong>Config &#8594; Models &#8594; Local models</strong>. The Windows x64 installer already bundles llama.cpp, so a GGUF file you downloaded can be loaded with no separate runtime, no server address and no API key, and BLACKICE's own agent then browses, reads files and runs commands with that model.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
+      <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
+    </div>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/local-models.md">Local models guide in the repo</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/BUNDLED-LLAMA.md">Bundled runtime notes</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Latest release</a></p>
+  </div>
+
+  <h2>What a local model can do in BLACKICE</h2>
+  <p>The local model is the brain of BLACKICE's own agent, and the agent's tools reach BLACKICE's built-in Chromium browser, your local files and your shell commands, with the access of the Windows account that runs BLACKICE. It does not see your screen, move your physical mouse, press keys on your keyboard, or drive applications that are already open on your desktop, and there is no voice control. Running the model locally keeps that work on your machine: no prompt, page or file has to leave it.</p>
+
+  <h2>Load a GGUF file with the bundled runtime</h2>
+  <p>Model weights are separate from the installer. Download a compatible text-generation model in <strong>GGUF</strong> format and keep it in a permanent folder. Under <strong>Choosing a model</strong>, BLACKICE provides a Hugging Face search and a prompt you can copy into a chat for help choosing.</p>
+  <ol class="steps">
+    <li><strong>Open Config &#8594; Models &#8594; Local models.</strong></li>
+    <li><strong>Expand More options and choose "llama.cpp" under Runtime.</strong> Leave <strong>Custom llama-server path</strong> blank to use the bundled runtime.</li>
+    <li><strong>Select "Load GGUF file&#8230;" and confirm the downloaded file.</strong> You can also type the absolute path and use <strong>Load from path</strong>.</li>
+    <li><strong>Wait for the load to finish, then choose the model in Chat.</strong> The model appears in the Chat model picker. Loading does not replace the app-wide default or change the model saved in an existing conversation.</li>
+  </ol>
+  <p>BLACKICE uses the original file rather than copying it. Renaming a Safetensors or PyTorch file to <code>.gguf</code> does not convert it; for those formats use a compatible external runtime or API. The bundled runtime includes BLACKICE's tool-schema repairs for Qwen3-style tool schemas.</p>
+
+  <h2>How the bundled runtime starts</h2>
+  <ul>
+    <li>BLACKICE checks the bundled files against the shipped manifest, then looks for a usable Vulkan GPU. It uses the GPU build when that check succeeds and the CPU build when Vulkan is unavailable.</li>
+    <li>If the GPU server cannot start, BLACKICE can try the CPU build after the failed process has exited. That recovery does not change an independently managed server.</li>
+    <li>The local server starts when needed and listens only on loopback, so it is not reachable from the network.</li>
+    <li>By default a model sleeps after <strong>120 idle seconds</strong> and a later request wakes it. Stopping the entire server after idle time is a separate advanced setting and is off by default.</li>
+    <li>Closing BLACKICE stops the server process tree it started. Servers you started yourself keep running.</li>
+    <li>Switching GGUF models may need a restart of BLACKICE's local server to apply the saved model list, and that happens only while the server is idle. If a response is running, let it finish and retry <strong>Load</strong>.</li>
+  </ul>
+
+  <h2>Context, projector and tuning</h2>
+  <p>Expand <strong>More options &#8594; Advanced runtime &amp; model settings</strong>.</p>
+  <h3>Context and memory</h3>
+  <p>The context window is how much conversation a model can use in one request. <strong>Context tokens: 0</strong> lets the runtime choose the model's context. A requested maximum may be larger than the memory actually allocated: GPU fitting can reduce it, and parallel slots can divide it. BLACKICE preserves a smaller explicit user limit and reserves space for output, so a big number in that field is a request, not a measured usable context.</p>
+  <h3>Vision projector</h3>
+  <p>Some vision models need both a language-model GGUF and a separate, matching projector GGUF that processes images.</p>
+  <ol class="steps">
+    <li><strong>Open Advanced runtime &amp; model settings &#8594; Vision projector (per model).</strong></li>
+    <li><strong>Enter the exact Local model ID</strong> and the absolute path to the <strong>Matching projector file</strong>.</li>
+    <li><strong>Choose Projector placement</strong> if needed: <strong>GPU</strong>, <strong>CPU</strong>, or <strong>Runtime default</strong>.</li>
+    <li><strong>Select "Set vision projector", then "Save launch defaults".</strong> Use <strong>Clear vision projector</strong>, followed by saving, to remove it.</li>
+  </ol>
+  <p>Keep the projector outside the scanned language-model folder so it is not offered as a standalone chat model. The model, projector, chat template and runtime build must support the same architecture. CPU placement can save GPU memory but takes longer to process images. Settings take effect at the next BLACKICE-managed launch.</p>
+  <h3>YaRN context extension</h3>
+  <p>Under <strong>YaRN context extension (per model)</strong>, enter the exact model ID, the original context specified by its publisher, and the target context, up to 262,144 tokens. Select <strong>Set YaRN</strong>, then <strong>Save launch defaults</strong>; <strong>Clear YaRN</strong> removes the override after saving. A larger requested window needs more memory and can reduce answer quality, and it is not a measured usable context.</p>
+  <h3>Threads, batch and cache</h3>
+  <table>
+    <thead><tr><th>Saved setting</th><th>llama.cpp option</th><th>What it controls</th></tr></thead>
+    <tbody>
+      <tr><td><code>threads</code></td><td><code>--threads</code></td><td>CPU threads used to generate a response</td></tr>
+      <tr><td><code>threadsBatch</code></td><td><code>--threads-batch</code></td><td>CPU threads used to process the prompt</td></tr>
+      <tr><td><code>batchSize</code></td><td><code>--batch-size</code></td><td>Prompt batch size</td></tr>
+      <tr><td><code>ubatchSize</code></td><td><code>--ubatch-size</code></td><td>Smaller processing batches within a prompt batch</td></tr>
+      <tr><td><code>cacheTypeK</code></td><td><code>--cache-type-k</code></td><td>Key-cache precision</td></tr>
+      <tr><td><code>cacheTypeV</code></td><td><code>--cache-type-v</code></td><td>Value-cache precision</td></tr>
+    </tbody>
+  </table>
+  <p>Leave optional fields blank to keep the runtime's defaults. Per-model overrides take precedence over global ones. Key and value cache settings change the precision of temporary inference state; they do not rewrite model weights. A setting can be valid but unsupported by a particular model or attention backend, so compare a small number of settings with the same model, prompt and parallel-slot count, and check answer correctness as well as speed.</p>
+
+  <figure class="shot">
+    <img src="../assets/blackice-runtime.png" alt="The BLACKICE desktop app with the Runtime tab open, showing editable runtime controls and the agent workspace next to it">
+    <figcaption>BLACKICE is a desktop workspace, not a CLI wrapper. <a href="../codex-claude-code-windows-app/">See the Codex and Claude Code app guide</a> for the tabs.</figcaption>
+  </figure>
+
+  <h2>Use LM Studio instead</h2>
+  <p>LM Studio is an external runtime, so install and start it first; BLACKICE talks to it at <code>http://127.0.0.1:1234</code>. Then open <strong>Config &#8594; Models &#8594; Local models</strong>, expand <strong>More options</strong>, choose <strong>LM Studio</strong> under <strong>Runtime</strong>, select <strong>Refresh list</strong>, choose a model and select <strong>Load</strong>. LM Studio accepts the optional <strong>Context length</strong> for the next load. As with Ollama, the local loading controls have no authentication-token field, so a token-protected or differently addressed server belongs in <strong>Config &#8594; Models &#8594; Add API</strong>.</p>
+
+  <h2>Run your own llama-server</h2>
+  <p>You can start an independently managed <code>llama-server</code> and keep its configuration and lifetime under your own control. In PowerShell, in the folder containing your runtime, start router mode for a folder of GGUF models:</p>
+  <pre><code>.\llama-server.exe --host 127.0.0.1 --port 8080 --models-dir "C:\Models" --models-max 1 --no-models-autoload</code></pre>
+  <p>Replace <code>C:\Models</code> with your folder. In BLACKICE, choose <strong>llama.cpp</strong>, select <strong>Refresh list</strong>, then choose a model and <strong>Load</strong>. That server supplies its own model list, so BLACKICE's custom-folder setting does not change it. To start a single model instead:</p>
+  <pre><code>.\llama-server.exe -m "C:\Models\my-model.gguf" --host 127.0.0.1 --port 8080</code></pre>
+  <p>In single-model mode, <strong>Unload</strong> cannot release the model; stop or restart that server yourself. Set external-server options in its own launch command, for example <code>--ctx-size 8192</code> for its startup context.</p>
+
+  <h2>Set a separate Local default</h2>
+  <p>Under <strong>Local default model</strong>, select a registered llama.cpp model and choose <strong>Use as local default</strong>. Chat then offers <strong>Local &#183; model name</strong>, and choosing it saves that model's concrete identifier in the conversation. This preference is separate from the app-wide default and from existing chats, and it does not load weights. Only registered models using the managed llama.cpp route at <code>http://127.0.0.1:8080/v1</code> are eligible. <strong>Clear local default</strong> removes the preference.</p>
+
+  <div class="note">
+    <span class="callout-title">An honest limit</span>
+    <p>A model appearing in the list does not establish its tool calling, its vision support, or its quality for your task. That is the repository's own wording in the local models guide, and it applies to a bundled llama.cpp model exactly as it applies to any other local runtime.</p>
+  </div>
+
+  <h2>Requirements and limits</h2>
+  <table>
+    <thead><tr><th>Item</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td>Windows x64</td><td>The bundled runtime is for Windows x64. Other operating systems and Windows ARM64 need a compatible custom runtime or an independently managed server.</td></tr>
+      <tr><td>Unsigned installer</td><td>The published installer is unsigned, so Windows SmartScreen or Edge may show a "not commonly downloaded" warning. Choose <em>More info &#8594; Run anyway</em>, or build from source.</td></tr>
+      <tr><td>Weights are separate</td><td>Model weights are not part of the installer. BLACKICE downloads them only when you choose a setup action that does so.</td></tr>
+      <tr><td>PC must stay on</td><td>The computer and BLACKICE must be running, awake, and reachable for remote connections and for overnight work. Closing BLACKICE stops the server process tree it started.</td></tr>
+      <tr><td>Loopback only</td><td>The bundled local server listens only on the loopback interface. It is not a remote server.</td></tr>
+      <tr><td>Saving is not restarting</td><td><strong>Save launch defaults</strong> saves changes for the next server launch. It does not restart a running server, and it does not load a model.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Troubleshooting</h2>
+  <table>
+    <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>The model file is rejected</td><td>Check that it is really a GGUF file. Renaming a Safetensors or PyTorch file to <code>.gguf</code> does not convert it.</td></tr>
+      <tr><td>The load does not start</td><td>Let the running response finish and retry <strong>Load</strong>. BLACKICE only restarts its idle local server to apply a changed model list.</td></tr>
+      <tr><td>The GPU build will not start</td><td>BLACKICE can fall back to the CPU build once the failed process exits. Check that a usable Vulkan device is present if you want the GPU build.</td></tr>
+      <tr><td>Chat does not offer the model</td><td>Open the Chat model picker and look under the local models group. If the entry was removed, use <strong>Load</strong> again to restore it.</td></tr>
+      <tr><td>Chat still uses the old model</td><td>Loading does not replace the app-wide default or the model saved in an existing conversation. Choose it in the picker, or set the default separately in <strong>Config &#8594; General</strong>.</td></tr>
+      <tr><td>Images are rejected by the model</td><td>The model needs a matching projector GGUF. Set one under <strong>Vision projector (per model)</strong>, then <strong>Save launch defaults</strong> and start the model again.</td></tr>
+      <tr><td>The context feels shorter than you set</td><td>A requested maximum can be reduced by GPU fitting and divided between parallel slots. Check the actual allocation rather than the requested number.</td></tr>
+      <tr><td>Unload does not free the model</td><td>In single-model mode the model belongs to the server you started. Stop or restart that server yourself.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Questions people ask</h2>
+  <details>
+    <summary>Do I have to install llama.cpp separately?</summary>
+    <p>No. The Windows x64 installer bundles llama.cpp, so <strong>Load GGUF file&#8230;</strong> needs no separate runtime installation, server address or API key. You only need a custom executable or your own server if you want to change the runtime.</p>
+  </details>
+  <details>
+    <summary>Can the local model drive a browser?</summary>
+    <p>Yes, through BLACKICE's own tools. The agent works in its own tabs of the built-in Chromium browser, so it can browse while you use your desktop. It does not see your screen, move your physical mouse, or control apps open on your desktop. The <a href="../background-browser-agent/">background browser guide</a> covers the hand-off for sites that need you to sign in.</p>
+  </details>
+  <details>
+    <summary>How much context will I really get?</summary>
+    <p>Not necessarily what the field says. <strong>Context tokens: 0</strong> lets the runtime choose, and a requested maximum can be cut by GPU fitting or split across parallel slots. BLACKICE also reserves space for output, so treat the number as a request rather than a measured usable context.</p>
+  </details>
+    <details>
+    <summary>Does the model and my files stay on my PC?</summary>
+    <p>With a local runtime, yes. The model runs on your machine and the bundled server listens only on loopback. Remote connections and cloud models are separate choices; see <a href="../windows-mcp-server/">the MCP server guide</a> for the remote case.</p>
+  </details>
+    <details>
+    <summary>How do I use Ollama instead?</summary>
+    <p>Ollama is a separate runtime with its own address at <code>http://127.0.0.1:11434</code>, and it can also import weights you already have. The <a href="../ollama-browser-agent-windows/">Ollama browser agent guide</a> walks through that path step by step.</p>
+  </details>
+
+  <div class="related">
+    <p><strong>More guides</strong></p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../ollama-browser-agent-windows/">Ollama browser agent</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../codex-claude-code-windows-app/">Codex &amp; Claude Code</a></li>
+      <li><a href="../windows-mcp-server/">Windows MCP server</a></li>
+    </ul>
+  </div>
+
+</div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../windows-mcp-server/">MCP server</a></li>
+      <li><a href="../ollama-browser-agent-windows/">Ollama</a></li>
+      <li><a href="../local-llm-agent-windows/">Local models</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../codex-claude-code-windows-app/">Codex &amp; Claude Code</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Demo notes</a></p>
+  </div>
+</footer>
+</body>
+</html>

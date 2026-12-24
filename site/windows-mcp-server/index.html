@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Windows MCP server for files, shell and browser - BLACKICE</title>
+<meta name="description" content="BLACKICE is a Windows MCP server for files, shell and browser: publish a Tailscale HTTPS address, approve each client, and let any MCP client act on your PC.">
+<link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/windows-mcp-server/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BLACKICE">
+<meta property="og:title" content="Windows MCP server for files, shell and browser - BLACKICE">
+<meta property="og:description" content="BLACKICE is a Windows MCP server for files, shell and browser: publish a Tailscale HTTPS address, approve each client, and let any MCP client act on your PC.">
+<meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/windows-mcp-server/">
+<meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Windows MCP server for files, shell and browser - BLACKICE">
+<meta name="twitter:description" content="Publish BLACKICE's MCP endpoint over a Tailscale HTTPS address, approve each client, and let it read files, run commands and drive the built-in browser.">
+<meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
+    <nav class="pages" aria-label="Main">
+      <a href="../gemini-control-windows-pc/">Gemini</a>
+      <a href="../chatgpt-control-windows-pc/">ChatGPT</a>
+      <a href="../claude-control-windows-pc/">Claude</a>
+      <a href="../windows-mcp-server/">MCP server</a>
+      <a href="../local-llm-agent-windows/">Local models</a>
+      <a href="../overnight-ai-agent/">Overnight Goals</a>
+      <a href="../openai-skydive-alternative/">Skydive</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap">
+
+  <div class="hero">
+    <p class="eyebrow">MCP server &#183; Tailscale HTTPS &#183; 64-bit Windows</p>
+    <h1>Run an MCP server for Windows files, shell and browser</h1>
+    <p class="lead">BLACKICE is an MCP server for Windows files, shell and browser: it publishes a Tailscale HTTPS address that any MCP client can connect to, and once you approve a client it can read and write files, run commands and drive the browser. Here "files, shell and browser" means BLACKICE's own Chromium browser, your local files and your commands, and nothing beyond that.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
+      <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
+    </div>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/REMOTE-ACCESS.md">Remote access and MCP compatibility guide</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Latest release</a></p>
+  </div>
+
+  <h2>What "MCP server for Windows files, shell and browser" means</h2>
+  <p>An incoming MCP client reaches three things on the computer running BLACKICE: BLACKICE's own browser, your files, and your commands. It can open and read pages in the built-in Chromium browser, read and write local files, and run shell commands with the access of the Windows account that runs BLACKICE. It does not see your screen, move your physical mouse, press keys on your keyboard, or drive applications that are already open on your desktop, and there is no voice control.</p>
+  <p>The MCP connection runs on the Windows host. The PC and BLACKICE must be running, awake, and reachable for incoming connections and for overnight work; a sleeping or powered-off computer stops the tools from executing even though the client still shows the connection as saved.</p>
+
+  <h2>Publish the endpoint</h2>
+  <p>Sign in to Tailscale, then open <strong>Config &#8594; App connections &#8594; ChatGPT &#8594; Prepare this computer</strong>. That prepares the shared HTTPS address that incoming apps use, including generic MCP clients.</p>
+  <table>
+    <thead><tr><th>Connection type</th><th>Who can reach it</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Private &#8211; Tailscale Serve</strong></td><td>Permitted devices on your Tailscale network, also called a tailnet.</td></tr>
+      <tr><td><strong>Public &#8211; Tailscale Funnel</strong></td><td>External clients that can reach the address. They must still authenticate with BLACKICE. Confirm publication when it is requested.</td></tr>
+    </tbody>
+  </table>
+  <p>Copy the exact address BLACKICE displays, including any port number. BLACKICE supports HTTPS ports <strong>443</strong>, <strong>8443</strong> and <strong>10000</strong>, and it can keep a previously saved port. If a port is already in use, BLACKICE leaves unrelated routes unchanged. The address ends in <code>/mcp/chatgpt</code> even when the connecting app has a different name.</p>
+
+  <h2>Connect a generic MCP client</h2>
+  <ol class="steps">
+    <li><strong>Open Config &#8594; App connections &#8594; Other MCP apps.</strong> This panel lists pending requests and connected apps.</li>
+    <li><strong>Add the displayed MCP address in the client.</strong> The client needs a remote Streamable HTTP MCP client with a supported identity and callback.</li>
+    <li><strong>Start the client's authorization.</strong> The client displays a request code and a callback address.</li>
+    <li><strong>Match the request in BLACKICE, then approve it.</strong> Names in the <strong>Other MCP apps</strong> panel are supplied by the clients themselves, so identify the request by its callback address and matching code rather than by its display name.</li>
+    <li><strong>Test it.</strong> Ask the client to call <code>blackice_direct_status</code> with a unique test string, called a nonce, and check the response.</li>
+  </ol>
+
+  <div class="note warn">
+    <span class="callout-title">Before you approve</span>
+    <p>Approving a pending request gives that app all available BLACKICE MCP tools, including reading and writing local files, browser control, and running commands, with the access of the Windows account running BLACKICE. Approve only the request whose code and callback you recognize.</p>
+  </div>
+
+  <h2>Check that the server actually answers</h2>
+  <p>The status call should report the following fields:</p>
+  <table>
+    <thead><tr><th>Field</th><th>Expected result</th></tr></thead>
+    <tbody>
+      <tr><td>nonce</td><td>The same string you sent.</td></tr>
+      <tr><td>app</td><td><code>"BLACKICE"</code></td></tr>
+      <tr><td>mode</td><td><code>"direct-execution"</code></td></tr>
+      <tr><td>available</td><td><code>true</code></td></tr>
+      <tr><td>modelStarted</td><td><code>false</code></td></tr>
+      <tr><td>providerTurns</td><td><code>false</code></td></tr>
+      <tr><td>connectionId</td><td>Present. Keep it for troubleshooting.</td></tr>
+    </tbody>
+  </table>
+  <p>Approval alone, or a visible tool list, does not prove that a tool call works. Reuse a healthy connection: creating another connection is not needed for each new task. If new tools or arguments are missing, refresh the existing connection's tool catalog in the client instead of changing the published address.</p>
+
+  <h2>Long actions come back as saved jobs</h2>
+  <p>Direct actions are saved as jobs. Keep the request ID, the arguments and the job ID, then read the job. The job statuses <code>queued</code>, <code>running</code> and <code>cancelling</code> mean the work is still pending; <code>awaiting_input</code> means the result needs your attention, for example because a site needs you to sign in. A timeout does not prove the action failed, so read the job and inspect its destination before repeating anything. To recover an interrupted call, keep its original request ID, arguments and connection grant together; reusing the same ID under a new grant does not prevent duplicate execution.</p>
+
+  <figure class="shot">
+    <img src="../assets/blackice-runtime.png" alt="The BLACKICE desktop app with the Runtime tab open, showing the runtime controls beside the agent workspace">
+    <figcaption>BLACKICE runs on the Windows host, so every tool call happens on that machine. <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Read the demo notes</a> or <a href="../background-browser-agent/">see how the browser side works</a>.</figcaption>
+  </figure>
+
+  <h2>What the incoming route supports</h2>
+  <ul>
+    <li><strong>Streamable HTTP</strong> for MCP transport.</li>
+    <li>OAuth authorization code with <strong>PKCE S256</strong>.</li>
+    <li>OAuth resource indicators.</li>
+    <li>Dynamic client registration, <strong>RFC 7591</strong>.</li>
+  </ul>
+  <p>Dynamically registered callback URLs must use HTTPS. BLACKICE also recognizes specific client metadata IDs: Antigravity uses <code>https://antigravity.google/oauth-callback</code> to display a code you paste into Antigravity, and MiniMax Code uses its recognized client ID with an HTTP loopback callback on an ephemeral port, for example <code>http://127.0.0.1:&lt;port&gt;/oauth/mcp/callback</code>. Use <strong>Config &#8594; App connections &#8594; Antigravity</strong> or <strong>MiniMax Code</strong> for those client-specific steps.</p>
+  <p>Each app keeps its own saved permission, called an OAuth grant, so disconnecting one client leaves the others connected.</p>
+
+  <h2>Pair an agent manually</h2>
+  <p>The host's remote CLI can issue an agent pairing code. Run <code>BLACKICE.exe remote --help</code> for its supported commands and options. Codes work once and expire after five minutes. The old <code>--scope</code> option is accepted for compatibility but does not restrict agent actions, and paired agents can use all BLACKICE actions. Manual agent pairing, OAuth app connections and human-browser pairing are separate permissions, so keep tokens, pairing codes and credential files out of shared logs.</p>
+  <p>To issue a one-time browser code instead, run this on the Windows host:</p>
+  <pre><code>&amp; "$env:LOCALAPPDATA\Programs\BLACKICE\BLACKICE.exe" --access-code</code></pre>
+  <p>Open the displayed address on the other device and enter the code. Browser pairing gives access to BLACKICE's interface, while controls that require the Windows desktop remain local, and browser sessions can be revoked separately from assistant connections. Issuing a code does not turn on remote access or publish a new address.</p>
+
+  <h2>The other direction: add MCP servers to BLACKICE</h2>
+  <p>BLACKICE also works as an MCP client. In a new chat, give the <code>relay_mcp</code> tool an MCP server's Streamable HTTP URL or a local <code>stdio</code> command, for example Microsoft Learn at <code>https://learn.microsoft.com/api/mcp</code>. The tool saves the server configuration, fetches its tool definitions, and scopes access to the current conversation, optionally restricted to named tools. You can revoke access, disconnect active sessions or remove saved servers at any time. HTTP connections support authorization headers and <code>stdio</code> servers support environment credentials, stored encrypted when available. OAuth sign-in requirements are recorded, though automatic interactive OAuth flows for outgoing MCP connections are not yet supported. Start a new chat after updates to load refreshed tool catalogs.</p>
+  <p>Note the two menus: external MCP servers and outside assistants are set up in <strong>Config &#8594; App connections</strong>, while adding a model to BLACKICE happens in <strong>Config &#8594; Models</strong>. They are not interchangeable.</p>
+
+  <h2>Requirements and limits</h2>
+  <table>
+    <thead><tr><th>Item</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td>Windows 64-bit</td><td>BLACKICE runs on 64-bit Windows (x64). Windows ARM64 needs a different build.</td></tr>
+      <tr><td>Unsigned installer</td><td>The published installer is unsigned, so Windows SmartScreen or Edge may show a "not commonly downloaded" warning. Choose <em>More info &#8594; Run anyway</em>, or build from source.</td></tr>
+      <tr><td>PC must stay on</td><td>The computer and BLACKICE must be running, awake, and reachable for incoming connections and for overnight work.</td></tr>
+      <tr><td>Tailscale</td><td>The shared HTTPS address comes from Tailscale. Sign in to Tailscale and prepare the address first.</td></tr>
+      <tr><td>Ports</td><td>HTTPS ports 443, 8443 and 10000. A client that insists on standard port 443 needs a 443 address or a tunnel.</td></tr>
+      <tr><td>Account access</td><td>Files and commands run with the access of the Windows account that runs BLACKICE. The default working folder is a starting point, not a restriction.</td></tr>
+      <tr><td>Approval scope</td><td>Approving a client gives it all available BLACKICE MCP tools, including files, browser control, and commands, with that account's access.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Troubleshooting</h2>
+  <table>
+    <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>The address cannot be reached</td><td>Confirm the host is awake, BLACKICE is running, and Tailscale shows the intended route.</td></tr>
+      <tr><td>No pending request appears</td><td>Check that the client used the exact displayed address and started authorization, then look again in <strong>Other MCP apps</strong>.</td></tr>
+      <tr><td>The request name looks unfamiliar</td><td>Names come from the client. Identify the request by its callback address and matching code before approving.</td></tr>
+      <tr><td>The app needs sign-in again</td><td>Inspect that app's saved grant in BLACKICE. A network outage alone does not mean permission was revoked.</td></tr>
+      <tr><td>New tools or arguments are missing</td><td>Refresh the existing connection's tool catalog in the client instead of publishing a new address.</td></tr>
+      <tr><td>A command or browser action timed out</td><td>Read the saved job and inspect its destination before repeating the action. It may already have completed.</td></tr>
+      <tr><td>The client reports approved but no tool result</td><td>Run the <code>blackice_direct_status</code> nonce test and confirm the returned fields match the table above.</td></tr>
+      <tr><td>A pairing code is rejected</td><td>Codes work once and expire after five minutes. Issue a new one with <code>BLACKICE.exe remote --help</code>.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Questions people ask</h2>
+  <details>
+    <summary>Can any MCP client use this server, or only Gemini, ChatGPT and Claude?</summary>
+    <p>Any client that speaks Streamable HTTP MCP with a supported identity and callback can use the generic route, and the <strong>Other MCP apps</strong> panel handles the approval. Gemini, ChatGPT and Claude have their own guided panels with step-by-step instructions: <a href="../gemini-control-windows-pc/">Gemini</a>, <a href="../chatgpt-control-windows-pc/">ChatGPT</a> and <a href="../claude-control-windows-pc/">Claude</a>.</p>
+  </details>
+  <details>
+    <summary>Does the server take over my screen and mouse?</summary>
+    <p>No. It exposes BLACKICE's own browser, your files and your commands. It does not see your screen, move your physical mouse, type on your keyboard, or control applications that are open on your desktop, and it has no voice control.</p>
+  </details>
+  <details>
+    <summary>Is the connection exposed to the public internet?</summary>
+    <p>Only if you publish it that way. <strong>Private &#8211; Tailscale Serve</strong> is reachable from permitted devices on your tailnet. <strong>Public &#8211; Tailscale Funnel</strong> is reachable by external clients, and they must still authenticate with BLACKICE. Confirm publication when it is requested.</p>
+  </details>
+  <details>
+    <summary>Do I need a new connection for every task?</summary>
+    <p>No. A working connection does not need to be recreated for each new task. Reuse it, and refresh the tool catalog in the client when new tools or arguments are missing.</p>
+  </details>
+  <details>
+    <summary>What happens if the PC sleeps?</summary>
+    <p>Incoming MCP calls stop working, because commands execute on the Windows host and the host must be running, awake, and reachable. BLACKICE asks Windows not to sleep while a task or Goal is pending, but a sleeping or powered-off computer still stops the work. See <a href="../overnight-ai-agent/">overnight Goals</a> for the long-running case.</p>
+  </details>
+
+  <div class="related">
+    <p><strong>More guides</strong></p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../local-llm-agent-windows/">llama.cpp / LM Studio</a></li>
+      <li><a href="../ollama-browser-agent-windows/">Ollama browser agent</a></li>
+    </ul>
+  </div>
+
+</div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../windows-mcp-server/">MCP server</a></li>
+      <li><a href="../ollama-browser-agent-windows/">Ollama</a></li>
+      <li><a href="../local-llm-agent-windows/">Local models</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../codex-claude-code-windows-app/">Codex &amp; Claude Code</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Demo notes</a></p>
+  </div>
+</footer>
+</body>
+</html>

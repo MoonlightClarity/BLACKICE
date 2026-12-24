@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Let Claude control your Windows PC with BLACKICE over MCP</title>
+<meta name="description" content="Let Claude control your Windows PC: connect Claude to BLACKICE over remote MCP so it can use your files, commands and BLACKICE's own browser on Windows.">
+<link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/claude-control-windows-pc/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BLACKICE">
+<meta property="og:title" content="Let Claude control your Windows PC with BLACKICE over MCP">
+<meta property="og:description" content="Let Claude control your Windows PC: connect Claude to BLACKICE over remote MCP so it can use your files, commands and BLACKICE's own browser on Windows.">
+<meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/claude-control-windows-pc/">
+<meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Let Claude control your Windows PC with BLACKICE over MCP">
+<meta name="twitter:description" content="Connect Claude to BLACKICE over remote MCP so it can read and write your files, run commands and use BLACKICE's own browser on Windows.">
+<meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
+    <nav class="pages" aria-label="Main">
+      <a href="../gemini-control-windows-pc/">Gemini</a>
+      <a href="../chatgpt-control-windows-pc/">ChatGPT</a>
+      <a href="../claude-control-windows-pc/">Claude</a>
+      <a href="../windows-mcp-server/">MCP server</a>
+      <a href="../local-llm-agent-windows/">Local models</a>
+      <a href="../overnight-ai-agent/">Overnight Goals</a>
+      <a href="../openai-skydive-alternative/">Skydive</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap">
+
+  <div class="hero">
+    <p class="eyebrow">Claude &#183; Remote MCP &#183; Custom connector &#183; 64-bit Windows</p>
+    <h1>Let Claude control your Windows PC with BLACKICE over MCP</h1>
+    <p class="lead">To let Claude control your Windows PC, you add a custom connector in Claude that points at BLACKICE's remote MCP endpoint: Claude then calls BLACKICE's tools to read and write local files, run shell commands, and drive BLACKICE's built-in browser. The connection is prepared in <strong>Config &#8594; App connections &#8594; Claude</strong>, and because Claude reaches MCP servers from Anthropic's cloud, the endpoint has to be reachable from the public internet on HTTPS port 443.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
+      <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
+    </div>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/REMOTE-ACCESS.md">Remote access guide in the repo</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Latest release</a></p>
+  </div>
+
+  <h2>What "let Claude control my Windows PC" means here</h2>
+  <p>It means Claude reaches three things on the computer running BLACKICE: BLACKICE's own browser, your files, and your commands. Claude can open and read pages in the built-in Chromium browser, read, write and patch local files, and run shell commands with the access of the Windows account that runs BLACKICE. It does not see your screen, move your physical mouse, press keys on your keyboard, or drive apps that are already open on your desktop, and there is no voice control.</p>
+  <p>Everything Claude asks for executes on the Windows machine that runs BLACKICE, and the results are stored there. Claude is the client that reasons; BLACKICE is the host that executes. Adding a model to BLACKICE itself is a different menu: <strong>Config &#8594; Models</strong>.</p>
+
+  <h2>The port limitation, before you start</h2>
+  <p>This is the one thing that trips people up, so it is worth stating plainly. Anthropic's documentation says Claude connects to remote MCP servers from Anthropic's cloud. That means your MCP server must be reachable from the public internet on standard HTTPS port 443, and a URL with another port, for example <code>:8443</code>, will not connect.</p>
+  <p>BLACKICE publishes its shared HTTPS address on ports 443, 8443 or 10000, and it can retain a previously saved port. So for the Claude connection, use the address on port 443, or put a tunnel in front of the address so that port 443 leads to BLACKICE. The <a href="../windows-mcp-server/">Windows MCP server guide</a> covers the shared address, the private and public connection types, and the pairing options.</p>
+
+  <h2>Set up the Claude connection</h2>
+  <p>The computer and BLACKICE must be running, awake, and reachable for the whole setup and afterwards, because every tool call executes on that machine.</p>
+  <ol class="steps">
+    <li><strong>Open Config &#8594; App connections &#8594; Claude and select "Check status".</strong> The panel reports the connection state, and it starts on <strong>Checking connection&#8230;</strong>. Once the status is known it reads <strong>Unavailable</strong>, <strong>Approval needed</strong>, <strong>Not connected</strong>, or <strong>Access approved; verify tools in the app</strong>. The panel also shows the <strong>Shared MCP endpoint</strong> and how many <strong>Server tools available: N</strong> your running host exposes.</li>
+    <li><strong>Select "Open Claude connector setup in BLACKICE Browser".</strong> That opens <code>https://claude.ai/customize/connectors</code> in BLACKICE's own browser, where you add the connector. If you prefer your own browser, use that same address there and sign in as you normally would.</li>
+    <li><strong>Add the connector with the shared MCP endpoint.</strong> In Claude, create a custom connector and give it the <strong>Shared MCP endpoint</strong> address that BLACKICE displays, on port 443 so Anthropic's cloud can reach it. Claude walks you through its own authorization step.</li>
+    <li><strong>Come back to the Claude panel and match the pending request.</strong> Under <strong>Pending Claude request</strong> the panel shows a request code and a callback address. The panel asks you to check the callback and match this request code in Claude. Compare both with what Claude is showing, then select <strong>Connect Claude</strong>. If the code or callback does not match, select <strong>Decline Claude request</strong> and start again.</li>
+    <li><strong>Complete the redirect in Claude.</strong> After your choice, the browser returns to Claude on its own. Back in BLACKICE, select <strong>Check status</strong> again. <strong>Access approved; verify tools in the app</strong> means the grant is saved - it confirms authorization only, so run the test prompt before you call the connection finished.</li>
+    <li><strong>Test it in a Claude conversation.</strong> Select <strong>Copy test prompt</strong>, paste it into a Claude conversation with the connector attached, and compare the returned values with the table below.</li>
+  </ol>
+
+  <div class="note warn">
+    <span class="callout-title">Before you approve</span>
+    <p>Approving a pending request gives Claude all available BLACKICE MCP tools, including reading and writing your local files, browser control, and running commands, with the access of the Windows account running BLACKICE. The panel puts it plainly: connecting Claude grants access to all BLACKICE MCP tools, including plans, local files, browser control, and commands. Approve only the request whose code and callback you recognize.</p>
+  </div>
+
+  <h2>What the grant covers</h2>
+  <p>The Claude panel lists the permissions behind the grant. They map to the scopes BLACKICE offers an incoming MCP client:</p>
+  <table>
+    <thead><tr><th>Scope</th><th>What it lets Claude do</th></tr></thead>
+    <tbody>
+      <tr><td>read</td><td>Read plans and action receipts - saved plans, groups and results from this connection.</td></tr>
+      <tr><td>planning:write</td><td>Edit saved plans, with rename, group and revision checks.</td></tr>
+      <tr><td>files:read</td><td>Read and search local files with your Windows account's access.</td></tr>
+      <tr><td>files:write</td><td>Write, patch and undo local files, and import selected attachments, with your Windows account's access.</td></tr>
+      <tr><td>browser:read</td><td>Read pages and screenshots in BLACKICE's browser.</td></tr>
+      <tr><td>browser:write</td><td>Navigate, click, type and upload selected files in BLACKICE's browser.</td></tr>
+      <tr><td>commands:run</td><td>Run a shell command in the configured workspace, with cancellation and saved results.</td></tr>
+    </tbody>
+  </table>
+  <p>Relative file paths use the configured working folder. Absolute file and upload paths are allowed, still with your Windows account's access. The default working folder is a starting location, not a restriction on which paths the tools can reach.</p>
+
+  <h2>Check that it works</h2>
+  <p>The copied test prompt asks Claude to use the BLACKICE Direct Execution connected app to call <code>blackice_direct_status</code> with the nonce <code>CLAUDE_BLACKICE_CHECK</code>, and to return the actual nonce, <code>available</code> and <code>connectionId</code> from the tool result. The tool result should contain:</p>
+  <table>
+    <thead><tr><th>Field</th><th>Expected result</th></tr></thead>
+    <tbody>
+      <tr><td>nonce</td><td>The actual nonce, <code>CLAUDE_BLACKICE_CHECK</code>. It must match the one sent.</td></tr>
+      <tr><td>available</td><td><code>true</code></td></tr>
+      <tr><td>connectionId</td><td>Present. Keep it for diagnosis.</td></tr>
+    </tbody>
+  </table>
+  <p>Claude's own status label, <strong>Access approved; verify tools in the app</strong>, confirms the authorization and nothing more. A successful status response proves that a tool result reached your Claude conversation; a visible tool list does not.</p>
+
+  <figure class="shot">
+    <img src="../assets/blackice-demo.gif" alt="A live BLACKICE session where an assistant drives the agent through research collection, a simulation, a written brief and a generated briefing graphic">
+    <figcaption>A live BLACKICE session, driven end to end by an assistant connected over MCP. <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">Watch the full 57-minute session on YouTube</a>, or read the <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">demo notes</a>.</figcaption>
+  </figure>
+
+  <h2>Claude availability, in Anthropic's own words</h2>
+  <p>Anthropic's support article on custom connectors using remote MCP confirms the following: the feature is available on Claude, Cowork and Claude Desktop for Free, Pro, Max, Ultra, Team and Enterprise plans; Free users are limited to one custom connector; and you add a connector from the connectors page at <code>claude.ai/customize/connectors</code>. The same article is the source for the port-443 requirement described above. Anything outside that list is not confirmed here.</p>
+  <p><a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Anthropic support: get started with custom connectors using remote MCP</a></p>
+
+  <h2>Requirements and limits</h2>
+  <table>
+    <thead><tr><th>Item</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td>Windows 64-bit</td><td>BLACKICE runs on 64-bit Windows (x64). Windows ARM64 needs a different build or a self-managed local runtime.</td></tr>
+      <tr><td>Unsigned installer</td><td>The published installer is unsigned, so Windows SmartScreen or Edge may show a "not commonly downloaded" warning. Choose <em>More info &#8594; Run anyway</em>, or build from source.</td></tr>
+      <tr><td>PC must stay on</td><td>The computer and BLACKICE must be running, awake, and reachable for Claude's tool calls to execute. Execution and saved state stay on that computer.</td></tr>
+      <tr><td>Port 443</td><td>Claude reaches MCP servers from Anthropic's cloud, so the server must be reachable from the public internet on standard HTTPS port 443. BLACKICE publishes 443, 8443 or 10000, so use 443 or a tunnel in front of the address.</td></tr>
+      <tr><td>Account access</td><td>Commands and file changes run with the access of the Windows account that runs BLACKICE.</td></tr>
+      <tr><td>Approval scope</td><td>Approving Claude gives it all available BLACKICE MCP tools, including plans, local files, browser control, and commands, with that account's access.</td></tr>
+      <tr><td>Separate grant</td><td>Claude's connection is separate from ChatGPT's. The panel reports how many ChatGPT grants are active and unchanged, and Claude setup does not change them.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Troubleshooting</h2>
+  <table>
+    <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>Claude says the URL cannot be reached</td><td>Check the port first. A connector URL with <code>:8443</code> or <code>:10000</code> will not connect from Anthropic's cloud; publish on 443 or add a tunnel.</td></tr>
+      <tr><td>The panel says <strong>Unavailable</strong></td><td>The status could not be read. Check that BLACKICE and Tailscale are running, then select <strong>Check status</strong> again.</td></tr>
+      <tr><td>No pending Claude request appears</td><td>Start the connection flow in Claude's connectors page, then select <strong>Check status</strong>. The request shows up in the panel once Claude asks for access.</td></tr>
+      <tr><td>The request code does not match</td><td>Identify the request by its callback address and matching code, as the panel asks. Decline it with <strong>Decline Claude request</strong> and start the connection again.</td></tr>
+      <tr><td>Access approved but no tool result</td><td>The label confirms authorization only. Attach the connector to a Claude conversation and run <strong>Copy test prompt</strong> there.</td></tr>
+      <tr><td>Free plan and the connector is missing</td><td>Anthropic's article states Free users are limited to one custom connector. Check your connector list at claude.ai/customize/connectors.</td></tr>
+      <tr><td>An action timed out</td><td>Read the saved job and inspect the resulting page or file before repeating it. A timeout does not prove the action failed.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Disconnect Claude</h2>
+  <p>In <strong>Config &#8594; App connections &#8594; Claude</strong>, select <strong>Disconnect Claude only</strong>, then <strong>Confirm disconnect Claude</strong>. That revokes the Claude grant and leaves the ChatGPT grants untouched. The panel says so directly when it finishes: ChatGPT grants were not changed.</p>
+
+  <h2>Running Claude inside BLACKICE is a different thing</h2>
+  <p>To use a Claude model <em>inside</em> BLACKICE, open <strong>Config &#8594; Models</strong>: use <strong>Add API</strong> with the Anthropic Messages protocol, or connect a Claude Code account in <strong>Config &#8594; Models &#8594; Accounts</strong> by signing in with <code>claude auth login</code> in a separately installed Claude Code CLI. Connecting an outside app happens in <strong>Config &#8594; App connections</strong>; adding a model happens in <strong>Config &#8594; Models</strong>. The two menus are not interchangeable.</p>
+
+  <h2>Questions people ask</h2>
+  <details>
+    <summary>Does Claude take over my screen and mouse?</summary>
+    <p>No. Claude reaches BLACKICE's own browser, your files, and your commands over MCP. It does not see your screen, move your physical mouse, type on your keyboard, or control applications that are open on your desktop, and it has no voice control.</p>
+  </details>
+  <details>
+    <summary>Why does Claude need port 443 when Gemini does not?</summary>
+    <p>Anthropic's own documentation says Claude connects to remote MCP servers from Anthropic's cloud, so the server must be reachable from the public internet on standard HTTPS port 443, and another port such as <code>:8443</code> will not connect. BLACKICE publishes 443, 8443 or 10000, so for Claude you use the 443 address or a tunnel in front of it.</p>
+  </details>
+  <details>
+    <summary>Does connecting Claude disconnect ChatGPT?</summary>
+    <p>No. Every outside app keeps its own saved permission. The Claude panel reports how many ChatGPT grants are active and unchanged, and Claude setup does not change them. Disconnecting Claude leaves ChatGPT connected.</p>
+  </details>
+  <details>
+    <summary>Does the Claude panel list every permission?</summary>
+    <p>It lists the scopes behind the grant: reading plans and action receipts, editing plans, reading and writing local files, reading and controlling the BLACKICE browser, and running commands. Connecting Claude grants access to all available BLACKICE MCP tools, so review the grant before you approve it.</p>
+  </details>
+  <details>
+    <summary>Can Claude work while I am using the computer?</summary>
+    <p>Yes. The agent works in its own tabs of the built-in Chromium browser, so your desktop stays usable, and a site that needs you to sign in can be handed back and forth. See <a href="../background-browser-agent/">the background browser agent guide</a>.</p>
+  </details>
+
+  <div class="related">
+    <p><strong>More guides</strong></p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../windows-mcp-server/">Windows MCP server</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+  </div>
+
+</div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../windows-mcp-server/">MCP server</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Demo notes</a></p>
+  </div>
+</footer>
+</body>
+</html>

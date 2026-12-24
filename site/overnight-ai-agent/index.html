@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI agent that keeps working overnight with BLACKICE Goals</title>
+<meta name="description" content="Run an AI agent that keeps working overnight on 64-bit Windows with BLACKICE Goal Mode: completion criteria, a turn limit, a stop time, and resumable progress.">
+<link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/overnight-ai-agent/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BLACKICE">
+<meta property="og:title" content="AI agent that keeps working overnight with BLACKICE Goals">
+<meta property="og:description" content="Run an AI agent that keeps working overnight on 64-bit Windows with BLACKICE Goal Mode: completion criteria, a turn limit, a stop time, and resumable progress.">
+<meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/overnight-ai-agent/">
+<meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="AI agent that keeps working overnight with BLACKICE Goals">
+<meta name="twitter:description" content="BLACKICE Goal Mode keeps an AI agent working across turns overnight on 64-bit Windows, with criteria, a turn limit and a stop time.">
+<meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
+    <nav class="pages" aria-label="Main">
+      <a href="../gemini-control-windows-pc/">Gemini</a>
+      <a href="../chatgpt-control-windows-pc/">ChatGPT</a>
+      <a href="../claude-control-windows-pc/">Claude</a>
+      <a href="../windows-mcp-server/">MCP server</a>
+      <a href="../local-llm-agent-windows/">Local models</a>
+      <a href="../overnight-ai-agent/">Overnight Goals</a>
+      <a href="../openai-skydive-alternative/">Skydive</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap">
+
+  <div class="hero">
+    <p class="eyebrow">Goal Mode &#183; multi-turn &#183; 64-bit Windows</p>
+    <h1>Keep an AI agent working overnight with BLACKICE Goals</h1>
+    <p class="lead">To run an AI agent that keeps working overnight, open a chat in BLACKICE, turn on Goal Mode beside the message box, give it an objective with "Done when" criteria, optionally a turn limit and a stop time, and select "Start Goal". The agent keeps working in that same chat across turns until the work is done, you stop it, or a limit is reached.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
+      <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
+    </div>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/GOAL-MODE.md">Goal Mode guide in the repo</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Latest release</a></p>
+  </div>
+
+  <h2>What "keeps working overnight" means here</h2>
+  <p>Goal Mode keeps the same agent working toward a saved objective in the same chat. When a turn ends and work still remains, BLACKICE starts another turn using that chat's history, model, tools, and your latest directions. "Working" means using BLACKICE's own browser, your files, and your commands. It does not mean watching your screen, moving your physical mouse, pressing keys on your keyboard, or driving applications that are already open on your desktop, and there is no voice control.</p>
+
+  <div class="note warn">
+    <span class="callout-title">Before you start an overnight goal</span>
+    <p>BLACKICE must stay running and the computer must stay awake for work and timed waits to continue. A sleeping or powered-off computer stops the work: BLACKICE cannot execute work or cancel it while powered down, and an overdue deadline is only checked when it wakes up. Closing the chat view does not pause its goal. While a task or an enabled Goal is pending, BLACKICE asks Windows not to sleep while still allowing the display to turn off, and it notifies you when a Goal completes, blocks, is interrupted, or hits its stop time while the app is unfocused.</p>
+  </div>
+
+  <h2>Start a goal</h2>
+  <ol class="steps">
+    <li><strong>Open a chat and describe the outcome.</strong> Say what you want, any limits, and how to tell when the work is done. You can discuss or refine the task before enabling Goal Mode.</li>
+    <li><strong>Select "Goal: Off" beside the message box.</strong> That opens the goal editor. Goal Mode is off by default.</li>
+    <li><strong>Review "Objective".</strong> The suggested text comes from the conversation's original task, and later corrections stay available in the saved history.</li>
+    <li><strong>Optionally add "Done when" criteria, one requirement per line.</strong> These add to the objective. Leave them empty if you want the agent to judge the scope and explain its stopping decision.</li>
+    <li><strong>Choose when the agent may finish.</strong> Either when the objective and criteria are met, or only when you stop it or a configured limit is reached.</li>
+    <li><strong>Optionally set a "Turn limit" and "Stop at computer-local time".</strong> Both are optional and both can be changed later with "Edit goal".</li>
+    <li><strong>Select "Start Goal".</strong> The goal continues in this chat, and your later messages can change its direction while saved goals and deadlines stay intact.</li>
+  </ol>
+
+  <h2>Read the goal card</h2>
+  <p>The goal card shows the objective, the completion settings, the status, the turn count, the stop time when one is set, and the latest progress. Select "Edit goal" to change the objective, the completion criteria, or the limits. Editing a paused goal does not turn it on.</p>
+
+  <h2>Controls on the goal</h2>
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td>"Goal: On" or "Turn off"</td><td>Pauses automatic follow-up turns and asks the current turn to stop. BLACKICE shows "Pausing" until that turn finishes stopping. Saved progress and action results remain.</td></tr>
+      <tr><td>"Goal: Off" or "Turn on"</td><td>Resumes the saved goal with a fresh turn allowance. If no goal is saved it opens the goal editor, and an expired stop time must be changed or removed first.</td></tr>
+      <tr><td>"Stop"</td><td>Cancels the current run and pauses its goal. It does not immediately launch a replacement turn. "Stop all" also pauses enabled goals.</td></tr>
+      <tr><td>"Clear"</td><td>Removes the goal and prevents further automatic turns. It keeps the conversation and does not cancel a turn already running, so use "Stop" as well if that turn must stop.</td></tr>
+      <tr><td>"Edit goal"</td><td>Changes the objective, completion criteria, or limits without replacing the goal.</td></tr>
+    </tbody>
+  </table>
+  <p>Resuming continues from saved progress. It does not undo earlier actions, so the agent checks the saved results and current state before repeating an action whose outcome is unclear.</p>
+
+  <h2>Stop time wording</h2>
+  <p>Use "Stop at computer-local time" in the editor, or put a supported time phrase in the objective, such as "until 6 AM Eastern". Check the saved stop time on the goal card.</p>
+  <table>
+    <thead><tr><th>Time wording</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>"until 6 AM"</td><td>6 AM in the computer's local time zone.</td></tr>
+      <tr><td>"until 6 AM Eastern" or "ET"</td><td>Eastern time, including daylight saving changes.</td></tr>
+      <tr><td>"until 6 AM EST"</td><td>A fixed UTC-05:00 offset.</td></tr>
+      <tr><td>"until 6 AM EDT"</td><td>A fixed UTC-04:00 offset.</td></tr>
+    </tbody>
+  </table>
+  <p>BLACKICE saves the resolved date and time. Resuming the goal or restarting BLACKICE does not move that deadline, and changing only the objective or the turn limit does not extend it. Unknown time zones and ambiguous date or time expressions are rejected, and a past saved deadline is not silently moved to the next day. At the deadline BLACKICE saves the goal as paused, requests cancellation of its work and delegated workers, and blocks further work from starting. An action already sent to a website or another external system may still finish, so its result still needs checking.</p>
+
+  <h2>Turn limit</h2>
+  <p>The default is unlimited, and a turn is one agent run that can contain many tool calls and messages. When the allowance runs out, BLACKICE shows "Turn limit reached" and keeps the goal. It does not abort a turn that is already running. Turning the goal on again resets the allowance while keeping the objective, the progress, and the lifetime turn count, so resuming a goal with a limit of five allows another five turns.</p>
+
+  <h2>How a goal is marked complete</h2>
+  <p>A normal assistant reply does not complete the goal. In the default finish mode the agent uses <code>relay_goal</code> to report completion with a summary and supporting evidence. If you saved criteria, it has to address every criterion with evidence; if you left criteria empty, it has to explain why its chosen scope sufficiently covers the whole objective. BLACKICE marks the goal "Completed" only after the accepted report's run finishes successfully.</p>
+  <p>In ongoing mode the agent cannot mark the goal complete. A finished batch stays progress toward the goal, and reaching a limit does not claim the whole objective was achieved.</p>
+  <p>When progress is not advancing, the goal card shows why:</p>
+  <table>
+    <thead><tr><th>State</th><th>What happens next</th></tr></thead>
+    <tbody>
+      <tr><td>Waiting</td><td>BLACKICE waits for a known active run or a saved retry time, then continues without spending model turns just to poll.</td></tr>
+      <tr><td>Needs attention</td><td>Three consecutive execution failures with the same recorded error can pause progress. Review the error, make the needed change, and turn the goal on again.</td></tr>
+      <tr><td>A sign-in or other human step is needed</td><td>Complete the stated step, then resume. The agent rechecks the current state and continues from the first unfinished step.</td></tr>
+      <tr><td>Interrupted after a restart</td><td>BLACKICE ended without quitting normally during a turn. Review the saved results, then resume.</td></tr>
+    </tbody>
+  </table>
+  <p>Quitting or restarting BLACKICE during a Goal turn records that turn, and the next start continues that Goal. Goals that were paused, stopped, blocked, or already Interrupted do not start on their own.</p>
+
+  <h2>Chat commands</h2>
+  <table>
+    <thead><tr><th>Command</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td><code>/goal &lt;objective&gt;</code></td><td>Replace any previous goal and start a new turn allowance.</td></tr>
+      <tr><td><code>/goal</code>, <code>/goal status</code>, <code>/goal show</code></td><td>Show the saved goal and its status.</td></tr>
+      <tr><td><code>/goal pause</code></td><td>Pause the current run and automatic continuation.</td></tr>
+      <tr><td><code>/goal resume</code></td><td>Resume with a fresh allowance. "/goal continue" and "/goal unpause" are aliases.</td></tr>
+      <tr><td><code>/goal clear</code></td><td>Remove the saved goal.</td></tr>
+    </tbody>
+  </table>
+
+  <figure class="shot">
+    <img src="../assets/blackice-runtime.png" alt="The BLACKICE Editable Runtime tab, showing the categories and items that hold the agent's instructions, skills, and internal tool descriptions">
+    <figcaption>The Runtime tab, where you can inspect and adjust the instructions the agent works from. <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/GOAL-MODE.md">Read the Goal Mode guide</a>.</figcaption>
+  </figure>
+
+  <h2>Requirements and limits</h2>
+  <table>
+    <thead><tr><th>Item</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td>Windows 64-bit</td><td>BLACKICE runs on 64-bit Windows (x64). Windows ARM64 needs a different build or a self-managed local runtime.</td></tr>
+      <tr><td>Unsigned installer</td><td>The published installer is unsigned, so Windows SmartScreen or Edge may show a "not commonly downloaded" warning. Choose <em>More info &#8594; Run anyway</em>, or build from source.</td></tr>
+      <tr><td>PC must stay on</td><td>The computer and BLACKICE must be running, awake, and reachable for overnight Goal work to continue. A sleeping or powered-off computer stops the work.</td></tr>
+      <tr><td>A model route</td><td>A Goal needs a working model route in <strong>Config &#8594; Models</strong>: a Codex account, a Claude Code account, an API connection, a local model, or a remote GPU.</td></tr>
+      <tr><td>Account access</td><td>Files and commands run with the access of the Windows account that runs BLACKICE. The default working folder is a starting point, not a restriction.</td></tr>
+      <tr><td>Cost</td><td>Continued work can use additional model tokens or incur provider charges. Goal Mode adds no action approvals of its own.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Troubleshooting</h2>
+  <table>
+    <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>"Turn limit reached"</td><td>The allowance is used up. The goal is kept. Select "Goal: Off" or "Turn on" to resume with a fresh allowance, or raise the limit with "Edit goal".</td></tr>
+      <tr><td>The goal will not resume</td><td>An expired stop time must be changed or removed first. Select "Edit goal" and clear or move the "Stop at computer-local time", then turn the goal on again.</td></tr>
+      <tr><td>The status is "Needs attention"</td><td>Three consecutive execution failures with the same recorded error paused the work. Review that error, fix the cause, and turn the goal on again.</td></tr>
+      <tr><td>The status is "Interrupted"</td><td>BLACKICE ended without quitting normally during a turn. Review the saved results, then resume from the first unfinished step.</td></tr>
+      <tr><td>Nothing happened overnight</td><td>Check whether the computer slept or shut down. BLACKICE cannot execute work or cancel it while powered down, and it only checks overdue deadlines when it wakes.</td></tr>
+      <tr><td>The goal finished a batch but the objective is not met</td><td>That is the ongoing finish mode. The agent cannot mark it complete there; switch the completion setting, or stop it and keep the progress for a new chat.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Questions people ask</h2>
+  <details>
+    <summary>Does the goal keep going after I close the chat window?</summary>
+    <p>Yes. Closing the chat view does not pause the goal, and eligible agent-owned browser pages stay available between turns and while paused. What stops it is stopping the goal yourself, reaching the stop time, or running out of turns.</p>
+  </details>
+  <details>
+    <summary>Can it really run all night without me?</summary>
+    <p>It keeps going as long as the computer stays awake and BLACKICE stays running. BLACKICE asks Windows not to sleep while a task or an enabled Goal is pending, while still allowing the display to turn off, but it cannot execute work while the machine is asleep or powered off, and it notifies you when the Goal completes, blocks, is interrupted, or reaches its stop time.</p>
+  </details>
+  <details>
+    <summary>Does the agent control my screen while it works overnight?</summary>
+    <p>No. A Goal uses BLACKICE's own browser, your files, and your commands, with the access of the Windows account running BLACKICE. It does not see your screen, move your physical mouse, type on your keyboard, or control apps that are open on your desktop, and there is no voice control.</p>
+  </details>
+  <details>
+    <summary>How does BLACKICE decide the work is done?</summary>
+    <p>A normal chat reply does not finish a goal. The agent reports completion with evidence for every saved criterion, and BLACKICE marks the goal "Completed" only after that accepted report finishes successfully. The completion claims and their evidence are saved in the goal details, where you can review them against the tool results.</p>
+  </details>
+  <details>
+    <summary>What happens if I need to sign in to a site during the night?</summary>
+    <p>The agent pauses on an interaction that needs a person, and the goal shows that a human step is needed. Complete the sign-in, then resume: the agent rechecks the current state and continues from the first unfinished step. See the <a href="../background-browser-agent/">background browser agent guide</a> for how a tab is handed over and back.</p>
+  </details>
+
+  <div class="related">
+    <p><strong>More guides</strong></p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../codex-claude-code-windows-app/">Codex &amp; Claude Code app</a></li>
+      <li><a href="../local-llm-agent-windows/">Local models</a></li>
+      <li><a href="../windows-mcp-server/">Windows MCP server</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+  </div>
+
+</div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../windows-mcp-server/">MCP server</a></li>
+      <li><a href="../local-llm-agent-windows/">Local models</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../codex-claude-code-windows-app/">Codex &amp; Claude Code</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/GOAL-MODE.md">Goal Mode guide</a></p>
+  </div>
+</footer>
+</body>
+</html>

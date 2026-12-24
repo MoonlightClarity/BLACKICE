@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Background browser agent for Windows that works while you use it</title>
+<meta name="description" content="BLACKICE is an AI browser agent that works while I use my PC: it drives its own tabs in a built-in Chromium browser, keeps your desktop free, and hands a tab back for sign-in.">
+<link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/background-browser-agent/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BLACKICE">
+<meta property="og:title" content="Background browser agent for Windows that works while you use it">
+<meta property="og:description" content="BLACKICE is an AI browser agent that works while I use my PC: it drives its own tabs in a built-in Chromium browser, keeps your desktop free, and hands a tab back for sign-in.">
+<meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/background-browser-agent/">
+<meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Background browser agent for Windows that works while you use it">
+<meta name="twitter:description" content="An open-source browser agent for Windows that runs in its own Chromium tabs while you keep using your desktop.">
+<meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
+    <nav class="pages" aria-label="Main">
+      <a href="../gemini-control-windows-pc/">Gemini</a>
+      <a href="../chatgpt-control-windows-pc/">ChatGPT</a>
+      <a href="../claude-control-windows-pc/">Claude</a>
+      <a href="../windows-mcp-server/">MCP server</a>
+      <a href="../local-llm-agent-windows/">Local models</a>
+      <a href="../overnight-ai-agent/">Overnight Goals</a>
+      <a href="../openai-skydive-alternative/">Skydive</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap">
+
+  <div class="hero">
+    <p class="eyebrow">Built-in browser &#183; Open source &#183; 64-bit Windows</p>
+    <h1>An AI browser agent that works while you use your PC</h1>
+    <p class="lead">BLACKICE gives you an AI browser agent that keeps working in its own tabs of a built-in Chromium browser while you go on using your desktop. The browser tab is a separate session from your normal desktop browser, and the agent does not see your screen or move your physical mouse. When a site needs you to sign in, you take the tab over, do the human step, and hand it back with the login and form contents intact.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
+      <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
+    </div>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Latest release</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE#readme">README</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/LICENSE">License</a></p>
+  </div>
+
+  <h2>What "works while I use my PC" means here</h2>
+  <p>The agent drives pages in BLACKICE's own browser, reads and writes your local files, and runs commands in the background. You keep working in your own windows and applications; the browser work happens in the BLACKICE window, in tabs you can watch or take over at any moment.</p>
+  <p>Two things the agent never does here: it does not read the contents of your screen, and it does not move or click your physical mouse. It works through its own browser session, your files and your shell.</p>
+
+  <h2>Install BLACKICE on Windows</h2>
+  <ol class="steps">
+    <li>Download the 64-bit Windows installer from <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">GitHub Releases</a> and run it.</li>
+    <li>Launch BLACKICE. The desktop app opens on the Chat tab.</li>
+  </ol>
+  <div class="note warn">
+    <span class="callout-title">The installer is unsigned</span>
+    <p>Because BLACKICE is a newly published open-source release with low download volume, Edge or Windows SmartScreen may show a "not commonly downloaded" reputation warning. That is a reputation warning, not a malware flag. Choose <em>More info &#8594; Run anyway</em>, or build from source with <code>npm install &amp;&amp; npm run desktop</code>.</p>
+  </div>
+
+  <h2>Give the agent a model to think with</h2>
+  <ol class="steps">
+    <li>Open <strong>Config &#8594; Models</strong> and configure a model route: a Codex account, a Claude Code account, an API connection, a local LLM runtime, or a Google Colab remote GPU. See <a href="../codex-claude-code-windows-app/">Codex and Claude Code in the desktop app</a> and <a href="../local-llm-agent-windows/">llama.cpp and LM Studio</a>.</li>
+    <li>Choose a <strong>Local working folder</strong> in <strong>Config &#8594; General</strong>. It is the default folder for new chats, not a restriction.</li>
+    <li>Open the <strong>Chat</strong> tab, select a model in the picker, and describe what the agent should do in the browser.</li>
+  </ol>
+  <div class="note">
+    <span class="callout-title">Two different menus</span>
+    <p>Adding a model to BLACKICE is done in <strong>Config &#8594; Models</strong>. Connecting an outside app such as ChatGPT, Claude or Gemini is done in <strong>Config &#8594; App connections</strong>. The two menus are not interchangeable.</p>
+  </div>
+
+  <h2>Browse in one tab while the agent works in another</h2>
+  <p>Open the <strong>Browser</strong> tab and type a URL or a search query in the address bar. The agent's browser tools share this same browser session, so you can browse in one tab while the agent operates in another. If you minimized the BLACKICE window, restore it before taking a tab back.</p>
+  <table>
+    <thead><tr><th>Browser action</th><th>Shortcut or menu</th></tr></thead>
+    <tbody>
+      <tr><td>Save bookmark</td><td>Star button or <kbd>Ctrl+D</kbd> (<strong>Tools &#8594; Bookmarks</strong>)</td></tr>
+      <tr><td>Find on page</td><td><kbd>Ctrl+F</kbd> or <strong>Tools</strong></td></tr>
+      <tr><td>New, reopen or switch tabs</td><td><kbd>Ctrl+T</kbd>, <kbd>Ctrl+Shift+T</kbd> to reopen the last closed tab, <kbd>Ctrl+1</kbd> to <kbd>Ctrl+9</kbd> to jump to a tab</td></tr>
+      <tr><td>Reload, or focus the address bar</td><td><kbd>F5</kbd> or <kbd>Ctrl+R</kbd>, <kbd>Alt+D</kbd></td></tr>
+      <tr><td>Chat about the open page</td><td><strong>Tools &#8594; Ask about this page</strong> (opens a chat with the page filled in; nothing is sent until you send it)</td></tr>
+      <tr><td>Zoom</td><td><kbd>Ctrl+Plus</kbd> / <kbd>Ctrl+Minus</kbd> / <kbd>Ctrl+0</kbd> or <strong>Tools</strong></td></tr>
+      <tr><td>View downloads</td><td>Downloads button or <kbd>Ctrl+J</kbd></td></tr>
+      <tr><td>Install a Chrome extension</td><td><strong>Tools &#8594; Add-ons</strong> (paste a Chrome Web Store URL or extension ID)</td></tr>
+    </tbody>
+  </table>
+  <p>Reload open tabs after installing an add-on. Installed extensions, enabled states and toolbar visibility persist across restarts. Extension compatibility depends on Electron and the extension runtime, and some Chrome extension APIs may not be supported.</p>
+
+  <h2>Take a tab back for the human step</h2>
+  <p>Some sites need you: a login, a payment confirmation, a captcha. Take the tab over, complete the step yourself, and hand the tab back to the agent with the sign-in state and any unsaved inputs intact. The agent pauses on an interaction that needs a person, and a direct tool job can come back with the status <code>awaiting_input</code>.</p>
+  <p>When the agent is done with a tab, review the result back in Chat before you accept it.</p>
+
+  <h2>Long actions return a job, not an answer</h2>
+  <p>A long browser action returns a saved job ID. Read the job result to find out what actually finished. If a response is lost, inspect the existing job and the resulting page or file before repeating the action - the action may already have completed. Repeating it can duplicate the work.</p>
+
+  <figure class="shot">
+    <img src="../assets/blackice-demo.gif" alt="BLACKICE running a live research session in its own browser tabs, ending with a generated briefing graphic">
+    <figcaption>A live BLACKICE session, driven from a blank workspace through research and a written brief. <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">Watch the full 57-minute session on YouTube</a>.</figcaption>
+  </figure>
+
+  <h2>Use the browser from another device</h2>
+  <p>Once remote access is enabled, run this on the Windows host to issue a one-time browser code:</p>
+  <p><code>&amp; "$env:LOCALAPPDATA\Programs\BLACKICE\BLACKICE.exe" --access-code</code></p>
+  <p>Open the displayed address on the other device and enter the code. Browser pairing gives access to the BLACKICE interface, while controls that require the Windows desktop stay local. You can revoke browser sessions separately from assistant connections. For a remote browser session the PC and BLACKICE must be running, awake and reachable.</p>
+
+  <h2>Requirements and limits</h2>
+  <table>
+    <thead><tr><th>Item</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td>Windows 64-bit</td><td>The installer targets 64-bit Windows (x64).</td></tr>
+      <tr><td>Unsigned installer</td><td>SmartScreen or Edge may show a "not commonly downloaded" warning; choose <em>More info &#8594; Run anyway</em> or build from source.</td></tr>
+      <tr><td>A model route</td><td>The agent needs a model configured in <strong>Config &#8594; Models</strong>: an account, an API connection, a local runtime, or a remote GPU.</td></tr>
+      <tr><td>Its own browser session</td><td>The agent works in the built-in Chromium browser. It is a separate session from your everyday browser, so a site you are signed into elsewhere may need a fresh sign-in here.</td></tr>
+      <tr><td>Account access</td><td>Pages, files and commands run with the access of the Windows account that runs BLACKICE.</td></tr>
+      <tr><td>Remote use</td><td>The PC and BLACKICE must be running, awake and reachable. Issuing a pairing code does not publish an address by itself.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Troubleshooting</h2>
+  <table>
+    <thead><tr><th>Symptom</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>The agent stops and waits on a login</td><td>Take the tab over, sign in, and hand the tab back with the login state intact. A direct job that returned <code>awaiting_input</code> is waiting on you.</td></tr>
+      <tr><td>A browser action timed out</td><td>Read the saved job and inspect the page or file it targeted before repeating the action. It may already have completed.</td></tr>
+      <tr><td>New tools or arguments are missing</td><td>Refresh the existing connection's tool catalog in the external app rather than creating another connection.</td></tr>
+      <tr><td>The remote address cannot be reached</td><td>Confirm the host is awake, BLACKICE is running, and Tailscale shows the intended route.</td></tr>
+      <tr><td>An extension does not work</td><td>Reload open tabs after installing it. Some Chrome extension APIs are not supported by the Electron runtime.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Questions people ask</h2>
+  <details>
+    <summary>Can the agent see my screen or move my mouse while I work?</summary>
+    <p>No. The agent works in its own tabs of the built-in Chromium browser, plus your files and your commands. It does not read your screen, move your physical mouse, press keys, or drive applications that are already open on your desktop.</p>
+  </details>
+  <details>
+    <summary>Can I use my PC normally while the agent works?</summary>
+    <p>Yes. That is the point of the built-in browser. The agent operates its own tabs, and you keep your own windows. You can also open the <strong>Browser</strong> tab yourself and browse in parallel, or take over a tab the agent opened.</p>
+  </details>
+  <details>
+    <summary>Do I have to sign in to sites myself?</summary>
+    <p>Usually the agent handles pages that need no account. When a site needs you - a login, a confirmation, a captcha - the agent pauses and hands you the tab. Complete the step, then hand the tab back with the sign-in state and unsaved form contents intact.</p>
+  </details>
+  <details>
+    <summary>Can I run the browser agent with a local model?</summary>
+    <p>Yes. The browser half and the model half are separate. Point BLACKICE at a local runtime in <strong>Config &#8594; Models &#8594; Local models</strong> and the same built-in browser is driven by that model. See <a href="../ollama-browser-agent-windows/">running a browser agent with Ollama</a>.</p>
+  </details>
+  <details>
+    <summary>Can ChatGPT or Claude use this browser too?</summary>
+    <p>Yes. BLACKICE publishes an MCP endpoint, and a connected assistant can drive the same built-in browser, your files and your commands. See <a href="../windows-mcp-server/">how the Windows MCP server works</a> and the <a href="../chatgpt-control-windows-pc/">ChatGPT</a>, <a href="../claude-control-windows-pc/">Claude</a> and <a href="../gemini-control-windows-pc/">Gemini</a> guides.</p>
+  </details>
+
+  <div class="related">
+    <p><strong>More guides</strong></p>
+    <ul>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../windows-mcp-server/">Windows MCP server</a></li>
+      <li><a href="../ollama-browser-agent-windows/">Ollama browser agent</a></li>
+      <li><a href="../local-llm-agent-windows/">Local models</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+    </ul>
+  </div>
+
+</div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../windows-mcp-server/">MCP server</a></li>
+      <li><a href="../ollama-browser-agent-windows/">Ollama</a></li>
+      <li><a href="../local-llm-agent-windows/">Local models</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../codex-claude-code-windows-app/">Codex &amp; Claude Code</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Demo notes</a></p>
+  </div>
+</footer>
+</body>
+</html>

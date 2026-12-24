@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run a browser agent with Ollama on Windows - BLACKICE</title>
+<meta name="description" content="Run a browser agent with Ollama on Windows: load an Ollama model in BLACKICE so a local agent drives its own browser tabs, files and commands on your PC.">
+<link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/ollama-browser-agent-windows/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BLACKICE">
+<meta property="og:title" content="Run a browser agent with Ollama on Windows - BLACKICE">
+<meta property="og:description" content="Run a browser agent with Ollama on Windows: load an Ollama model in BLACKICE so a local agent drives its own browser tabs, files and commands on your PC.">
+<meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/ollama-browser-agent-windows/">
+<meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Run a browser agent with Ollama on Windows - BLACKICE">
+<meta name="twitter:description" content="Load a model from Ollama at 127.0.0.1:11434 into BLACKICE and let it browse in its own browser tabs while you keep using your PC.">
+<meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
+    <nav class="pages" aria-label="Main">
+      <a href="../gemini-control-windows-pc/">Gemini</a>
+      <a href="../chatgpt-control-windows-pc/">ChatGPT</a>
+      <a href="../claude-control-windows-pc/">Claude</a>
+      <a href="../windows-mcp-server/">MCP server</a>
+      <a href="../local-llm-agent-windows/">Local models</a>
+      <a href="../overnight-ai-agent/">Overnight Goals</a>
+      <a href="../openai-skydive-alternative/">Skydive</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap">
+
+  <div class="hero">
+    <p class="eyebrow">Ollama &#183; local model &#183; background browser</p>
+    <h1>Run a browser agent with Ollama on Windows</h1>
+    <p class="lead">To run a browser agent with Ollama on Windows, install and start Ollama, then load one of its models in BLACKICE under <strong>Config &#8594; Models &#8594; Local models</strong> with the Ollama runtime. The agent then drives BLACKICE's own browser in its own tabs while you keep using your PC, with the model running locally on your machine.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
+      <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
+    </div>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/local-models.md">Local models guide in the repo</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Latest release</a></p>
+  </div>
+
+  <h2>What the browser half actually does</h2>
+  <p>The agent works in BLACKICE's built-in Chromium browser, in its own tabs. It opens pages, reads what is there and fills in forms on your behalf, and it keeps working while you use your desktop, because the browser is separate from your normal browsing session. When a site needs you to sign in or check something, you take over the tab and hand it back with the login and form contents intact. The agent does not see your screen, does not move your physical mouse, does not type on your keyboard, and does not drive applications that are already open on your desktop, and there is no voice control.</p>
+  <p>The agent's other tools reach your local files and your shell commands, with the access of the Windows account that runs BLACKICE.</p>
+
+  <h2>Set up Ollama first</h2>
+  <p>Install Ollama and start it before you load anything in BLACKICE. BLACKICE's local loading controls talk to these loopback addresses:</p>
+  <table>
+    <thead><tr><th>Runtime</th><th>Local server address</th></tr></thead>
+    <tbody>
+      <tr><td>Ollama</td><td><code>http://127.0.0.1:11434</code></td></tr>
+      <tr><td>LM Studio</td><td><code>http://127.0.0.1:1234</code></td></tr>
+      <tr><td>llama.cpp</td><td><code>http://127.0.0.1:8080</code></td></tr>
+    </tbody>
+  </table>
+  <p>Pull a model into Ollama first, so there is something in the list to load. BLACKICE reads the model list from the runtime rather than downloading weights for you, except when you use the import step described below.</p>
+
+  <h2>Load the model in BLACKICE</h2>
+  <ol class="steps">
+    <li><strong>Open Config &#8594; Models &#8594; Local models.</strong></li>
+    <li><strong>Expand More options and choose the Runtime "Ollama".</strong> The Runtime selector switches which local server BLACKICE talks to.</li>
+    <li><strong>Select "Refresh list".</strong> This reads the model list from the selected runtime.</li>
+    <li><strong>Choose a model and select "Load".</strong> This loads the selected model into the runtime and registers it in BLACKICE.</li>
+    <li><strong>Choose the model in the Chat model picker.</strong> Loading adds the model to the picker; it does not replace the app-wide default and does not change the model saved in an existing conversation.</li>
+    <li><strong>Give the agent a task in Chat.</strong> The browser agent opens its own tab and works there while you carry on with your desktop.</li>
+  </ol>
+  <p>Ollama and LM Studio accept an optional <strong>Context length</strong> for the next load. llama.cpp takes its context settings when its server starts instead, so the field behaves differently between runtimes.</p>
+
+  <h2>Import weights you already have</h2>
+  <p>If you already have weights on disk, you can register them with Ollama from inside BLACKICE:</p>
+  <ol class="steps">
+    <li><strong>Select "Ollama" under Runtime.</strong></li>
+    <li><strong>Expand More options &#8594; "Import local weights into Ollama".</strong></li>
+    <li><strong>Give an absolute path</strong> to a <code>.gguf</code> file, or to a directory that contains <code>config.json</code> and <code>.safetensors</code> weights. Then set a <strong>Local Ollama model name</strong>.</li>
+    <li><strong>Select "Import &amp; load",</strong> then choose the registered model in Chat.</li>
+  </ol>
+  <p>BLACKICE creates a temporary Modelfile containing <code>FROM "&lt;absolute path&gt;"</code> and runs <code>ollama create &lt;name&gt; -f &lt;Modelfile&gt;</code>. It does not request quantization, so for an FP16 workflow you should supply FP16 weights. Supported architectures and import behaviour depend on the installed Ollama version.</p>
+
+  <h2>Load, unload, remove, refresh</h2>
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Load</strong></td><td>Loads the selected model into the runtime and registers it in BLACKICE.</td></tr>
+      <tr><td><strong>Unload</strong>, under More options</td><td>Releases the model's runtime memory. It keeps the weight files and conversations.</td></tr>
+      <tr><td><strong>Remove</strong>, beside a local model in the Chat picker</td><td>Removes the saved picker entry, even if its file is missing. It keeps the weight files and chat history. Load it again to restore the entry.</td></tr>
+      <tr><td><strong>Refresh list</strong></td><td>Reads the model list from the selected runtime.</td></tr>
+    </tbody>
+  </table>
+  <p>The local loading controls have no authentication-token field. If your Ollama server is token-protected or runs on a different address, configure it through <strong>Config &#8594; Models &#8594; Add API</strong> instead and manage loading in that runtime.</p>
+
+  <div class="note">
+    <span class="callout-title">An honest limit</span>
+    <p>A model appearing in the list does not establish its tool calling, its vision support, or its quality for your task. That is the repository's own wording in the local models guide, and it is worth keeping in mind before you hand a browser agent a long list of steps.</p>
+  </div>
+
+  <figure class="shot">
+    <img src="../assets/blackice-demo.gif" alt="A live BLACKICE session showing the agent researching on the web, building a simulation, writing a brief and producing a briefing graphic">
+    <figcaption>A live BLACKICE session, agent working in its own browser tabs. <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">Watch the full 57-minute session on YouTube</a>.</figcaption>
+  </figure>
+
+  <h2>When the agent needs you</h2>
+  <p>The agent pauses on an interaction that needs a person. A site that wants a sign-in is the usual case: you take over the tab in the BLACKICE browser, sign in, and hand the tab back. A direct tool job can come back with the status <code>awaiting_input</code>, which means the result needs attention rather than failed.</p>
+  <p>Long actions return a saved job ID. Read that job to find out what finished, and if a response is lost, inspect the existing job and the resulting page or file before repeating the action.</p>
+
+  <h2>Requirements and limits</h2>
+  <table>
+    <thead><tr><th>Item</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td>Windows 64-bit</td><td>BLACKICE runs on 64-bit Windows (x64). Windows ARM64 needs a different build.</td></tr>
+      <tr><td>Unsigned installer</td><td>The published installer is unsigned, so Windows SmartScreen or Edge may show a "not commonly downloaded" warning. Choose <em>More info &#8594; Run anyway</em>, or build from source.</td></tr>
+      <tr><td>Ollama must be running</td><td>Install and start Ollama first. BLACKICE reaches it at <code>http://127.0.0.1:11434</code> on the loopback interface.</td></tr>
+      <tr><td>PC must stay on</td><td>The computer and BLACKICE must be running, awake, and reachable for remote connections and for overnight work. A local model does not change that.</td></tr>
+      <tr><td>Weights are separate</td><td>Model weights are downloaded separately from the installer. Ollama holds the weights; BLACKICE registers and loads them.</td></tr>
+      <tr><td>Tool calling is not guaranteed</td><td>Seeing a model in the list says nothing about whether it can call tools, accept images, or handle your task well.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Troubleshooting</h2>
+  <table>
+    <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>The model list is empty</td><td>Confirm Ollama is running, then select <strong>Refresh list</strong>. Pull a model into Ollama first if you have not done that.</td></tr>
+      <tr><td>Load fails immediately</td><td>Check that Ollama's address is <code>http://127.0.0.1:11434</code> and that the server is up. The local loading controls have no token field, so a token-protected server needs <strong>Config &#8594; Models &#8594; Add API</strong>.</td></tr>
+      <tr><td>The model is loaded but Chat does not offer it</td><td>Open the Chat model picker and look under the local models group. If you removed the entry earlier, use <strong>Load</strong> to restore it.</td></tr>
+      <tr><td>Chat still uses the old model</td><td>Loading does not replace the app-wide default or the model saved in an existing conversation. Choose the model in the picker, or set the default separately in <strong>Config &#8594; General</strong>.</td></tr>
+      <tr><td>Memory is tight after a load</td><td>Use <strong>Unload</strong> under More options. It releases runtime memory and keeps the weight files and conversations.</td></tr>
+      <tr><td>Import into Ollama fails</td><td>Check the absolute path, that a <code>.gguf</code> file or a folder with <code>config.json</code> and <code>.safetensors</code> is really there, and that the Local Ollama model name is set. Supported architectures depend on your Ollama version.</td></tr>
+      <tr><td>The agent stops at a sign-in page</td><td>Take over the tab, sign in, and hand it back. A job that needs you comes back with the status <code>awaiting_input</code>.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Questions people ask</h2>
+  <details>
+    <summary>Does the Ollama model run in the cloud?</summary>
+    <p>No. Ollama serves the model from your own machine at <code>http://127.0.0.1:11434</code>, so the prompt, the pages the agent reads and the files it touches stay on the PC. Nothing about that setup requires an account with a model provider.</p>
+  </details>
+  <details>
+    <summary>Can the agent browse while I am using the computer?</summary>
+    <p>Yes. The agent works in its own tabs of the built-in Chromium browser, so your own desktop stays usable. See <a href="../background-browser-agent/">the background browser agent guide</a> for tab hand-off and browser pairing.</p>
+  </details>
+  <details>
+    <summary>Do I need a separate llama.cpp install?</summary>
+    <p>Not for this path. The Windows x64 installer already bundles llama.cpp, so <strong>Load GGUF file&#8230;</strong> works without a separate runtime, server address or API key. That path and its tuning options are described in the <a href="../local-llm-agent-windows/">llama.cpp and LM Studio guide</a>.</p>
+  </details>
+  <details>
+    <summary>Will any Ollama model work as a browser agent?</summary>
+    <p>Not necessarily, and the repo says so plainly: a model appearing in the list does not establish its tool calling, vision support or quality for your task. Load it, try a real task, and judge from that.</p>
+  </details>
+  <details>
+    <summary>Is adding a model the same as connecting an outside app?</summary>
+    <p>No. Adding a model to BLACKICE happens in <strong>Config &#8594; Models</strong>. Connecting an outside assistant such as Gemini, ChatGPT or Claude happens in <strong>Config &#8594; App connections</strong>. The two menus are not interchangeable.</p>
+  </details>
+
+  <div class="related">
+    <p><strong>More guides</strong></p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../local-llm-agent-windows/">llama.cpp / LM Studio</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../windows-mcp-server/">Windows MCP server</a></li>
+      <li><a href="../codex-claude-code-windows-app/">Codex &amp; Claude Code</a></li>
+    </ul>
+  </div>
+
+</div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../windows-mcp-server/">MCP server</a></li>
+      <li><a href="../ollama-browser-agent-windows/">Ollama</a></li>
+      <li><a href="../local-llm-agent-windows/">Local models</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../codex-claude-code-windows-app/">Codex &amp; Claude Code</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Demo notes</a></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,75 @@
+name: Deploy search site to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'site/**'
+      - '.github/workflows/deploy-site.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy site
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload the site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './site'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Submit sitemap URLs to IndexNow
+        continue-on-error: true
+        env:
+          INDEXNOW_HOST: moonlightclarity.github.io
+          INDEXNOW_KEY_LOCATION: https://moonlightclarity.github.io/BLACKICE/indexnow.txt
+        run: |
+          set -u
+          if [ ! -f site/indexnow.txt ]; then
+            echo "IndexNow key file site/indexnow.txt is missing; skipping submission."
+            exit 0
+          fi
+          export INDEXNOW_KEY="$(tr -d '\r\n[:space:]' < site/indexnow.txt)"
+          node -e "
+            const fs = require('fs');
+            const xml = fs.readFileSync('site/sitemap.xml', 'utf8');
+            const urlList = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
+            if (!urlList.length) { console.error('No sitemap URLs found.'); process.exit(1); }
+            const payload = {
+              host: process.env.INDEXNOW_HOST,
+              key: process.env.INDEXNOW_KEY,
+              keyLocation: process.env.INDEXNOW_KEY_LOCATION,
+              urlList
+            };
+            fs.writeFileSync('/tmp/indexnow.json', JSON.stringify(payload));
+            console.log('Submitting ' + urlList.length + ' URLs to IndexNow.');
+          " || { echo "Could not build the IndexNow payload; skipping submission."; exit 0; }
+          curl --silent --show-error --max-time 60 \
+            -X POST 'https://api.indexnow.org/indexnow' \
+            -H 'Content-Type: application/json' \
+            -d @/tmp/indexnow.json \
+            -w '\nIndexNow HTTP status: %{http_code}\n' || echo "IndexNow request failed."
+          exit 0

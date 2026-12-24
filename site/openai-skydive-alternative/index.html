@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open-source OpenAI Skydive alternative for Windows - BLACKICE</title>
+<meta name="description" content="An open-source alternative to OpenAI Skydive for Windows: BLACKICE gives Gemini, ChatGPT, or Claude your browser, files, and shell over MCP, and runs local models on your own PC.">
+<link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/openai-skydive-alternative/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BLACKICE">
+<meta property="og:title" content="Open-source OpenAI Skydive alternative for Windows - BLACKICE">
+<meta property="og:description" content="An open-source alternative to OpenAI Skydive for Windows: BLACKICE gives Gemini, ChatGPT, or Claude your browser, files, and shell over MCP, and runs local models on your own PC.">
+<meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/openai-skydive-alternative/">
+<meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Open-source OpenAI Skydive alternative for Windows - BLACKICE">
+<meta name="twitter:description" content="What OpenAI Skydive does, what it does better, and where the open-source BLACKICE agent for Windows differs.">
+<meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
+    <nav class="pages" aria-label="Main">
+      <a href="../gemini-control-windows-pc/">Gemini</a>
+      <a href="../chatgpt-control-windows-pc/">ChatGPT</a>
+      <a href="../claude-control-windows-pc/">Claude</a>
+      <a href="../windows-mcp-server/">MCP server</a>
+      <a href="../local-llm-agent-windows/">Local models</a>
+      <a href="../overnight-ai-agent/">Overnight Goals</a>
+      <a href="../openai-skydive-alternative/">Skydive</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap">
+
+  <div class="hero">
+    <p class="eyebrow">Comparison &#183; Open source &#183; 64-bit Windows</p>
+    <h1>An open-source alternative to OpenAI Skydive for Windows</h1>
+    <p class="lead">BLACKICE is an open-source alternative to OpenAI Skydive for Windows: it gives Gemini, ChatGPT, or Claude controlled access to your PC's browser, files, and shell over MCP, and it runs its own agent with Codex, Claude Code, API models, or local models on your machine. OpenAI's Skydive is a different kind of product, so the two are not interchangeable - here is exactly what each one does.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
+      <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
+    </div>
+    <p><a href="https://openai.com/index/meet-skydive/">OpenAI: Meet Skydive</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a></p>
+  </div>
+
+  <h2>What OpenAI Skydive is, in OpenAI's own words</h2>
+  <p>According to <a href="https://openai.com/index/meet-skydive/">OpenAI's announcement</a>, Skydive is "a new interface for your computer that turns words into actions". You tell it what you want by speaking or typing, and it acts on the desktop in real time.</p>
+  <ul>
+    <li>OpenAI describes Skydive as seeing what is on your screen and clicking, typing, and navigating through your apps on your desktop.</li>
+    <li>OpenAI reports speeds "over 10x faster" than ChatGPT's existing computer use capabilities, and says that on the OSWorld 2.1 desktop benchmark Skydive took around 2 minutes per task compared to 11 minutes before, at similar accuracy to the same model in ChatGPT computer use.</li>
+    <li>It streams a live video feed of the whole desktop to the model, instead of taking a screenshot, acting, and taking another screenshot.</li>
+    <li>You can switch between text and voice during a session, and Skydive can answer with text, drawings, and annotations drawn over your screen.</li>
+    <li>OpenAI states that the images, video, and audio from the Skydive app are never stored or retained during use, and that a transcript of what was prompted or said, a text-based summary of what was on screen, and a record of actions may be retained if safety checks flag a concern.</li>
+    <li>OpenAI's own limitations section says Skydive still has to wait for apps and websites to respond, and that some apps limit how fast users can operate them.</li>
+    <li>OpenAI rolled Skydive out to Pro users outside the European Economic Area, the United Kingdom and Switzerland, and to Business Premium users globally, in the ChatGPT desktop app on macOS, with an update on December 18, 2026 that it is also available in the ChatGPT desktop app for Windows.</li>
+  </ul>
+
+  <h2>What Skydive does better</h2>
+  <p>Skydive works at the screen level. It operates the applications you already have open, in the arrangement you already have them, with live visual context about what is on the display. It accepts voice as well as typed input, and OpenAI reports it completing desktop tasks much faster than its earlier computer use implementation. If your goal is "work the apps in front of me", that is the capability Skydive has and BLACKICE does not try to duplicate.</p>
+
+  <h2>Where BLACKICE differs</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Open source and inspectable</h3>
+      <p>BLACKICE is Apache-2.0 licensed and its source is on GitHub. Its instructions, skills, tool descriptions, and saved action records are all readable and editable inside the app.</p>
+    </div>
+    <div class="card">
+      <h3>Works with more than one assistant</h3>
+      <p>Gemini, ChatGPT, and Claude all connect to the same BLACKICE MCP endpoint, each with its own saved permission. You are not tied to one vendor's desktop app.</p>
+    </div>
+    <div class="card">
+      <h3>Can run entirely on your machine</h3>
+      <p>The bundled llama.cpp runtime, Ollama, and LM Studio let the agent run with a local model, so the work does not have to leave the PC or reach a cloud model provider.</p>
+    </div>
+    <div class="card">
+      <h3>Keeps working across turns</h3>
+      <p>A Goal with completion criteria, a turn limit, and a stop time keeps the agent working in the same chat, including overnight while the computer stays awake.</p>
+    </div>
+  </div>
+
+  <div class="note warn">
+    <span class="callout-title">What BLACKICE does not do</span>
+    <p>BLACKICE does not see your screen, does not move your physical mouse, does not type on your keyboard, does not control applications that are open on your desktop, and has no voice control. It works on its own built-in browser, your files, and your commands. Use it when you want a real agent with inspectable tools and local-model options; use Skydive when you want screen-level control of the apps in front of you.</p>
+  </div>
+
+  <figure class="shot">
+    <img src="../assets/blackice-runtime.png" alt="The BLACKICE Runtime screen showing editable system instructions, planning and routing, internal tool descriptions, and skills">
+    <figcaption>BLACKICE keeps its instructions, tool descriptions, skills, and action records readable and editable. <a href="https://github.com/MoonlightClarity/BLACKICE">See the source on GitHub</a>.</figcaption>
+  </figure>
+
+  <h2>How to use BLACKICE instead</h2>
+  <h3>Route 1: let Gemini, ChatGPT, or Claude drive it over MCP</h3>
+  <ol class="steps">
+    <li>Install BLACKICE from the <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">releases page</a> and open it. The published installer is unsigned, so Windows SmartScreen or Edge may show a "not commonly downloaded" warning; choose <em>More info &#8594; Run anyway</em>, or build from source.</li>
+    <li>Sign in to Tailscale, then open <strong>Config &#8594; App connections &#8594; ChatGPT &#8594; Prepare this computer</strong> to publish the shared HTTPS address that incoming assistants connect to. BLACKICE supports HTTPS ports 443, 8443, and 10000.</li>
+    <li>Open <strong>Config &#8594; App connections</strong> and pick the guide for Gemini, ChatGPT, or Claude. Gemini and Claude each open their own connector setup page in the BLACKICE browser.</li>
+    <li>In the outside app, add the displayed MCP address as a custom connector. For Claude the server must be reachable from the public internet on port 443, because Anthropic's cloud connects to it rather than your machine.</li>
+    <li>Compare the request code and callback address that the outside app shows with the pending request in BLACKICE, then approve the matching one.</li>
+  </ol>
+  <div class="note">
+    <span class="callout-title">Before you approve</span>
+    <p>Approving a pending request gives that app all available BLACKICE MCP tools, including reading and writing your local files, browser control, and running commands, with the access of the Windows account running BLACKICE. Approve only the request whose code and callback you recognize.</p>
+  </div>
+  <p>Full steps: <a href="../gemini-control-windows-pc/">let Gemini control your PC</a>, <a href="../chatgpt-control-windows-pc/">let ChatGPT control your Windows PC</a>, <a href="../claude-control-windows-pc/">let Claude control your Windows PC</a>.</p>
+
+  <h3>Route 2: run BLACKICE's own agent</h3>
+  <p>Add a model in <strong>Config &#8594; Models</strong>: a signed-in Codex account, a signed-in Claude Code account, an API connection under <strong>Add API</strong>, a local model under <strong>Local models</strong>, or a Google Colab remote GPU. Then open <strong>Chat</strong>, pick a model, and run the task. The agent works in its own tabs of a built-in Chromium browser, so you can keep using your PC while it works. See <a href="../codex-claude-code-windows-app/">the desktop app guide</a> and <a href="../local-llm-agent-windows/">the local model guide</a>.</p>
+
+  <h3>Route 3: let it run overnight</h3>
+  <p>Give a chat a Goal with completion criteria, a turn limit, and a stop time, and BLACKICE keeps working across turns. The computer and BLACKICE must be running and awake for that to continue; a sleeping or powered-off computer stops the work. See <a href="../overnight-ai-agent/">the overnight Goals guide</a>.</p>
+
+  <h2>Requirements and limits</h2>
+  <table>
+    <thead><tr><th>Item</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td>Windows 64-bit</td><td>BLACKICE runs on 64-bit Windows (x64). Windows ARM64 needs a different build or a self-managed local runtime.</td></tr>
+      <tr><td>Unsigned installer</td><td>The published installer is unsigned, so Windows SmartScreen or Edge may show a "not commonly downloaded" warning. Choose <em>More info &#8594; Run anyway</em>, or build from source.</td></tr>
+      <tr><td>PC must stay on</td><td>The computer and BLACKICE must be running, awake, and reachable for remote connections and for overnight Goal work.</td></tr>
+      <tr><td>Account access</td><td>Commands and file changes run with the access of the Windows account that runs BLACKICE. The default working folder is a starting point, not a restriction.</td></tr>
+      <tr><td>Approval scope</td><td>Approving an outside app gives it all available BLACKICE MCP tools, including files, browser control, and commands, with that account's access.</td></tr>
+      <tr><td>Local model quality</td><td>A model appearing in the list does not establish its tool calling, vision support, or quality for your task. That is the project's own guidance in the local models guide.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Troubleshooting</h2>
+  <table>
+    <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>The outside app cannot reach the address</td><td>Confirm the host is awake, BLACKICE is running, and Tailscale shows the intended route. Reuse a healthy connection instead of creating another one.</td></tr>
+      <tr><td>Claude will not connect</td><td>Anthropic's cloud connects to the MCP server, so it must be reachable from the public internet on standard HTTPS port 443. Use port 443 or a tunnel.</td></tr>
+      <tr><td>Approval succeeded but no tool ran</td><td>Run the setup panel's test prompt, which calls <code>blackice_direct_status</code> with a nonce, and check that the tool result returns the same nonce with <code>available: true</code>.</td></tr>
+      <tr><td>New tools or arguments are missing</td><td>Refresh the tool list in the existing connection inside the outside app. Refreshing the conversation page is a different action.</td></tr>
+      <tr><td>A command or browser action timed out</td><td>Read the saved job and inspect its destination before repeating it. The action may already have completed.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Questions people ask</h2>
+  <details>
+    <summary>Is BLACKICE a replacement for OpenAI Skydive?</summary>
+    <p>No, and it does not claim to be. Skydive operates the applications on your screen with live visual context and voice input. BLACKICE operates its own browser, your files, and your commands, and it is open source with local-model options. Pick the one that matches what you need.</p>
+  </details>
+  <details>
+    <summary>Can BLACKICE control the apps I already have open?</summary>
+    <p>No. It has no screen awareness and no mouse or keyboard control. It drives its own built-in Chromium browser, and it can read and write files and run commands on the machine.</p>
+  </details>
+  <details>
+    <summary>Can I use BLACKICE with local models instead of a cloud assistant?</summary>
+    <p>Yes. The Windows x64 installer bundles llama.cpp, and BLACKICE also connects to Ollama and LM Studio. Load a model in <strong>Config &#8594; Models &#8594; Local models</strong> and it appears in the Chat model picker.</p>
+  </details>
+  <details>
+    <summary>Does BLACKICE send my screen to a model?</summary>
+    <p>It has no screen access to send. It works with pages in its own browser, files, and command output. If you point a local model at it, the model runs on your machine.</p>
+  </details>
+  <details>
+    <summary>Is the source code available?</summary>
+    <p>Yes. BLACKICE is Apache-2.0 licensed on <a href="https://github.com/MoonlightClarity/BLACKICE">GitHub</a>, including its agent instructions, runtime, and MCP server.</p>
+  </details>
+
+  <div class="related">
+    <p><strong>More guides</strong></p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../windows-mcp-server/">Windows MCP server</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../codex-claude-code-windows-app/">Codex &amp; Claude Code app</a></li>
+    </ul>
+  </div>
+
+</div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../windows-mcp-server/">MCP server</a></li>
+      <li><a href="../ollama-browser-agent-windows/">Ollama</a></li>
+      <li><a href="../local-llm-agent-windows/">Local models</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../codex-claude-code-windows-app/">Codex &amp; Claude Code</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://openai.com/index/meet-skydive/">OpenAI: Meet Skydive</a></p>
+  </div>
+</footer>
+</body>
+</html>
