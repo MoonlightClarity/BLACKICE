@@ -2963,6 +2963,135 @@
         "revision": "targeted-outreach-20261221"
       },
       "bodyFile": "targeted-outreach.md"
+    },
+    {
+      "id": "library-first-principles-diagnosis",
+      "title": "First-Principles Diagnosis",
+      "description": "Diagnose problems, audit systems or workflows, and hand off findings from first principles by separating deliberate tradeoffs from real defects and fixing broken signals first.",
+      "tags": [
+        "methods",
+        "diagnosis",
+        "audit",
+        "root-cause",
+        "handoff",
+        "signals",
+        "tradeoffs"
+      ],
+      "aliases": [
+        "first principles diagnosis",
+        "audit system workflow",
+        "diagnose recurring failures",
+        "broken feedback signals",
+        "skeptical handoff"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "blackice-improvements-20261224"
+      },
+      "bodyFile": "first-principles-diagnosis.md"
+    },
+    {
+      "id": "library-independent-verification-and-closure",
+      "title": "Independent Verification and Closure",
+      "description": "Verify non-trivial work independently from the recipient's perspective, audit reference oracles before trusting comparisons, inspect final artifacts, and close cleanly with honest boundaries.",
+      "tags": [
+        "methods",
+        "verification",
+        "closure",
+        "testing",
+        "portability",
+        "oracle",
+        "handoff"
+      ],
+      "aliases": [
+        "independent verification",
+        "verify from consumer side",
+        "audit reference oracle",
+        "inspect final artifact",
+        "clean closure boundaries"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "blackice-improvements-20261224"
+      },
+      "bodyFile": "independent-verification-and-closure.md"
+    },
+    {
+      "id": "library-decide-under-incomplete-proof",
+      "title": "Decide Under Incomplete Proof",
+      "description": "Decide whether to include, infer, or omit an important detail when evidence is strong but not explicitly confirmed, weighing reversibility and consequence asymmetry.",
+      "tags": [
+        "methods",
+        "judgment",
+        "inference",
+        "evidence",
+        "omission",
+        "reversibility",
+        "decisions"
+      ],
+      "aliases": [
+        "decide under incomplete proof",
+        "include infer omit",
+        "strong evidence not confirmed",
+        "avoid silent omission",
+        "report real reason"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "blackice-improvements-20261224"
+      },
+      "bodyFile": "decide-under-incomplete-proof.md"
+    },
+    {
+      "id": "library-first-principles-skill-design",
+      "title": "First-Principles Skill Design",
+      "description": "Design, distill, or revise reusable skills from past conversations, failures, or workflows using first principles and problem structure rather than one-off domain fixes.",
+      "tags": [
+        "methods",
+        "skills",
+        "design",
+        "abstraction",
+        "post-mortem",
+        "generalization"
+      ],
+      "aliases": [
+        "first principles skill design",
+        "design reusable skill",
+        "distill skill from failure",
+        "generalize narrow skill",
+        "revise reusable skill"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "blackice-improvements-20261224"
+      },
+      "bodyFile": "first-principles-skill-design.md"
+    },
+    {
+      "id": "library-windows-node-no-focus-steal",
+      "title": "Windows Node No-Focus-Steal",
+      "description": "Spawn Node.js and child CLI processes on Windows without flashing console windows or stealing desktop focus when launching background scripts, test suites, or subprocesses.",
+      "tags": [
+        "windows",
+        "nodejs",
+        "subprocess",
+        "testing",
+        "powershell",
+        "focus",
+        "console"
+      ],
+      "aliases": [
+        "windows node focus steal",
+        "spawn node without focus",
+        "hidden console test suite",
+        "create no window powershell",
+        "windows child process focus"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "blackice-improvements-20261224"
+      },
+      "bodyFile": "windows-node-no-focus-steal.md"
     }
   ]
 }
