@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prompt Gateway, Wire Trace Inspection &amp; Adversarial Audit - BLACKICE</title>
+<meta name="description" content="Inspect outbound AI API payloads, capture uncapped reasoning traces with fidelity tags, spot client-wire system injections, and run Adversarial Audit (Off / Crude / RAE) in BLACKICE on Windows.">
+<link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/prompt-gateway/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="BLACKICE">
+<meta property="og:title" content="Prompt Gateway, Wire Trace Inspection &amp; Adversarial Audit - BLACKICE">
+<meta property="og:description" content="Local loopback HTTP proxy in BLACKICE for per-route client-wire overrides, fidelity-labeled thinking traces, mid-turn injection banners, JSONL transcripts, and Adversarial Audit.">
+<meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/prompt-gateway/">
+<meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Prompt Gateway &amp; Wire Trace Inspection - BLACKICE">
+<meta name="twitter:description" content="See what crosses the wire between BLACKICE and your AI provider, capture uncapped reasoning traces, and toggle Adversarial Audit per chat.">
+<meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
+    <nav class="pages" aria-label="Main">
+      <a href="../gemini-control-windows-pc/">Gemini</a>
+      <a href="../chatgpt-control-windows-pc/">ChatGPT</a>
+      <a href="../claude-control-windows-pc/">Claude</a>
+      <a href="../windows-mcp-server/">MCP server</a>
+      <a href="../local-llm-agent-windows/">Local models</a>
+      <a href="../overnight-ai-agent/">Overnight Goals</a>
+      <a href="../openai-skydive-alternative/">Skydive</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap">
+
+  <div class="hero">
+    <p class="eyebrow">Inspection &amp; Audit &#183; Local Loopback Proxy &#183; 64-bit Windows</p>
+    <h1>Prompt Gateway, wire trace inspection, and Adversarial Audit</h1>
+    <p class="lead">Prompt Gateway is BLACKICE's local loopback HTTP proxy on <code>127.0.0.1</code>. It sits between BLACKICE and a hosted or local model endpoint so you can override client-wire parameters, inspect exactly what crossed the wire, and capture uncapped reasoning traces—while staying explicit about what no local proxy can see behind a hosted provider's backend.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
+      <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/PROMPT-GATEWAY.md">Full Prompt Gateway doc</a>
+    </div>
+  </div>
+
+  <h2>What Prompt Gateway does</h2>
+  <p>Open <strong>Config &#8594; Prompt Gateway</strong> to configure per-route client-wire overrides across both subscription CLI routes and API connections (<code>temperature</code>, <code>topP</code>, <code>maxOutputTokens</code>, <code>includeThoughts</code>, <code>capturePayload</code>, and opt-in <code>saveWireTranscript</code>). These overrides stay independent from Chat's <code>Reasoning</code> selector.</p>
+  <ul>
+    <li><strong>Live Gateway wire controls in Chat:</strong> Adjust wire parameters directly in the Chat composer without leaving the conversation.</li>
+    <li><strong>Uncapped thinking traces with fidelity tagging:</strong> Live streaming and saved chat history preserve reasoning traces verbatim alongside captured-vs-billed thinking token counts, labeling each trace accurately as <strong>Thinking Summary &amp; Wire Trace</strong> on hosted closed-weight APIs vs. <strong>Raw Chain of Thought &amp; Wire Trace</strong> on open-weight and local models.</li>
+    <li><strong>Client-wire system &amp; classifier visibility:</strong> Strips client-emitted mid-turn <code>role:system</code> / <code>role:developer</code> blocks and tagged reminders (<code>&lt;SYSTEM_MESSAGE&gt;</code>, <code>&lt;system-reminder&gt;</code>) on the outbound wire, flags explicit response-side safety or refusal fields (<code>blockReason</code>, <code>finishReason: SAFETY</code>, <code>content_filter</code>), and displays an amber inspection banner in Chat.</li>
+    <li><strong>Opt-in JSONL wire transcripts (OFF by default):</strong> Writes complete outbound JSON and raw inbound SSE streams (auth and API-key headers redacted) to <code>data/wire-transcripts/</code>, cleanable under <strong>Config &#8594; Storage &amp; Data</strong>.</li>
+  </ul>
+
+  <h2>Hard architectural limits</h2>
+  <p>Because Prompt Gateway runs locally on <code>127.0.0.1</code>, it controls everything up to your outbound HTTPS socket and has zero visibility behind a hosted provider's serving layer:</p>
+  <table>
+    <thead><tr><th>Capability</th><th>What Prompt Gateway actually does</th><th>What no local gateway can do</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>System prompts &amp; classifiers</strong></td>
+        <td>Replaces client-emitted system instructions, strips client-injected mid-turn system/reminder blocks on the outbound wire, and surfaces explicit response-side refusal fields.</td>
+        <td>Detect, intercept, or strip <strong>server-side</strong> policy blocks or silent out-of-band classifiers applied after your request reaches Google, Anthropic, or OpenAI backends, or prevent training-baked refusals.</td>
+      </tr>
+      <tr>
+        <td><strong>Thinking / CoT</strong></td>
+        <td>Requests thoughts across Google/Antigravity and Anthropic routes, taps reasoning streams across all 4 wire protocols, and returns genuine raw CoT on open-weight/local models (DeepSeek, MiniMax, Gemma, Qwen, <code>gpt-oss</code>, <code>llama.cpp</code>).</td>
+        <td>Extract raw CoT from hosted closed-weight APIs. Gemini, Claude 4+, and OpenAI proprietary models send synthesized summaries on the wire, and encrypted state blobs cannot be decrypted client-side.</td>
+      </tr>
+      <tr>
+        <td><strong>Context persistence</strong></td>
+        <td>Optionally saves 100% of the client-side wire exchange (outbound JSON + raw inbound SSE) as JSONL on disk.</td>
+        <td>Persist server-side hidden prompts or KV-cache state on hosted APIs. Full KV-cache persistence requires a local or self-hosted open-weight runtime such as bundled <code>llama.cpp</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Adversarial Audit (Off / Crude / RAE)</h2>
+  <p>Separate from Prompt Gateway, Chat includes an opt-in 3-state <strong>Adversarial audit</strong> selector (<strong>Off / Crude / RAE</strong>) toggled per chat for hard programming, reasoning, or cognitive-distortion checks:</p>
+  <ul>
+    <li><strong>Off:</strong> The audit does not run.</li>
+    <li><strong>Crude:</strong> Splits every answer into a visible <code>[Internal]</code> section (reasoning traces and expectation-independent checks) and a separate <code>[Public]</code> reply, while honoring explicit bare-output format limits.</li>
+    <li><strong>RAE:</strong> Adds RAE's <code>Invented-rule check</code>, requiring verbatim quotation of literal instruction or source substrings before claiming a rule applies.</li>
+  </ul>
+  <p><strong>Note on Claude models and RAE:</strong> RAE is not recommended for later Claude models, as its structured audit prompts can potentially get flagged for reasoning extraction. If you want to use RAE, switching to Opus 5 or Sonnet 5 is recommended. See the <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/ADVERSARIAL-AUDIT.md">Adversarial Audit guide</a> for full details.</p>
+
+  <div class="related">
+    <p><strong>Related guides</strong></p>
+    <ul>
+      <li><a href="../codex-claude-code-windows-app/">Codex &amp; Claude Code app</a></li>
+      <li><a href="../local-llm-agent-windows/">Local models (llama.cpp / LM Studio)</a></li>
+      <li><a href="../colab-remote-gpu/">Google Colab Remote GPU</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+    </ul>
+  </div>
+
+</div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <p>This site describes BLACKICE 3.0.14.</p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../windows-mcp-server/">MCP server</a></li>
+      <li><a href="../ollama-browser-agent-windows/">Ollama</a></li>
+      <li><a href="../local-llm-agent-windows/">Local models</a></li>
+      <li><a href="../colab-remote-gpu/">Colab GPU</a></li>
+      <li><a href="../prompt-gateway/">Prompt Gateway</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../codex-claude-code-windows-app/">Codex &amp; Claude Code</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Demo notes</a></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -165,11 +165,12 @@ BLACKICE publishes one shared HTTPS MCP endpoint (ending in `/mcp/chatgpt` regar
 
 ### What a connected client can call
 
-- **Local files:** read, search, write, and patch files with your Windows account's access.
+- **Local files & Office/PDF documents:** read, search, write, and patch local files—with native reading for **DOCX, XLSX, PPTX, and PDF** (sheet/row/column paging and page-numbered PDF search)—using your Windows account's access.
 - **Shell commands:** run commands on the Windows host.
-- **Built-in Chromium browser:** open, read, click, fill, upload, and hand off tabs.
-- **Saved plans and results:** inspect or edit saved plans and read prior run outputs.
-- **Explicit chat and Goal tools:** start a BLACKICE model turn or autonomous Goal on demand.
+- **Built-in Chromium browser & existing Chrome:** open, read, click, fill, upload, record WebM video, hand off tabs, connect to an existing Chrome session, or import an installed Chromium profile.
+- **Encrypted password vault:** generate strong passwords, store credentials encrypted locally, associate SSO origins, and fill or submit login forms **without exposing password text to the model**.
+- **Analysis & Draw workspaces:** create and edit calibrated ICD-203 intelligence assessments (`blackice_analysis`) and generate, preview, or revise SVG artwork (`blackice_visual`).
+- **Saved plans, results, and Goals:** inspect or edit saved plans, read prior run outputs, or start a BLACKICE model turn or autonomous Goal on demand.
 
 Ordinary direct tool calls do not start a BLACKICE model (`modelStarted: false`, `providerTurns: false`). Long-running commands and browser actions return a saved job ID; check the job (`queued`, `running`, `cancelling`, or `awaiting_input`) and inspect its target before retrying after a timeout.
 
@@ -211,7 +212,13 @@ The **Browser** tab is a built-in Chromium browser inside BLACKICE. The agent dr
 2. When a site requires a login, CAPTCHA, or payment confirmation, the agent pauses (`awaiting_input`). Take over the tab, complete the step yourself, and hand it back with your login state and unsaved form inputs intact. *(Restore the BLACKICE window first if it was minimized.)*
 3. You do not need to paste passwords into chat. For sites you revisit often, you can store credentials in **Config → Passwords** (see the [password and authentication guide](docs/credential-authentication.md)).
 
-The built-in browser has its own session, separate from your everyday Chrome or Edge profile, so sites you are signed into elsewhere need a sign-in here unless you import a profile.
+The built-in browser has its own session, separate from your everyday Chrome or Edge profile. When you want existing logins or extensions, you can **connect your existing Chrome session** or **import an installed Chromium profile** (copying extensions and site storage into a separate BLACKICE profile without modifying the original). For frequently used sites, BLACKICE's local encrypted credential vault (**Config → Passwords**) can generate strong passwords and fill or submit login forms without exposing password text to the model.
+
+### Reliability, vision, and recording
+
+- **Accessibility Tree & Set-of-Marks:** Reads Chromium's Accessibility Tree across Shadow DOM and React apps, and overlays numbered Set-of-Marks badges on screenshots for reliable visual targeting.
+- **Real-time Browser Vision (`action: "vision"`):** Live frame subscriptions with template matching, scroll-compensated motion and color blob tracking, occupancy masks, and a sandboxed frame-rate controller with multi-key hold/tap input for canvas and interactive web apps.
+- **Tab video recording:** Capture up to 5 minutes of WebM video on an agent tab with an input event timeline and frame-by-frame review for debugging complex flows.
 
 ### Chrome extensions
 
@@ -253,9 +260,9 @@ More: [Remote access guide](REMOTE-ACCESS.md) · [Background browser agent](http
 | --- | --- | --- |
 | **Codex account** | **Config → Models → Accounts** | Separately installed, signed-in OpenAI Codex CLI. Some native Codex models include a **Long Context** option that persists per chat. |
 | **Claude Code account** | **Config → Models → Accounts** | Separately installed Claude Code CLI signed in with `claude auth login`. BLACKICE disables Claude Code's built-in tools so actions run through BLACKICE's tools (text chats only). |
-| **Cloud API connection** | **Config → Models → Add API** | Supports **OpenAI Responses**, **Anthropic Messages**, and **OpenAI-compatible Chat Completions** formats, with presets for **OpenAI**, **Anthropic**, **OpenRouter**, **Kilo**, **Google Gemini API**, and **Mistral API**. |
+| **Cloud API connection** | **Config → Models → Add API** | Supports **OpenAI Responses**, **Anthropic Messages**, and **OpenAI-compatible Chat Completions** formats, with presets for **OpenAI**, **Anthropic**, **OpenRouter**, **Kilo Gateway**, **Kilo free models**, **Pollinations**, **Google Gemini**, **Mistral**, **Groq**, **Cerebras**, **NVIDIA NIM**, **Hugging Face**, and **DeepInfra**. |
 | **Local LLM runtime** | **Config → Models → Local models** | Model weights and a local runtime. Windows x64 bundles a **llama.cpp** runtime; expand **More options** to use **llama.cpp**, **Ollama**, or **LM Studio**. |
-| **Google Colab Remote GPU** | **Config → Models → Local models → Remote GPU** | Run models on a Google Colab GPU (included with paid Google AI plans). See [Remote GPU](REMOTE-GPU.md). |
+| **Google Colab Remote GPU** | **Config → Models → Local models → Remote GPU** | Run open-weight GGUF models on a Google Colab GPU (included with paid Google AI plans). See [Remote GPU](REMOTE-GPU.md) or the [Colab Remote GPU guide](https://moonlightclarity.github.io/BLACKICE/colab-remote-gpu/). |
 
 Reasoning options depend on the selected model. If a saved provider is hidden, expand **Hidden providers** in the picker. Changing the default model in **Config → General** applies to new chats only. Seeing a model in a catalog does not guarantee account access, vision support, tool calling, or advertised context length.
 
@@ -322,7 +329,7 @@ A normal reply does not finish a Goal. In default mode, the agent must submit a 
 
 While a task or enabled Goal is pending, BLACKICE asks Windows not to sleep (while letting the display turn off) and sends desktop notifications when a Goal completes, blocks, is interrupted, or hits its stop time while unfocused. Because that request is not a guarantee, set Windows sleep to **Never** for unattended overnight runs—on Windows 11, **Settings → System → Power & battery → Screen and sleep** → **When plugged in, put my device to sleep: Never** (menu names vary by Windows version; laptops on battery may still sleep on low power).
 
-Continued turns use additional tokens or provider charges, and Goal Mode adds no per-action approvals of its own.
+Continued turns use additional tokens or provider charges, and Goal Mode adds no per-action approvals of its own. Long chats automatically compact older history at **512k tokens** by default (or 80% of the model's usable window), and Goals support opt-in resilience policies—including automatic failover to a **fallback model** on repeated provider failures and an idle-turn limit.
 
 More: [Goal Mode guide](docs/GOAL-MODE.md) · [Overnight AI agent](https://moonlightclarity.github.io/BLACKICE/overnight-ai-agent/)
 
@@ -357,10 +364,10 @@ Use BLACKICE when you want an open-source, inspectable agent with local-model op
   <em>Editable Runtime — inspect and customize system instructions, planning & routing, internal tool descriptions, and skills</em>
 </p>
 
-- **Analysis:** Organize observations, structured analytical methods, page-cited sources, and untested gaps across Map, Outline, and Model views, with proactive Chat wiring (`Analysis: ON`) and a reusable personal methods library.
+- **Analysis:** Calibrated intelligence workbench (ICD-203 / Structured Analytic Techniques) across Map, Outline, Model, and **Matrix** views (every piece of evidence scored against every hypothesis), with Admiralty source ratings, reversal triggers, automated epistemic integrity checks, proactive Chat wiring (`Analysis: ON`), and a reusable personal methods library.
 - **Draw:** Generate and revise SVG artwork, diagrams, charts, and mockups up to 8 MB with guided prompt templates, reference images (upload, drop, or paste), revision history, direct SVG editing, and inline rendering in Chat.
-- **Runtime:** Customize reusable **Skills**, **Instructions** (with configurable roles), and existing **Internal tool** descriptions/inputs under **Runtime → Add**, and review historical instruction audits; edit agent behavior and user profile under **Config → Behavior & profile** ([instructions and audit history](docs/instruction-audit.md)).
-- **Prompt Gateway:** A local loopback HTTP proxy (`127.0.0.1`) for per-route client-wire parameter overrides, fidelity-labeled wire thinking traces, client-wire inspection, and optional JSONL transcripts ([Prompt Gateway & Wire Trace Inspection](docs/PROMPT-GATEWAY.md)).
+- **Runtime:** Customize reusable **Skills** (with `always`, `hook`, `auto`, `on_demand`, and dedicated **Skill archive** modes), **Instructions** (with configurable roles), and existing **Internal tool** descriptions/inputs under **Runtime → Add**, and review historical instruction audits; edit agent behavior and user profile under **Config → Behavior & profile** ([instructions and audit history](docs/instruction-audit.md)).
+- **Prompt Gateway:** A local loopback HTTP proxy (`127.0.0.1`) for per-route client-wire parameter overrides, uncapped fidelity-labeled wire thinking traces (Thinking Summary vs. Raw CoT), mid-turn client-wire system/classifier injection banners, and optional JSONL transcripts ([Prompt Gateway & Wire Trace Inspection](docs/PROMPT-GATEWAY.md) · [Site guide](https://moonlightclarity.github.io/BLACKICE/prompt-gateway/)).
 - **Adversarial Audit:** An opt-in per-chat selector (**Off / Crude / RAE**) that separates visible `[Internal]` reasoning checks (including verbatim rule verification in RAE) from `[Public]` replies ([Adversarial Audit](docs/ADVERSARIAL-AUDIT.md)).
 
 <details>

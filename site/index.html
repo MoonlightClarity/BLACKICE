@@ -26,7 +26,7 @@
   "applicationCategory": "UtilitiesApplication",
   "applicationSubCategory": "AI agent",
   "operatingSystem": "Windows 11, Windows 10 (64-bit x64)",
-  "softwareVersion": "3.0.13",
+  "softwareVersion": "3.0.14",
   "url": "https://github.com/MoonlightClarity/BLACKICE",
   "downloadUrl": "https://github.com/MoonlightClarity/BLACKICE/releases/latest",
   "homepage": "https://moonlightclarity.github.io/BLACKICE/",
@@ -83,18 +83,37 @@
   <div class="grid">
     <div class="card">
       <h3>Point an outside assistant at BLACKICE</h3>
-      <p>BLACKICE publishes an MCP endpoint over a Tailscale HTTPS address. Gemini, ChatGPT, Claude, Antigravity, MiniMax Code, or any other MCP client can connect and call BLACKICE's tools. Each app keeps its own saved permission, and disconnecting one leaves the others alone.</p>
+      <p>BLACKICE publishes an MCP endpoint over a Tailscale HTTPS address. Gemini, ChatGPT, Claude, Antigravity, MiniMax Code, or any other MCP client can call BLACKICE's browser, file, Office/PDF, shell, Analysis, and Draw tools. Each app keeps its own saved permission.</p>
       <p><a href="gemini-control-windows-pc/">Connect Gemini</a> &#183; <a href="chatgpt-control-windows-pc/">Connect ChatGPT</a> &#183; <a href="claude-control-windows-pc/">Connect Claude</a> &#183; <a href="windows-mcp-server/">How the MCP server works</a></p>
     </div>
     <div class="card">
       <h3>Let BLACKICE work on its own</h3>
-      <p>Run BLACKICE's own agent in the Chat tab with a signed-in Codex or Claude Code account, an API connection, a local model, or a Google Colab remote GPU. Give a chat a Goal with completion criteria, a turn limit, and a stop time, and it keeps working across turns.</p>
-      <p><a href="local-llm-agent-windows/">Local models</a> &#183; <a href="codex-claude-code-windows-app/">Codex and Claude Code</a> &#183; <a href="overnight-ai-agent/">Overnight Goals</a></p>
+      <p>Run BLACKICE's own agent in Chat with a Codex or Claude Code account, cloud API presets (including free-tier routes), local models, or a Google Colab GPU. Give a chat a Goal with completion criteria, turn limits, stop times, automatic fallback models, and 512k context compaction.</p>
+      <p><a href="local-llm-agent-windows/">Local models</a> &#183; <a href="colab-remote-gpu/">Colab GPU</a> &#183; <a href="codex-claude-code-windows-app/">Codex &amp; Claude Code</a> &#183; <a href="overnight-ai-agent/">Overnight Goals</a></p>
     </div>
     <div class="card">
       <h3>Keep working while you use the PC</h3>
-      <p>The agent drives its own tabs in a built-in Chromium browser, so you can keep using your desktop. When a site needs you to sign in, take over the tab and hand it back with the login and form contents intact.</p>
+      <p>The agent drives its own Chromium tabs (or connects to your existing Chrome / imported Chromium profile) while you use your desktop. Hand off tabs for logins, or use the local encrypted password vault to autofill without exposing passwords to the model.</p>
       <p><a href="background-browser-agent/">Background browser agent</a> &#183; <a href="ollama-browser-agent-windows/">Browser agent with Ollama</a></p>
+    </div>
+  </div>
+
+  <h2>Built-in tools and power features</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Prompt Gateway &amp; Adversarial Audit</h3>
+      <p>Local loopback proxy for per-route wire overrides, uncapped fidelity-tagged reasoning traces (Thinking Summary vs. Raw CoT), mid-turn client-wire injection banners, optional JSONL wire transcripts, and per-chat Adversarial Audit (Off / Crude / RAE).</p>
+      <p><a href="prompt-gateway/">Prompt Gateway &amp; Adversarial Audit guide</a></p>
+    </div>
+    <div class="card">
+      <h3>Browser Vision, Accessibility Tree &amp; Recording</h3>
+      <p>Reads Chromium's Accessibility Tree across Shadow DOM/React apps, overlays Set-of-Marks badges, records up to 5 minutes of WebM tab video for frame review, and runs a real-time Browser Vision frame-rate controller for canvas and interactive apps.</p>
+      <p><a href="background-browser-agent/">Background browser agent</a></p>
+    </div>
+    <div class="card">
+      <h3>Analysis Workbench, Draw Studio &amp; Native Docs</h3>
+      <p>Calibrated ICD-203 Analysis workspace with Hypothesis-vs-Evidence Matrix view and epistemic integrity checks, an 8 MB SVG Draw studio with reference images, and native DOCX, XLSX, PPTX, and PDF document reading—all callable over MCP.</p>
+      <p><a href="codex-claude-code-windows-app/">Workspace tabs overview</a> &#183; <a href="windows-mcp-server/">MCP server</a></p>
     </div>
   </div>
 
@@ -117,6 +136,8 @@
       <li><a href="overnight-ai-agent/">Keep an AI agent working overnight</a></li>
       <li><a href="codex-claude-code-windows-app/">Use a desktop app for Codex and Claude Code on Windows</a></li>
       <li><a href="openai-skydive-alternative/">Use an open-source alternative to OpenAI Skydive on Windows</a></li>
+      <li><a href="prompt-gateway/">Inspect AI wire payloads, reasoning traces, and Adversarial Audit</a></li>
+      <li><a href="colab-remote-gpu/">Run open-weight LLMs on a Google Colab GPU</a></li>
     </ol>
   </div>
 
@@ -139,9 +160,9 @@
     <tbody>
       <tr><td>Codex account</td><td>Config &#8594; Models &#8594; Accounts</td><td>A separately installed, signed-in OpenAI Codex CLI.</td></tr>
       <tr><td>Claude Code account</td><td>Config &#8594; Models &#8594; Accounts</td><td>A separately installed Claude Code CLI signed in with <code>claude auth login</code>.</td></tr>
-      <tr><td>API connection</td><td>Config &#8594; Models &#8594; Add API</td><td>An API key and a supported protocol: OpenAI Responses, Anthropic Messages, or OpenAI-compatible Chat Completions.</td></tr>
+      <tr><td>API connection</td><td>Config &#8594; Models &#8594; Add API</td><td>OpenAI Responses, Anthropic Messages, or OpenAI-compatible Chat Completions—with presets for OpenAI, Anthropic, OpenRouter, Kilo Gateway, Kilo free models, Pollinations, Google Gemini, Mistral, Groq, Cerebras, NVIDIA NIM, Hugging Face, and DeepInfra.</td></tr>
       <tr><td>Local LLM runtime</td><td>Config &#8594; Models &#8594; Local models</td><td>Model weights plus llama.cpp (bundled), Ollama, or LM Studio.</td></tr>
-      <tr><td>Remote GPU</td><td>Config &#8594; Models &#8594; Local models &#8594; Remote GPU</td><td>A Google Colab GPU, included with paid Google AI plans.</td></tr>
+      <tr><td>Remote GPU</td><td>Config &#8594; Models &#8594; Local models &#8594; Remote GPU</td><td>A Google Colab GPU (T4, L4, or A100), included with paid Google AI plans. See <a href="colab-remote-gpu/">Colab Remote GPU</a>.</td></tr>
     </tbody>
   </table>
 
@@ -180,6 +201,8 @@
       <li><a href="overnight-ai-agent/">Overnight Goals</a></li>
       <li><a href="codex-claude-code-windows-app/">Codex &amp; Claude Code app</a></li>
       <li><a href="openai-skydive-alternative/">Skydive alternative</a></li>
+      <li><a href="prompt-gateway/">Prompt Gateway &amp; Adversarial Audit</a></li>
+      <li><a href="colab-remote-gpu/">Colab Remote GPU</a></li>
     </ul>
   </div>
 
@@ -189,7 +212,7 @@
 <footer class="site">
   <div class="wrap">
     <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
-    <p>This site describes BLACKICE 3.0.13.</p>
+    <p>This site describes BLACKICE 3.0.14.</p>
     <ul>
       <li><a href="">Home</a></li>
       <li><a href="gemini-control-windows-pc/">Gemini</a></li>
@@ -198,6 +221,8 @@
       <li><a href="windows-mcp-server/">MCP server</a></li>
       <li><a href="ollama-browser-agent-windows/">Ollama</a></li>
       <li><a href="local-llm-agent-windows/">Local models</a></li>
+      <li><a href="colab-remote-gpu/">Colab GPU</a></li>
+      <li><a href="prompt-gateway/">Prompt Gateway</a></li>
       <li><a href="background-browser-agent/">Background browser</a></li>
       <li><a href="overnight-ai-agent/">Overnight Goals</a></li>
       <li><a href="codex-claude-code-windows-app/">Codex &amp; Claude Code</a></li>

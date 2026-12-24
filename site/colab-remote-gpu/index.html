@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run Open-Weight LLMs on a Google Colab GPU in BLACKICE</title>
+<meta name="description" content="Run open-weight GGUF models like Qwen4 35B on a Google Colab T4, L4, or A100 GPU directly from BLACKICE on Windows, with automatic idle and low-unit stops.">
+<link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/colab-remote-gpu/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="BLACKICE">
+<meta property="og:title" content="Run Open-Weight LLMs on a Google Colab GPU in BLACKICE">
+<meta property="og:description" content="Use your paid Google AI plan's Colab compute units to run GGUF models on T4, L4, or A100 GPUs inside BLACKICE on Windows.">
+<meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/colab-remote-gpu/">
+<meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Run Open-Weight LLMs on a Google Colab GPU - BLACKICE">
+<meta name="twitter:description" content="Connect BLACKICE on Windows to a Google Colab T4, L4, or A100 GPU to run open-weight GGUF models from Hugging Face.">
+<meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
+    <nav class="pages" aria-label="Main">
+      <a href="../gemini-control-windows-pc/">Gemini</a>
+      <a href="../chatgpt-control-windows-pc/">ChatGPT</a>
+      <a href="../claude-control-windows-pc/">Claude</a>
+      <a href="../windows-mcp-server/">MCP server</a>
+      <a href="../local-llm-agent-windows/">Local models</a>
+      <a href="../overnight-ai-agent/">Overnight Goals</a>
+      <a href="../openai-skydive-alternative/">Skydive</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap">
+
+  <div class="hero">
+    <p class="eyebrow">Remote GPU &#183; Google Colab &#183; 64-bit Windows</p>
+    <h1>Run open-weight LLMs on a Google Colab GPU from BLACKICE</h1>
+    <p class="lead">If your Windows PC does not have enough VRAM for large local models, BLACKICE can provision a Google Colab GPU runtime (T4, L4, or A100), download <code>llama.cpp</code> and a Hugging Face GGUF model directly onto the Colab machine, and expose it as a model in Chat.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
+      <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE/blob/main/REMOTE-GPU.md">Full Remote GPU doc</a>
+    </div>
+  </div>
+
+  <h2>What you need first</h2>
+  <ul>
+    <li><strong>Colab compute units:</strong> A paid Google AI plan (for example, AI Pro includes 200 compute units per month) or a paid <a href="https://colab.research.google.com/signup">Colab plan</a>. Free trials and storage-only plans do not include compute units.</li>
+    <li><strong>Not for free Colab accounts:</strong> Without compute units, SSH on free runtimes breaks Colab's <a href="https://research.google.com/colaboratory/faq.html">terms</a>, GPUs are not guaranteed, and Google may restrict the account.</li>
+    <li><strong>Python 3.10+</strong> installed on Windows, plus BLACKICE running on 64-bit Windows.</li>
+  </ul>
+
+  <h2>Setup steps</h2>
+  <ol>
+    <li>Open <strong>Config &#8594; Models &#8594; Local models &#8594; Remote GPU</strong>.</li>
+    <li>Press <strong>Install Colab tool</strong>.</li>
+    <li>Press <strong>Sign in</strong>, tick every requested permission, and paste the authorization code back into BLACKICE.</li>
+    <li>Pick a GPU and model, then press <strong>Start</strong>. Startup usually takes 3 to 10 minutes while <code>llama.cpp</code> and the model download onto the Colab machine (nothing downloads to your PC).</li>
+    <li>In <strong>Chat</strong>, select the model under the <strong>Colab GPU</strong> group. Press <strong>Stop</strong> when you finish so the runtime stops spending compute units.</li>
+  </ol>
+
+  <h2>Tested GPUs and compute-unit rates</h2>
+  <table>
+    <thead><tr><th>GPU</th><th>Units / hour</th><th>Tested models</th></tr></thead>
+    <tbody>
+      <tr><td><strong>T4 (16 GB)</strong></td><td>1.32</td><td>Qwen3.5 9B</td></tr>
+      <tr><td><strong>L4 (24 GB)</strong></td><td>2.73</td><td>Qwen4 35B at 4-bit (64k); Qwen3.8 27B</td></tr>
+      <tr><td><strong>A100 (40 GB)</strong></td><td>9.59</td><td>Qwen4 35B Uncensored at 6-bit (272k) — default</td></tr>
+    </tbody>
+  </table>
+  <p>H100 and G4 are not tested. If an A100 is unavailable when you press Start, retry or switch to an L4. You can also add any GGUF model from Hugging Face under <strong>Add models</strong> (for split GGUFs, name the first file) and remove custom entries anytime with <strong>Remove model</strong>.</p>
+
+  <h2>Automatic stops and unit protection</h2>
+  <ul>
+    <li><strong>Low-unit safety stop (on by default):</strong> Stops the runtime when roughly 10 minutes of compute units remain so a lower-tier GPU does not silently drop into the free tier.</li>
+    <li><strong>Clock, idle, and app-close stops:</strong> Set <strong>Stop at</strong> for a specific local time, or enable idle-minute and close-app stops under <strong>Automatic stops</strong>.</li>
+    <li><strong>Manual fallback:</strong> If BLACKICE cannot reach a runtime to stop it, terminate it directly in <a href="https://colab.research.google.com">Colab</a> under <strong>Runtime &#8594; Manage sessions</strong>.</li>
+  </ul>
+
+  <div class="related">
+    <p><strong>Related guides</strong></p>
+    <ul>
+      <li><a href="../local-llm-agent-windows/">Local models (llama.cpp / LM Studio)</a></li>
+      <li><a href="../ollama-browser-agent-windows/">Ollama browser agent</a></li>
+      <li><a href="../prompt-gateway/">Prompt Gateway &amp; Wire Traces</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+    </ul>
+  </div>
+
+</div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <p>This site describes BLACKICE 3.0.14.</p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../windows-mcp-server/">MCP server</a></li>
+      <li><a href="../ollama-browser-agent-windows/">Ollama</a></li>
+      <li><a href="../local-llm-agent-windows/">Local models</a></li>
+      <li><a href="../colab-remote-gpu/">Colab GPU</a></li>
+      <li><a href="../prompt-gateway/">Prompt Gateway</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../codex-claude-code-windows-app/">Codex &amp; Claude Code</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Demo notes</a></p>
+  </div>
+</footer>
+</body>
+</html>
