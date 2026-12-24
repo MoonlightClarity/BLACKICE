@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { addonAnchorToDip, bindAddonPopupGeometry } from './browser-addon-popup.mjs';
+import { installAddonArchiveGuard } from './browser-addon-archive-guard.mjs';
 
 const validId = value => typeof value === 'string' && /^[a-p]{32}$/.test(value);
 const failure = message => Object.assign(new Error(message), { code: 'BROWSER_ADDON_ERROR' });
@@ -26,6 +27,7 @@ export function extensionIdFromSource(source) {
 }
 
 async function defaultRuntime() {
+  installAddonArchiveGuard();
   const [shim, store, electron] = await Promise.all([
     import('electron-chrome-extensions'), import('electron-chrome-web-store'), import('electron'),
   ]);
