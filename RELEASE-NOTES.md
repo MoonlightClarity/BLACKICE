@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.14 - Suppress Electron Main-Process Error Dialogs in Workspace Commands
+
+- **Suppress blocking Electron error dialogs from `relay_workspace` `run` (`lib/electron-no-error-dialog-preload.cjs`, `lib/electron-error-dialog-guard.mjs`, `lib/workspace-tools.mjs`)**: injects a lightweight `--require` preload via `NODE_OPTIONS` (preserving existing options and avoiding duplicates) that is a no-op outside Electron's main process. When an Electron script spawned from a workspace command hits an uncaught exception without its own `uncaughtException` listener, the preload suppresses Electron's blocking `"A JavaScript error occurred in the main process"` MessageBox, writes the full stack trace to `stderr`, and exits cleanly with code `1` (while deferring to any script-registered `uncaughtException` listener).
+- **PowerShell 5.1 native-argument JSON quoting guidance (`lib/workspace-tools.mjs`)**: documented in the `relay_workspace` `command` schema that Windows PowerShell 5.1 strips inner double quotes from single-quoted JSON passed to native executables (`node`, `electron`, `python`), directing agents to pass JSON via a file, environment variable, or `run_js`. Added regression tests in `tests/workspace-electron-error-dialog.test.mjs`.
+
 ## BLACKICE 3.0.13 - Prompt Deduplication, Browser & Batch Reliability, Security Guards, and Bundled Skills
 
 - **Browser form execution & tool batch reliability (`lib/browser-form-execution.mjs`, `lib/tool-batch.mjs`)**: fixed false `document-changed` errors triggered by unrelated iframe reloads, fixed final-step image batch false failures, added bounded polling (`0, 150, 250, 350 ms`) for delayed combobox options, restricted unique word-boundary prefix matching to comboboxes, and verified `selectedLabel`/`selectedValue` after selection.
