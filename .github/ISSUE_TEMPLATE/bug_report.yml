@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in BLACKICE did not work
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include what you expected and the steps to reproduce it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: BLACKICE version
+      placeholder: 3.0.13
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11
+  - type: input
+    id: model
+    attributes:
+      label: Model and route
+      placeholder: Codex account, Anthropic API, Ollama with Qwen3
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Remove private file paths and account details first.

@@ -1,82 +1,44 @@
 # BLACKICE
 
-**Open-source Windows AI desktop agent, built-in browser workspace, and bidirectional MCP harness.**
+**An open-source AI agent for Windows, with its own browser that works in the background while you keep using your PC.**
 
 [![Latest Release](https://img.shields.io/github/v/release/MoonlightClarity/BLACKICE?label=Release)](https://github.com/MoonlightClarity/BLACKICE/releases/latest)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform: Windows x64](https://img.shields.io/badge/Platform-Windows%20x64-0078D6.svg)](https://github.com/MoonlightClarity/BLACKICE/releases/latest)
-[![Node.js >=22.23.5](https://img.shields.io/badge/Node.js-%3E%3D22.23.5-339933.svg)](package.json)
-[![Live Demo: 57-Min YouTube](https://img.shields.io/badge/Live%20Demo-57--Min%20YouTube-FF0000.svg?logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=g6vcYIN7DMc)
 [![Glama MCP Server](https://glama.ai/mcp/servers/MoonlightClarity/BLACKICE/badges/score.svg)](https://glama.ai/mcp/servers/MoonlightClarity/BLACKICE)
 
-[Download for Windows](https://github.com/MoonlightClarity/BLACKICE/releases/latest) · [Watch the 57-Min Live Demo](https://www.youtube.com/watch?v=g6vcYIN7DMc) · [Release notes](RELEASE-NOTES.md) · [Report an issue](https://github.com/MoonlightClarity/BLACKICE/issues)
-
-BLACKICE is an open-source **AI desktop agent for 64-bit Windows** built with Electron and Node.js. It equips AI models with a built-in Chromium-based browser, local file access, shell command execution, an interactive **Draw** SVG studio, a structured **Analysis** workspace, opt-in **Adversarial Audit (Crude / RAE)**, prompt caching, and persistent chat history. Autonomous **Goals** keep long-running workflows moving across turns—including overnight—while bidirectional **Model Context Protocol (MCP)** support lets BLACKICE connect to external MCP servers and expose your Windows desktop, browser, and Draw tab tools to **ChatGPT**, **Claude**, **Gemini**, **Antigravity**, **MiniMax Code**, and other MCP clients.
-
-Its guiding principle is **user sovereignty**: follow user intent, carry out delegated decisions, recover from errors, and complete authorized work with inspectable results.
-
-## Live Demo: 57-Minute End-to-End Intelligence Analysis
+[Download for Windows](https://github.com/MoonlightClarity/BLACKICE/releases/latest) · [Quick start](#quick-start-on-windows) · [Watch a full session](https://www.youtube.com/watch?v=g6vcYIN7DMc) · [Report an issue](https://github.com/MoonlightClarity/BLACKICE/issues)
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">
-    <img src="https://raw.githubusercontent.com/MoonlightClarity/BLACKICE/main/docs/screenshots/blackice-demo.gif" alt="BLACKICE Live Demo: 57-Minute End-to-End Intelligence Analysis (Gemini Web + Neon + BLACKICE)" width="100%" />
+    <img src="docs/screenshots/blackice-demo.gif" alt="BLACKICE running a live research session" width="100%" />
   </a>
 </p>
 
-<p align="center">
-  <strong><a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">▶ Watch the Full 57-Minute Live Demo on YouTube</a></strong>
-</p>
+- **Share a browser with your agent.** It works in its own tabs of a built-in Chromium browser. When a site needs you to sign in or check something, take over the tab and hand it back with the login and form contents intact.
+- **Leave it running.** Give a chat a Goal with completion criteria, a turn limit, and a stop time. It keeps working across turns, including overnight while your PC stays awake.
+- **Bring the model you already use.** Signed-in Codex or Claude Code accounts, API keys for OpenAI, Anthropic, Gemini, OpenRouter, or Mistral, or local models through the bundled llama.cpp, Ollama, or LM Studio.
+- **Connect it over MCP, in both directions.** Add MCP servers to BLACKICE, or let ChatGPT, Claude, or Gemini use its browser, files, and shell.
+- **See and change how it behaves.** Read the record of each action, and edit the agent's instructions, skills, and tool descriptions.
 
-> **Provenance:** This entire investigation and video—primary-source OSINT collection, quantitative modeling, visual authoring, narration, live UI capture, and final assembly—was produced end-to-end through **Gemini Web with Neon driving BLACKICE**. Zero synthetic overlays, zero staged shortcuts, and zero feature-tour fluff.
+BLACKICE is Apache-2.0 licensed and runs on 64-bit Windows. Its guiding principle is **user sovereignty**: follow user intent, carry out delegated decisions, recover from errors, and complete authorized work with inspectable results.
 
-Most AI demos are 90-second highlight reels of toy prompts. This demo takes the opposite approach: a single, uninterrupted **57-minute intelligence investigation** driven live from a blank BLACKICE workspace to a calibrated **ICD-203 assessment**, a **10,000-run Monte Carlo critical-path model**, and a custom **Draw Studio vector briefing graphic**.
+## Quick Start on Windows
 
-**Key Intelligence Question (as of December 20, 2026):**
-*Will transmission and interconnection queues, or physical equipment lead times (large power transformers ≥ 100 MVA and heavy-frame gas turbines), be the primary binding constraint on U.S. hyperscale AI data-center capacity additions in PJM and ERCOT through December 2028?*
+1. Download and run the latest **64-bit Windows** installer from [Releases](https://github.com/MoonlightClarity/BLACKICE/releases/latest).
+   > **Windows / Edge download notice:** Because BLACKICE is a newly published open-source release with low initial download volume, Edge or Windows SmartScreen may show a **"not commonly downloaded"** reputation warning (not a malware flag). Choose **Keep** / **More info → Run anyway**, or inspect the repository and build directly from source (`npm install && npm run desktop`).
+2. Open **Config → Models** and configure a model route (Codex account, Claude Code account, API connection, local LLM runtime, or Google Colab Remote GPU). Provider accounts and model weights are separate from the installer.
+3. Choose a **Local working folder** in **Config → General** (used as the default folder for new chats).
+4. Open **Chat**, select a model, and run a task. Saved conversations retain their own model choice and history.
+5. For autonomous multi-turn work, click **Goal: Off** beside the composer, define the objective and completion criteria, and optionally set a turn limit or stop time.
 
-**Bottom Line Up Front (BLUF):**
-**Sequential Dual-Gate Bifurcation — High Confidence, Likely (75–85%).** Neither grid queues nor equipment lead times bind uniformly across the U.S. market. Greenfield front-of-the-meter campuses in PJM (55.3-month median) and ERCOT's newly formalized Batch Zero Studied pool (45.1-month median) are 95%–99.9% grid-and-regulatory bound. Pre-queued ERCOT Base sites (31.6 months), PJM behind-the-meter co-location campuses (34.8 months), and Bring-Your-Own-Generation gas turbine builds (49.4 months) clear the grid gate only to become 97.7%–100% physical-equipment bound by large power transformers, generator step-up units, and heavy-frame gas turbines.
+BLACKICE and the Windows host must stay running and awake for Goals and incoming remote MCP connections to work.
 
-**What Happens Live Inside BLACKICE:**
-- **Analytic Framing (`Analysis` Workbench):** Locking in the KIQ, 24-month cutoff, four mutually exclusive hypotheses (H1–H4), and falsification criteria before opening a single external source.
-- **Primary-Source OSINT (`Browser`):** Pulling live regulatory filings and supply-chain benchmarks from PJM, ERCOT, FERC, Wood Mackenzie/DOE/BLS, and GE Vernova—catching counter-intuitive signals like PJM's downward 2027–2029 load revisions and ERCOT's 180 GW Batch Zero overhaul.
-- **Quantitative Verification & Stress-Testing (`Runtime` & Local Workspace):** Running a 10,000-trial Monte Carlo critical-path simulation across five project archetypes plus three adversarial sensitivity sweeps (25% faster LPT ramp, modular bridge-power ceilings, and a 35% 2027 capex pullback).
-- **ICD-203 Tradecraft & Red-Teaming (`Analysis`):** Scoring hypotheses via Analysis of Competing Hypotheses (ACH), logging explicit collection gaps and reversal conditions, and calibrating confidence vs. likelihood.
-- **Executive Visualization (`Draw` Studio):** Authoring a vector briefing graphic pairing the five-archetype critical-path bars against the December 2028 cutoff, ACH matrix, and four dated 2026–2028 signposts.
+If BLACKICE is useful to you, a star helps other people find it. Bug reports and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-<details>
-<summary><strong>Chapters, Primary Sources & Session Artifacts</strong></summary>
+## See a full session
 
-#### Chapters
-- [`00:00`](https://www.youtube.com/watch?v=g6vcYIN7DMc&t=0s) — Framing the KIQ & Scope (Dec 2026 – Dec 2028)
-- [`04:06`](https://www.youtube.com/watch?v=g6vcYIN7DMc&t=246s) — Competing Hypotheses (H1–H4) & Falsification Criteria
-- [`08:36`](https://www.youtube.com/watch?v=g6vcYIN7DMc&t=516s) — Primary OSINT: PJM 2026 Long-Term Load Forecast
-- [`12:36`](https://www.youtube.com/watch?v=g6vcYIN7DMc&t=756s) — Primary OSINT: PJM Capacity Auctions & Shortfalls
-- [`17:03`](https://www.youtube.com/watch?v=g6vcYIN7DMc&t=1023s) — Primary OSINT: ERCOT Batch Zero PUC Filing (180 GW)
-- [`21:48`](https://www.youtube.com/watch?v=g6vcYIN7DMc&t=1308s) — Primary OSINT: FERC Co-Location Tariff Order (EL26-67)
-- [`27:15`](https://www.youtube.com/watch?v=g6vcYIN7DMc&t=1635s) — Primary OSINT: LPT, GSU & Gas Turbine Supply Chains
-- [`32:35`](https://www.youtube.com/watch?v=g6vcYIN7DMc&t=1955s) — Quantitative Verification: 10,000-Run Critical-Path Model
-- [`37:36`](https://www.youtube.com/watch?v=g6vcYIN7DMc&t=2256s) — Sensitivity Stress-Testing & Break-Even Boundaries
-- [`42:52`](https://www.youtube.com/watch?v=g6vcYIN7DMc&t=2572s) — ICD-203 Synthesis, ACH Matrix & Red-Team Audit
-- [`48:14`](https://www.youtube.com/watch?v=g6vcYIN7DMc&t=2894s) — Draw Studio: Executive Intelligence Graphic
-- [`53:01`](https://www.youtube.com/watch?v=g6vcYIN7DMc&t=3181s) — Dated Signposts (2026–2028), Provenance & Final BLUF
-
-#### Primary Sources Examined Live
-- PJM Inside Lines — 2026 Long-Term Load Forecast (Jan 14, 2026)
-- PJM Interconnection — 2027/2028 Base Residual Auction Report (plus 2028/29 BRA & IMM data)
-- ERCOT — Batch Zero Verification PUC Open Meeting Filing (Dec 17, 2026)
-- FERC — Fact Sheet on PJM Co-Location & Behind-the-Meter Rules (Dec 18, 2025 / EL26-67)
-- Energy Solutions / Wood Mackenzie / DOE / BLS — Transformer Lead Times & PPI Benchmarks (Nov 2026)
-- Utility Dive / GE Vernova — Heavy-Frame Gas Turbine Backlog Disclosures (80–100 GW)
-
-#### Artifacts Produced During the Session
-- `verify_bottlenecks.py` — 10,000-run Monte Carlo critical-path simulation
-- `quant_results.json` — Five-archetype lead-time distributions and binding-constraint shares
-- `evidence_ledger.csv` — Primary-source evidence and provenance ledger
-- `icd203_assessment_brief.md` — Full written ICD-203 intelligence brief
-- **Draw Studio SVG** — Executive critical-path, ACH, and dated signpost graphic
-
-</details>
+[Watch one uninterrupted 57-minute session](https://www.youtube.com/watch?v=g6vcYIN7DMc). Gemini drives BLACKICE from an empty workspace through live research on U.S. data-center power limits, a 10,000-run simulation, a written brief, and a finished graphic. [Chapters, sources, and results](docs/DEMO.md) are in the demo notes.
 
 ## Interface Screenshots
 
@@ -102,17 +64,6 @@ Most AI demos are 90-second highlight reels of toy prompts. This demo takes the 
 - **Editable runtime & auditable actions:** Inspect saved action records, tool results, and failures, and customize agent instructions, skills, and model-facing internal tool descriptions directly in **Runtime**.
 - **Bidirectional MCP (client + server):** Connect BLACKICE to external Streamable HTTP or local `stdio` MCP servers (`relay_mcp`), or expose BLACKICE's browser, file, command, and Draw tab tools to external AI assistants.
 - **Flexible model, prompt caching & GPU support:** Run **local LLMs** (bundled `llama.cpp`, Ollama, LM Studio), **remote Google Colab GPUs** (see [Remote GPU](REMOTE-GPU.md)), signed-in CLI accounts (**OpenAI Codex**, **Claude Code**), or cloud APIs (**OpenAI**, **Anthropic**, **Google Gemini**, **OpenRouter**, **Kilo**, **Mistral**) with Anthropic/OpenRouter prompt cache breakpoints and OpenAI `prompt_cache_key` support.
-
-## Quick Start on Windows
-
-1. Download and run the latest **64-bit Windows** installer from [Releases](https://github.com/MoonlightClarity/BLACKICE/releases/latest).
-   > **Windows / Edge download notice:** Because BLACKICE is a newly published open-source release with low initial download volume, Edge or Windows SmartScreen may show a **"not commonly downloaded"** reputation warning (not a malware flag). Choose **Keep** / **More info → Run anyway**, or inspect the repository and build directly from source (`npm install && npm run desktop`).
-2. Open **Config → Models** and configure a model route (Codex account, Claude Code account, API connection, local LLM runtime, or Google Colab Remote GPU). Provider accounts and model weights are separate from the installer.
-3. Choose a **Local working folder** in **Config → General** (used as the default folder for new chats).
-4. Open **Chat**, select a model, and run a task. Saved conversations retain their own model choice and history.
-5. For autonomous multi-turn work, click **Goal: Off** beside the composer, define the objective and completion criteria, and optionally set a turn limit or stop time.
-
-BLACKICE and the Windows host must stay running and awake for Goals and incoming remote MCP connections to work.
 
 ## Supported AI Models, Local LLMs & Remote GPUs
 
