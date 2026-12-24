@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop app for Codex and Claude Code on Windows - BLACKICE</title>
+<meta name="description" content="A desktop app for Codex and Claude Code on Windows: BLACKICE runs your signed-in CLIs inside a desktop workspace with Chat, Browser, Draw and Config tabs.">
+<link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/codex-claude-code-windows-app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BLACKICE">
+<meta property="og:title" content="Desktop app for Codex and Claude Code on Windows - BLACKICE">
+<meta property="og:description" content="A desktop app for Codex and Claude Code on Windows: BLACKICE runs your signed-in CLIs inside a desktop workspace with Chat, Browser, Draw and Config tabs.">
+<meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/codex-claude-code-windows-app/">
+<meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Desktop app for Codex and Claude Code on Windows - BLACKICE">
+<meta name="twitter:description" content="BLACKICE is a desktop workspace for 64-bit Windows that drives a signed-in Codex CLI or Claude Code CLI, with Chat, Browser, Analysis, Draw, Runtime and Config.">
+<meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
+    <nav class="pages" aria-label="Main">
+      <a href="../gemini-control-windows-pc/">Gemini</a>
+      <a href="../chatgpt-control-windows-pc/">ChatGPT</a>
+      <a href="../claude-control-windows-pc/">Claude</a>
+      <a href="../windows-mcp-server/">MCP server</a>
+      <a href="../local-llm-agent-windows/">Local models</a>
+      <a href="../overnight-ai-agent/">Overnight Goals</a>
+      <a href="../openai-skydive-alternative/">Skydive</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap">
+
+  <div class="hero">
+    <p class="eyebrow">Codex &#183; Claude Code &#183; desktop workspace</p>
+    <h1>A desktop app for Codex and Claude Code on Windows</h1>
+    <p class="lead">BLACKICE is an open-source desktop app for using your Codex and Claude Code accounts on Windows. Sign in to either CLI, add it in <strong>Config &#8594; Models &#8594; Accounts</strong>, then pick its models in Chat and let them work with BLACKICE's browser, your files, and your commands. BLACKICE is an independent project, not an OpenAI or Anthropic product.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
+      <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
+    </div>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE#supported-ai-models-local-llms--remote-gpus">Model routes in the README</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Latest release</a></p>
+  </div>
+
+  <h2>What "a desktop app for Codex and Claude Code" means here</h2>
+  <p>BLACKICE is a desktop workspace for 64-bit Windows. It talks to the Codex CLI and the Claude Code CLI that you install and sign in to separately, and gives them a place to work: BLACKICE's own browser, your files, and your commands. The agent does not see your screen, move your physical mouse, press keys on your keyboard, or drive apps that are already open on your desktop, and there is no voice control.</p>
+
+  <h2>Connect a Codex account</h2>
+  <ol class="steps">
+    <li><strong>Install the OpenAI Codex CLI on this PC and sign it in.</strong> BLACKICE does not bundle it. The route is a separately installed, signed-in OpenAI Codex CLI.</li>
+    <li><strong>Open <strong>Config &#8594; Models &#8594; Accounts</strong></strong> and choose the Codex account entry.</li>
+    <li><strong>Let BLACKICE pick up the signed-in CLI.</strong> If the models list looks stale, use the refresh control for that account, then select the Codex model you want.</li>
+    <li><strong>Open Chat and pick the Codex model in the model picker.</strong> Some native Codex models include a "Long Context" option that persists per chat, so each saved conversation keeps its own choice.</li>
+  </ol>
+
+  <h2>Connect a Claude Code account</h2>
+  <ol class="steps">
+    <li><strong>Install the Claude Code CLI on this PC and sign it in with <code>claude auth login</code>.</strong> BLACKICE does not bundle it.</li>
+    <li><strong>Open <strong>Config &#8594; Models &#8594; Accounts</strong></strong> and choose the Claude Code account entry.</li>
+    <li><strong>Refresh the account's models and choose one in the Chat picker.</strong> The available models come from the signed-in CLI, so they change with your plan and the CLI version.</li>
+    <li><strong>Keep in mind what BLACKICE changes.</strong> BLACKICE turns off Claude Code's built-in tools and gives it BLACKICE's own, so it can still work with files, commands, and the browser. This route accepts text messages, not image input.</li>
+  </ol>
+
+  <div class="note">
+    <span class="callout-title">Accounts versus outside apps</span>
+    <p>Adding a model to BLACKICE is set up in <strong>Config &#8594; Models</strong>. Connecting an outside app such as Gemini, ChatGPT, or Claude is set up in <strong>Config &#8594; App connections</strong>. The two menus are not interchangeable, and this page is about the first one.</p>
+  </div>
+
+  <h2>The tabs in the workspace</h2>
+  <table>
+    <thead><tr><th>Tab</th><th>What it is for</th></tr></thead>
+    <tbody>
+      <tr><td>Chat</td><td>Run tasks with any configured model, attach or remove files, see generated SVG drawings inline beneath their turn, adjust live "Gateway wire" overrides and inspect wire thinking traces, search and archive conversation history, toggle the Adversarial Audit selector, and configure autonomous Goals.</td></tr>
+      <tr><td>Browser</td><td>Browse interactively, or monitor the agent's live web sessions, with bookmarks, downloads, find-in-page, zoom, and Chrome extensions.</td></tr>
+      <tr><td>Analysis</td><td>Build structured analytical outlines across Map, Outline, and Model views with reusable methods, page-cited sources, gap tracking, proactive Chat-mode wiring, and live model edits.</td></tr>
+      <tr><td>Draw</td><td>Generate and revise detailed SVG artwork, diagrams, charts, and mockups with guided prompt templates, reference image uploads, revision history, and direct SVG source editing.</td></tr>
+      <tr><td>Runtime</td><td>Manage reusable skills, custom instructions, model instruction roles, internal tool descriptions and inputs, and historical instruction audits.</td></tr>
+      <tr><td>Config</td><td>Configure models, Prompt Gateway wire overrides, working folders, the GitHub CLI integration, saved website credentials, storage cleanup, diagnostics, and external MCP app connections.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>What the Draw tab is for</h2>
+  <p>Ask any model to draw or revise detailed SVG artwork, diagrams, charts, and mockups up to 8 MB. You can step through revisions, edit the SVG source directly, start from guided Draw prompt templates, and upload, drop, or paste reference images. Drawings created during a chat render inline right beneath the originating turn, so the artwork and the request that produced it stay together.</p>
+
+  <h2>Analysis and Runtime</h2>
+  <p>The Analysis workspace organizes observations, structured analytical methods, page-cited sources, and untested gaps across Map, Outline, and Model views, with a reusable personal methods library. The Runtime tab holds the agent's own configuration: reusable skills, custom instructions, model instruction roles, internal tool descriptions and inputs, and the historical instruction audits that show the exact guidance sent on each run. Editable runtime and auditable actions are the point: you can inspect saved action records, tool results, and failures.</p>
+
+  <h2>Prompt Gateway and wire traces</h2>
+  <p>Open <strong>Config &#8594; Prompt Gateway</strong> to set per-route wire overrides: <code>temperature</code>, <code>topP</code>, <code>maxOutputTokens</code>, <code>includeThoughts</code>, <code>capturePayload</code>, and the opt-in <code>saveWireTranscript</code>. When the gateway is on for the active route, Chat shows live gateway wire controls, fidelity-labelled thinking traces, and a "Client-side outbound systemInstruction sent on wire" drawer. Thinking Summary is labelled for hosted closed-weight APIs, and Raw Chain of Thought for open-weight and local models. Those labels describe what the wire carries; the local gateway sits on loopback HTTP and has no visibility behind a hosted provider's serving layer, so server-side policy blocks and hidden server prompts cannot be seen by it.</p>
+
+  <div class="note warn">
+    <span class="callout-title">Adversarial Audit and Claude models</span>
+    <p>Chat has an opt-in three-state selector, <strong>Off / Crude / RAE</strong>. The repository's own note is that <strong>RAE is not recommended for later Claude models</strong>, because its structured audit prompts can potentially get flagged for reasoning extraction; if you want to use RAE, switching to <strong>Opus 5 or Sonnet 5</strong> is recommended.</p>
+  </div>
+
+  <figure class="shot">
+    <img src="../assets/blackice-draw.png" alt="The BLACKICE Draw Studio, showing an SVG artwork canvas with the revision list, prompt controls and editable SVG source beside it">
+    <figcaption>Draw Studio inside the same desktop workspace. <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Read the demo notes</a> for a session that produced a briefing graphic here.</figcaption>
+  </figure>
+
+  <h2>Requirements and limits</h2>
+  <table>
+    <thead><tr><th>Item</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td>Windows 64-bit</td><td>BLACKICE runs on 64-bit Windows (x64). Windows ARM64 needs a different build or a self-managed local runtime.</td></tr>
+      <tr><td>Unsigned installer</td><td>The published installer is unsigned, so Windows SmartScreen or Edge may show a "not commonly downloaded" warning. Choose <em>More info &#8594; Run anyway</em>, or build from source.</td></tr>
+      <tr><td>The CLIs are separate</td><td>The Codex CLI and the Claude Code CLI are installed and signed in separately. Provider accounts and model weights are separate from the installer.</td></tr>
+      <tr><td>No image input with Claude Code</td><td>The Claude Code account route accepts text messages only. It still uses BLACKICE's file, command, and browser tools.</td></tr>
+      <tr><td>PC must stay on</td><td>The computer and BLACKICE must be running, awake, and reachable for remote connections and for overnight Goal work.</td></tr>
+      <tr><td>Account access</td><td>Files and commands run with the access of the Windows account that runs BLACKICE. The default working folder is a starting point, not a restriction.</td></tr>
+      <tr><td>License</td><td>BLACKICE is Apache-2.0 licensed and open source. Model providers charge for their own usage, separately.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Troubleshooting</h2>
+  <table>
+    <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>No Codex or Claude Code models listed</td><td>Confirm the CLI is installed and signed in on this PC, then refresh that account's models in <strong>Config &#8594; Models &#8594; Accounts</strong>.</td></tr>
+      <tr><td>Claude Code rejects an image attachment</td><td>That route accepts text only. Choose a model route that supports images for that chat.</td></tr>
+      <tr><td>The model list changed under you</td><td>Appearance in a catalog does not by itself guarantee account access, vision and image support, tool calling, or advertised context length. Check the model you want against the CLI's own list.</td></tr>
+      <tr><td>Reasoning looks like a summary</td><td>That is the fidelity label for hosted closed-weight APIs. Raw Chain of Thought is the label used on open-weight and local models, and encrypted state blobs on hosted APIs cannot be decrypted client-side.</td></tr>
+      <tr><td>An audit reply was refused</td><td>RAE's structured audit prompts can potentially get flagged for reasoning extraction on later Claude models. Switch the selector to Off or Crude, or use Opus 5 or Sonnet 5, as the repository recommends.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Questions people ask</h2>
+  <details>
+    <summary>Is BLACKICE just a wrapper around the CLIs?</summary>
+    <p>No. It is a desktop workspace with a Chat tab, a Browser tab with its own Chromium session, an Analysis workbench, a Draw studio, a Runtime editor, and a Config area. The CLI accounts are model routes that feed the Chat tab, not the whole product.</p>
+  </details>
+  <details>
+    <summary>Do I need a ChatGPT or Anthropic API key to use the Claude Code account?</summary>
+    <p>Not for that route. The Claude Code account uses a separately installed Claude Code CLI that you sign in with <code>claude auth login</code>. If you would rather bring your own API key, the cloud API connection route under <strong>Config &#8594; Models &#8594; Add API</strong> is a separate option with presets for OpenAI, Anthropic, OpenRouter, Kilo, the Google Gemini API, and the Mistral API.</p>
+  </details>
+  <details>
+    <summary>Can I use a local model in the same app instead of Codex or Claude Code?</summary>
+    <p>Yes. Model routes sit side by side under <strong>Config &#8594; Models</strong>: a Codex account, a Claude Code account, an API connection, a local LLM runtime, or a Google Colab Remote GPU. The bundled llama.cpp runtime, Ollama, and LM Studio are all available on the same Windows build. See the <a href="../local-llm-agent-windows/">local models guide</a>.</p>
+  </details>
+  <details>
+    <summary>Does it take over my screen while a Codex or Claude Code task runs?</summary>
+    <p>No. The agent works in BLACKICE's own browser, on your files, and through your commands. It does not see your screen, move your physical mouse, type on your keyboard, or control apps that are open on your desktop, and there is no voice control. You can keep using the PC while a task runs.</p>
+  </details>
+  <details>
+    <summary>Can I let a Codex or Claude Code task keep working while I sleep?</summary>
+    <p>Yes. Goals live inside chats, so a Codex or Claude Code model can work across turns with completion criteria, a turn limit, and a stop time, as long as the computer stays awake and BLACKICE stays running. See the <a href="../overnight-ai-agent/">overnight Goals guide</a>.</p>
+  </details>
+
+  <div class="related">
+    <p><strong>More guides</strong></p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../local-llm-agent-windows/">Local models</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../windows-mcp-server/">Windows MCP server</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+  </div>
+
+</div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <p>This site describes BLACKICE 3.0.13.</p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../windows-mcp-server/">MCP server</a></li>
+      <li><a href="../local-llm-agent-windows/">Local models</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../codex-claude-code-windows-app/">Codex &amp; Claude Code</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Demo notes</a></p>
+  </div>
+</footer>
+</body>
+</html>

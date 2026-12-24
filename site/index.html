@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BLACKICE - Open-source Windows AI agent with a background browser and MCP tools</title>
+<meta name="description" content="BLACKICE is an open-source AI agent for 64-bit Windows. Let Gemini, ChatGPT, or Claude use your PC's browser, files, and shell over MCP, or run it yourself with Codex, Claude Code, or local models (Ollama, llama.cpp, LM Studio).">
+<link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BLACKICE">
+<meta property="og:title" content="BLACKICE - Open-source Windows AI agent with a background browser and MCP tools">
+<meta property="og:description" content="BLACKICE is an open-source AI agent for 64-bit Windows. Let Gemini, ChatGPT, or Claude use your PC's browser, files, and shell over MCP, or run it yourself with Codex, Claude Code, or local models (Ollama, llama.cpp, LM Studio).">
+<meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/">
+<meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="BLACKICE - Open-source Windows AI agent with a background browser and MCP tools">
+<meta name="twitter:description" content="Open-source AI agent for 64-bit Windows: a background browser, files, and shell, exposed over MCP to Gemini, ChatGPT, and Claude.">
+<meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<link rel="stylesheet" href="assets/style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "BLACKICE",
+  "alternateName": "BLACKICE Windows AI agent",
+  "applicationCategory": "UtilitiesApplication",
+  "applicationSubCategory": "AI agent",
+  "operatingSystem": "Windows 11, Windows 10 (64-bit x64)",
+  "softwareVersion": "3.0.13",
+  "url": "https://github.com/MoonlightClarity/BLACKICE",
+  "downloadUrl": "https://github.com/MoonlightClarity/BLACKICE/releases/latest",
+  "homepage": "https://moonlightclarity.github.io/BLACKICE/",
+  "license": "https://github.com/MoonlightClarity/BLACKICE/blob/main/LICENSE",
+  "description": "Open-source AI agent for 64-bit Windows with a built-in background browser, local file and command tools, an MCP server for external assistants, Goals for autonomous multi-turn work, and support for Codex, Claude Code, API models, and local LLMs.",
+  "image": "https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png",
+  "author": {
+    "@type": "Organization",
+    "name": "MoonlightClarity"
+  },
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="./"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
+    <nav class="pages" aria-label="Main">
+      <a href="gemini-control-windows-pc/">Gemini</a>
+      <a href="chatgpt-control-windows-pc/">ChatGPT</a>
+      <a href="claude-control-windows-pc/">Claude</a>
+      <a href="windows-mcp-server/">MCP server</a>
+      <a href="local-llm-agent-windows/">Local models</a>
+      <a href="overnight-ai-agent/">Overnight Goals</a>
+      <a href="openai-skydive-alternative/">Skydive</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap">
+
+  <div class="hero">
+    <p class="eyebrow">Open source &#183; Apache-2.0 &#183; 64-bit Windows</p>
+    <h1>BLACKICE is an open-source Windows AI agent</h1>
+    <p class="lead">BLACKICE is an open-source AI agent that runs on your 64-bit Windows PC and gives Gemini, ChatGPT, or Claude controlled access to your machine's browser, files, and shell over MCP. You can also let BLACKICE work on its own, using a Codex account, a Claude Code account, an API model, or a local model such as Ollama, llama.cpp, or LM Studio.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
+      <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
+    </div>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Latest release</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE#readme">README</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/LICENSE">License</a></p>
+  </div>
+
+  <h2>What "control your PC" means in BLACKICE</h2>
+  <p>"Control your PC" here means access to BLACKICE's own browser, your files, and your commands - nothing more. A connected assistant can open pages in the built-in Chromium browser, read and write local files, and run shell commands with the access of your Windows account. It does not move your physical mouse, press keys on your keyboard, read your screen, or take over apps that are open on your desktop.</p>
+
+  <h2>Two ways to use it</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Point an outside assistant at BLACKICE</h3>
+      <p>BLACKICE publishes an MCP endpoint over a Tailscale HTTPS address. Gemini, ChatGPT, Claude, Antigravity, MiniMax Code, or any other MCP client can connect and call BLACKICE's tools. Each app keeps its own saved permission, and disconnecting one leaves the others alone.</p>
+      <p><a href="gemini-control-windows-pc/">Connect Gemini</a> &#183; <a href="chatgpt-control-windows-pc/">Connect ChatGPT</a> &#183; <a href="claude-control-windows-pc/">Connect Claude</a> &#183; <a href="windows-mcp-server/">How the MCP server works</a></p>
+    </div>
+    <div class="card">
+      <h3>Let BLACKICE work on its own</h3>
+      <p>Run BLACKICE's own agent in the Chat tab with a signed-in Codex or Claude Code account, an API connection, a local model, or a Google Colab remote GPU. Give a chat a Goal with completion criteria, a turn limit, and a stop time, and it keeps working across turns.</p>
+      <p><a href="local-llm-agent-windows/">Local models</a> &#183; <a href="codex-claude-code-windows-app/">Codex and Claude Code</a> &#183; <a href="overnight-ai-agent/">Overnight Goals</a></p>
+    </div>
+    <div class="card">
+      <h3>Keep working while you use the PC</h3>
+      <p>The agent drives its own tabs in a built-in Chromium browser, so you can keep using your desktop. When a site needs you to sign in, take over the tab and hand it back with the login and form contents intact.</p>
+      <p><a href="background-browser-agent/">Background browser agent</a> &#183; <a href="ollama-browser-agent-windows/">Browser agent with Ollama</a></p>
+    </div>
+  </div>
+
+  <figure class="shot">
+    <img src="assets/blackice-demo.gif" alt="BLACKICE running a live end-to-end research session: research collection, a simulation, a written brief, and a generated briefing graphic">
+    <figcaption>A live BLACKICE session. <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">Watch the full 57-minute session on YouTube</a>.</figcaption>
+  </figure>
+
+  <h2>Start here</h2>
+  <div class="toc">
+    <p>Pick the task that matches what you are trying to do.</p>
+    <ol>
+      <li><a href="gemini-control-windows-pc/">Let Gemini control my PC</a></li>
+      <li><a href="chatgpt-control-windows-pc/">Let ChatGPT control my Windows PC</a></li>
+      <li><a href="claude-control-windows-pc/">Let Claude control my Windows PC</a></li>
+      <li><a href="windows-mcp-server/">Run an MCP server for Windows files, shell, and browser</a></li>
+      <li><a href="ollama-browser-agent-windows/">Run a browser agent with Ollama on Windows</a></li>
+      <li><a href="local-llm-agent-windows/">Run an AI agent with llama.cpp or LM Studio</a></li>
+      <li><a href="background-browser-agent/">Use a browser agent in the background while I work</a></li>
+      <li><a href="overnight-ai-agent/">Keep an AI agent working overnight</a></li>
+      <li><a href="codex-claude-code-windows-app/">Use a desktop app for Codex and Claude Code on Windows</a></li>
+      <li><a href="openai-skydive-alternative/">Use an open-source alternative to OpenAI Skydive on Windows</a></li>
+    </ol>
+  </div>
+
+  <h2>Requirements and limits</h2>
+  <table>
+    <thead><tr><th>Item</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td>Windows 64-bit</td><td>The installer is for 64-bit Windows (x64). Windows ARM64 needs a different build or a self-managed local runtime.</td></tr>
+      <tr><td>Unsigned installer</td><td>The published installer is unsigned, so Windows SmartScreen or Edge may show a "not commonly downloaded" warning. Choose <em>More info &#8594; Run anyway</em>, or build from source.</td></tr>
+      <tr><td>PC must stay on</td><td>The computer and BLACKICE must be running, awake, and reachable for remote connections and for overnight Goal work. BLACKICE asks Windows not to sleep while a task or Goal is pending, but a sleeping or powered-off computer stops the work.</td></tr>
+      <tr><td>Account access</td><td>Commands and file changes run with the access of the Windows account that runs BLACKICE. The default working folder is a starting point, not a restriction.</td></tr>
+      <tr><td>Approval scope</td><td>Approving an outside app gives it all available BLACKICE MCP tools, including files, browser control, and commands, with that account's access.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Models BLACKICE can drive</h2>
+  <p>Inside BLACKICE, models are added in <strong>Config &#8594; Models</strong>. Outside apps are connected in <strong>Config &#8594; App connections</strong>. These are different menus and are not interchangeable.</p>
+  <table>
+    <thead><tr><th>Route</th><th>Where you set it up</th><th>What you need</th></tr></thead>
+    <tbody>
+      <tr><td>Codex account</td><td>Config &#8594; Models &#8594; Accounts</td><td>A separately installed, signed-in OpenAI Codex CLI.</td></tr>
+      <tr><td>Claude Code account</td><td>Config &#8594; Models &#8594; Accounts</td><td>A separately installed Claude Code CLI signed in with <code>claude auth login</code>.</td></tr>
+      <tr><td>API connection</td><td>Config &#8594; Models &#8594; Add API</td><td>An API key and a supported protocol: OpenAI Responses, Anthropic Messages, or OpenAI-compatible Chat Completions.</td></tr>
+      <tr><td>Local LLM runtime</td><td>Config &#8594; Models &#8594; Local models</td><td>Model weights plus llama.cpp (bundled), Ollama, or LM Studio.</td></tr>
+      <tr><td>Remote GPU</td><td>Config &#8594; Models &#8594; Local models &#8594; Remote GPU</td><td>A Google Colab GPU, included with paid Google AI plans.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Questions people ask</h2>
+  <details>
+    <summary>Is BLACKICE free?</summary>
+    <p>Yes. BLACKICE is Apache-2.0 licensed and open source on <a href="https://github.com/MoonlightClarity/BLACKICE">GitHub</a>. The application is free; model providers may charge for their own API or subscription use, and that cost is separate.</p>
+  </details>
+  <details>
+    <summary>Does an outside assistant really get my files and shell?</summary>
+    <p>Yes, and that is why the approval step matters. When you approve a pending request in <strong>Config &#8594; App connections</strong>, you grant that app all available BLACKICE MCP tools, including reading and writing local files, controlling the BLACKICE browser, and running commands, with the access of the Windows account running BLACKICE. Approve only the request whose code and callback you recognize.</p>
+  </details>
+  <details>
+    <summary>Can Gemini, ChatGPT, or Claude control my screen and mouse?</summary>
+    <p>No. They reach BLACKICE's own browser, files, and commands through MCP. They do not see your screen, move your physical mouse, type on your keyboard, or drive applications that are already open on your desktop.</p>
+  </details>
+  <details>
+    <summary>Can I use BLACKICE without an internet connection?</summary>
+    <p>The agent can run a local model on the machine with no account at all, through the bundled llama.cpp runtime, Ollama, or LM Studio. Remote connections and cloud models need network access.</p>
+  </details>
+  <details>
+    <summary>Does it work while I am using the computer?</summary>
+    <p>Yes. The agent works in its own tabs of the built-in Chromium browser, so you can keep using your PC in parallel. See <a href="background-browser-agent/">background browser agent</a> for the details, including tab hand-off for sites that need you to sign in.</p>
+  </details>
+
+  <div class="related">
+    <p><strong>More guides</strong></p>
+    <ul>
+      <li><a href="gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="claude-control-windows-pc/">Claude</a></li>
+      <li><a href="windows-mcp-server/">Windows MCP server</a></li>
+      <li><a href="ollama-browser-agent-windows/">Ollama browser agent</a></li>
+      <li><a href="local-llm-agent-windows/">llama.cpp / LM Studio</a></li>
+      <li><a href="background-browser-agent/">Background browser</a></li>
+      <li><a href="overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="codex-claude-code-windows-app/">Codex &amp; Claude Code app</a></li>
+      <li><a href="openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+  </div>
+
+</div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <p>This site describes BLACKICE 3.0.13.</p>
+    <ul>
+      <li><a href="">Home</a></li>
+      <li><a href="gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="claude-control-windows-pc/">Claude</a></li>
+      <li><a href="windows-mcp-server/">MCP server</a></li>
+      <li><a href="ollama-browser-agent-windows/">Ollama</a></li>
+      <li><a href="local-llm-agent-windows/">Local models</a></li>
+      <li><a href="background-browser-agent/">Background browser</a></li>
+      <li><a href="overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="codex-claude-code-windows-app/">Codex &amp; Claude Code</a></li>
+      <li><a href="openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Demo notes</a></p>
+  </div>
+</footer>
+</body>
+</html>

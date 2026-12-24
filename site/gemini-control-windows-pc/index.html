@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Let Gemini control your PC with BLACKICE on Windows</title>
+<meta name="description" content="Let Gemini control your PC: connect Google Gemini to BLACKICE over MCP so it can use your files, commands and BLACKICE's own browser on Windows.">
+<link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/gemini-control-windows-pc/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BLACKICE">
+<meta property="og:title" content="Let Gemini control your PC with BLACKICE on Windows">
+<meta property="og:description" content="Let Gemini control your PC: connect Google Gemini to BLACKICE over MCP so it can use your files, commands and BLACKICE's own browser on Windows.">
+<meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/gemini-control-windows-pc/">
+<meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Let Gemini control your PC with BLACKICE on Windows">
+<meta name="twitter:description" content="Connect Google Gemini to BLACKICE over MCP so Gemini can use your files, commands and BLACKICE's own browser on 64-bit Windows.">
+<meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
+    <nav class="pages" aria-label="Main">
+      <a href="../gemini-control-windows-pc/">Gemini</a>
+      <a href="../chatgpt-control-windows-pc/">ChatGPT</a>
+      <a href="../claude-control-windows-pc/">Claude</a>
+      <a href="../windows-mcp-server/">MCP server</a>
+      <a href="../local-llm-agent-windows/">Local models</a>
+      <a href="../overnight-ai-agent/">Overnight Goals</a>
+      <a href="../openai-skydive-alternative/">Skydive</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap">
+
+  <div class="hero">
+    <p class="eyebrow">Gemini &#183; MCP &#183; 64-bit Windows</p>
+    <h1>Let Gemini control your PC with BLACKICE</h1>
+    <p class="lead">To let Gemini control your PC, connect Google Gemini to BLACKICE as a custom MCP app: Gemini then calls BLACKICE's tools to read and write your files, run commands, and drive BLACKICE's built-in browser. You set this up in BLACKICE under <strong>Config &#8594; App connections &#8594; Gemini</strong> and approve the request there.</p>
+    <div class="cta">
+      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
+      <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
+    </div>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/GEMINI-CONNECTOR.md">Gemini connector guide in the repo</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Latest release</a></p>
+  </div>
+
+  <h2>What "let Gemini control my PC" means here</h2>
+  <p>It means Gemini reaches three things on the computer running BLACKICE: BLACKICE's own browser, your files, and your commands. Gemini can open and read pages in the built-in Chromium browser, read and write local files, and run shell commands with the access of the Windows account that runs BLACKICE. It does not see your screen, move your physical mouse, press keys on your keyboard, or drive apps that are already open on your desktop, and there is no voice control.</p>
+
+  <h2>Set up the Gemini connection</h2>
+  <p>BLACKICE and its public Tailscale HTTPS address must stay available for the whole setup, and the PC and BLACKICE must be running, awake, and reachable afterwards or Gemini's tool calls will not execute.</p>
+  <ol class="steps">
+    <li><strong>Keep BLACKICE and its public Tailscale HTTPS address available.</strong> Open <strong>Config &#8594; App connections &#8594; Gemini</strong>. The panel shows the status line, the <strong>Shared MCP endpoint</strong>, and <strong>Server tools available: N</strong>.</li>
+    <li><strong>Select "Open Gemini connector setup in BLACKICE Browser".</strong> That opens Gemini's connectors page in BLACKICE's own browser. In Gemini, add a custom app by entering the <strong>Shared MCP endpoint</strong> address that BLACKICE displays. If that address is unavailable, complete the remote access setup first: sign in to Tailscale, then run <strong>Config &#8594; App connections &#8594; ChatGPT &#8594; Prepare this computer</strong> so the shared HTTPS address exists.</li>
+    <li><strong>Start the connection's authorization in Gemini.</strong> Return to the Gemini panel in BLACKICE and look for <strong>Pending Google request</strong>.</li>
+    <li><strong>Match the request, then approve it.</strong> The panel shows a request code and a callback address. Compare both with the request you started in Gemini and select <strong>Connect Gemini</strong>. If the code or callback does not match what Gemini is showing, do not approve it; start the connection again instead.</li>
+    <li><strong>Complete the redirect in Gemini.</strong> After that, go back to BLACKICE and select <strong>Check status</strong>. <strong>Active Google grant</strong> means the permission is saved; the panel then shows the grant's expiry and last use.</li>
+    <li><strong>Test it in a Gemini conversation.</strong> Select <strong>Copy test prompt</strong>, paste it into a Gemini conversation with BLACKICE connected, and check the tool result.</li>
+  </ol>
+
+  <div class="note warn">
+    <span class="callout-title">Before you approve</span>
+    <p>Approving a pending request gives Gemini all available BLACKICE MCP tools, including reading and writing your local files, browser control, and running commands, with the access of the Windows account running BLACKICE. Approve only the request whose code and callback you recognize.</p>
+  </div>
+
+  <h2>Check that it works</h2>
+  <p>The copied test prompt asks Gemini to call <code>blackice_direct_status</code> with a check code called a nonce. The tool result should show:</p>
+  <table>
+    <thead><tr><th>Field</th><th>Expected result</th></tr></thead>
+    <tbody>
+      <tr><td>nonce</td><td>The same nonce that was sent.</td></tr>
+      <tr><td>available</td><td><code>true</code></td></tr>
+      <tr><td>connectionId</td><td>Present. Keep it for diagnosis.</td></tr>
+    </tbody>
+  </table>
+  <p>A successful status result proves a tool result reached Gemini. The status label <strong>Access approved; verify tools in the app</strong> confirms authorization only, so run the test prompt before you call it done.</p>
+
+  <figure class="shot">
+    <img src="../assets/blackice-demo.gif" alt="A live BLACKICE session in which Gemini drives the agent through research collection, a simulation, a written brief and a generated briefing graphic">
+    <figcaption>Gemini driving BLACKICE end to end. <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">Watch the full 57-minute session on YouTube</a>, or read the <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">demo notes</a>.</figcaption>
+  </figure>
+
+  <h2>What Gemini can do once it is connected</h2>
+  <p>Gemini can call the tools exposed by the running BLACKICE host: reading and editing local files, using BLACKICE's contained browser, running commands, and reading or editing saved plans. Check the live tool catalog in the panel for the functions your installed version exposes. Ordinary direct file, browser, and command calls do not start a BLACKICE model worker; a tool that explicitly starts a chat or a Goal does.</p>
+  <p>Long actions return a saved job ID. Read that job's result to find out what finished. If a response is lost, inspect the existing job and the resulting page or file before repeating an action.</p>
+
+  <h2>Gemini availability, in Google's own words</h2>
+  <p>Google's support article on custom apps with MCP states the conditions it confirms: you add a custom app by entering its MCP server URL in the Connected Apps settings at <code>gemini.google.com</code>; custom apps can only be connected from the Gemini web app, and are then usable in the Gemini mobile app and the Gemini web app; and the requirements are being 18 or over and in the US, signed in with a personal Google Account rather than a work or school account, with Google History on, in English only. Anything outside that list is not confirmed here.</p>
+  <p><a href="https://support.google.com/gemini/answer/17209137">Google support: use custom apps with MCP in Gemini</a></p>
+
+  <h2>Requirements and limits</h2>
+  <table>
+    <thead><tr><th>Item</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td>Windows 64-bit</td><td>BLACKICE runs on 64-bit Windows (x64). Windows ARM64 needs a different build or a self-managed local runtime.</td></tr>
+      <tr><td>Unsigned installer</td><td>The published installer is unsigned, so Windows SmartScreen or Edge may show a "not commonly downloaded" warning. Choose <em>More info &#8594; Run anyway</em>, or build from source.</td></tr>
+      <tr><td>PC must stay on</td><td>The computer and BLACKICE must be running, awake, and reachable for the Gemini connection to keep working. A saved connector can stay visible in Gemini while the computer or the app is offline, but no tool will execute then.</td></tr>
+      <tr><td>Tailscale</td><td>The shared HTTPS address comes from Tailscale. Sign in to Tailscale and prepare the shared address before you start.</td></tr>
+      <tr><td>Account access</td><td>Files and commands run with the access of the Windows account that runs BLACKICE. The default working folder is a starting point, not a restriction.</td></tr>
+      <tr><td>Approval scope</td><td>Approving Gemini gives it all available BLACKICE MCP tools, including files, browser control, and commands, with that account's access.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Troubleshooting</h2>
+  <table>
+    <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>No pending Google request</td><td>Check that Gemini used the exact displayed endpoint and started authorization, then select <strong>Check status</strong>.</td></tr>
+      <tr><td>The request code differs</td><td>Match the intended request before approving it. Start the connection again if needed.</td></tr>
+      <tr><td>Access approved, but no tool result</td><td>Enable the connector in the Gemini conversation and run <strong>Copy test prompt</strong> there.</td></tr>
+      <tr><td>BLACKICE or the endpoint is offline</td><td>Open BLACKICE and check Tailscale and the remote access setup. The offline responder cannot run tools.</td></tr>
+      <tr><td>ChatGPT is still connected</td><td>Each client has separate authorization. Disconnecting Gemini does not disconnect ChatGPT.</td></tr>
+      <tr><td>Gemini's custom app list is empty</td><td>Custom apps can only be connected from the Gemini web app, and Google's documented requirements apply. Check them against the support article above.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Disconnect Gemini</h2>
+  <p>In <strong>Config &#8594; App connections &#8594; Gemini</strong>, select <strong>Disconnect Gemini only</strong>, then <strong>Confirm disconnect Gemini</strong>. That revokes the selected Google authorization. ChatGPT's separate authorization remains in place.</p>
+
+  <h2>Running Gemini inside BLACKICE is a different thing</h2>
+  <p>To use a Gemini model <em>inside</em> BLACKICE, open <strong>Config &#8594; Models &#8594; Add API</strong>, choose <strong>Connect another endpoint</strong>, and select the <strong>Google Gemini</strong> provider. Connecting an outside app happens in <strong>Config &#8594; App connections</strong>; adding a model happens in <strong>Config &#8594; Models</strong>. The two menus are not interchangeable.</p>
+
+  <h2>Questions people ask</h2>
+  <details>
+    <summary>Can I control my PC from the Gemini app on my phone?</summary>
+    <p>Google says a custom app you connect in the Gemini web app is then available in the Gemini mobile app too. Set up BLACKICE on the web first, then use it from your phone while the PC and BLACKICE stay running, awake, and reachable. Google also says Gemini currently asks you to confirm write actions. See <a href="https://support.google.com/gemini/answer/17209137">Google's custom apps article</a>.</p>
+  </details>
+  <details>
+    <summary>Does Gemini take over my screen and mouse?</summary>
+    <p>No. Gemini reaches BLACKICE's own browser, your files, and your commands over MCP. It does not see your screen, move your physical mouse, type on your keyboard, or control applications that are open on your desktop, and it has no voice control.</p>
+  </details>
+  <details>
+    <summary>Can I use Gemini and ChatGPT at the same time?</summary>
+    <p>Yes. Each outside app keeps its own saved permission, called an OAuth grant. The Gemini panel even reports how many ChatGPT grants are active and unchanged, and disconnecting Gemini leaves ChatGPT connected.</p>
+  </details>
+  <details>
+    <summary>What does "Access approved; verify tools in the app" mean?</summary>
+    <p>It means the authorization was saved, nothing more. Run the copied test prompt in a Gemini conversation and confirm the returned nonce matches, <code>available</code> is <code>true</code>, and a <code>connectionId</code> is present. Only that proves a tool result reached Gemini.</p>
+  </details>
+  <details>
+    <summary>Do I need a Gemini subscription for this?</summary>
+    <p>This page does not claim anything about Gemini plans. What Google's own support article confirms is the set of conditions for custom apps with MCP, and those conditions are listed above and linked from the page. Check the article for the current wording before you rely on it.</p>
+  </details>
+  <details>
+    <summary>Can Gemini work while I am using the computer?</summary>
+    <p>Yes. The agent works in its own tabs of the built-in Chromium browser, so your desktop stays usable. See <a href="../background-browser-agent/">the background browser agent guide</a> for tab hand-off when a site needs you to sign in.</p>
+  </details>
+
+  <div class="related">
+    <p><strong>More guides</strong></p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../windows-mcp-server/">Windows MCP server</a></li>
+      <li><a href="../background-browser-agent/">Background browser</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+  </div>
+
+</div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <p>This site describes BLACKICE 3.0.13.</p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude</a></li>
+      <li><a href="../windows-mcp-server/">MCP server</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+    </ul>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Demo notes</a></p>
+  </div>
+</footer>
+</body>
+</html>

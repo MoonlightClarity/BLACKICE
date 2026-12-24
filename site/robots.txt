@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://moonlightclarity.github.io/BLACKICE/sitemap.xml
