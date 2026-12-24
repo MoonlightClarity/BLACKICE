@@ -16,7 +16,7 @@ class Engine extends EventEmitter {
 const turn = (id = 'root', parentRunId = null) => ({ id, parentRunId, taskId: parentRunId ? 'root' : undefined, input: parentRunId ? 'Continue this actual task.' : 'Finish the original task.', createdAt: '2026-10-16T12:00:00Z', status: 'running', settled: false, workflow: { nodes: [{ id: 'agent', type: 'agent', name: 'Agent' }] }, nodes: { agent: { status: 'running', threadId: 'actual-saved-thread', output: '' } }, output: '', events: [] });
 async function setup(t, engine = new Engine()) {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'relay-conversation-retention-')), archives = [], archive = await new ConversationArchive({ dataDir, engine }).init(); archives.push(archive);
-  t.after(async () => { for (const value of archives) await value.close(); assert.match(path.basename(dataDir), /^relay-conversation-retention-/); await rm(dataDir, { recursive: true, force: true }); }); return { dataDir, engine, archive, archives };
+  t.after(async () => { for (const value of archives) await value.close(); assert.match(path.basename(dataDir), /^relay-conversation-retention-/); await rm(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }); return { dataDir, engine, archive, archives };
 }
 const visible = run => assistantMessages(run).map(message => ({ role: message.role, text: message.text }));
 
