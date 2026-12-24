@@ -357,3 +357,27 @@ test('form options match trimmed whitespace uniquely and expose availableOptions
  const trimmed=await f.run([{ref:'region',option:'  Remote   (US) '},{ref:'combo',option:' Remote '}]);
  assert.equal(trimmed.success,true,JSON.stringify(unpack(trimmed)));
 });
+
+const R=n=>'2-0-1-8:docA:'+n;
+const live=()=>[unit(R(1),'Full name','input','text','textbox',{value:''}),unit(R(2),'City','input','text','textbox',{value:''})];
+test('unrelated frame navigation before the first field does not reject the form',async t=>{
+  const f=fixture(t,{initial:live(),before:({action,page})=>{if(action==='snapshot')page.documentId='doc2';}});
+  const out=await f.run([{ref:R(1),text:'A'},{ref:R(2),text:'B'}]);
+  assert.equal(out.success,true,JSON.stringify(unpack(out)));assert.equal(unpack(out).fields.length,2);
+});
+test('unrelated frame navigation between fields does not reject the form',async t=>{
+  let bumps=0;
+  const f=fixture(t,{initial:live(),after:({action,page})=>{if(action==='fill')page.documentId='doc'+(++bumps+1);}});
+  const out=await f.run([{ref:R(1),text:'A'},{ref:R(2),text:'B'}]);
+  assert.equal(out.success,true,JSON.stringify(unpack(out)));assert.equal(unpack(out).fields.length,2);
+});
+test('a replaced document is still rejected with no input',async t=>{
+  const f=fixture(t,{initial:live(),before:({action,page})=>{if(action==='snapshot')page.documentId='doc2';}});
+  const out=await f.run([{ref:'2-0-1-8:oldDoc:1',text:'A'}]);
+  assert.equal(out.code,'FORM_DOCUMENT_CHANGED');assert.deepEqual(f.calls.map(c=>c[0]),['snapshot']);
+});
+test('a changed URL is still rejected',async t=>{
+  const f=fixture(t,{initial:live(),before:({action,page})=>{if(action==='snapshot'){page.documentId='doc2';page.url='https://fixture.test/other';}}});
+  const out=await f.run([{ref:R(1),text:'A'}]);
+  assert.equal(out.success,false);assert.ok(!f.calls.some(c=>c[0]==='fill'));
+});

@@ -257,3 +257,18 @@ test('nonterminal Goal progress can be batched with next known operations but co
   assert.equal(r.batchValidation.reason,'restricted-action');
  }
 });
+
+test('final image step completes the batch and still delivers the image',async()=>{
+  const image={type:'inputImage',imageUrl:'data:image/png;base64,AAAA'};
+  const {promise,calls}=invoke([step('a','relay_workspace','read','one'),step('b','relay_browser','snapshot','two')],{dispatch:async c=>c.name==='relay_browser'?{success:true,contentItems:[{type:'inputText',text:'{}'},image]}:ok({v:1})});
+  const r=await promise;
+  assert.equal(r.success,true);assert.equal(calls.length,2);assert.deepEqual(r.contentItems[1],image);
+  assert.equal(decode(r).completed,true);assert.equal(decode(r).code,undefined);
+});
+test('final image step that is unsettled or failed still fails',async()=>{
+  const image={type:'inputImage',imageUrl:'data:image/png;base64,AAAA'};
+  for(const extra of [{success:true,operationOutcome:'unknown'},{success:false}]){
+    const {promise}=invoke([step('a','relay_browser','snapshot','one')],{dispatch:async()=>({...extra,contentItems:[{type:'inputText',text:'{}'},image]})});
+    assert.equal((await promise).success,false);
+  }
+});
