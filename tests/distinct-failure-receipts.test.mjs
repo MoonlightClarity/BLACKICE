@@ -129,3 +129,21 @@ test('legacy Activity uses explicit recorded error metadata when it is still ava
  assert.match(result.items[0].title,/BROWSER_CAPTURE_TIMEOUT/);
  assert.doesNotMatch(JSON.stringify(result),/SECRET_LEGACY_MESSAGE/);
 });
+
+test('nonzero command exits are classified separately from timed-out or unconfirmed command failures', () => {
+ let history;
+ history = retainToolFailureHistory(history, {
+  at: stamp(1), nodeId: 'agent',
+  data: { type: 'tool.result', tool: 'relay_workspace', action: 'run', code: 'WORKSPACE_COMMAND_EXIT_NONZERO', success: false, callId: 'cmd-1', commandExecution: { source: 'native-workspace-process-close', status: 'exited', exitCode: 1 } },
+ });
+ history = retainToolFailureHistory(history, {
+  at: stamp(2), nodeId: 'agent',
+  data: { type: 'tool.result', tool: 'relay_workspace', action: 'run', code: 'WORKSPACE_COMMAND_TIMED_OUT', success: false, callId: 'cmd-2', commandExecution: { source: 'native-workspace-process-close', status: 'timed-out', exitCode: null } },
+ });
+ const result = searchTaskFailures({ rootId: 'root', runs: [run('turn-a', history)] }, { view: 'failures', distinct: true });
+ assert.equal(result.totalMatches, 2);
+ const nonzero = result.items.find(item => item.title.includes('WORKSPACE_COMMAND_EXIT_NONZERO'));
+ const timedOut = result.items.find(item => item.title.includes('WORKSPACE_COMMAND_TIMED_OUT'));
+ assert.equal(nonzero.attention, 'command exited nonzero');
+ assert.equal(timedOut.attention, 'effect not confirmed');
+});

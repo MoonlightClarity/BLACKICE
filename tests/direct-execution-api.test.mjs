@@ -1374,3 +1374,19 @@ test('partial open retains the creation fact without revealing a tab no longer o
   assert.deepEqual(body.recovery.nextCall,{action:'tabs',browser:'relay'});
   assert.doesNotMatch(done.result.text.text,/transferred-tab/);
 });
+
+test('blackice_run_command surfaces native command outcome codes separately from generic tool failures', async t => {
+  const {api} = await harness(t);
+  const exit1 = await api.call('blackice_run_command', {requestId:'cmd-exit-1', command:'node -e "process.exit(1)"'}, client);
+  const done1 = await waitJob(api, exit1.jobId);
+  assert.equal(done1.status, 'failed');
+  assert.equal(done1.error.code, 'WORKSPACE_COMMAND_EXIT_NONZERO');
+  assert.equal(done1.error.exitCode, 1);
+  assert.equal(done1.error.commandStatus, 'exited');
+  assert.match(done1.error.message, /exited with code 1/);
+  const timed = await api.call('blackice_run_command', {requestId:'cmd-timeout-1', command:'node -e "setTimeout(()=>{}, 5000)"', timeoutMs:250}, client);
+  const done2 = await waitJob(api, timed.jobId);
+  assert.equal(done2.status, 'failed');
+  assert.equal(done2.error.code, 'WORKSPACE_COMMAND_TIMED_OUT');
+  assert.equal(done2.error.commandStatus, 'timed-out');
+});
