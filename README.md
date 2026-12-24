@@ -611,7 +611,7 @@ OpenAI's [Skydive](https://openai.com/index/meet-skydive/) is a different kind o
 
 OpenAI's own limitations section says Skydive still has to wait for apps and websites to respond, and that some apps limit how fast users can operate them. OpenAI states that the images, video, and audio in the Skydive app are not stored or retained during use, while a transcript of what was prompted or said, a text-based summary of what was on screen, and a record of actions may be retained if safety checks flag a concern. At the time of writing OpenAI has rolled Skydive out to Pro users outside the European Economic Area, the United Kingdom and Switzerland, and to Business Premium users globally, in the ChatGPT desktop app on macOS, with an update on December 18, 2026 that it is also available in the ChatGPT desktop app for Windows. Check OpenAI's own page for the current rollout rather than relying on this summary.
 
-Use BLACKICE when you want a real agent with inspectable tools, local-model options, and one MCP endpoint that several assistants can share. Use Skydive when you want screen-level control of the apps in front of you.
+Use BLACKICE when you want a real agent with inspectable tools, local-model options, and one MCP endpoint that several assistants can share. Use Skydive when you want screen-level control of the apps in front of you. See the [OpenAI Skydive alternative comparison](https://moonlightclarity.github.io/BLACKICE/openai-skydive-alternative/) on the site for the full side-by-side breakdown.
 
 ## What else is in the app
 
