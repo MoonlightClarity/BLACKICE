@@ -2,6 +2,14 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.11 - Analysis Matrix View, Undo, and Stricter Evidence Checks
+
+- **Analysis tab matrix view, undo, and manual controls (`public/next/workspaces/analysis.mjs`, `public/next/analysis.css`, `server.mjs`, `lib/analysis-store.mjs`)**: added a Matrix view showing every piece of evidence against every hypothesis (clickable cells to judge), workspace undo (`POST /api/analysis/:id/undo`), Copy as Markdown, manual editing of link weights, source ratings, and the reversal trigger, depth progress broken down by criteria met with direct links to fix unmet items, unlimited method search, and narrow-window layouts.
+- **Stricter evidence-weighing checks & Analysis skill revision 7 (`lib/analysis-store.mjs`, `lib/analysis-tool.mjs`, `lib/release-skills.mjs`)**:
+  - From `structured` depth up, every `evidence` and `anomaly` item must be judged against every hypothesis still standing (hypotheses already marked `refuted` with a `falsifies` link are exempt), and rival hypotheses or conclusions no longer count as evidence for or against a hypothesis.
+  - Added warnings when an `indicator` or `collection-gap` is marked `observed` without supporting evidence, and when half or more judgments are neutral without a stated reason.
+- **Analysis reliability fixes & tests (`lib/analysis-store.mjs`, `lib/analysis-tool.mjs`, `tests/analysis.test.mjs`, `tests/three-core-skills.test.mjs`)**: fixed `adversarial` depth checkpoint counting, atomic rollback when `create` fails partway, single-step `method_respond` saving when sent as `response`, `placed` address readback on `create`/`add`, `.csv`/`.tsv`/`.log` source paths, and `branch` validation on `picture`. Added 5 new regression tests in `tests/analysis.test.mjs` and updated the pinned skill hash in `tests/three-core-skills.test.mjs`.
+
 ## BLACKICE 3.0.10 - Fix MiniMax PTC Prompt Gateway Tool Loop
 
 - **Preserve `run_code` for MiniMax Code Programmatic Tool Calling (PTC) mode (`lib/prompt-gateway.mjs`, `public/next/workspaces/prompt-gateway-ui.mjs`)**: added `run_code` to `DEFAULT_ALLOWED_PROVIDER_TOOLS['minimax-account']` (`['web_search', 'web_fetch', 'run_code', 'tool_search']`). In MiniMax Code PTC mode, attached BLACKICE MCP tools are hidden behind `run_code` rather than declared at the top level; stripping `run_code` while keeping `tool_search` previously left `tool_search` as the only callable tool on the wire and trapped MiniMax in an infinite discovery loop.
