@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createSkillsCatalog } from '../lib/skills-catalog.mjs';
-import { skillWithDelivery, skillApplicability } from '../lib/skill-document-metadata.mjs';
+import { skillWithDelivery, skillApplicability, stripArchivedDeliveryFrontmatter } from '../lib/skill-document-metadata.mjs';
 import { observeGoalToolOutcome, inFlightEffectSignature } from '../lib/goal-recovery-policy.mjs';
 
 test('everyday phrasing finds software debugging skill instead of SVG assets', async () => {
@@ -18,19 +18,21 @@ test('everyday phrasing finds software debugging skill instead of SVG assets', a
   }
 });
 
-test('skillWithDelivery updates or adds delivery frontmatter without altering body', () => {
+test('skillWithDelivery rejects archived and stripArchivedDeliveryFrontmatter cleans legacy headers', () => {
   const plain = '# Custom Skill\n\nBody text.\n';
-  const archived = skillWithDelivery(plain, 'archived');
-  assert.equal(skillApplicability(archived).delivery, 'archived');
-  assert.match(archived, /# Custom Skill\n\nBody text\./);
+  assert.throws(() => skillWithDelivery(plain, 'archived'), /Unsupported skill delivery mode/i);
+  const auto = skillWithDelivery(plain, 'auto');
+  assert.equal(skillApplicability(auto).delivery, 'auto');
+  assert.match(auto, /# Custom Skill\n\nBody text\./);
 
-  const active = skillWithDelivery(archived, 'on_demand');
-  assert.equal(skillApplicability(active).delivery, 'on_demand');
-  assert.equal((active.match(/^delivery:/gm) || []).length, 1);
-  assert.match(active, /# Custom Skill\n\nBody text\./);
+  const legacyOnly = '---\ndelivery: archived\n---\n# Legacy Skill\n\nBody.\n';
+  assert.equal(stripArchivedDeliveryFrontmatter(legacyOnly), '# Legacy Skill\n\nBody.\n');
+
+  const legacyMixed = '---\nname: foo\ndelivery: archived\n---\n# Legacy Mixed\n\nBody.\n';
+  assert.equal(stripArchivedDeliveryFrontmatter(legacyMixed), '---\nname: foo\n---\n# Legacy Mixed\n\nBody.\n');
 });
 
-test('skillsCatalog.archive and unarchive move skills cleanly between active and archived buckets', async t => {
+test('skillsCatalog.archive and unarchive use dedicated archive state without mutating skill text or delivery', async t => {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'relay-skill-archive-'));
   const catalog = createSkillsCatalog({ dataDir });
   t.after(async () => {
@@ -38,9 +40,11 @@ test('skillsCatalog.archive and unarchive move skills cleanly between active and
     await rm(dataDir, { recursive: true, force: true });
   });
 
-  const created = await catalog.create({ value: { content: '# Test Archivable Skill\n\nSteps here.\n' } });
-  assert.equal(created.delivery, 'on_demand');
+  const originalContent = '---\ndelivery: auto\n---\n# Test Archivable Skill\n\nSteps here.\n';
+  const created = await catalog.create({ value: { content: originalContent } });
+  assert.equal(created.delivery, 'auto');
   assert.equal(created.loaded, 'available_on_demand');
+  assert.equal(created.archived, undefined);
 
   const activeBefore = await catalog.list({ source: 'active' });
   assert.ok(activeBefore.entries.some(e => e.id === created.id));
@@ -54,11 +58,19 @@ test('skillsCatalog.archive and unarchive move skills cleanly between active and
   );
 
   const archived = await catalog.archive({ id: created.id, value: { expectedRevision: created.revision } });
-  assert.equal(archived.delivery, 'archived');
+  assert.equal(archived.archived, true);
+  assert.equal(archived.delivery, 'auto', 'archiving preserves original delivery mode');
   assert.equal(archived.loaded, 'archived');
+  assert.equal(archived.content, originalContent, 'archiving does not mutate skill document text');
 
+  // Excluded from both default list() and source:all/active
+  const defaultAfter = await catalog.list({});
+  assert.ok(!defaultAfter.entries.some(e => e.id === created.id));
+  const allAfter = await catalog.list({ source: 'all' });
+  assert.ok(!allAfter.entries.some(e => e.id === created.id));
   const activeAfter = await catalog.list({ source: 'active' });
   assert.ok(!activeAfter.entries.some(e => e.id === created.id));
+  assert.ok(activeAfter.archivedCount >= 1);
   const archivedAfter = await catalog.list({ source: 'archived' });
   assert.ok(archivedAfter.entries.some(e => e.id === created.id));
 
@@ -69,8 +81,10 @@ test('skillsCatalog.archive and unarchive move skills cleanly between active and
   );
 
   const unarchived = await catalog.unarchive({ id: created.id, value: { expectedRevision: archived.revision } });
-  assert.equal(unarchived.delivery, 'on_demand');
+  assert.equal(unarchived.archived, undefined);
+  assert.equal(unarchived.delivery, 'auto', 'unarchiving preserves original delivery mode');
   assert.equal(unarchived.loaded, 'available_on_demand');
+  assert.equal(unarchived.content, originalContent);
 
   const activeRestored = await catalog.list({ source: 'active' });
   assert.ok(activeRestored.entries.some(e => e.id === created.id));

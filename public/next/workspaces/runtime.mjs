@@ -67,7 +67,6 @@ const GROUPS=[
  ['execution','Execution & browser'],
  ['tool','Internal tools'],
  ['skill','Skills & methods'],
- ['archived','Archived skills'],
  ['deleted','Deleted skills']
 ];
 const ROOT=id=>'runtime:'+id;
@@ -113,7 +112,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
  mount.innerHTML=`<div class="next-panel next-skills-root next-runtime-root"><div class="next-panel-inner">
   <header class="next-panel-head"><div><h1>Runtime</h1>
    <p class="next-help">Edit active system instructions, planning and routing, internal tools, and skills. No global Developer/System override.</p></div>
-   <div class="next-skills-actions"><button id="runtime-add" type="button">Add</button><button id="runtime-new-category" type="button">New category</button><button id="runtime-refresh" type="button">Refresh</button></div>
+   <div class="next-skills-actions"><button id="runtime-add" type="button">Add</button><button id="runtime-new-category" type="button">New category</button><button id="runtime-archive-toggle" type="button" aria-pressed="false">Skill archive (0)</button><button id="runtime-refresh" type="button">Refresh</button></div>
   </header>
   <details id="runtime-categories" class="next-card"><summary>Manage categories</summary>
    <div class="next-stack">
@@ -204,13 +203,18 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   </details>
  </div></div>`;
  const $=id=>mount.querySelector('#runtime-'+id);
- let active=false,destroyed=false,loading=false,saving=false,epoch=0,selected=null,pendingSelection=null,items=[],revisions={layer:0,tool:0},
+ let active=false,destroyed=false,loading=false,saving=false,epoch=0,selected=null,pendingSelection=null,items=[],archivedItems=[],archivedCount=0,archiveOpen=false,archiveLoaded=false,revisions={layer:0,tool:0},
   core=null,coreDefault=null,coreDelivery=coreDeliveryStatus(),current=null,editDrafts=new Map(),confirmation=null,
   organization=null,organizationReady=false,organizing=false,categoryParent=null,orgEpoch=0,
   newKind='skill',newDrafts=new Map(),newContext=null,newReturnSelection=null,createdEntry=null,uncertainCreation=null,lastLoadError='';
- const expanded=new Set(GROUPS.filter(([id])=>id!=='deleted'&&id!=='archived').map(([id])=>ROOT(id)));
+ const expanded=new Set(GROUPS.filter(([id])=>id!=='deleted').map(([id])=>ROOT(id)));
  const itemPages=new Map();
- const selectedItem=()=>items.find(item=>item.key===selected);
+ const selectedItem=()=>items.find(item=>item.key===selected)||archivedItems.find(item=>item.key===selected);
+ const updateArchiveButton=()=>{
+  const btn=$('archive-toggle');if(!btn)return;
+  btn.textContent=archiveOpen?'Back to active skills':'Skill archive ('+archivedCount+')';
+  btn.setAttribute('aria-pressed',String(archiveOpen));
+ };
  const changed=()=>{
   if(!current)return false;
   return JSON.stringify(readFields())!==JSON.stringify(current.snapshot);
@@ -263,6 +267,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   $('move-target').disabled=locked;
   $('move').disabled=locked||!current||current.item.deleted;
   $('refresh').disabled=saving||organizing;
+  if($('archive-toggle'))$('archive-toggle').disabled=saving||loading||organizing;
   $('add').disabled=saving||loading||organizing;
   const newBusy=saving||loading||organizing,newLocked=newBusy||Boolean(createdEntry||uncertainCreation);
   $('new-kind').disabled=newLocked;
@@ -280,6 +285,12 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
    const node={id,title,parent,type,children:[],items:[]};nodes.set(id,node);
    if(parent===null)roots.push(node);return node;
   };
+  if(archiveOpen){
+   const root=add(ROOT('archived'),'Archived skills',null,'root');
+   expanded.add(ROOT('archived'));
+   for(const item of archivedItems)root.items.push(item);
+   return {nodes,roots,place:()=>ROOT('archived')};
+  }
   for(const [id,title] of GROUPS)add(ROOT(id),title,null,'root');
   const removed=new Set(organization?.removedCategories||[]);
   for(const title of SKILL_CATEGORIES){
@@ -664,6 +675,21 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
  });
  $('search').addEventListener('input',()=>{itemPages.clear();paint();});
  $('refresh').addEventListener('click',()=>void load());
+ $('archive-toggle').addEventListener('click',async()=>{
+  if(saving||loading||organizing)return;
+  archiveOpen=!archiveOpen;
+  itemPages.clear();
+  updateArchiveButton();
+  if(archiveOpen){
+   if(!archiveLoaded)await loadArchive();
+   else{paint();const chosen=archivedItems[0]?.key;if(chosen)await select(chosen);else hideEditors();}
+  }else{
+   paint();
+   const chosen=items.some(item=>item.key===selected)?selected:items.find(item=>item.id==='core')?.key??items[0]?.key;
+   if(chosen)await select(chosen);else hideEditors();
+   status(items.length+' runtime sources loaded. Edits affect future turns.');
+  }
+ });
  $('editor').addEventListener('input',()=>{draft();controls();status('Unsaved changes.',true);});
  $('editor').addEventListener('change',()=>{draft();controls();});
  $('editor').addEventListener('submit',event=>{event.preventDefault();void mutate('save');});
@@ -672,16 +698,19 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   if(!current||saving||loading)return;
   const item=current.item;
   if(item.kind!=='skill'||item.deleted)return;
-  const endpoint=item.archived?'/unarchive':'/archive';
+  const wasArchived=Boolean(item.archived);
+  const endpoint=wasArchived?'/unarchive':'/archive';
   const expectedRevision=current.skillRevision??item.detail?.revision??item.revision;
-  saving=true;controls();status((item.archived?'Unarchiving ':'Archiving ')+item.name+'…',true);
+  saving=true;controls();status((wasArchived?'Unarchiving ':'Archiving ')+item.name+'…',true);
   try{
    await api('/api/skills/'+enc(item.id)+endpoint,'POST',{expectedRevision});
    editDrafts.delete(item.key);
-   pendingSelection=key(item.archived?'skill':'archived',item.id);
+   if(wasArchived){archiveOpen=false;pendingSelection=key('skill',item.id);}
+   else{pendingSelection=null;}
+   archiveLoaded=false;
    current=null;saving=false;
    await load();
-   status(item.archived?'Skill unarchived and returned to active skills.':'Skill moved to Archived skills.',true);
+   status(wasArchived?'Skill unarchived and returned to active skills.':'Skill moved to the Skill archive.',true);
   }catch(error){saving=false;controls();status(err(error),true);}
  });
  $('delete').addEventListener('click',()=>{
@@ -901,7 +930,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   },
   leave(){active=false;epoch++;loading=false;},
   destroy(){this.leave();destroyed=true;hostWindow.removeEventListener('beforeunload',beforeUnload);mount.replaceChildren();},
-  openSkillId(id){const target=items.some(item=>item.key===key('deleted',id))?key('deleted',id):items.some(item=>item.key===key('archived',id))?key('archived',id):key('skill',id);this.selectItem(target.split(':')[0],id);},
+  openSkillId(id){const target=items.some(item=>item.key===key('deleted',id))?key('deleted',id):archivedItems.some(item=>item.key===key('archived',id))?key('archived',id):key('skill',id);this.selectItem(target.split(':')[0],id);},
   selectItem(kind,id){const target=key(kind,id);newContext=target;if(!active||loading||!items.length){pendingSelection=target;return;}void select(target,true);}
  };
 }

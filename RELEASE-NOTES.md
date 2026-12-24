@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.12 - Dedicated Skill Archive
+
+- **Dedicated skill archive storage & automatic migration (`lib/skill-document-metadata.mjs`, `lib/skill-store.mjs`, `lib/skill-edits.mjs`)**: removed `'archived'` from `SKILL_DELIVERY_MODES` so archiving no longer mutates YAML frontmatter (`delivery: archived`) or overwrites a skill's real delivery mode (`always`, `hook`, `auto`, `on_demand`). Archiving now uses a first-class `archived` boolean state on `skill_edits` records (parallel to `deleted`), with an automatic one-time migration (`archive_migration_version = 'dedicated-archive-v1'`) that strips legacy `delivery: archived` frontmatter lines cleanly.
+- **Active-by-default skill catalog & search (`lib/skills-catalog.mjs`, `lib/task-skill-discovery.mjs`, `lib/direct-execution-context.mjs`, `server.mjs`)**: default skill listings (`source: 'active'`, `'all'`, `'bundled'`, `'user'`) and `skill_search` now exclude archived skills and return `archivedCount` alongside active results, while `source: 'archived'` queries the dedicated archive.
+- **Dedicated Skill Archive view in Runtime UI (`public/next/workspaces/runtime.mjs`)**: removed `Archived skills` from the active Runtime tree so the main list only loads and counts active skills, and added a dedicated **Skill archive (N)** toggle button in the Runtime header that lazy-loads archived skills on demand for browsing, inspection, and unarchiving. Updated regression tests in `tests/fixes-20261223.test.mjs` and `tests/skill-document-metadata.test.mjs`.
+
 ## BLACKICE 3.0.11 - Analysis Matrix View, Undo, and Stricter Evidence Checks
 
 - **Analysis tab matrix view, undo, and manual controls (`public/next/workspaces/analysis.mjs`, `public/next/analysis.css`, `server.mjs`, `lib/analysis-store.mjs`)**: added a Matrix view showing every piece of evidence against every hypothesis (clickable cells to judge), workspace undo (`POST /api/analysis/:id/undo`), Copy as Markdown, manual editing of link weights, source ratings, and the reversal trigger, depth progress broken down by criteria met with direct links to fix unmet items, unlimited method search, and narrow-window layouts.

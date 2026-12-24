@@ -85,5 +85,7 @@ test('delivery, triggers, match, and compact section metadata are parsed cleanly
  assert.deepEqual(meta.match,['canvas','interactive app']);
  assert.equal(meta.matchDeclared,true);
  assert.equal(extractCompactSkillSection(content),'Keep interactions concise.');
- assert.equal(skillApplicability('# FP Method\n\nArchived by default.',{id:'library-fp-demo'}).delivery,'archived');
+ assert.equal(skillApplicability('# FP Method\n\nArchived by default in catalog, not delivery.',{id:'library-fp-demo'}).delivery,'on_demand');
+ assert.equal(skillApplicability('---\ndelivery: archived\n---\n# Legacy\n\nBody.').legacyArchived,true);
+ assert.equal(skillApplicability('---\ndelivery: archived\n---\n# Legacy\n\nBody.').delivery,'on_demand');
 });
