@@ -41,7 +41,7 @@
   <div class="hero">
     <p class="eyebrow">Codex &#183; Claude Code &#183; desktop workspace</p>
     <h1>A desktop app for Codex and Claude Code on Windows</h1>
-    <p class="lead">BLACKICE is the desktop app for Codex and Claude Code on Windows: it is a desktop workspace, not a command-line wrapper, so a signed-in OpenAI Codex CLI or a signed-in Claude Code CLI becomes a model route with its own tab set. Add either account in <strong>Config &#8594; Models &#8594; Accounts</strong>, then work in the Chat tab beside Browser, Analysis, Draw, Runtime and Config.</p>
+    <p class="lead">BLACKICE is an open-source desktop app for using your Codex and Claude Code accounts on Windows. Sign in to either CLI, add it in <strong>Config &#8594; Models &#8594; Accounts</strong>, then pick its models in Chat and let them work with BLACKICE's browser, your files, and your commands. BLACKICE is an independent project, not an OpenAI or Anthropic product.</p>
     <div class="cta">
       <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
       <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
@@ -65,7 +65,7 @@
     <li><strong>Install the Claude Code CLI on this PC and sign it in with <code>claude auth login</code>.</strong> BLACKICE does not bundle it.</li>
     <li><strong>Open <strong>Config &#8594; Models &#8594; Accounts</strong></strong> and choose the Claude Code account entry.</li>
     <li><strong>Refresh the account's models and choose one in the Chat picker.</strong> The available models come from the signed-in CLI, so they change with your plan and the CLI version.</li>
-    <li><strong>Keep in mind what BLACKICE changes.</strong> BLACKICE disables Claude Code's built-in tools so actions run through BLACKICE's tools, which means text chats only. The Claude Code account route is for text work; file and browser actions still go through BLACKICE's own tools.</li>
+    <li><strong>Keep in mind what BLACKICE changes.</strong> BLACKICE turns off Claude Code's built-in tools and gives it BLACKICE's own, so it can still work with files, commands, and the browser. This route accepts text messages, not image input.</li>
   </ol>
 
   <div class="note">
@@ -112,7 +112,7 @@
       <tr><td>Windows 64-bit</td><td>BLACKICE runs on 64-bit Windows (x64). Windows ARM64 needs a different build or a self-managed local runtime.</td></tr>
       <tr><td>Unsigned installer</td><td>The published installer is unsigned, so Windows SmartScreen or Edge may show a "not commonly downloaded" warning. Choose <em>More info &#8594; Run anyway</em>, or build from source.</td></tr>
       <tr><td>The CLIs are separate</td><td>The Codex CLI and the Claude Code CLI are installed and signed in separately. Provider accounts and model weights are separate from the installer.</td></tr>
-      <tr><td>Claude Code is text only</td><td>BLACKICE disables Claude Code's built-in tools so actions run through BLACKICE's tools, which means text chats only on that route.</td></tr>
+      <tr><td>No image input with Claude Code</td><td>The Claude Code account route accepts text messages only. It still uses BLACKICE's file, command, and browser tools.</td></tr>
       <tr><td>PC must stay on</td><td>The computer and BLACKICE must be running, awake, and reachable for remote connections and for overnight Goal work.</td></tr>
       <tr><td>Account access</td><td>Files and commands run with the access of the Windows account that runs BLACKICE. The default working folder is a starting point, not a restriction.</td></tr>
       <tr><td>License</td><td>BLACKICE is Apache-2.0 licensed and open source. Model providers charge for their own usage, separately.</td></tr>
@@ -124,11 +124,10 @@
     <thead><tr><th>What you see</th><th>What to do</th></tr></thead>
     <tbody>
       <tr><td>No Codex or Claude Code models listed</td><td>Confirm the CLI is installed and signed in on this PC, then refresh that account's models in <strong>Config &#8594; Models &#8594; Accounts</strong>.</td></tr>
-      <tr><td>The Claude Code account cannot write a file</td><td>Expected on that route: BLACKICE disables Claude Code's built-in tools so actions run through BLACKICE's tools, which means text chats only.</td></tr>
+      <tr><td>Claude Code rejects an image attachment</td><td>That route accepts text only. Choose a model route that supports images for that chat.</td></tr>
       <tr><td>The model list changed under you</td><td>Appearance in a catalog does not by itself guarantee account access, vision and image support, tool calling, or advertised context length. Check the model you want against the CLI's own list.</td></tr>
       <tr><td>Reasoning looks like a summary</td><td>That is the fidelity label for hosted closed-weight APIs. Raw Chain of Thought is the label used on open-weight and local models, and encrypted state blobs on hosted APIs cannot be decrypted client-side.</td></tr>
       <tr><td>An audit reply was refused</td><td>RAE's structured audit prompts can potentially get flagged for reasoning extraction on later Claude models. Switch the selector to Off or Crude, or use Opus 5 or Sonnet 5, as the repository recommends.</td></tr>
-      <tr><td>The Draw tab rejects my file</td><td>Draw artwork is limited to 8 MB. Shrink the reference image or paste a smaller one.</td></tr>
     </tbody>
   </table>
 
@@ -172,6 +171,7 @@
 <footer class="site">
   <div class="wrap">
     <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <p>This site describes BLACKICE 3.0.13.</p>
     <ul>
       <li><a href="../">Home</a></li>
       <li><a href="../gemini-control-windows-pc/">Gemini</a></li>

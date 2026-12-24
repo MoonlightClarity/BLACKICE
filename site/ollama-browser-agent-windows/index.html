@@ -141,8 +141,8 @@
 
   <h2>Questions people ask</h2>
   <details>
-    <summary>Does the Ollama model run in the cloud?</summary>
-    <p>No. Ollama serves the model from your own machine at <code>http://127.0.0.1:11434</code>, so the prompt, the pages the agent reads and the files it touches stay on the PC. Nothing about that setup requires an account with a model provider.</p>
+    <summary>Does the Ollama model run on my PC?</summary>
+    <p>Yes, when you load a model whose weights are on your PC. Ollama then runs it at <code>http://127.0.0.1:11434</code> and no model-provider account is needed. If you choose one of Ollama's cloud models instead, your prompts go to Ollama's servers. Websites the agent opens still receive normal web traffic.</p>
   </details>
   <details>
     <summary>Can the agent browse while I am using the computer?</summary>
@@ -179,6 +179,7 @@
 <footer class="site">
   <div class="wrap">
     <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <p>This site describes BLACKICE 3.0.13.</p>
     <ul>
       <li><a href="../">Home</a></li>
       <li><a href="../gemini-control-windows-pc/">Gemini</a></li>

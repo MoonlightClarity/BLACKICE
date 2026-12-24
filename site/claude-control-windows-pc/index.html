@@ -103,7 +103,7 @@
 
   <figure class="shot">
     <img src="../assets/blackice-demo.gif" alt="A live BLACKICE session where an assistant drives the agent through research collection, a simulation, a written brief and a generated briefing graphic">
-    <figcaption>A live BLACKICE session, driven end to end by an assistant connected over MCP. <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">Watch the full 57-minute session on YouTube</a>, or read the <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">demo notes</a>.</figcaption>
+    <figcaption>A live BLACKICE session, driven by Gemini over MCP. Claude connects to the same tools. <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">Watch the full 57-minute session on YouTube</a>, or read the <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">demo notes</a>.</figcaption>
   </figure>
 
   <h2>Claude availability, in Anthropic's own words</h2>
@@ -150,7 +150,7 @@
     <p>No. Claude reaches BLACKICE's own browser, your files, and your commands over MCP. It does not see your screen, move your physical mouse, type on your keyboard, or control applications that are open on your desktop, and it has no voice control.</p>
   </details>
   <details>
-    <summary>Why does Claude need port 443 when Gemini does not?</summary>
+    <summary>Why does Claude need port 443?</summary>
     <p>Anthropic's own documentation says Claude connects to remote MCP servers from Anthropic's cloud, so the server must be reachable from the public internet on standard HTTPS port 443, and another port such as <code>:8443</code> will not connect. BLACKICE publishes 443, 8443 or 10000, so for Claude you use the 443 address or a tunnel in front of it.</p>
   </details>
   <details>
@@ -184,6 +184,7 @@
 <footer class="site">
   <div class="wrap">
     <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <p>This site describes BLACKICE 3.0.13.</p>
     <ul>
       <li><a href="../">Home</a></li>
       <li><a href="../gemini-control-windows-pc/">Gemini</a></li>

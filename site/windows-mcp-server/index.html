@@ -147,7 +147,7 @@
       <tr><td>New tools or arguments are missing</td><td>Refresh the existing connection's tool catalog in the client instead of publishing a new address.</td></tr>
       <tr><td>A command or browser action timed out</td><td>Read the saved job and inspect its destination before repeating the action. It may already have completed.</td></tr>
       <tr><td>The client reports approved but no tool result</td><td>Run the <code>blackice_direct_status</code> nonce test and confirm the returned fields match the table above.</td></tr>
-      <tr><td>A pairing code is rejected</td><td>Codes work once and expire after five minutes. Issue a new one with <code>BLACKICE.exe remote --help</code>.</td></tr>
+      <tr><td>A pairing code is rejected</td><td>Codes work once and expire after five minutes. Issue a new one from the Windows host; <code>BLACKICE.exe remote --help</code> lists the pairing commands.</td></tr>
     </tbody>
   </table>
 
@@ -192,6 +192,7 @@
 <footer class="site">
   <div class="wrap">
     <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <p>This site describes BLACKICE 3.0.13.</p>
     <ul>
       <li><a href="../">Home</a></li>
       <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
