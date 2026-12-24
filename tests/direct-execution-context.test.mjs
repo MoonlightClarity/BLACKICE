@@ -161,7 +161,7 @@ test('skill discovery follows deep pages past 11000 with bounded body-free resul
     offset = result.nextOffset;
   } while (calls.length < 4);
   assert.deepEqual(calls.map(value => value.offset), [11001, 11051, 11101]);
-  assert.ok(calls.every(value => value.source === 'all' && value.query === '' && value.limit === 50));
+  assert.ok(calls.every(value => value.source === 'active' && value.query === '' && value.limit === 50));
   assert.deepEqual(found.map(value => value.id), entries.slice(11001).map(value => value.id));
   assert.equal(bodyReads, 0, 'Discovery does not read bodies.');
   const last = found.at(-1), detail = await read(tool, { action: 'skill_read', id: last.id });

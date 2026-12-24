@@ -199,7 +199,7 @@ test('actual provider admission carries the full shortlist in Chat Mode with pla
   for (const [slug] of queries) {
    const id = 'library-fp-' + slug;
    const raw = await readFile(new URL('../lib/skill-library/fp-' + slug + '.md', import.meta.url), 'utf8');
-   entries[id] = {revision: 2, content: '---\ndelivery: on_demand\n---\n' + raw};
+   entries[id] = {revision: 2, archived: false, content: '---\ndelivery: on_demand\n---\n' + raw};
   }
   const paddingCount = size - (activeBase.length - omitted.length);
   for(let i=0;i<paddingCount;i++)entries['user-scale-'+i]={revision:2,content:'# Marine coral cultivation '+i+'\n\nOcean habitat salinity routine.\n\nBODY_SCALE_SENTINEL_'+i};

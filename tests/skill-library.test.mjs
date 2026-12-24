@@ -95,10 +95,11 @@ test('the default first-party pack is selectable by real format and task queries
   next=batch.nextOffset;
  }
  const pack=rows.filter(row=>row.provenance?.kind==='first-party');
- assert.equal(page.totalMatches,manifest.entries.length+5);
+ const activeManifest=manifest.entries.filter(row=>!row.id.startsWith('library-fp-'));
+ assert.equal(page.totalMatches,activeManifest.length+5);
  assert.equal(rows.length,page.totalMatches);
  assert.equal(new Set(rows.map(row=>row.id)).size,rows.length);
- assert.deepEqual(pack.map(row=>row.id).sort(),manifest.entries.map(row=>row.id).sort());
+ assert.deepEqual(pack.map(row=>row.id).sort(),activeManifest.map(row=>row.id).sort());
  assert.deepEqual((await fs.readdir(root)).sort(),['index.json',...manifest.entries.map(row=>row.bodyFile)].sort());
  assert.ok(rows.every(row=>!('content' in row)&&!('bodyFile' in row)));
  for(const [query,id] of [
