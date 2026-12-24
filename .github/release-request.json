@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.13",
+  "version": "3.0.14",
   "publish": true,
-  "appFingerprint": "f14fa503ee51df874daa95d08b77bda5878b31acbe2761c41076cc865bf2fc30",
-  "sourceTestReceipt": "verification/windows-3.0.13.json",
+  "appFingerprint": "d6e18c227823ae44f32154068fc016fd710ee8a9b22f631fef0467d8d491cc80",
+  "sourceTestReceipt": "verification/windows-3.0.14.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.13",
-    "reviewedAppFingerprint": "f14fa503ee51df874daa95d08b77bda5878b31acbe2761c41076cc865bf2fc30",
+    "reviewedVersion": "3.0.14",
+    "reviewedAppFingerprint": "d6e18c227823ae44f32154068fc016fd710ee8a9b22f631fef0467d8d491cc80",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.13 ships prompt-layer deduplication across native resume turns, passive browser hook gating, form/combobox and tool-batch reliability fixes, skill auto-load signal gating, Direct API exit code surfacing, opt-in Goal stopping policies, add-on archive security guard, storage reclaim/retention, benchmark isolation, and five bundled skills, verified by windows-3.0.13.json (13232 passed, 0 failed)."
+    "note": "Includes accepted development tip 15d9927a. 3.0.14 suppresses blocking Electron main-process error dialogs in relay_workspace run commands, documents Windows PowerShell 5.1 native-argument JSON quote stripping, and bundles library-funnel-bottleneck-diagnosis and library-tiered-delegation-and-factual-audit skills, verified by windows-3.0.14.json (13248 passed, 0 failed)."
   }
 }
