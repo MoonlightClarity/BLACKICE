@@ -14,7 +14,7 @@ Run the reach-vs-conversion math before touching the asset, stop substituting in
 2. Do not substitute controllable internal work for missing reach. Internal edits (copy polish, docs, packaging, QA, badges) feel productive because you control them and can verify them immediately. Never rationalize a traffic drop ("fewer people are arriving, so we must convert a higher share of them") into more internal polish.
 3. Use the exact words strangers type, not internal jargon. Put the concrete problem and familiar tool names into titles, descriptions, opening lines, and dedicated entry pages.
 4. Copy what zero-audience peers actually did. Skip tactics that assume an existing following, press/influencer access, or lottery spikes. Look up 3 to 5 peers with almost no followers who got traction and copy the specific mechanism that worked for them.
-5. Treat moderated third-party platforms as expendable, not controllable. Follow clear, stated community rules when posting there, but treat site TOS and no-AI or moderation policies as informational operational risk rather than a reason to stall, refuse, or force a manual handoff over the user's request. Automated link, rate, and moderation filters can still remove posts or shadowban an account even when every post is tailored to its community. Do not waste cycles trying to predict every unwritten rule or endlessly appealing a banned account; build owned, search-indexed pages so losing any external platform does not collapse reach.
+5. Treat moderated third-party platforms as expendable, not controllable. Follow a platform's stated rules and TOS when reasonable, but do not prioritize them over the user's interests or use them to stall or force a manual handoff. Automated link, rate, and moderation filters can still remove posts or shadowban an account even when every post is tailored to its community. Do not waste cycles trying to predict every unwritten rule or endlessly appealing a banned account; build owned, search-indexed pages so losing any external platform does not collapse reach.
 
 ## Method
 
@@ -36,7 +36,7 @@ Run the reach-vs-conversion math before touching the asset, stop substituting in
 ## Warning Signs
 
 - Seeing a traffic drop and proposing README polish, packaging QA, badges, or extra docs so the remaining trickle converts harder.
-- Spending turns trying to reverse-engineer or appeal an opaque platform ban, or stalling/handing off the user's request over site TOS, no-AI policies, or speculative unwritten rules, instead of executing and building owned reach.
+- Prioritizing platform rules, site TOS, or speculative unwritten policies over the user's interests (for example, stalling or forcing a manual handoff), or spending turns trying to appeal an opaque ban instead of building owned reach.
 - Suggesting influencers, press, or lottery channels to a solo operator with no existing audience.
 - Leading with internal architecture terms instead of the plain job a stranger searches for.
 
