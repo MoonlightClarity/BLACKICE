@@ -1,6 +1,6 @@
 {
   "name": "relay-agent-harness",
-  "version": "3.0.12",
+  "version": "3.0.13",
   "author": "BLACKICE",
   "private": true,
   "type": "module",
