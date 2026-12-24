@@ -1,5 +1,7 @@
 // The Analysis tab: the user and the agent edit the same outline, methods and
 // sources. Saved changes from either side appear here as they happen.
+import { writeClipboard } from '../../clipboard.mjs';
+
 const el = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children.filter(child => child !== null && child !== undefined));
@@ -34,12 +36,26 @@ const ICONS = {
   edit: 'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z M14 6l4 4',
   archive: 'M3 7h18v3H3z M5 10v9h14v-9 M10 14h4',
   anchor: 'M12 13v8 M9.5 10.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0 M5 13a7 7 0 0 0 14 0',
+  list: 'M4 6h16 M4 12h16 M4 18h10',
+  panel: 'M3 5h18v14H3z M15 5v14',
   link: 'M10.5 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.6 M13.5 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.6'
 };
-const iconMarkup = (name, size = 16) => '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="' + (ICONS[name] || '') + '"/></svg>';
+const NS = 'http://www.w3.org/2000/svg';
+const icon = (name, size = 16) => {
+  const svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+  for (const [key, value] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(key, value);
+  path.setAttribute('d', ICONS[name] || '');
+  svg.append(path);
+  return svg;
+};
+// A role's or relation's hue, mixed toward the text colour so a small label is easy to read.
+const tone = colour => `color-mix(in oklab, ${colour} var(--tone), rgb(var(--ink)))`;
 
 export function createAnalysisWorkspace({ mount, api, events, notify = () => {}, onNavigate = () => {} }) {
-  let view = null, list = [], selected = null, side = 'item', stale = false, focusAfter = null, sourcePage = null, mode = 'report', latest = 0, zoom = 1, allLinks = false, methodQuery = '', presetTimer = 0, findQuery = '', findIndex = -1, keep = null;
+  const ask = async question => confirm(question);
+  const remembered = key => { try { return localStorage.getItem('next-analysis-' + key); } catch { return null; } };
+  const remember = (key, value) => { try { localStorage.setItem('next-analysis-' + key, value); } catch { /* a private window may refuse to keep it */ } };
+  let view = null, list = [], selected = null, side = 'item', stale = false, focusAfter = null, sourcePage = null, mode = remembered('view') || 'report', latest = 0, zoom = 1, allLinks = false, methodQuery = '', presetTimer = 0, findQuery = '', findIndex = -1, keep = null;
   // A workspace of a hundred items is written for the model to read; a human needs a scannable one.
   const readDensity = () => { try { return localStorage.getItem('next-analysis-density') === 'full' ? 'full' : 'condensed'; } catch { return 'condensed'; } };
   let density = readDensity();
@@ -49,14 +65,14 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   const button = (text, props = {}) => el('button', { type: 'button', textContent: text, ...props });
   const iconButton = (name, label, props = {}) => {
     const node = button('', props);
-    node.innerHTML = iconMarkup(name);
+    node.append(icon(name));
     node.setAttribute('aria-label', label);
     node.title = label;
     return node;
   };
   const iconLabel = (name, label) => {
     const span = el('span', { className: 'next-analysis-iconlabel' });
-    span.innerHTML = iconMarkup(name);
+    span.append(icon(name));
     span.append(document.createTextNode(label));
     return span;
   };
@@ -78,17 +94,19 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   const list_ = el('nav', { className: 'next-analysis-list', ariaLabel: 'Analyses' });
   const newButton = iconTextButton('plus', 'New', { title: 'New analysis', id: 'next-analysis-new', className: 'next-primary' });
   const folderButton = iconTextButton('folderPlus', 'Folder', { title: 'New folder', id: 'next-analysis-new-folder' });
-  const exportMarkdown = el('a', { textContent: 'Markdown', download: '' }), exportJson = el('a', { textContent: 'JSON (with source text)', download: '' });
+  const exportMarkdown = el('a', { textContent: 'Save as Markdown', download: '' }), exportJson = el('a', { textContent: 'Save as JSON (with source text)', download: '' });
+  const undoButton = button('Undo the last change', { id: 'next-analysis-undo' }), copyMarkdown = button('Copy as Markdown', { id: 'next-analysis-copy-markdown' });
   const saveCheckpoint = button('Save checkpoint', { id: 'next-analysis-checkpoint' }), duplicate = button('Duplicate', { id: 'next-analysis-duplicate' });
   const importFile = el('input', { type: 'file', accept: '.json,application/json', hidden: true, id: 'next-analysis-import' });
   const importButton = button('Import file…', { id: 'next-analysis-import-button' }), restoreList = el('div', { className: 'next-analysis-restore' });
-  const exportMenu = el('details', { className: 'next-analysis-export' }, el('summary', { textContent: 'File' }), el('div', {}, saveCheckpoint, restoreList, duplicate, importButton, importFile, el('hr'), exportMarkdown, exportJson));
+  const exportMenu = el('details', { className: 'next-analysis-export' }, el('summary', { textContent: 'File' }), el('div', {}, undoButton, saveCheckpoint, restoreList, duplicate, importButton, importFile, el('hr'), copyMarkdown, exportMarkdown, exportJson));
   const titleInput = el('textarea', { className: 'next-analysis-title', id: 'next-analysis-title', ariaLabel: 'Workspace title', maxLength: 200, rows: 1 });
   titleInput.dataset.focus = 'workspace-title';
   autogrow(titleInput);
   const counts = el('span', { className: 'next-analysis-counts' });
   const reportButton = button('Report', { id: 'next-analysis-report', title: 'Intelligence Assessment report view' });
   const mapButton = button('Map', { id: 'next-analysis-map' }), outlineButton = button('Outline', { id: 'next-analysis-outline-view' });
+  const matrixButton = button('Matrix', { id: 'next-analysis-matrix', title: 'Every piece of evidence against every hypothesis' });
   const pictureButton = button('Model view', { id: 'next-analysis-picture', title: 'The picture the model is given' });
   const densityButtons = {
     condensed: button('Condensed', { id: 'next-analysis-density-condensed', title: 'One line per item: notes clipped, markers kept' }),
@@ -96,11 +114,15 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   };
   const expandAllButton = button('Expand all', { id: 'next-analysis-expand-all', title: 'Open every branch at once' });
   const collapseAllButton = button('Collapse all', { id: 'next-analysis-collapse-all', title: 'Fold every branch away' });
-  const askButton = button('Ask in chat', { className: 'next-primary', id: 'next-analysis-ask' });
+  const askButton = button('Ask in chat', { className: 'next-primary', id: 'next-analysis-ask', title: 'Start a chat about this analysis' });
+  const railButton = iconButton('list', 'Show the list of analyses', { className: 'next-analysis-railtoggle', onclick: () => root.classList.toggle('show-rail') });
+  const panelButton = iconButton('panel', 'Show or hide the details panel', { className: 'next-analysis-sidetoggle', onclick: () => root.classList.toggle('show-side') });
   const sees = el('input', { type: 'checkbox', id: 'next-analysis-sees' });
+  const seesLabel = el('label', { className: 'next-analysis-sees', title: 'Switch off to compare how the model does without the picture' }, sees, 'Model can see it');
   const report = el('div', { className: 'next-analysis-report' });
   const map = el('div', { className: 'next-analysis-map' });
   const outline = el('div', { className: 'next-analysis-outline' });
+  const matrix = el('div', { className: 'next-analysis-matrix' });
   const picture = el('div', { className: 'next-analysis-picture' });
   const addTop = iconTextButton('plus', 'Add item', { id: 'next-analysis-add', className: 'next-analysis-add' });
   const findInput = el('input', { className: 'next-field next-analysis-find', type: 'search', placeholder: 'Find an item', id: 'next-analysis-find', ariaLabel: 'Find an item in this workspace' });
@@ -126,22 +148,23 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   const main = el('div', { className: 'next-analysis-main' },
     el('header', { className: 'next-analysis-head' },
       el('div', { className: 'next-analysis-head-top' },
+        railButton,
         el('div', { className: 'next-analysis-heading' }, titleInput, counts),
         el('div', { className: 'next-analysis-head-actions' },
-          el('label', { className: 'next-analysis-sees', title: 'Switch off to compare how the model does without the picture' }, sees, 'Model can see it'),
-          exportMenu, askButton)),
+          exportMenu, askButton, panelButton)),
       el('div', { className: 'next-analysis-head-bar' },
-        el('div', { className: 'next-analysis-switch', role: 'group', ariaLabel: 'View' }, reportButton, mapButton, outlineButton, pictureButton),
+        el('div', { className: 'next-analysis-switch', role: 'group', ariaLabel: 'View' }, reportButton, mapButton, outlineButton, matrixButton, pictureButton),
         densityGroup,
         foldsGroup,
         findBox,
+        seesLabel,
         addTop)),
-    el('div', { className: 'next-analysis-canvas' }, report, map, outline, picture, foot));
+    el('div', { className: 'next-analysis-canvas' }, report, map, outline, matrix, picture, foot));
   const sideHead = el('div', { className: 'next-analysis-sidehead' });
   const panel = el('aside', { className: 'next-analysis-side' },
-    el('div', { className: 'next-analysis-tabs' }, tabs.item, tabs.methods, tabs.sources, tabs.gaps), sideHead, sideBody);
+    el('div', { className: 'next-analysis-tabs' }, tabs.item, tabs.methods, tabs.sources, tabs.gaps, iconButton('close', 'Close the details panel', { className: 'next-analysis-sideclose', onclick: () => root.classList.remove('show-side') })), sideHead, sideBody);
   const root = el('div', { className: 'next-analysis' },
-    el('div', { className: 'next-analysis-rail' }, el('div', { className: 'next-analysis-rail-head' }, newButton, folderButton), list_), main, panel, presetOverlay, empty);
+    el('div', { className: 'next-analysis-rail' }, el('div', { className: 'next-analysis-rail-head' }, newButton, folderButton), list_), el('div', { className: 'next-analysis-scrim', onclick: () => root.classList.remove('show-rail') }), main, panel, presetOverlay, empty);
   mount.replaceChildren(root);
   requestAnimationFrame(() => titleInput._fit?.());
   root.classList.toggle('condensed', density === 'condensed');
@@ -158,9 +181,17 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     const end = String(node.value).length;
     try { node.setSelectionRange(end, end); } catch { /* not every field holds a caret */ }
   };
+  const fixed = value => {
+    const item = address => view.outline.find(entry => entry.address === address)?.id ?? address;
+    const named = { ...value };
+    for (const key of ['address', 'to', 'under']) if (named[key] !== undefined) named[key] = item(named[key]);
+    if (named.method !== undefined) named.method = view.methods.find(run => run.method === named.method)?.id ?? named.method;
+    if (named.source !== undefined) named.source = view.sources.find(source => source.source === named.source)?.id ?? named.source;
+    return named;
+  };
   const op = async (value, keep) => {
-    try { const result = await api('/api/analysis/' + view.id + '/ops', 'POST', value); await load(view.id); focusBack(keep); return result; }
-    catch (error) { fail(error); await load(view.id, true); focusBack(keep); return null; }
+    try { const result = await api('/api/analysis/' + view.id + '/ops', 'POST', fixed(value)); await load(view.id); focusBack(keep); return result; }
+    catch (error) { fail(error); if (keep) stale = true; else await load(view.id, true); return null; }
   };
 
   async function load(id, force = false) {
@@ -171,13 +202,24 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       if (turn === latest) drawList();
       const wanted = list.find(item => item.id === id)?.id || list[0]?.id;
       const next = wanted ? await api('/api/analysis/' + wanted) : null;
+      // Right after an update this page can be newer than the server still running, which sends no fixed IDs or criteria count.
+      for (const [entries, key] of [[next?.outline, 'address'], [next?.methods, 'method'], [next?.sources, 'source']]) for (const entry of entries || []) entry.id ??= entry[key];
+      if (next?.calibration) next.calibration.criteria ??= { met: next.calibration.observedLevel, total: Math.max(1, next.calibration.targetLevel) };
       if (turn !== latest) return;
       // The saved-change event and this reply often carry the same revision; drawing twice would drop focus.
       if (!force && next && next.id === view?.id && next.revision === view.revision) return;
+      if (next && next.id === view?.id) {
+        // The selection and the folded branches follow their items when either side moves them.
+        const now = new Map(next.outline.map(item => [item.id, item.address])), then = new Map(view.outline.map(item => [item.address, item.id]));
+        if (selected && !focusAfter && then.has(selected)) selected = now.get(then.get(selected)) ?? null;
+        const moved = [...folded].map(address => now.get(then.get(address))).filter(Boolean);
+        folded.clear(); for (const address of moved) folded.add(address);
+      }
       if (next?.id !== view?.id) {
-        selected = null; sourcePage = null; folded.clear();
-        // A new workspace opens with its sections named and their contents folded away.
-        for (const item of next.outline) if (item.depth === 0 && item.children) folded.add(item.address);
+        selected = null; sourcePage = null; folded.clear(); root.classList.remove('show-rail');
+        // A long workspace opens with its sections named and their contents folded away.
+        for (const item of next?.outline || []) if (item.depth === 0 && item.children && next.outline.length > 24) folded.add(item.address);
+        if (next) remember('open', next.id);
       }
       view = next; draw();
     } catch (error) { fail(error); }
@@ -195,6 +237,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   function select(address) {
     selected = address; side = 'item';
     for (const node of mount.querySelectorAll('[data-address]')) node.classList.toggle('selected', node.dataset.address === address);
+    if (mode !== 'outline') root.classList.add('show-side');
     drawSide(); drawLinks(); fitFields();
   }
   function reveal(address) {
@@ -206,7 +249,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     selected = address;
     if (unfolded && mode !== 'picture') drawMain();
     select(address);
-    requestAnimationFrame(() => (mode === 'map' ? map : outline).querySelector('[data-address="' + address + '"]')?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }));
+    requestAnimationFrame(() => ({ map, outline, matrix, report })[mode]?.querySelector('[data-address="' + address + '"]')?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' }));
   }
 
   const hidden = address => { for (let up = parentOf(address); up; up = parentOf(up)) if (folded.has(up)) return true; return false; };
@@ -227,7 +270,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   // Open a method run from the item it tests, and the item from the run.
   const openRun = run => {
     if (run.about) reveal(run.about);
-    side = 'methods';
+    side = 'methods'; root.classList.add('show-side');
     drawSide();
     requestAnimationFrame(() => sideBody.querySelector('[data-run="' + run.method + '"]')?.scrollIntoView({ block: 'center' }));
   };
@@ -236,15 +279,15 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   const fold = address => { folded.has(address) ? folded.delete(address) : folded.add(address); drawMain(); };
   const runsAbout = address => view.methods.filter(run => run.about === address);
 
-  const ROLE_COLOR = { 'key-judgment': '#2563eb', hypothesis: '#8a5cc4', alternative: '#7c3aed', evidence: '#3f8f5b', assumption: '#b9772f', indicator: '#0891b2', 'collection-gap': '#dc2626', claim: '#2f7d95', question: '#c0392b', entity: '#5570c9', event: '#7f8c8d' };
+  const ROLE_COLOR = { 'key-judgment': '#2563eb', hypothesis: '#8a5cc4', alternative: '#7c3aed', evidence: '#3f8f5b', assumption: '#b9772f', indicator: '#0891b2', 'collection-gap': '#dc2626', claim: '#2f7d95', question: '#c0392b', entity: '#5570c9', event: '#7f8c8d', constraint: '#7f8c8d', mechanism: '#2f7d95', anomaly: '#d97706', counterfactual: '#8a5cc4' };
   const LIKELIHOOD_LABELS = [['', 'Likelihood'], ['almost-no-chance', 'Almost no chance'], ['very-unlikely', 'Very unlikely'], ['unlikely', 'Unlikely'], ['roughly-even', 'Roughly even'], ['likely', 'Likely'], ['very-likely', 'Very likely'], ['almost-certain', 'Almost certain']];
-  const RELATION_COLOR = { supports: '#2e8b57', contradicts: '#c0392b', qualifies: '#b9772f', 'depends-on': '#5570c9', 'derived-from': '#8a5cc4' };
+  const RELATION_COLOR = { supports: '#2e8b57', contradicts: '#c0392b', falsifies: '#c0392b', entails: '#2e8b57', qualifies: '#b9772f', 'depends-on': '#5570c9', 'derived-from': '#8a5cc4' };
   const titleOf = address => view.outline.find(item => item.address === address)?.title || address;
   const linksOf = address => (view.links || []).filter(link => link.from === address || link.to === address);
 
   const chipWithIcon = (name, text, title) => {
     const chip = el('span', { className: 'next-analysis-chip', title });
-    chip.innerHTML = iconMarkup(name, 12);
+    chip.append(icon(name, 12));
     chip.append(document.createTextNode(' ' + text));
     return chip;
   };
@@ -254,7 +297,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     if (item.role || item.confidence || item.likelihood) {
       const parts = [item.role, item.confidence ? item.confidence + ' conf.' : '', item.likelihood ? item.likelihood.replace(/-/g, ' ') : ''].filter(Boolean);
       const chip = el('span', { className: 'next-analysis-chip', textContent: parts.join(' · ') });
-      if (item.role && ROLE_COLOR[item.role]) chip.style.borderColor = chip.style.color = ROLE_COLOR[item.role];
+      if (item.role && ROLE_COLOR[item.role]) chip.style.borderColor = chip.style.color = tone(ROLE_COLOR[item.role]);
       marks.push(chip);
     }
     if (item.grounds?.length) marks.push(chipWithIcon('anchor', item.grounds.length, 'Anchored to a source quote'));
@@ -283,7 +326,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
           act('arrowDown', 'Move down', () => move(parent, index + 1)),
           act('outdent', 'Outdent', this.outdent, !parent),
           act('indent', 'Indent', this.indent, index === 1),
-          act('close', 'Remove', () => (item.children ? confirm(`Remove ${item.address} and the items under it?`) : true) && op({ op: 'remove', address: item.address }))];
+          act('close', 'Remove', () => (item.children ? ask(`Remove ${item.address.slice(2)} ${item.title} and the items under it?`, 'Remove') : Promise.resolve(true)).then(yes => yes && op({ op: 'remove', address: item.address })))];
       }
     };
   }
@@ -367,7 +410,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     const shown = (view.links || []).filter(link => allLinks || link.from === selected || link.to === selected);
     if (!shown.length) return;
     const place = node => { let x = 0, y = 0, at = node; while (at && at !== map) { x += at.offsetLeft; y += at.offsetTop; at = at.offsetParent; } return { x, y, w: node.offsetWidth, h: node.offsetHeight }; };
-    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('class', 'next-analysis-links'); svg.setAttribute('width', map.scrollWidth); svg.setAttribute('height', map.scrollHeight);
     for (const link of shown) {
       const from = map.querySelector(`[data-address="${link.from}"]`), to = map.querySelector(`[data-address="${link.to}"]`);
@@ -476,7 +519,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       el('div', { className: 'next-analysis-runhead' }, name,
         run.about ? iconTextButton('arrowLeft', run.about, { className: 'next-analysis-about', title: 'Back to the item this tests (' + run.about + ')', onclick: () => reveal(run.about) }) : null,
         iconButton('archive', 'Keep this method for later', { title: 'Keep this method for later', onclick: () => api('/api/analysis-methods', 'POST', { workspace: view.id, method: run.method, title: run.name }).then(() => { notify('Kept for later.'); drawSaved(); }).catch(fail) }),
-        iconButton('close', 'Remove method', { title: 'Remove this method', onclick: () => confirm('Remove ' + (run.name || 'this method') + ' and its answers?') && op({ op: 'method_remove', method: run.method }) })),
+        iconButton('close', 'Remove method', { title: 'Remove this method', onclick: async () => await ask('Remove ' + (run.name || 'this method') + ' and its answers?', 'Remove') && op({ op: 'method_remove', method: run.method }) })),
       run.steps.length ? el('ol', { className: 'next-analysis-steps' }, ...steps) : el('p', { className: 'next-help', textContent: 'No steps yet.' }),
       button('+ Add step', { className: 'next-analysis-addstep', title: 'Add a step', onclick: () => op({ op: 'method_step_add', method: run.method, title: 'New step' }) }),
       el('p', { className: 'next-help', textContent: answered + ' of ' + run.steps.length + ' answered. A step with nothing to say is left empty. What it changes goes back into the outline.' }));
@@ -523,9 +566,12 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
         ? found.total + ' preset' + (found.total === 1 ? '' : 's') + ' match'
         : found.total + ' presets in ' + groups.size + ' cluster' + (groups.size === 1 ? '' : 's');
       results.replaceChildren(el('p', { className: 'next-help', textContent: label }),
-        ...[...groups].map(([cluster, methods]) => el('div', { className: 'next-analysis-cluster' },
-          el('h5', { textContent: cluster }),
-          ...methods.map(presetRow))));
+        ...[...groups].map(([cluster, methods], index) => {
+          const group = el('details', { className: 'next-analysis-cluster', open: Boolean(term) || index === 0 }, el('summary', {}, el('h5', { textContent: cluster }), el('span', { className: 'next-help', textContent: String(methods.length) })));
+          const fill = () => { if (group.open && group.children.length === 1) group.append(...methods.map(presetRow)); };
+          group.addEventListener('toggle', fill); fill();
+          return group;
+        }));
     };
     const runSearch = async mine => {
       methodQuery = search.value;
@@ -571,7 +617,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   }
 
   function drawSources() {
-    const file = el('input', { type: 'file', accept: '.pdf,.txt,.md,application/pdf,text/plain', id: 'next-analysis-file', className: 'next-analysis-fileinput' });
+    const file = el('input', { type: 'file', accept: '.pdf,.txt,.md,.csv,.tsv,.log,application/pdf,text/plain', id: 'next-analysis-file', className: 'next-analysis-fileinput' });
     const paste = el('textarea', { className: 'next-field', rows: 4, placeholder: 'Or paste source text here', id: 'next-analysis-paste' });
     paste.dataset.focus = 'source-paste';
     const add = async payload => {
@@ -587,13 +633,22 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       reader.readAsDataURL(chosen);
     };
     const addText = el('button', { type: 'button', textContent: 'Add text', id: 'next-analysis-add-text', onclick: () => paste.value.trim() && add({ name: paste.value.trim().split('\n')[0].slice(0, 80), text: paste.value }) });
-    const page = el('pre', { className: 'next-analysis-page' });
+    const page = el('div', { className: 'next-analysis-page' });
+    const rate = source => {
+      const pick = (options, key, label) => { const field = choose([['', label], ...options.map(([value, text]) => [value, value + ' · ' + text])], source[key] || '', label); field.dataset.focus = 'source-' + key; field.onchange = () => op({ op: 'source_rate', source: source.source, [key]: field.value }, 'source-' + key); return field; };
+      const provenance = el('input', { value: source.provenance || '', maxLength: 1000, placeholder: 'Who made it, how they knew, and any bias', ariaLabel: 'Provenance' });
+      provenance.dataset.focus = 'source-provenance';
+      provenance.onchange = () => op({ op: 'source_rate', source: source.source, provenance: provenance.value }, 'source-provenance');
+      return el('div', { className: 'next-analysis-rating' },
+        pick([['A', 'completely reliable'], ['B', 'usually reliable'], ['C', 'fairly reliable'], ['D', 'not usually reliable'], ['E', 'unreliable'], ['F', 'cannot be judged']], 'reliability', 'Source reliability'),
+        pick([['1', 'confirmed'], ['2', 'probably true'], ['3', 'possibly true'], ['4', 'doubtful'], ['5', 'improbable'], ['6', 'cannot be judged']], 'credibility', 'Information credibility'), provenance);
+    };
     const open = async (source, number) => {
       try {
         const read = await api('/api/analysis/' + view.id + '/sources/' + source.slice(2) + '/' + number);
         sourcePage = { source, number };
         const step = (name, to, label) => iconButton(name, label, { disabled: to < 1 || to > read.pages, onclick: () => open(source, to) });
-        page.replaceChildren(el('div', { className: 'next-row' }, step('chevronLeft', number - 1, 'Previous page'), el('span', { textContent: source + ' P ' + number + ' of ' + read.pages }), step('chevronRight', number + 1, 'Next page')), el('div', { textContent: read.text }));
+        page.replaceChildren(rate(view.sources.find(entry => entry.source === source)), el('div', { className: 'next-row' }, step('chevronLeft', number - 1, 'Previous page'), el('span', { textContent: source + ' P ' + number + ' of ' + read.pages }), step('chevronRight', number + 1, 'Next page')), el('div', { textContent: read.text }));
       } catch (error) { fail(error); }
     };
     sideBody.replaceChildren(file, paste, addText,
@@ -604,13 +659,23 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
           rating ? el('span', { className: 'next-analysis-chip', title: source.provenance || 'Admiralty source rating', textContent: rating }) : null,
           button(source.name, { className: 'next-analysis-sourcename', title: (source.provenance ? source.provenance + ' — ' : '') + source.name + ' \u2014 ' + source.pages + ' pages', onclick: () => open(source.source, 1) }),
           el('span', { className: 'next-help', textContent: source.pages + ' p.' }),
-          small('close', 'Remove source', () => confirm('Remove ' + source.name + '?') && op({ op: 'source_remove', source: source.source })));
+          small('close', 'Remove source', async () => await ask('Remove ' + source.name + '? Quotes anchored to it are removed too.', 'Remove') && op({ op: 'source_remove', source: source.source })));
       }), page);
     if (sourcePage && view.sources.some(source => source.source === sourcePage.source)) open(sourcePage.source, sourcePage.number);
   }
   const choose = (options, value, label) => {
     const select = el('select', { ariaLabel: label }, ...options.map(([id, text]) => el('option', { value: id, textContent: text, selected: id === value })));
     select.value = value ?? ''; return select;
+  };
+
+  const linkDetail = link => {
+    const change = part => op({ op: 'link', address: link.from, to: link.to, relation: link.relation, ...part });
+    const weight = choose([['', 'weight'], ['weak', 'weak'], ['moderate', 'moderate'], ['strong', 'strong'], ['decisive', 'decisive']], link.weight || '', 'Weight of this link');
+    weight.className = 'next-analysis-weight';
+    weight.onchange = () => change({ weight: weight.value });
+    const diagnostic = button('separates', { className: 'next-analysis-diagnostic', title: 'Diagnostic: this separates the explanations instead of fitting all of them', onclick: () => change({ diagnostic: !link.diagnostic }) });
+    diagnostic.setAttribute('aria-pressed', String(Boolean(link.diagnostic)));
+    return [weight, diagnostic];
   };
 
   // Role, confidence, estimative likelihood and tags; what bears on this item; what it is anchored to.
@@ -638,11 +703,12 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     const list = el('div', { className: 'next-analysis-linklist' }, ...mine.map(link => {
       const outgoing = link.from === item.address, other = outgoing ? link.to : link.from;
       const arrow = el('span', { className: 'next-analysis-relationarrow' });
-      arrow.innerHTML = iconMarkup(outgoing ? 'arrowRight' : 'arrowLeft', 13);
+      arrow.append(icon(outgoing ? 'arrowRight' : 'arrowLeft', 13));
       const line = el('div', { className: 'next-analysis-linkrow' },
         arrow,
-        el('span', { className: 'next-analysis-relation', textContent: link.relation + (link.weight ? ` (${link.weight})` : ''), style: 'color:' + (RELATION_COLOR[link.relation] || 'inherit') }),
+        el('span', { className: 'next-analysis-relation', textContent: link.relation, style: 'color:' + (RELATION_COLOR[link.relation] ? tone(RELATION_COLOR[link.relation]) : 'inherit') }),
         button(other.slice(2) + ' ' + titleOf(other), { className: 'next-analysis-linktarget', onclick: () => reveal(other) }),
+        ...linkDetail(link),
         small('close', 'Remove link', () => op({ op: 'unlink', address: link.from, to: link.to, relation: link.relation })));
       if (link.label) line.title = link.label;
       return line;
@@ -674,18 +740,19 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     return parts;
   }
   const untestedBranches = () => view.outline.filter(item => item.depth === 0 && !view.methods.some(run => run.about === item.address || String(run.about || '').startsWith(item.address + '.')));
+  const plainly = text => text.replace(/ via (method_respond|source_rate|add_source \+ ground)/g, '').replace('ground it', 'anchor it to a source').replace(/tag prompt-(given|stated) facts epistemicStatus="given"/, 'mark facts you were given as Given');
   function drawGaps() {
     const found = view.checks || [];
     const warn = found.filter(check => check.level === 'warning').length;
     const head = el('div', { className: 'next-analysis-gaphead' },
       el('strong', { textContent: found.length ? plural(found.length, 'gap') : 'No gaps' }),
-      found.length ? el('span', { className: 'next-help', textContent: warn + ' to look at first' }) : null);
+      found.length ? el('span', { className: 'next-help', textContent: warn ? warn + ' to look at first' : 'None are warnings' }) : null);
     const rows = found.map(check => el('button', { type: 'button', className: 'next-analysis-result next-analysis-gap next-analysis-gap-' + (check.level === 'warning' ? 'warning' : 'info'),
       onclick: () => check.address && reveal(check.address) },
       el('span', { className: 'next-analysis-gapmark', textContent: check.level === 'warning' ? '!' : 'i' }),
       el('span', { className: 'next-analysis-gaptext' },
         check.address ? el('strong', { textContent: check.address.slice(2) + ' ' + titleOf(check.address) }) : null,
-        el('span', { textContent: check.message }))));
+        el('span', { textContent: plainly(check.message) }))));
     // A branch nothing has been run against is work still to do, not a gap in the writing.
     const untested = untestedBranches();
     const untestedRows = untested.map(item => el('button', { type: 'button', className: 'next-analysis-result next-analysis-gap next-analysis-gap-info',
@@ -707,6 +774,17 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     drawMain(); drawSide(); fitFields();
   }
 
+  // Where an unmet depth criterion is put right: a field of the report, another view, or a tab of the panel.
+  const fixCriterion = criterion => {
+    const field = { brief_core: 'report-kiq', brief_likelihood: 'report-like', brief_caveats: 'report-caveats' }[criterion];
+    const tab = /^methods/.test(criterion) ? 'methods' : /^(rated_sources|grounded)/.test(criterion) ? 'sources' : null;
+    if (field) { const node = report.querySelector('[data-focus="' + field + '"]'); node?.scrollIntoView({ block: 'center' }); node?.focus(); }
+    else if (tab) { side = tab; root.classList.add('show-side'); drawSide(); }
+    else if (/links/.test(criterion)) matrixButton.click();
+    else if (/^checkpoint/.test(criterion)) saveCheckpoint.click();
+    else outlineButton.click();
+  };
+
   function drawReport() {
     const brief = view.brief || {};
     const kiq = el('textarea', { className: 'next-field', rows: 2, value: brief.kiq || '', placeholder: 'State the exact Key Intelligence Question and analytic scope…', ariaLabel: 'Key Intelligence Question' });
@@ -721,6 +799,10 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     caveats.dataset.focus = 'report-caveats';
     caveats.onchange = () => op({ op: 'brief', caveats: caveats.value }, 'report-caveats');
     autogrow(caveats);
+    const reversal = el('textarea', { className: 'next-field', rows: 1, value: brief.reversalTrigger || '', placeholder: 'The one observation that would flip the bottom line…', ariaLabel: 'What would reverse the judgment' });
+    reversal.dataset.focus = 'report-reversal';
+    reversal.onchange = () => op({ op: 'brief', reversalTrigger: reversal.value }, 'report-reversal');
+    autogrow(reversal);
     const overallConf = choose([['', 'Overall confidence'], ['low', 'Low confidence'], ['medium', 'Medium confidence'], ['high', 'High confidence']], brief.overallConfidence || '', 'Overall confidence');
     overallConf.dataset.focus = 'report-conf';
     overallConf.onchange = () => op({ op: 'brief', overallConfidence: overallConf.value }, 'report-conf');
@@ -735,18 +817,23 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     const cal = view.calibration || null;
     const calChip = cal ? el('span', {
       className: 'next-analysis-chip',
-      style: cal.met ? 'border-color:#2e8b57;color:#2e8b57;' : 'border-color:#d97706;color:#d97706;',
-      title: cal.gaps?.length ? cal.gaps.map(g => g.message).join(' ') : 'All observable depth criteria met.',
+      style: cal.met ? 'border-color:var(--good);color:var(--good);' : 'border-color:var(--amber);color:var(--amber);',
+      title: cal.gaps?.length ? cal.gaps.map(g => plainly(g.message)).join(' ') : 'All observable depth criteria met.',
       textContent: cal.met
         ? `Calibrated: ${cal.observedLabel}`
-        : `Observed ${cal.observedLabel} / Target ${cal.targetLabel} (${cal.gaps.length} gap${cal.gaps.length === 1 ? '' : 's'})`,
+        : `${cal.criteria.met} of ${cal.criteria.total} criteria for ${cal.targetLabel}`,
     }) : null;
+    const notes = (view.checks || []).length;
+    const tradecraftChip = button(warnings ? plural(warnings, 'tradecraft warning') : notes ? plural(notes, 'gap') + ', no warnings' : 'Tradecraft checks clear', {
+      className: 'next-analysis-chip next-analysis-chipbutton', title: 'Open Tradecraft',
+      style: warnings ? 'border-color:var(--amber);color:var(--amber);' : 'border-color:var(--good);color:var(--good);',
+      onclick: () => { side = 'gaps'; root.classList.add('show-side'); drawSide(); } });
     const masthead = el('section', { className: 'next-analysis-report-masthead' },
       el('div', { className: 'next-analysis-report-kicker' },
-        el('span', { textContent: 'INTELLIGENCE ASSESSMENT · ICD-203 WORKBENCH' }),
+        el('span', { textContent: 'Intelligence Assessment · ICD-203 Workbench' }),
         el('div', { className: 'next-analysis-report-badges' },
           depthSelect, overallConf, overallLike, calChip,
-          warnings ? el('span', { className: 'next-analysis-chip', style: 'border-color:#d97706;color:#d97706;', textContent: warnings + ' tradecraft warning' + (warnings === 1 ? '' : 's') }) : el('span', { className: 'next-analysis-chip', style: 'border-color:#2e8b57;color:#2e8b57;', textContent: 'Tradecraft checks clear' }))),
+          tradecraftChip)),
       el('div', { className: 'next-analysis-report-field' }, el('label', { textContent: 'Key Intelligence Question (KIQ)' }), kiq),
       el('div', { className: 'next-analysis-report-field' }, el('label', { textContent: 'Bottom Line Up Front (BLUF)' }), bluf));
 
@@ -762,10 +849,12 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
         related.length ? el('div', { className: 'next-analysis-report-links' }, ...related.map(link => {
           const out = link.from === item.address, other = out ? link.to : link.from;
           const badge = el('span', { className: 'next-analysis-chip', textContent: (out ? '→ ' : '← ') + link.relation + (link.diagnostic ? ' [DIAGNOSTIC]' : '') + ' ' + other });
-          if (RELATION_COLOR[link.relation]) badge.style.borderColor = badge.style.color = RELATION_COLOR[link.relation];
+          if (RELATION_COLOR[link.relation]) badge.style.borderColor = badge.style.color = tone(RELATION_COLOR[link.relation]);
           return badge;
         })) : null);
       if (item.role && ROLE_COLOR[item.role]) cardNode.style.borderLeftColor = ROLE_COLOR[item.role];
+      cardNode.dataset.address = item.address;
+      cardNode.classList.toggle('selected', selected === item.address);
       return cardNode;
     };
 
@@ -775,7 +864,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     const assumptions = byRole('assumption');
     const evidence = byRole('evidence');
     const indicators = byRole('indicator', 'collection-gap', 'question');
-    const uncategorized = view.outline.filter(item => !item.role || ['claim', 'entity', 'event'].includes(item.role));
+    const uncategorized = view.outline.filter(item => !item.role || ['claim', 'entity', 'event', 'constraint', 'mechanism', 'anomaly', 'counterfactual'].includes(item.role));
 
     const sectionOf = (heading, countText, bodyNodes) => el('section', { className: 'next-analysis-report-section' },
       el('h3', {}, el('span', { textContent: heading }), el('span', { className: 'next-help', textContent: countText })),
@@ -784,10 +873,11 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     const sections = [masthead];
     if (cal) {
       const m = cal.metrics || {};
-      const pct = Math.min(100, Math.round((cal.observedLevel / Math.max(1, cal.targetLevel)) * 100));
+      const pct = Math.min(100, Math.round(cal.criteria.met / cal.criteria.total * 100));
       const calBar = el('div', { className: 'next-analysis-cal-bar' },
         el('div', { className: 'next-analysis-cal-fill' + (cal.met ? ' met' : ''), style: `width:${pct}%` }));
       const metricPills = [
+        `Level reached: ${cal.observedLabel}`,
         `Items: ${m.items ?? 0} (depth ${m.maxDepth ?? 0})`,
         `Hypotheses: ${m.hypotheses ?? 0}`,
         `SATs: ${m.completedMethods ?? 0}/${m.totalMethods ?? 0}`,
@@ -799,14 +889,14 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
       ].map(label => el('span', { className: 'next-analysis-chip', textContent: label }));
       const calPanel = el('details', { className: 'next-analysis-cal-panel', open: !cal.met },
         el('summary', {},
-          el('span', { textContent: `Analytical Depth Calibration · Observed ${cal.observedLabel} vs Target ${cal.targetLabel}` }),
-          el('span', { className: 'next-help', textContent: cal.met ? 'All observable criteria met' : `${cal.gaps.length} unmet criteria` })),
+          el('span', { textContent: `Analytical Depth Calibration · ${cal.targetLabel}` }),
+          el('span', { className: 'next-help', textContent: cal.met ? 'All observable criteria met' : `${cal.criteria.met} of ${cal.criteria.total} met` })),
         calBar,
         el('div', { className: 'next-analysis-cal-metrics' }, ...metricPills),
         cal.gaps?.length
           ? el('ul', { className: 'next-analysis-cal-gaps' },
               ...cal.gaps.map(g => el('li', {},
-                el('strong', { textContent: g.message }),
+                button(plainly(g.message), { className: 'next-analysis-criterion', title: 'Go to where this is done', onclick: () => fixCriterion(g.criterion) }),
                 el('span', { className: 'next-help', textContent: ` (expected: ${g.expected}; observed: ${g.observed})` }))))
           : el('p', { className: 'next-help', textContent: 'Every observable behavior required for ' + cal.targetLabel + ' is satisfied.' }));
       sections.push(calPanel);
@@ -814,7 +904,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     sections.push(sectionOf('1. Key Judgments', plural(judgments.length, 'judgment'),
       judgments.length ? judgments.map(itemCard) : [el('p', { className: 'next-help', textContent: 'No items tagged as key-judgment yet. Tag load-bearing conclusions with role "key-judgment", confidence, and estimative likelihood.' })]));
 
-    sections.push(sectionOf('2. Competing Hypotheses & Diagnostic Assessment', plural(hypotheses.length, 'hypothesis'),
+    sections.push(sectionOf('2. Competing Hypotheses & Diagnostic Assessment', hypotheses.length === 1 ? '1 hypothesis' : hypotheses.length + ' hypotheses',
       hypotheses.length ? hypotheses.map(itemCard) : [el('p', { className: 'next-help', textContent: 'No competing hypotheses or alternatives modeled yet. Add at least two competing hypotheses and link supporting/contradicting evidence.' })]));
 
     if (evidence.length) {
@@ -830,18 +920,18 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
           el('div', { className: 'next-analysis-report-card-head' },
             el('span', { className: 'next-analysis-address', textContent: run.method }),
             el('strong', { textContent: run.name || 'Untitled method' }),
-            el('span', { className: 'next-analysis-chip', style: done < run.steps.length ? 'border-color:#d97706;color:#d97706;' : 'border-color:#2e8b57;color:#2e8b57;', textContent: `${done}/${run.steps.length} steps answered` }),
+            el('span', { className: 'next-analysis-chip', style: done < run.steps.length ? 'border-color:var(--amber);color:var(--amber);' : 'border-color:var(--good);color:var(--good);', textContent: `${done}/${run.steps.length} steps answered` }),
             run.about ? el('span', { className: 'next-help', textContent: 'Target: ' + run.about }) : null),
           ...run.steps.map(step => el('div', { className: 'next-analysis-report-sat-step' + (step.response?.trim() ? '' : ' unanswered') },
             el('strong', { textContent: `${step.step}. ${step.title}` }),
-            step.response?.trim() ? el('p', { textContent: step.response }) : el('p', { className: 'next-help', textContent: 'Unanswered — complete via method_respond.' }))));
+            step.response?.trim() ? el('p', { textContent: step.response }) : el('p', { className: 'next-help', textContent: 'Not answered yet.' }))));
         return satCard;
       }) : [el('p', { className: 'next-help', textContent: 'No Structured Analytic Techniques run yet. Run at least two complementary methods (e.g., ACH + Key Assumptions Check or Devil\'s Advocacy).' })]));
 
     sections.push(sectionOf('6. Source Ledger & Provenance', plural(view.sources.length, 'source'),
       view.sources.length ? view.sources.map(src => {
         const code = (src.reliability || '') + (src.credibility || '');
-        return el('div', { className: 'next-analysis-report-card', onclick: () => { side = 'sources'; drawSide(); } },
+        return el('div', { className: 'next-analysis-report-card', onclick: () => { side = 'sources'; root.classList.add('show-side'); drawSide(); } },
           el('div', { className: 'next-analysis-report-card-head' },
             el('span', { className: 'next-analysis-address', textContent: src.source }),
             el('strong', { textContent: src.name }),
@@ -852,6 +942,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
 
     sections.push(sectionOf('7. Indicators, Collection Gaps & Caveats', plural(indicators.length, 'item'), [
       ...indicators.map(itemCard),
+      el('div', { className: 'next-analysis-report-field' }, el('label', { textContent: 'What Would Reverse the Judgment' }), reversal),
       el('div', { className: 'next-analysis-report-field' }, el('label', { textContent: 'Caveats, Assumptions & Reversal Conditions' }), caveats),
     ]));
 
@@ -873,20 +964,87 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     ({ item: drawItem, methods: drawMethods, sources: drawSources, gaps: drawGaps })[side]();
   }
   async function drawMain() {
-    for (const [name, control] of [['report', reportButton], ['map', mapButton], ['outline', outlineButton], ['picture', pictureButton]]) control.setAttribute('aria-pressed', String(mode === name));
-    report.hidden = mode !== 'report'; map.hidden = mode !== 'map'; outline.hidden = mode !== 'outline'; picture.hidden = mode !== 'picture'; addTop.hidden = mode === 'picture'; zoomBar.hidden = mode !== 'map'; foot.hidden = mode !== 'map';
-    densityGroup.hidden = mode === 'picture' || mode === 'report'; foldsGroup.hidden = mode === 'picture' || mode === 'report';
-    findBox.hidden = mode === 'picture' || mode === 'report';
+    for (const [name, control] of [['report', reportButton], ['map', mapButton], ['outline', outlineButton], ['matrix', matrixButton], ['picture', pictureButton]]) control.setAttribute('aria-pressed', String(mode === name));
+    report.hidden = mode !== 'report'; map.hidden = mode !== 'map'; outline.hidden = mode !== 'outline'; matrix.hidden = mode !== 'matrix'; picture.hidden = mode !== 'picture'; addTop.hidden = mode === 'picture'; seesLabel.hidden = mode !== 'picture'; zoomBar.hidden = mode !== 'map'; foot.hidden = mode !== 'map';
+    densityGroup.hidden = foldsGroup.hidden = !['map', 'outline'].includes(mode);
+    findBox.hidden = !['map', 'outline'].includes(mode);
     if (!view) return;
     findCount.textContent = findQuery.trim() ? view.outline.filter(matches).length + ' of ' + view.outline.length + ' items match' : '';
     if (mode === 'report') drawReport();
     else if (mode === 'map') drawMap();
     else if (mode === 'outline') drawOutline();
+    else if (mode === 'matrix') drawMatrix();
     else try {
       const drawn = await api('/api/analysis/' + view.id + '/picture');
       picture.replaceChildren(el('img', { alt: 'Picture of the outline and methods', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(drawn.svg) }));
     } catch (error) { fail(error); }
   }
+
+  // The matrix: the same links as everywhere else, laid out as evidence against hypotheses.
+  const AGAINST = ['contradicts', 'falsifies'], FOR = ['supports', 'entails'], BARS = { weak: 1, moderate: 2, strong: 3, decisive: 4 };
+  function drawMatrix() {
+    // Where an item comes from is not a judgment about it.
+    const links = (view.links || []).filter(link => !['derived-from', 'depends-on'].includes(link.relation));
+    const columns = view.outline.filter(item => ['hypothesis', 'alternative'].includes(item.role)), across = new Set(columns.map(item => item.address));
+    const rows = view.outline.filter(item => !across.has(item.address) && (['evidence', 'anomaly'].includes(item.role) || item.role !== 'key-judgment' && links.some(link => link.from === item.address && across.has(link.to))));
+    if (!columns.length || !rows.length) {
+      matrix.replaceChildren(el('p', { className: 'next-help', textContent: columns.length ? 'Add evidence, then judge it against each hypothesis here.' : 'The matrix sets evidence against hypotheses. Give at least two items the role Hypothesis or Alternative, and add evidence.' }));
+      return;
+    }
+    const cell = (row, column) => {
+      const link = links.filter(entry => entry.from === row.address && entry.to === column.address).sort((a, b) => Number(AGAINST.includes(b.relation) || FOR.includes(b.relation)) - Number(AGAINST.includes(a.relation) || FOR.includes(a.relation)))[0];
+      const way = !link ? 'none' : AGAINST.includes(link.relation) ? 'against' : FOR.includes(link.relation) ? 'for' : 'other';
+      const said = link ? link.relation + (link.weight ? ', ' + link.weight : '') + (link.diagnostic ? ', separates the explanations' : '') : 'not judged';
+      const mark = el('span', { className: 'next-analysis-mark ' + way + (link?.diagnostic ? ' diagnostic' : '') });
+      if (way === 'against' || way === 'for') for (let bar = 0; bar < (BARS[link.weight] || 1); bar++) mark.append(el('i'));
+      const node = el('button', { type: 'button', className: 'next-analysis-cell', title: row.address.slice(2) + ' ' + said + (link ? ' ' : ' against ') + column.address.slice(2) + (link?.label ? ': ' + link.label : ''), onclick: () => judge(row, column, link) }, mark, el('span', { className: 'next-analysis-cellword', textContent: link ? link.relation : '' }));
+      node.setAttribute('aria-label', node.title);
+      node.dataset.cell = row.address + '|' + column.address;
+      return el('td', {}, node);
+    };
+    // Only what has a row counts: another hypothesis is not evidence.
+    const down = new Set(rows.map(row => row.address));
+    const count = (column, kinds) => links.filter(link => link.to === column.address && down.has(link.from) && kinds.includes(link.relation)).length;
+    const head = item => { const node = el('button', { type: 'button', className: 'next-analysis-matrixhead', title: item.title, onclick: () => select(item.address) }, el('span', { className: 'next-analysis-address', textContent: item.address.slice(2) }), el('span', { textContent: item.title })); node.dataset.address = item.address; node.classList.toggle('selected', selected === item.address); return node; };
+    const needed = rows.filter(row => ['evidence', 'anomaly'].includes(row.role));
+    const standing = columns.filter(column => !(column.epistemicStatus === 'refuted' && links.some(link => link.to === column.address && link.relation === 'falsifies' && !across.has(link.from) && view.outline.find(item => item.address === link.from)?.role !== 'key-judgment')));
+    const open = needed.length * standing.length - needed.reduce((sum, row) => sum + standing.filter(column => links.some(link => link.from === row.address && link.to === column.address)).length, 0);
+    matrix.replaceChildren(
+      el('p', { className: 'next-help', textContent: 'Read across a row: evidence that says the same about every hypothesis does not help choose between them.' + (open ? ' ' + plural(open, 'cell') + ' not judged yet.' : '') }),
+      el('div', { className: 'next-analysis-matrixscroll' }, el('table', {},
+        el('thead', {}, el('tr', {}, el('th', { textContent: 'Evidence' }), ...columns.map(column => el('th', { scope: 'col' }, head(column), el('span', { className: 'next-analysis-tally' }, el('b', { className: count(column, AGAINST) ? '' : 'none', textContent: count(column, AGAINST) }), ' against · ' + count(column, FOR) + ' for'))))),
+        el('tbody', {}, ...rows.map(row => el('tr', {}, el('th', { scope: 'row' }, head(row)), ...columns.map(column => cell(row, column))))))));
+  }
+  const JUDGEMENTS = [['', 'Not judged'], ['falsifies', 'Falsifies it'], ['contradicts', 'Contradicts it'], ['qualifies', 'Qualifies it'], ['about', 'Is about it, but does not lean either way'], ['supports', 'Supports it'], ['entails', 'Entails it']];
+  /** One cell, judged in the panel. Changing the relation replaces the link instead of adding a second one. */
+  function judge(row, column, link) {
+    selected = row.address; side = 'item'; root.classList.add('show-side');
+    for (const node of mount.querySelectorAll('[data-address]')) node.classList.toggle('selected', node.dataset.address === row.address);
+    for (const node of matrix.querySelectorAll('[data-cell]')) node.classList.toggle('selected', node.dataset.cell === row.address + '|' + column.address);
+    drawSide();
+    matrix.querySelector('.next-analysis-cell.selected')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const from = view.outline.find(item => item.address === row.address).id, to = view.outline.find(item => item.address === column.address).id;
+    const again = () => { const at = id => view.outline.find(item => item.id === id), a = at(from), b = at(to); if (a && b) judge(a, b, (view.links || []).find(entry => entry.from === a.address && entry.to === b.address)); };
+    const save = async part => {
+      const next = { relation: link?.relation, weight: link?.weight || '', diagnostic: Boolean(link?.diagnostic), label: link?.label || '', ...part };
+      if (link && next.relation !== link.relation && !await op({ op: 'unlink', address: from, to, relation: link.relation })) return again();
+      if (next.relation) await op({ op: 'link', address: from, to, ...next });
+      again();
+    };
+    const options = el('div', { className: 'next-analysis-judge', role: 'group', ariaLabel: 'Judgement' }, ...JUDGEMENTS.map(([relation, text]) => { const pick = button(text, { onclick: () => relation !== (link?.relation || '') && save({ relation }) }); pick.setAttribute('aria-pressed', String((link?.relation || '') === relation)); return pick; }));
+    const why = el('textarea', { rows: 2, maxLength: 200, value: link?.label || '', placeholder: 'Why, in a few words', ariaLabel: 'Why' });
+    why.onchange = () => link && save({ label: why.value });
+    sideHead.replaceChildren(el('span', { className: 'next-analysis-address', textContent: row.address.slice(2) + ' against ' + column.address.slice(2) }), el('strong', { textContent: 'How surprising is this if the hypothesis is true?' }));
+    sideBody.replaceChildren(
+      el('button', { type: 'button', className: 'next-analysis-parent', textContent: 'Evidence: ' + row.title, onclick: () => select(row.address) }),
+      el('button', { type: 'button', className: 'next-analysis-parent', textContent: 'Hypothesis: ' + column.title, onclick: () => select(column.address) }),
+      options, ...(link ? [el('div', { className: 'next-analysis-linkadd' }, ...linkDetailFor(link, save)), why] : []));
+  }
+  const linkDetailFor = (link, save) => {
+    const [weight, diagnostic] = linkDetail(link);
+    weight.onchange = () => save({ weight: weight.value }); diagnostic.onclick = () => save({ diagnostic: !link.diagnostic });
+    return [weight, diagnostic];
+  };
 
   async function organize(operations) {
     naming = null; moving = null;
@@ -910,7 +1068,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   const folderEntry = (shut, name, props) => {
     const node = button('', props);
     const span = el('span', { className: 'next-analysis-folderlabel' });
-    span.innerHTML = iconMarkup(shut ? 'chevronRight' : 'chevronDown');
+    span.append(icon(shut ? 'chevronRight' : 'chevronDown'));
     span.append(document.createTextNode(name));
     node.append(span);
     return node;
@@ -944,7 +1102,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     const row = el('div', { className: 'next-analysis-entry-row' }, open,
       small('move', 'Move ' + item.title, () => { moving = moving === item.id ? null : item.id; drawList(); }),
       small('close', 'Delete ' + item.title, async () => {
-        if (!confirm(`Delete "${item.title}", including its methods and sources?`)) return;
+        if (!await ask(`Delete "${item.title}", including its methods, sources and checkpoints? This cannot be undone.`, 'Delete')) return;
         try { await api('/api/analysis/' + item.id, 'DELETE'); if (item.id === view?.id) view = null; await load(view?.id, true); if (!view) draw(); } catch (error) { fail(error); }
       }));
     if (moving !== item.id) return row;
@@ -1008,9 +1166,9 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     empty.hidden = Boolean(view);
     drawList();
     titleInput.value = view?.title || '';
+    sees.checked = view?.picture === true;
     titleInput._fit?.();
     for (const [link, format] of [[exportMarkdown, 'markdown'], [exportJson, 'json']]) link.href = view ? `/api/analysis/${view.id}/export?format=${format}` : '';
-    sees.checked = view?.picture === true;
     if (!view) return;
     counts.textContent = [plural(view.outline.length, 'item'), plural(view.methods.length, 'method'), plural(view.sources.length, 'source'), ...(view.links?.length ? [plural(view.links.length, 'link')] : [])].join(' · ');
     if (selected && !view.outline.some(item => item.address === selected)) selected = null;
@@ -1020,10 +1178,11 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
 
   titleInput.onchange = () => titleInput.value.trim() && op({ op: 'rename', title: titleInput.value }, 'workspace-title');
   titleInput.onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); titleInput.blur(); } };
-  sees.onchange = () => op({ op: 'settings', picture: sees.checked });
   newButton.onclick = () => create();
   const closeMenu = () => { exportMenu.open = false; };
-  saveCheckpoint.onclick = async () => { closeMenu(); try { const saved = await api('/api/analysis/' + view.id + '/checkpoints', 'POST', {}); notify('Saved checkpoint ' + saved.checkpoint + '.'); } catch (error) { fail(error); } };
+  saveCheckpoint.onclick = async () => { closeMenu(); try { const saved = await api('/api/analysis/' + view.id + '/checkpoints', 'POST', {}); notify('Saved checkpoint ' + saved.checkpoint + '.'); await load(view.id, true); } catch (error) { fail(error); } };
+  undoButton.onclick = async () => { closeMenu(); try { await api('/api/analysis/' + view.id + '/undo', 'POST', {}); await load(view.id, true); notify('Undone.'); } catch (error) { fail(error); } };
+  copyMarkdown.onclick = async () => { closeMenu(); try { const file = await fetch('/api/analysis/' + view.id + '/export?format=markdown'); if (!file.ok) throw Error('The analysis could not be read.'); await writeClipboard(await file.text()); notify('Copied.'); } catch (error) { fail(error); } };
   duplicate.onclick = async () => { closeMenu(); try { const made = await api('/api/analysis/' + view.id + '/copy', 'POST', {}); await load(made.id, true); } catch (error) { fail(error); } };
   importButton.onclick = () => importFile.click();
   importFile.onchange = async () => {
@@ -1043,10 +1202,13 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   folderButton.onclick = () => { naming = { parent: null }; if (!view) root.classList.remove('blank'); drawList(); };
   for (const link of [exportMarkdown, exportJson]) link.addEventListener('click', () => { exportMenu.open = false; });
   addTop.onclick = () => addItem(undefined);
-  reportButton.onclick = () => { mode = 'report'; drawMain(); };
-  mapButton.onclick = () => { mode = 'map'; drawMain(); };
-  outlineButton.onclick = () => { mode = 'outline'; drawMain(); };
-  pictureButton.onclick = () => { mode = 'picture'; drawMain(); };
+  const show = next => { mode = next; remember('view', next); drawMain(); };
+  reportButton.onclick = () => show('report');
+  mapButton.onclick = () => show('map');
+  outlineButton.onclick = () => show('outline');
+  matrixButton.onclick = () => show('matrix');
+  pictureButton.onclick = () => show('picture');
+  sees.onchange = () => op({ op: 'settings', picture: sees.checked });
   densityButtons.condensed.onclick = () => setDensity('condensed');
   densityButtons.full.onclick = () => setDensity('full');
   expandAllButton.onclick = () => { folded.clear(); drawMain(); };
@@ -1063,7 +1225,8 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   collapseAllButton.onclick = () => { folded.clear(); for (const item of view.outline) if (item.children) folded.add(item.address); drawMain(); };
   presetOverlay.onclick = event => { if (event.target === presetOverlay) closePresets(); };
   root.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !presetOverlay.hidden) { event.preventDefault(); closePresets(); }
+    if (event.key === 'Escape' && root.classList.contains('show-rail')) { event.preventDefault(); root.classList.remove('show-rail'); }
+    else if (event.key === 'Escape' && !presetOverlay.hidden) { event.preventDefault(); closePresets(); }
     else if (event.key === 'Escape' && exportMenu.open) { event.preventDefault(); closeMenu(); }
   });
   root.addEventListener('click', event => { if (exportMenu.open && !exportMenu.contains(event.target)) closeMenu(); });
@@ -1076,9 +1239,11 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     const change = receipt.data || receipt;
     if (change.id === view?.id && change.revision === view?.revision && !change.removed) return;
     // Another workspace changing must not pull the view away from the one being opened or edited.
-    if (view && change.id && change.id !== view.id) return;
+    if (view && change.id && change.id !== view.id) { api('/api/analysis').then(listed => { list = listed.workspaces; organization = listed.folderOrganization || organization; if (!naming && !moving) drawList(); }).catch(() => {}); return; }
     if (typing()) stale = true; else if (!mount.hidden) load(view?.id); else stale = true;
   });
 
-  return { enter: () => load(view?.id), leave: () => {} };
+  document.addEventListener('visibilitychange', () => { if (document.hidden && typing()) document.activeElement.dispatchEvent(new Event('change')); });
+
+  return { enter: () => load(view?.id || remembered('open')), leave: () => {} };
 }

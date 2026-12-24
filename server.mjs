@@ -1271,7 +1271,7 @@ export async function createHarnessServer(options = {}) {
         if (req.method === 'POST' && savedId && useAction === 'use') return json(res, 200, await analysis.useSavedMethod((await body(req)).workspace, savedId));
         if (req.method === 'DELETE' && savedId) return json(res, 200, await analysis.removeSavedMethod(savedId));
       }
-      const analysisMatch = /^\/api\/analysis(?:\/([0-9a-f-]{36})(?:\/(ops|picture|sources|sources\/(\d+)\/(\d+)|methods|export|checkpoints|restore|copy))?)?$/.exec(pathname);
+      const analysisMatch = /^\/api\/analysis(?:\/([0-9a-f-]{36})(?:\/(ops|undo|picture|sources|sources\/(\d+)\/(\d+)|methods|export|checkpoints|restore|copy))?)?$/.exec(pathname);
       if (analysisMatch) {
         const [, analysisId, analysisPart, sourceNumber, pageNumber] = analysisMatch;
         if (req.method === 'GET') {
@@ -1282,16 +1282,17 @@ export async function createHarnessServer(options = {}) {
             res.writeHead(200, { 'Content-Type': (format === 'json' ? 'application/json' : 'text/markdown') + '; charset=utf-8', 'Content-Disposition': 'attachment; filename="' + file.name + '"', 'Cache-Control': 'no-store' });
             return res.end(file.body);
           }
-          if (!analysisPart) return json(res, 200, await analysis.get(analysisId));
+          if (!analysisPart) return json(res, 200, await analysis.get(analysisId, { ids: true }));
           if (sourceNumber) return json(res, 200, await analysis.readSource(analysisId, sourceNumber, Number(pageNumber)));
           if (analysisPart === 'picture') return json(res, 200, analysisPicture(await analysis.get(analysisId)));
           if (analysisPart === 'checkpoints') return json(res, 200, { checkpoints: await analysis.checkpoints(analysisId) });
-          if (analysisPart === 'methods') { const term = new URL(req.url, 'http://local').searchParams.get('q') || ''; return json(res, 200, searchMethods(term, term.trim() ? 30 : 90)); }
+          if (analysisPart === 'methods') { const term = new URL(req.url, 'http://local').searchParams.get('q') || ''; return json(res, 200, searchMethods(term, Infinity)); }
         }
         if (req.method === 'POST' && pathname === '/api/analysis') return json(res, 200, await analysis.create((await body(req)).title));
         if (req.method === 'POST' && analysisPart === 'checkpoints') return json(res, 200, await analysis.checkpoint(analysisId, (await body(req)).label));
         if (req.method === 'POST' && analysisPart === 'restore') return json(res, 200, await analysis.restore(analysisId, (await body(req)).checkpoint));
         if (req.method === 'POST' && analysisPart === 'copy') return json(res, 200, await analysis.copy(analysisId, { title: (await body(req)).title }));
+        if (req.method === 'POST' && analysisPart === 'undo') return json(res, 200, await analysis.undo(analysisId));
         if (req.method === 'POST' && analysisPart === 'ops') return json(res, 200, await analysis.apply(analysisId, await body(req)));
         if (req.method === 'POST' && analysisPart === 'sources') {
           const value = await body(req, 15 * 1024 * 1024);

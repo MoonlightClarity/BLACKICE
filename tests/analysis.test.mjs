@@ -411,3 +411,84 @@ test('a completely empty method is not saved to the library, and saved methods a
   const library = await store.library();
   assert.equal(library.length, 101); assert.equal(library[0].name, 'Method 0');
 });
+
+const weighed = [{ title: 'Answer', role: 'key-judgment', children: [{ title: 'H1', role: 'hypothesis' }, { title: 'H2', role: 'alternative' }] }, { title: 'E1', role: 'evidence' }];
+const chatTool = (store, taskId = 'chat-a') => { const handler = createAnalysisToolHandler({ store, taskId, guide: async () => 'routine' }); return input => handler({ arguments: JSON.stringify(input) }); };
+
+test('a depth is reached only when every piece of evidence is judged against every hypothesis still standing', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) }), { id } = await store.create('Cells');
+  await store.apply(id, { op: 'add', items: weighed });
+  await store.apply(id, { op: 'link', address: 'O 2', to: 'O 1.1', relation: 'supports' });
+  const open = async () => (await store.get(id)).calibration.gaps.find(gap => gap.criterion === 'evidence_links_l2');
+  assert.equal((await open()).observed, '1 of 2 judged');
+  assert.match((await open()).message, /O 2 against O 1\.2/);
+  await store.apply(id, { op: 'link', address: 'O 2', to: 'O 1.2', relation: 'derived-from' });
+  assert.ok(await open(), 'where evidence comes from is not a judgment');
+  await store.apply(id, { op: 'facet', address: 'O 1.2', epistemicStatus: 'refuted' });
+  assert.ok(await open(), 'calling a hypothesis refuted does not excuse it');
+  await store.apply(id, { op: 'link', address: 'O 1.1', to: 'O 1.2', relation: 'falsifies' });
+  assert.ok(await open(), 'nor does a rival hypothesis');
+  await store.apply(id, { op: 'add', title: 'Rule', role: 'constraint' });
+  await store.apply(id, { op: 'link', address: 'O 3', to: 'O 1.2', relation: 'falsifies' });
+  assert.equal(await open(), undefined, 'one that something falsifies needs no more');
+  await store.apply(id, { op: 'facet', address: 'O 1.2', epistemicStatus: '' });
+  await store.apply(id, { op: 'link', address: 'O 2', to: 'O 1.2', relation: 'about' });
+  assert.equal(await open(), undefined, 'evidence that does not lean is judged too');
+});
+
+test('a rival hypothesis is not evidence, and its link is kept', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) }), { id } = await store.create('Rivals');
+  await store.apply(id, { op: 'add', items: weighed });
+  await store.apply(id, { op: 'link', links: [{ address: 'O 2', to: 'O 1.1', relation: 'supports' }, { address: 'O 1.2', to: 'O 1.1', relation: 'contradicts' }] });
+  let view = await store.get(id);
+  assert.match(view.checks.filter(check => check.address === 'O 1.1').map(check => check.message).join(' '), /Another explanation is linked against it/);
+  assert.equal(view.calibration.metrics.contradictsLinks, 0);
+  assert.equal(view.hypothesisMatrix[0].contradicts, 0);
+  assert.equal(view.links.length, 2);
+  await store.apply(id, { op: 'link', address: 'O 2', to: 'O 1.1', relation: 'contradicts' });
+  view = await store.get(id);
+  assert.equal(view.hypothesisMatrix[0].contradicts, 1);
+});
+
+test('neutral judgments are asked for a reason once they are half of them, and an observed indicator for what shows it', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) }), { id } = await store.create('Neutral');
+  await store.apply(id, { op: 'add', items: [...weighed, { title: 'E2', role: 'evidence' }, { title: 'Watch', role: 'indicator', epistemicStatus: 'observed' }] });
+  const says = async pattern => (await store.get(id)).checks.find(check => pattern.test(check.message));
+  await store.apply(id, { op: 'link', links: [{ address: 'O 2', to: 'O 1.1', relation: 'supports' }, { address: 'O 2', to: 'O 1.2', relation: 'contradicts' }, { address: 'O 3', to: 'O 1.1', relation: 'about' }, { address: 'O 3', to: 'O 1.2', relation: 'about' }] });
+  assert.match((await says(/neutral/)).message, /^2 of 4 .*O 3 on O 1\.1; O 3 on O 1\.2\./);
+  assert.equal((await says(/neutral/)).level, 'info');
+  await store.apply(id, { op: 'link', address: 'O 3', to: 'O 1.2', relation: 'about', label: 'Expected under both' });
+  assert.equal(await says(/neutral/), undefined);
+  assert.equal((await says(/Marked observed/)).address, 'O 4');
+  await store.apply(id, { op: 'link', address: 'O 2', to: 'O 4', relation: 'supports' });
+  assert.equal(await says(/Marked observed/), undefined);
+});
+
+test('a refused create leaves nothing behind, and one that works reads back its addresses', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) }), call = chatTool(store);
+  assert.equal((await call({ action: 'create', title: 'Broken', items: weighed, links: [{ address: 'O 9', to: 'O 1', relation: 'supports' }] })).success, false);
+  assert.equal((await store.list()).length, 0);
+  const made = body(await call({ action: 'create', kiq: 'Which?', items: weighed }));
+  assert.equal(made.title, 'Which?');
+  assert.deepEqual(made.placed, ['O 1 Answer', 'O 1.1 H1', 'O 1.2 H2', 'O 2 E1']);
+});
+
+test('undo, saved checkpoints and fixed IDs keep the work and its owner', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) }), { id } = await store.create('Kept', { owner: 'chat-a' });
+  await store.apply(id, { op: 'brief', depth: 'adversarial' });
+  await store.apply(id, { op: 'add', items: weighed });
+  const lacks = async () => (await store.get(id)).calibration.gaps.some(gap => /checkpoint/i.test(gap.criterion));
+  assert.equal(await lacks(), true);
+  await store.checkpoint(id, 'Mine');
+  assert.equal(await lacks(), false, 'a saved checkpoint counts toward the deepest level');
+  const h2 = (await store.get(id, { ids: true })).outline.find(item => item.title === 'H2');
+  await store.apply(id, { op: 'add', title: 'H0', under: 'O 1', position: 1 });
+  await store.apply(id, { op: 'edit', address: h2.id, title: 'H2 edited' });
+  assert.equal((await store.get(id)).outline.find(item => item.title === 'H2 edited').address, 'O 1.3');
+  assert.equal((await store.get(id)).outline.some(item => 'id' in item), false, 'the model is not shown them');
+  await store.undo(id);
+  assert.equal((await store.get(id)).outline.some(item => item.title === 'H2 edited'), false);
+  assert.equal((await store.list())[0].owner, 'chat-a');
+  for (let i = 0; i < 14; i++) { await store.apply(id, { op: 'edit', address: 'O 2', title: 'E' + i }); await store.checkpoint(id, 'Automatic', { automatic: true }); }
+  assert.ok((await store.checkpoints(id)).some(entry => entry.label === 'Mine'), 'automatic checkpoints never push out a saved one');
+});
