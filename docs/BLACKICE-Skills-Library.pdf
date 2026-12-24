@@ -1,0 +1,624 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R 22 0 R 24 0 R] /Count 10 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 5079 >>
+stream
+BT /F2 20 Tf 54 714 Td (BLACKICE - Skills Library) Tj ET
+BT /F1 10 Tf 54 700 Td (Apache-2.0 open-source Windows desktop agent harness) Tj ET
+BT /F1 10 Tf 54 686 Td (https://github.com/MoonlightClarity/BLACKICE) Tj ET
+BT /F1 9.5 Tf 54 659 Td (Every method below ships inside BLACKICE and is discovered on demand by the agent at runtime.) Tj ET
+BT /F1 9.5 Tf 54 646 Td (Generated 2026-12-24 from the installed skill library \(134 methods\).) Tj ET
+BT /F2 13 Tf 54 616 Td (Applied Methods) Tj ET
+BT /F3 10.5 Tf 54 603 Td (- Spot-check web accessibility  [accessibility-spot-check]) Tj ET
+BT /F1 9.5 Tf 54 591 Td (   Use for a page or short flow that the user wants checked for keyboard access, focus, labels, or) Tj ET
+BT /F1 9.5 Tf 54 579 Td (   narrow-screen usability.) Tj ET
+BT /F3 10.5 Tf 54 566 Td (- Compare practical options  [compare-options-brief]) Tj ET
+BT /F1 9.5 Tf 54 554 Td (   Use when the user needs to choose among products, services, approaches, or other alternatives.) Tj ET
+BT /F3 10.5 Tf 54 541 Td (- Reconcile two lists  [data-reconciliation]) Tj ET
+BT /F1 9.5 Tf 54 529 Td (   Use when matching two tables, rosters, or exports and locating duplicates or differences.) Tj ET
+BT /F3 10.5 Tf 54 516 Td (- Decide Under Incomplete Proof  [decide-under-incomplete-proof]) Tj ET
+BT /F1 9.5 Tf 54 504 Td (   Use when a detail that matters to the result is strongly supported but not explicitly) Tj ET
+BT /F1 9.5 Tf 54 492 Td (   confirmed, and you are about to leave it out, weaken it, or push it back to the user.) Tj ET
+BT /F3 10.5 Tf 54 479 Td (- Write an evidence brief  [evidence-brief]) Tj ET
+BT /F1 9.5 Tf 54 467 Td (   Use to turn several notes, sources, or observations into a decision-focused summary.) Tj ET
+BT /F3 10.5 Tf 54 454 Td (- Expand a Catalog  [expand-a-catalog]) Tj ET
+BT /F1 9.5 Tf 54 442 Td (   Use when adding templates, integrations, products, game items, or other selectable entries.) Tj ET
+BT /F3 10.5 Tf 54 429 Td (- First-Principles Diagnosis  [first-principles-diagnosis]) Tj ET
+BT /F1 9.5 Tf 54 417 Td (   Evaluate any system, process, or workflow from primary evidence by separating deliberate) Tj ET
+BT /F1 9.5 Tf 54 405 Td (   tradeoffs from real defects, fixing broken feedback signals before adding rules, and keeping) Tj ET
+BT /F1 9.5 Tf 54 393 Td (   handoffs grounded and skeptical.) Tj ET
+BT /F3 10.5 Tf 54 380 Td (- First-Principles Skill Design  [first-principles-skill-design]) Tj ET
+BT /F1 9.5 Tf 54 368 Td (   Use when turning a recurring pattern, failure analysis, or workflow into a reusable skill, or) Tj ET
+BT /F1 9.5 Tf 54 356 Td (   when revising an overly specialized skill so it transfers across domains.) Tj ET
+BT /F3 10.5 Tf 54 343 Td (- Funnel Bottleneck Diagnosis  [funnel-bottleneck-diagnosis]) Tj ET
+BT /F1 9.5 Tf 54 331 Td (   Run the reach-vs-conversion math before touching the asset, stop substituting internal polish) Tj ET
+BT /F1 9.5 Tf 54 319 Td (   or QA for missing visibility, and put core discovery in owned, search-indexed pages rather than) Tj ET
+BT /F1 9.5 Tf 54 307 Td (   relying on one moderated platform.) Tj ET
+BT /F3 10.5 Tf 54 294 Td (- Contribute through GitHub CLI  [github-contribution]) Tj ET
+BT /F1 9.5 Tf 54 282 Td (   Use when discovering a GitHub repository, preparing or publishing a pull request, pushing a) Tj ET
+BT /F1 9.5 Tf 54 270 Td (   branch, checking GitHub CLI authentication, or continuing that work after sign-in.) Tj ET
+BT /F3 10.5 Tf 54 257 Td (- Independent Verification and Closure  [independent-verification-and-closure]) Tj ET
+BT /F1 9.5 Tf 54 245 Td (   Validate finished work under independent, consumer-side conditions, verify the reference oracle) Tj ET
+BT /F1 9.5 Tf 54 233 Td (   itself before trusting comparisons, and close cleanly by separating verified results from) Tj ET
+BT /F1 9.5 Tf 54 221 Td (   untested boundaries.) Tj ET
+BT /F3 10.5 Tf 54 208 Td (- Compare findings across research studies  [literature-review]) Tj ET
+BT /F1 9.5 Tf 54 196 Td (   Use for a narrative literature review or a supplied set of studies when the reader wants to) Tj ET
+BT /F1 9.5 Tf 54 184 Td (   understand why their findings agree or differ. For a supplied reading list, start from that) Tj ET
+BT /F1 9.5 Tf 54 172 Td (   list. For a search, define the question, population or setting, outcome, and any dates or) Tj ET
+BT /F1 9.5 Tf 54 160 Td (   boundaries that matter to the user.) Tj ET
+BT /F3 10.5 Tf 54 147 Td (- Personal Context  [personal-context]) Tj ET
+BT /F1 9.5 Tf 54 135 Td (   Use when a current task depends on the user's preferences, prior decisions, or earlier work.) Tj ET
+BT /F3 10.5 Tf 54 122 Td (- Evaluate code review feedback  [review-feedback]) Tj ET
+BT /F1 9.5 Tf 54 110 Td (   Use when a reviewer has already commented on a change. Work from the comments, the revision) Tj ET
+BT /F1 9.5 Tf 54 98 Td (   they refer to and the current diff.) Tj ET
+BT /F3 10.5 Tf 54 85 Td (- Map an unfamiliar code path  [source-map]) Tj ET
+BT /F1 9.5 Tf 54 73 Td (   Use when locating where an input, action, or error travels through a repository.) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 4837 >>
+stream
+BT /F3 10.5 Tf 54 727 Td (- Tiered Delegation and Factual Audit  [tiered-delegation-and-factual-audit]) Tj ET
+BT /F1 9.5 Tf 54 715 Td (   Split high-volume production from specification and acceptance review, then audit the returned) Tj ET
+BT /F1 9.5 Tf 54 703 Td (   deliverable for the exact classes of errors that green syntax and link checks cannot detect.) Tj ET
+BT /F3 10.5 Tf 54 690 Td (- Explore and Operate an Unfamiliar Interactive App  [unfamiliar-interactive-app]) Tj ET
+BT /F1 9.5 Tf 54 678 Td (   Use when tackling an unfamiliar, opaque, real-time, or single-shot interactive web app, canvas,) Tj ET
+BT /F1 9.5 Tf 54 666 Td (   simulation, or embedded tool where blind trial-and-error wastes an irreversible attempt.) Tj ET
+BT /F3 10.5 Tf 54 653 Td (- Verify a Working Slice  [verify-a-working-slice]) Tj ET
+BT /F1 9.5 Tf 54 641 Td (   Use when a change must work across several steps, such as save ’ reload ’ use.) Tj ET
+BT /F3 10.5 Tf 54 628 Td (- Summarize a web page  [web-page-summary]) Tj ET
+BT /F1 9.5 Tf 54 616 Td (   Use when the user wants the substance of a particular page.) Tj ET
+BT /F3 10.5 Tf 54 603 Td (- Windows Node No-Focus-Steal  [windows-node-no-focus-steal]) Tj ET
+BT /F1 9.5 Tf 54 591 Td (   Spawn Node.js processes and multi-process test suites on Windows without flashing console) Tj ET
+BT /F1 9.5 Tf 54 579 Td (   windows or stealing desktop focus.) Tj ET
+BT /F2 13 Tf 54 550 Td (Reasoning, Judgment & Execution Discipline) Tj ET
+BT /F3 10.5 Tf 54 537 Td (- Anti-Completion Bias  [anti-completion-bias]) Tj ET
+BT /F1 9.5 Tf 54 525 Td (   Use when about to finish a turn with a plan, partial result, or failed first attempt while) Tj ET
+BT /F1 9.5 Tf 54 513 Td (   requested work remains.) Tj ET
+BT /F3 10.5 Tf 54 500 Td (- Intent Inference  [intent-inference]) Tj ET
+BT /F1 9.5 Tf 54 488 Td (   Use when a missing reference, date, or scope detail changes the next useful action.) Tj ET
+BT /F3 10.5 Tf 54 475 Td (- Long-Term Judgment  [long-term-judgment]) Tj ET
+BT /F1 9.5 Tf 54 463 Td (   Use when choosing how much work, verification, or complexity a decision needs.) Tj ET
+BT /F3 10.5 Tf 54 450 Td (- Steerability  [steerability]) Tj ET
+BT /F1 9.5 Tf 54 438 Td (   Use when the user stops, redirects, narrows, or asks about ongoing work.) Tj ET
+BT /F3 10.5 Tf 54 425 Td (- What Makes Done  [what-makes-done]) Tj ET
+BT /F1 9.5 Tf 54 413 Td (   Use to check whether the requested result exists and decide what remains.) Tj ET
+BT /F2 13 Tf 54 384 Td (Communication & Review) Tj ET
+BT /F3 10.5 Tf 54 371 Td (- Draft for a specific audience  [audience-draft]) Tj ET
+BT /F1 9.5 Tf 54 359 Td (   Use when writing a message, paragraph, or short document for a named reader or purpose.) Tj ET
+BT /F3 10.5 Tf 54 346 Td (- Edit prose for clarity  [edit-for-clarity]) Tj ET
+BT /F1 9.5 Tf 54 334 Td (   Use to improve wording, structure, tone, or length while preserving the author's intended) Tj ET
+BT /F1 9.5 Tf 54 322 Td (   meaning.) Tj ET
+BT /F3 10.5 Tf 54 309 Td (- Triage an inbox and track follow-ups  [inbox-triage]) Tj ET
+BT /F1 9.5 Tf 54 297 Td (   Use when someone wants to know what needs a reply, what is waiting on someone else or which) Tj ET
+BT /F1 9.5 Tf 54 285 Td (   messages require action. Use the requested account and time window. If a large mailbox needs a) Tj ET
+BT /F1 9.5 Tf 54 273 Td (   bounded first pass, identify the range actually covered.) Tj ET
+BT /F3 10.5 Tf 54 260 Td (- Infer a message format for interoperability  [message-format-recovery]) Tj ET
+BT /F1 9.5 Tf 54 248 Td (   Use when two components need to exchange data and the documentation is missing or incomplete.) Tj ET
+BT /F1 9.5 Tf 54 236 Td (   Start with supplied transcripts, saved messages, local fixtures or the application's existing) Tj ET
+BT /F1 9.5 Tf 54 224 Td (   diagnostic export.) Tj ET
+BT /F3 10.5 Tf 54 211 Td (- Prepare a project handoff  [project-handoff]) Tj ET
+BT /F1 9.5 Tf 54 199 Td (   Use when another person or agent must continue existing work, or a real execution boundary) Tj ET
+BT /F1 9.5 Tf 54 187 Td (   requires a saved checkpoint. A request to continue or publish existing work calls for the next) Tj ET
+BT /F1 9.5 Tf 54 175 Td (   available action; it does not by itself call for another handoff.) Tj ET
+BT /F3 10.5 Tf 54 162 Td (- Research a public question  [public-source-brief]) Tj ET
+BT /F1 9.5 Tf 54 150 Td (   Use when answering a factual question from public sources.) Tj ET
+BT /F3 10.5 Tf 54 137 Td (- Targeted Outreach  [targeted-outreach]) Tj ET
+BT /F1 9.5 Tf 54 125 Td (   Research, draft, and send tailored, evidence-backed outreach to specific people, teams, or) Tj ET
+BT /F1 9.5 Tf 54 113 Td (   projects across any channel that reaches them: email, direct message, GitHub) Tj ET
+BT /F1 9.5 Tf 54 101 Td (   issue/discussion/PR, forum post, or comment.) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 4570 >>
+stream
+BT /F2 13 Tf 54 723 Td (Browser & Web Operation) Tj ET
+BT /F3 10.5 Tf 54 710 Td (- Visual CAPTCHA Handling  [browser-captcha]) Tj ET
+BT /F1 9.5 Tf 54 698 Td (   Use when a CAPTCHA or interactive website-verification challenge is actually visible in the) Tj ET
+BT /F1 9.5 Tf 54 686 Td (   BLACKICE contained browser. This procedure uses the model's own vision and BLACKICE's ordinary) Tj ET
+BT /F1 9.5 Tf 54 674 Td (   browser UI actions only. Do not call third-party CAPTCHA solvers, external vision services,) Tj ET
+BT /F1 9.5 Tf 54 662 Td (   token endpoints, or bypass scripts.) Tj ET
+BT /F3 10.5 Tf 54 649 Td (- Browser Navigation and Continuity  [browser-navigation]) Tj ET
+BT /F1 9.5 Tf 54 637 Td (   Use when opening a page, following navigation, inspecting visual or embedded obstacles,) Tj ET
+BT /F1 9.5 Tf 54 625 Td (   recovering stale controls, resuming browser work, or reusing and closing completed task pages.) Tj ET
+BT /F2 13 Tf 54 596 Td (Documents, Data & Visuals) Tj ET
+BT /F3 10.5 Tf 54 583 Td (- Tell a story with a chart  [chart-storytelling]) Tj ET
+BT /F1 9.5 Tf 54 571 Td (   Use when a chart can clarify a comparison, trend, distribution, or relationship in supplied) Tj ET
+BT /F1 9.5 Tf 54 559 Td (   data.) Tj ET
+BT /F3 10.5 Tf 54 546 Td (- Draw a concept diagram  [concept-diagram]) Tj ET
+BT /F1 9.5 Tf 54 534 Td (   Use when a static SVG can explain a process, hierarchy, relationship, or system.) Tj ET
+BT /F3 10.5 Tf 54 521 Td (- Clean and reconcile CSV data  [csv-cleanup]) Tj ET
+BT /F1 9.5 Tf 54 509 Td (   Use when cleaning, normalizing, deduplicating, or combining CSV rows.) Tj ET
+BT /F3 10.5 Tf 54 496 Td (- Extract actions from documents  [document-action-items]) Tj ET
+BT /F1 9.5 Tf 54 484 Td (   Use for minutes, transcripts, briefs, or notes that contain commitments, decisions, and) Tj ET
+BT /F1 9.5 Tf 54 472 Td (   follow-ups.) Tj ET
+BT /F3 10.5 Tf 54 459 Td (- Compare document versions  [document-comparison]) Tj ET
+BT /F1 9.5 Tf 54 447 Td (   Use when comparing two drafts, editions, or revisions.) Tj ET
+BT /F3 10.5 Tf 54 434 Td (- Read a PDF for evidence  [pdf-evidence]) Tj ET
+BT /F1 9.5 Tf 54 422 Td (   Use to answer a question about a PDF's text, tables, or pages.) Tj ET
+BT /F3 10.5 Tf 54 409 Td (- Translate a scanned document  [scanned-document-translation]) Tj ET
+BT /F1 9.5 Tf 54 397 Td (   Use when the layout of a scan or photograph matters to its translation. Establish the requested) Tj ET
+BT /F1 9.5 Tf 54 385 Td (   target language and output format from the task. Keep the original available while working from) Tj ET
+BT /F1 9.5 Tf 54 373 Td (   oriented, legible page images.) Tj ET
+BT /F3 10.5 Tf 54 360 Td (- Inspect spreadsheet data  [spreadsheet-inspection]) Tj ET
+BT /F1 9.5 Tf 54 348 Td (   Use to inspect workbook sheets, stored cells, formulas, or exported table data.) Tj ET
+BT /F3 10.5 Tf 54 335 Td (- Calculate from tables  [table-calculations]) Tj ET
+BT /F1 9.5 Tf 54 323 Td (   Use when deriving totals, rates, averages, differences, or other metrics from table data.) Tj ET
+BT /F3 10.5 Tf 54 310 Td (- Review visual hierarchy and layout  [visual-layout-review]) Tj ET
+BT /F1 9.5 Tf 54 298 Td (   Use when the user asks for design feedback or a visual improvement to a screen, mockup or) Tj ET
+BT /F1 9.5 Tf 54 286 Td (   interface. Start from the actual image or rendered view and the action a person is trying to) Tj ET
+BT /F1 9.5 Tf 54 274 Td (   complete.) Tj ET
+BT /F3 10.5 Tf 54 261 Td (- Review a Word document  [word-review]) Tj ET
+BT /F1 9.5 Tf 54 249 Td (   Use to review or revise Word prose and tables.) Tj ET
+BT /F2 13 Tf 54 220 Td (Code & Software Work) Tj ET
+BT /F3 10.5 Tf 54 207 Td (- Review a code change  [code-review]) Tj ET
+BT /F1 9.5 Tf 54 195 Td (   Use when reviewing a patch, pull request, or changed files for defects.) Tj ET
+BT /F3 10.5 Tf 54 182 Td (- Decode an unfamiliar file format  [file-format-recovery]) Tj ET
+BT /F1 9.5 Tf 54 170 Td (   Use when old exports, save files or a local database are the only description of how records) Tj ET
+BT /F1 9.5 Tf 54 158 Td (   are stored.) Tj ET
+BT /F3 10.5 Tf 54 145 Td (- Verify a code change  [focused-regression]) Tj ET
+BT /F1 9.5 Tf 54 133 Td (   Use to check that a patch produces the requested behavior and preserves nearby behavior.) Tj ET
+BT /F3 10.5 Tf 54 120 Td (- Modular Development  [modular-development]) Tj ET
+BT /F1 9.5 Tf 54 108 Td (   Use when building, fixing, refactoring, or extending software. Work in small changes that each) Tj ET
+BT /F1 9.5 Tf 54 96 Td (   produce a checkable result.) Tj ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 13 0 R >>
+endobj
+13 0 obj
+<< /Length 5337 >>
+stream
+BT /F3 10.5 Tf 54 727 Td (- Recover a packaged application  [package-recovery]) Tj ET
+BT /F1 9.5 Tf 54 715 Td (   Use when someone has a build, installer, executable or bundle and needs a resource, an) Tj ET
+BT /F1 9.5 Tf 54 703 Td (   explanation of a feature, or a reconstruction they can maintain.) Tj ET
+BT /F3 10.5 Tf 54 690 Td (- Critical Path  [simplest-complete-path]) Tj ET
+BT /F1 9.5 Tf 54 678 Td (   Use when several next actions compete or one dependency blocks delivery.) Tj ET
+BT /F3 10.5 Tf 54 665 Td (- Diagnose a software bug  [software-debugging]) Tj ET
+BT /F1 9.5 Tf 54 653 Td (   Use when behavior is wrong and the cause is not established.) Tj ET
+BT /F2 13 Tf 54 624 Td (First-Principles Reasoning Techniques) Tj ET
+BT /F3 10.5 Tf 54 611 Td (- Explain Adoption Friction  [fp-adoption-friction]) Tj ET
+BT /F1 9.5 Tf 54 599 Td (   Use this method when an apparently useful tool, process or policy is not being adopted.) Tj ET
+BT /F1 9.5 Tf 54 587 Td (   Reconstruct the change from the participant's position. Treat observed nonuse as evidence about) Tj ET
+BT /F1 9.5 Tf 54 575 Td (   constraints and incentives, rather than proof that users misunderstand the benefits or resist) Tj ET
+BT /F1 9.5 Tf 54 563 Td (   change by nature.) Tj ET
+BT /F3 10.5 Tf 54 550 Td (- Analyze Computational Complexity and Scale  [fp-analyze-complexity-and-scale]) Tj ET
+BT /F1 9.5 Tf 54 538 Td (   Use this method when a solution works on a small example but may fail at realistic size.) Tj ET
+BT /F1 9.5 Tf 54 526 Td (   Identify the quantities that grow and derive their effect on time, memory, and data movement) Tj ET
+BT /F1 9.5 Tf 54 514 Td (   before extrapolating.) Tj ET
+BT /F3 10.5 Tf 54 501 Td (- Analyze Execution Dependencies  [fp-analyze-critical-paths]) Tj ET
+BT /F1 9.5 Tf 54 489 Td (   Analyze execution dependencies, overlap, queueing, startup and latency to locate the longest) Tj ET
+BT /F1 9.5 Tf 54 477 Td (   necessary path. Derive speedup bounds and distinguish usable completion from early screen) Tj ET
+BT /F1 9.5 Tf 54 465 Td (   display.) Tj ET
+BT /F3 10.5 Tf 54 452 Td (- Analyze Feedback Stability  [fp-analyze-feedback-stability]) Tj ET
+BT /F1 9.5 Tf 54 440 Td (   Analyze control feedback loops for stability, gain, delay and saturation. Derive closed-loop) Tj ET
+BT /F1 9.5 Tf 54 428 Td (   dynamics, identify when corrective action becomes unstable, and test the assumptions behind a) Tj ET
+BT /F1 9.5 Tf 54 416 Td (   stable operating range.) Tj ET
+BT /F3 10.5 Tf 54 403 Td (- Analyze Quantization Error  [fp-analyze-quantization-error]) Tj ET
+BT /F1 9.5 Tf 54 391 Td (   Use this method when a lower-bit representation changes model behavior or when choosing a) Tj ET
+BT /F1 9.5 Tf 54 379 Td (   compression method. Analyze the numerical transformation and the workload it affects. A bit) Tj ET
+BT /F1 9.5 Tf 54 367 Td (   count describes storage granularity, not a universal accuracy level.) Tj ET
+BT /F3 10.5 Tf 54 354 Td (- Assess System Reliability  [fp-assess-system-reliability]) Tj ET
+BT /F1 9.5 Tf 54 342 Td (   Use this method when a system depends on several components or a redundancy proposal claims to) Tj ET
+BT /F1 9.5 Tf 54 330 Td (   prevent failure. Define exactly what counts as system failure, then derive it from the) Tj ET
+BT /F1 9.5 Tf 54 318 Td (   dependency structure and shared causes.) Tj ET
+BT /F3 10.5 Tf 54 305 Td (- Audit Sampling and Selection  [fp-audit-selection]) Tj ET
+BT /F1 9.5 Tf 54 293 Td (   Audit selection bias in benchmarks, surveys, and reported success rates. Compare the target) Tj ET
+BT /F1 9.5 Tf 54 281 Td (   population with admitted, observed, completed, missing and excluded cases; retain crashes in) Tj ET
+BT /F1 9.5 Tf 54 269 Td (   the appropriate denominator.) Tj ET
+BT /F3 10.5 Tf 54 256 Td (- Balance Stocks, Flows, and Residuals  [fp-balance-flows]) Tj ET
+BT /F1 9.5 Tf 54 244 Td (   Account for where a quantity came from and where it went. Use this when totals disagree, work) Tj ET
+BT /F1 9.5 Tf 54 232 Td (   disappears between stages, or a process claims success without reconciling its inputs and) Tj ET
+BT /F1 9.5 Tf 54 220 Td (   outputs.) Tj ET
+BT /F3 10.5 Tf 54 207 Td (- Balance Thermal Power  [fp-balance-thermal-power]) Tj ET
+BT /F1 9.5 Tf 54 195 Td (   Use this method when reasoning about heating, cooling, temperature limits, or why a system) Tj ET
+BT /F1 9.5 Tf 54 183 Td (   initially works and later slows down. Separate the rate of energy input from stored energy and) Tj ET
+BT /F1 9.5 Tf 54 171 Td (   the ability to remove heat.) Tj ET
+BT /F3 10.5 Tf 54 158 Td (- Benchmark Comparable Work  [fp-benchmark-comparable-work]) Tj ET
+BT /F1 9.5 Tf 54 146 Td (   Use this method when choosing between implementations, runtimes, models, or optimizations.) Tj ET
+BT /F1 9.5 Tf 54 134 Td (   Establish that both sides perform the same required work before interpreting a timing) Tj ET
+BT /F1 9.5 Tf 54 122 Td (   difference.) Tj ET
+BT /F3 10.5 Tf 54 109 Td (- Bound Queueing and Backpressure  [fp-bound-queueing-and-backpressure]) Tj ET
+BT /F1 9.5 Tf 54 97 Td (   Use this method when work accumulates faster than it completes, latency rises under load, or) Tj ET
+BT /F1 9.5 Tf 54 85 Td (   retries worsen a slowdown. Model admitted demand and service capacity before adding) Tj ET
+BT /F1 9.5 Tf 54 73 Td (   concurrency.) Tj ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 15 0 R >>
+endobj
+15 0 obj
+<< /Length 5729 >>
+stream
+BT /F3 10.5 Tf 54 727 Td (- Bound the System  [fp-bound-system]) Tj ET
+BT /F1 9.5 Tf 54 715 Td (   Define exactly what the reasoning includes, over what interval, and through which interfaces.) Tj ET
+BT /F1 9.5 Tf 54 703 Td (   Use this when an apparently correct local explanation fails to explain total cost, capacity,) Tj ET
+BT /F1 9.5 Tf 54 691 Td (   behavior, or outcome.) Tj ET
+BT /F3 10.5 Tf 54 678 Td (- Budget Context and KV Cache  [fp-budget-context-and-kv-cache]) Tj ET
+BT /F1 9.5 Tf 54 666 Td (   Use this method when extending context, fitting local inference into memory, or comparing) Tj ET
+BT /F1 9.5 Tf 54 654 Td (   attention-cache strategies. Derive the cost from the actual architecture and distinguish memory) Tj ET
+BT /F1 9.5 Tf 54 642 Td (   capacity from successful reasoning over long inputs.) Tj ET
+BT /F3 10.5 Tf 54 629 Td (- Calculate Memory Liveness  [fp-calculate-memory-liveness]) Tj ET
+BT /F1 9.5 Tf 54 617 Td (   Use this method to estimate RAM or VRAM requirements and explain out-of-memory failures. Count) Tj ET
+BT /F1 9.5 Tf 54 605 Td (   what must coexist at the peak. File size, parameter count, and steady-state process memory each) Tj ET
+BT /F1 9.5 Tf 54 593 Td (   answer a different question.) Tj ET
+BT /F3 10.5 Tf 54 580 Td (- Reconcile Cash Timing  [fp-cash-timing]) Tj ET
+BT /F1 9.5 Tf 54 568 Td (   Use this method when reported growth or profit conflicts with the cash available to operate.) Tj ET
+BT /F1 9.5 Tf 54 556 Td (   Model cash as a dated stock with explicit inflows and outflows. Preserve the difference between) Tj ET
+BT /F1 9.5 Tf 54 544 Td (   earning revenue, recording a cost, issuing an invoice and settling money.) Tj ET
+BT /F3 10.5 Tf 54 531 Td (- Check Dimensions and Units  [fp-check-dimensions]) Tj ET
+BT /F1 9.5 Tf 54 519 Td (   Use units as constraints on a calculation before trusting its numbers. Apply this to) Tj ET
+BT /F1 9.5 Tf 54 507 Td (   performance, memory, finance, physical quantities, and any formula that combines measurements) Tj ET
+BT /F1 9.5 Tf 54 495 Td (   from different sources.) Tj ET
+BT /F3 10.5 Tf 54 482 Td (- Reason About Commons and Externalities  [fp-commons-externalities]) Tj ET
+BT /F1 9.5 Tf 54 470 Td (   Use this method when individual actions consume a shared resource or impose benefits and costs) Tj ET
+BT /F1 9.5 Tf 54 458 Td (   on others. Derive the resource and incentive problem before choosing a rule. Compare) Tj ET
+BT /F1 9.5 Tf 54 446 Td (   arrangements by how they change behavior under the actual monitoring and enforcement) Tj ET
+BT /F1 9.5 Tf 54 434 Td (   conditions.) Tj ET
+BT /F3 10.5 Tf 54 421 Td (- Compare Effects and Practical Magnitude  [fp-compare-effects]) Tj ET
+BT /F1 9.5 Tf 54 409 Td (   Quantify how alternatives differ and whether that difference matters for the decision. Use this) Tj ET
+BT /F1 9.5 Tf 54 397 Td (   when averages, percentages, p-values, or small benchmark samples are being treated as a) Tj ET
+BT /F1 9.5 Tf 54 385 Td (   complete comparison.) Tj ET
+BT /F3 10.5 Tf 54 372 Td (- Compare Competing Hypotheses  [fp-compare-hypotheses]) Tj ET
+BT /F1 9.5 Tf 54 360 Td (   Evaluate explanations against observations instead of accepting the first coherent story. Use) Tj ET
+BT /F1 9.5 Tf 54 348 Td (   this for ambiguous failures, conflicting reports, scientific questions, and surprising) Tj ET
+BT /F1 9.5 Tf 54 336 Td (   behavior.) Tj ET
+BT /F3 10.5 Tf 54 323 Td (- Compare Competing Accounts  [fp-competing-accounts]) Tj ET
+BT /F1 9.5 Tf 54 311 Td (   Use this method when several explanations can fit the visible facts or an early account is) Tj ET
+BT /F1 9.5 Tf 54 299 Td (   becoming entrenched. Compare explanations against the same evidence. Seek observations that) Tj ET
+BT /F1 9.5 Tf 54 287 Td (   discriminate between them rather than accumulating facts compatible with the favored account.) Tj ET
+BT /F3 10.5 Tf 54 274 Td (- Teach Through Conceptual Distinctions  [fp-concept-teaching]) Tj ET
+BT /F1 9.5 Tf 54 262 Td (   Teach a concept by helping a learner distinguish valid examples from near misses, explain the) Tj ET
+BT /F1 9.5 Tf 54 250 Td (   underlying rule, and transfer it to a new problem. Check understanding through a fresh) Tj ET
+BT /F1 9.5 Tf 54 238 Td (   application.) Tj ET
+BT /F3 10.5 Tf 54 225 Td (- Locate Coordination Failures  [fp-coordination-rights]) Tj ET
+BT /F1 9.5 Tf 54 213 Td (   Use this method when capable people repeatedly fail to produce a shared result. Reconstruct the) Tj ET
+BT /F1 9.5 Tf 54 201 Td (   decisions and handoffs required for that result. Locate where necessary information, authority,) Tj ET
+BT /F1 9.5 Tf 54 189 Td (   resources or feedback fail to meet, instead of explaining the problem through a vague lack of) Tj ET
+BT /F1 9.5 Tf 54 177 Td (   communication.) Tj ET
+BT /F3 10.5 Tf 54 164 Td (- Test Adversarial Accounts  [fp-deception-analysis]) Tj ET
+BT /F1 9.5 Tf 54 152 Td (   Use this method when a source benefits from shaping the audience's belief and may control the) Tj ET
+BT /F1 9.5 Tf 54 140 Td (   evidence being shown. Model what the source can reveal, conceal or fabricate. Keep ordinary) Tj ET
+BT /F1 9.5 Tf 54 128 Td (   error, selection and misunderstanding among the alternatives rather than assuming deception) Tj ET
+BT /F1 9.5 Tf 54 116 Td (   from incentives alone.) Tj ET
+BT /F3 10.5 Tf 54 103 Td (- Decompose from First Principles  [fp-decompose-first-principles]) Tj ET
+BT /F1 9.5 Tf 54 91 Td (   Replace an opaque conclusion with a small model whose parts and relationships can be checked.) Tj ET
+BT /F1 9.5 Tf 54 79 Td (   Use this when convention, analogy, an existing implementation, or a product label is carrying) Tj ET
+BT /F1 9.5 Tf 54 67 Td (   too much of the argument.) Tj ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 17 0 R >>
+endobj
+17 0 obj
+<< /Length 5525 >>
+stream
+BT /F3 10.5 Tf 54 727 Td (- Define the Measurement  [fp-define-measurement]) Tj ET
+BT /F1 9.5 Tf 54 715 Td (   Specify how an abstract property becomes an observation. Use this before interpreting) Tj ET
+BT /F1 9.5 Tf 54 703 Td (   benchmarks, comparing performance, optimizing a metric, or deciding whether a requested outcome) Tj ET
+BT /F1 9.5 Tf 54 691 Td (   was achieved.) Tj ET
+BT /F3 10.5 Tf 54 678 Td (- Design a Discriminating Test  [fp-design-discriminating-test]) Tj ET
+BT /F1 9.5 Tf 54 666 Td (   Choose a test that can change the explanation or next action. Use this when repeated inspection) Tj ET
+BT /F1 9.5 Tf 54 654 Td (   produces more detail without resolving why something happened.) Tj ET
+BT /F3 10.5 Tf 54 641 Td (- Design an Informative Experiment  [fp-design-experiment]) Tj ET
+BT /F1 9.5 Tf 54 629 Td (   Choose experimental conditions and measurements that can answer the actual question. Use this) Tj ET
+BT /F1 9.5 Tf 54 617 Td (   before an A/B comparison, a performance benchmark, or a test involving several interacting) Tj ET
+BT /F1 9.5 Tf 54 605 Td (   factors.) Tj ET
+BT /F3 10.5 Tf 54 592 Td (- Detect Evaluation Leakage  [fp-detect-evaluation-leakage]) Tj ET
+BT /F1 9.5 Tf 54 580 Td (   Use this method when evaluation performance may overstate performance on genuinely new cases.) Tj ET
+BT /F1 9.5 Tf 54 568 Td (   Trace what information the model, preprocessing, and experiment design can access, then compare) Tj ET
+BT /F1 9.5 Tf 54 556 Td (   that access with the intended deployment situation.) Tj ET
+BT /F3 10.5 Tf 54 543 Td (- Diagnose Training Signals  [fp-diagnose-training-signals]) Tj ET
+BT /F1 9.5 Tf 54 531 Td (   Use this method when training appears to run but the intended capability does not improve.) Tj ET
+BT /F1 9.5 Tf 54 519 Td (   Follow the complete path from a real example to a parameter update and an independent) Tj ET
+BT /F1 9.5 Tf 54 507 Td (   behavioral result.) Tj ET
+BT /F3 10.5 Tf 54 494 Td (- Draw a Causal Model  [fp-draw-causal-model]) Tj ET
+BT /F1 9.5 Tf 54 482 Td (   Make proposed causal relationships explicit so that a correlation, comparison, or adjustment) Tj ET
+BT /F1 9.5 Tf 54 470 Td (   can be evaluated. Use this when explaining why an outcome changes or deciding what data would) Tj ET
+BT /F1 9.5 Tf 54 458 Td (   identify an effect.) Tj ET
+BT /F3 10.5 Tf 54 445 Td (- Estimate Scale and Dominant Terms  [fp-estimate-scale]) Tj ET
+BT /F1 9.5 Tf 54 433 Td (   Construct a useful approximate answer when exact inputs are unavailable or unnecessary. Use) Tj ET
+BT /F1 9.5 Tf 54 421 Td (   this to compare options, reject impossible plans, and identify which measurements are worth) Tj ET
+BT /F1 9.5 Tf 54 409 Td (   obtaining next.) Tj ET
+BT /F3 10.5 Tf 54 396 Td (- Expose Tradeoffs and Dominated Options  [fp-expose-tradeoffs]) Tj ET
+BT /F1 9.5 Tf 54 384 Td (   Separate feasibility from preference, then show what must be exchanged to improve an objective.) Tj ET
+BT /F1 9.5 Tf 54 372 Td (   Use this when alternatives win on different dimensions or a weighted score hides the reason for) Tj ET
+BT /F1 9.5 Tf 54 360 Td (   a recommendation.) Tj ET
+BT /F3 10.5 Tf 54 347 Td (- Find Minimal Counterexamples  [fp-find-counterexamples]) Tj ET
+BT /F1 9.5 Tf 54 335 Td (   Search for a concrete case where a broad claim fails, then use that case to improve the result.) Tj ET
+BT /F1 9.5 Tf 54 323 Td (   Apply this to algorithms, explanations, policies, mathematical assertions, and claims that) Tj ET
+BT /F1 9.5 Tf 54 311 Td (   something always works.) Tj ET
+BT /F3 10.5 Tf 54 298 Td (- First Principles Reasoning  [fp-first-principles]) Tj ET
+BT /F1 9.5 Tf 54 286 Td (   Use first-principles reasoning to explain an unfamiliar mechanism, diagnose a persistent) Tj ET
+BT /F1 9.5 Tf 54 274 Td (   failure, challenge an inherited assumption, or compare competing designs across domains. Select) Tj ET
+BT /F1 9.5 Tf 54 262 Td (   a small set of relevant methods and use them to complete the task.) Tj ET
+BT /F3 10.5 Tf 54 249 Td (- Reconstruct Historical Causes  [fp-historical-causation]) Tj ET
+BT /F1 9.5 Tf 54 237 Td (   Use this method to explain a past decision or event without projecting later knowledge into the) Tj ET
+BT /F1 9.5 Tf 54 225 Td (   participants' situation. Reconstruct sequence, available alternatives and plausible mechanisms.) Tj ET
+BT /F1 9.5 Tf 54 213 Td (   Use comparison to test the explanation's boundaries, while preserving the limits of incomplete) Tj ET
+BT /F1 9.5 Tf 54 201 Td (   records.) Tj ET
+BT /F3 10.5 Tf 54 188 Td (- Derive Incentive Responses  [fp-incentive-design]) Tj ET
+BT /F1 9.5 Tf 54 176 Td (   Use this method when a reward, penalty, contract or objective is expected to make another actor) Tj ET
+BT /F1 9.5 Tf 54 164 Td (   produce an outcome. Analyze the choices available to that actor. A desired outcome and a) Tj ET
+BT /F1 9.5 Tf 54 152 Td (   rewarded signal are different objects, even when they are correlated before incentives change.) Tj ET
+BT /F3 10.5 Tf 54 139 Td (- Organize Information for Retrieval  [fp-information-findability]) Tj ET
+BT /F1 9.5 Tf 54 127 Td (   Use this method when users cannot locate information that already exists or when a growing) Tj ET
+BT /F1 9.5 Tf 54 115 Td (   collection needs a useful structure. Begin with the questions users ask and the distinctions) Tj ET
+BT /F1 9.5 Tf 54 103 Td (   they recognize. Treat categories, labels and search aliases as routes to an item, not as a) Tj ET
+BT /F1 9.5 Tf 54 91 Td (   complete theory of the domain.) Tj ET
+endstream
+endobj
+18 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 19 0 R >>
+endobj
+19 0 obj
+<< /Length 5631 >>
+stream
+BT /F3 10.5 Tf 54 727 Td (- Inspect Multimodal Alignment  [fp-inspect-multimodal-alignment]) Tj ET
+BT /F1 9.5 Tf 54 715 Td (   Use this method when a model's answer depends on images, audio, or video and the failure may) Tj ET
+BT /F1 9.5 Tf 54 703 Td (   precede reasoning. Follow the information from the original media through the model's actual) Tj ET
+BT /F1 9.5 Tf 54 691 Td (   input representation and back to the requested output.) Tj ET
+BT /F3 10.5 Tf 54 678 Td (- Frame Intelligence Requirements  [fp-intelligence-requirements]) Tj ET
+BT /F1 9.5 Tf 54 666 Td (   Use this method when a broad research request risks producing a large descriptive report) Tj ET
+BT /F1 9.5 Tf 54 654 Td (   without resolving the user's decision. Define the uncertainty that matters, the relevant) Tj ET
+BT /F1 9.5 Tf 54 642 Td (   horizon and the observations that can distinguish plausible answers. Continue useful research) Tj ET
+BT /F1 9.5 Tf 54 630 Td (   with stated assumptions when routine context is incomplete.) Tj ET
+BT /F3 10.5 Tf 54 617 Td (- Model Observable Interaction States  [fp-interaction-state]) Tj ET
+BT /F1 9.5 Tf 54 605 Td (   Use this method when a flow appears usable in the happy path but becomes confusing during) Tj ET
+BT /F1 9.5 Tf 54 593 Td (   waiting, errors or retries. Treat each action as a state transition with observable evidence.) Tj ET
+BT /F1 9.5 Tf 54 581 Td (   Design the information the user needs to choose the next action.) Tj ET
+BT /F3 10.5 Tf 54 568 Td (- Isolate Model and Runtime Failures  [fp-isolate-model-runtime-failures]) Tj ET
+BT /F1 9.5 Tf 54 556 Td (   Use this method when an inference failure could come from the model, its representation, or the) Tj ET
+BT /F1 9.5 Tf 54 544 Td (   execution pipeline. Establish a matched reference and locate the earliest divergence before) Tj ET
+BT /F1 9.5 Tf 54 532 Td (   changing the model or declaring the backend unsuitable.) Tj ET
+BT /F3 10.5 Tf 54 519 Td (- Apply Legal Rules to Supported Facts  [fp-legal-rule-application]) Tj ET
+BT /F1 9.5 Tf 54 507 Td (   Use this method when a legal question risks being answered from a broad principle, remembered) Tj ET
+BT /F1 9.5 Tf 54 495 Td (   rule or preferred outcome. Identify the applicable authority and translate its requirements) Tj ET
+BT /F1 9.5 Tf 54 483 Td (   into a structured application to supported facts. Keep law, private terms, organizational) Tj ET
+BT /F1 9.5 Tf 54 471 Td (   policy and personal preference distinct.) Tj ET
+BT /F3 10.5 Tf 54 458 Td (- Localize Regressions  [fp-localize-regressions]) Tj ET
+BT /F1 9.5 Tf 54 446 Td (   Use this method when a behavior worked before and fails now. Convert that history into a) Tj ET
+BT /F1 9.5 Tf 54 434 Td (   controlled comparison that narrows the responsible change. The objective is a causal candidate) Tj ET
+BT /F1 9.5 Tf 54 422 Td (   with a reproducible failure, not a list of suspicious recent edits.) Tj ET
+BT /F3 10.5 Tf 54 409 Td (- Compare Making, Buying and Contracting  [fp-make-buy-contract]) Tj ET
+BT /F1 9.5 Tf 54 397 Td (   Use this method when an organization must decide where an activity should be performed. Compare) Tj ET
+BT /F1 9.5 Tf 54 385 Td (   the full arrangement required to deliver the outcome over time. The visible purchase price and) Tj ET
+BT /F1 9.5 Tf 54 373 Td (   internal implementation estimate are only parts of the problem.) Tj ET
+BT /F3 10.5 Tf 54 360 Td (- Map Structural Analogies and Transfer  [fp-map-analogies]) Tj ET
+BT /F1 9.5 Tf 54 348 Td (   Use a familiar problem to generate a testable method for a different one. Apply this when two) Tj ET
+BT /F1 9.5 Tf 54 336 Td (   domains appear related, a successful approach might transfer, or a resolved case could become a) Tj ET
+BT /F1 9.5 Tf 54 324 Td (   reusable reasoning rule.) Tj ET
+BT /F3 10.5 Tf 54 311 Td (- Map Market Substitution  [fp-market-substitution]) Tj ET
+BT /F1 9.5 Tf 54 299 Td (   Use this method when a market is being defined by familiar company names or a product category.) Tj ET
+BT /F1 9.5 Tf 54 287 Td (   Reconstruct the choices available to the customer and the suppliers capable of responding.) Tj ET
+BT /F1 9.5 Tf 54 275 Td (   Treat the boundary as a hypothesis tied to a decision, not a fixed label.) Tj ET
+BT /F3 10.5 Tf 54 262 Td (- Test Metrics Against Adaptive Behavior  [fp-metric-gaming]) Tj ET
+BT /F1 9.5 Tf 54 250 Td (   Use this method when a measure becomes a target, a ranking, a payment basis or an agent) Tj ET
+BT /F1 9.5 Tf 54 238 Td (   objective. Treat the target's introduction as a change to the system. Inspect how participants) Tj ET
+BT /F1 9.5 Tf 54 226 Td (   can alter the score, the measured population or the timing without producing the intended) Tj ET
+BT /F1 9.5 Tf 54 214 Td (   result.) Tj ET
+BT /F3 10.5 Tf 54 201 Td (- Model Concurrent Interleavings  [fp-model-concurrent-interleavings]) Tj ET
+BT /F1 9.5 Tf 54 189 Td (   Use this method when correctness depends on the order of events from multiple workers,) Tj ET
+BT /F1 9.5 Tf 54 177 Td (   callbacks, processes, or requests. Replace the vague claim these run at the same time with a) Tj ET
+BT /F1 9.5 Tf 54 165 Td (   small schedule that demonstrates how an invariant can fail.) Tj ET
+BT /F3 10.5 Tf 54 152 Td (- Model Conservation Networks  [fp-model-conservation-networks]) Tj ET
+BT /F1 9.5 Tf 54 140 Td (   Use this method when quantities move through a system and the explanation must account for) Tj ET
+BT /F1 9.5 Tf 54 128 Td (   where they come from, go, or accumulate. Choose a boundary and conserved quantity before) Tj ET
+BT /F1 9.5 Tf 54 116 Td (   fitting a trend or optimizing a component.) Tj ET
+endstream
+endobj
+20 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 21 0 R >>
+endobj
+21 0 obj
+<< /Length 5883 >>
+stream
+BT /F3 10.5 Tf 54 727 Td (- Construct Negotiation Trades  [fp-negotiation-trades]) Tj ET
+BT /F1 9.5 Tf 54 715 Td (   Use this method to prepare an agreement that serves the user's objective. Identify what each) Tj ET
+BT /F1 9.5 Tf 54 703 Td (   party can do without an agreement and which terms they value differently. Turn that structure) Tj ET
+BT /F1 9.5 Tf 54 691 Td (   into concrete packages instead of relying on a single demand, a guessed fair midpoint or an) Tj ET
+BT /F1 9.5 Tf 54 679 Td (   invented claim about leverage.) Tj ET
+BT /F3 10.5 Tf 54 666 Td (- Trace Policy Incidence and Responses  [fp-policy-incidence]) Tj ET
+BT /F1 9.5 Tf 54 654 Td (   Use this method when a policy's effects are described solely by who is legally charged or who) Tj ET
+BT /F1 9.5 Tf 54 642 Td (   initially receives a benefit. Trace how participants adjust and where costs and benefits) Tj ET
+BT /F1 9.5 Tf 54 630 Td (   ultimately fall. Separate accounting identities from behavioral predictions.) Tj ET
+BT /F3 10.5 Tf 54 617 Td (- Derive Policy Mechanisms and Delivery  [fp-policy-mechanism]) Tj ET
+BT /F1 9.5 Tf 54 605 Td (   Use this method when a policy, program or organizational intervention is expected to produce a) Tj ET
+BT /F1 9.5 Tf 54 593 Td (   desirable outcome. Expand the proposed mechanism and the practical delivery chain. Identify) Tj ET
+BT /F1 9.5 Tf 54 581 Td (   whether the weakest link concerns the theory, the implementation or the evidence used to judge) Tj ET
+BT /F1 9.5 Tf 54 569 Td (   success.) Tj ET
+BT /F3 10.5 Tf 54 556 Td (- Derive Pricing Response Thresholds  [fp-pricing-response]) Tj ET
+BT /F1 9.5 Tf 54 544 Td (   Calculate how a price cut or increase changes contribution and required sales volume. Derive) Tj ET
+BT /F1 9.5 Tf 54 532 Td (   the break-even quantity with variable costs, demand response, customer mix and capacity steps) Tj ET
+BT /F1 9.5 Tf 54 520 Td (   made explicit.) Tj ET
+BT /F3 10.5 Tf 54 507 Td (- Profile Compute and Data Movement  [fp-profile-compute-data-movement]) Tj ET
+BT /F1 9.5 Tf 54 495 Td (   Use this method when a workload is slow and several plausible optimizations compete. Derive how) Tj ET
+BT /F1 9.5 Tf 54 483 Td (   much computation and data movement the task requires, then identify the resource currently) Tj ET
+BT /F1 9.5 Tf 54 471 Td (   limiting useful progress.) Tj ET
+BT /F3 10.5 Tf 54 458 Td (- Propagate Uncertainty Through Calculations  [fp-propagate-uncertainty]) Tj ET
+BT /F1 9.5 Tf 54 446 Td (   Determine how uncertainty in inputs affects a derived result. Use this when a calculation looks) Tj ET
+BT /F1 9.5 Tf 54 434 Td (   precise despite uncertain measurements, shared biases, estimated parameters, or nonlinear) Tj ET
+BT /F1 9.5 Tf 54 422 Td (   relationships.) Tj ET
+BT /F3 10.5 Tf 54 409 Td (- Prove Invariants Across State Changes  [fp-prove-invariants]) Tj ET
+BT /F1 9.5 Tf 54 397 Td (   Show why a required property remains true as a system evolves. Use this for counters, resource) Tj ET
+BT /F1 9.5 Tf 54 385 Td (   limits, permissions, deadlines, ownership, protocols, and other claims involving always or) Tj ET
+BT /F1 9.5 Tf 54 373 Td (   never.) Tj ET
+BT /F3 10.5 Tf 54 360 Td (- Derive Needs from Qualitative Evidence  [fp-qualitative-needs]) Tj ET
+BT /F1 9.5 Tf 54 348 Td (   Use this method to turn interviews, observations and task sessions into supported explanations) Tj ET
+BT /F1 9.5 Tf 54 336 Td (   and design decisions. Preserve the route from evidence to interpretation. Examine variation and) Tj ET
+BT /F1 9.5 Tf 54 324 Td (   contradictory cases rather than treating memorable quotations or repeated words as established) Tj ET
+BT /F1 9.5 Tf 54 312 Td (   population facts.) Tj ET
+BT /F3 10.5 Tf 54 299 Td (- Reason About Cache Validity  [fp-reason-cache-validity]) Tj ET
+BT /F1 9.5 Tf 54 287 Td (   Use this method when a system reuses an old result, repeats expensive work unnecessarily, or) Tj ET
+BT /F1 9.5 Tf 54 275 Td (   behaves differently after clearing a cache. Define the equivalence relation that makes reuse) Tj ET
+BT /F1 9.5 Tf 54 263 Td (   correct before selecting an expiration strategy.) Tj ET
+BT /F3 10.5 Tf 54 250 Td (- Reason About Forces and Constraints  [fp-reason-force-and-constraint]) Tj ET
+BT /F1 9.5 Tf 54 238 Td (   Use this method when a mechanical explanation depends on forces, motion, support, contact, or) Tj ET
+BT /F1 9.5 Tf 54 226 Td (   geometry. Define the body and its constraints before writing equations. Separate forces acting) Tj ET
+BT /F1 9.5 Tf 54 214 Td (   on the selected body from reaction forces acting on other bodies.) Tj ET
+BT /F3 10.5 Tf 54 201 Td (- Reason About Interventions and Counterfactuals  [fp-reason-interventions]) Tj ET
+BT /F1 9.5 Tf 54 189 Td (   Define the change whose consequences matter, then determine what the available evidence can say) Tj ET
+BT /F1 9.5 Tf 54 177 Td (   about it. Use this when a decision requires what would happen if we did this? rather than a) Tj ET
+BT /F1 9.5 Tf 54 165 Td (   prediction from existing correlations.) Tj ET
+BT /F3 10.5 Tf 54 152 Td (- Reconcile Constraints and Feasibility  [fp-reconcile-constraints]) Tj ET
+BT /F1 9.5 Tf 54 140 Td (   Turn competing requirements into a concrete feasibility question. Use this when a plan appears) Tj ET
+BT /F1 9.5 Tf 54 128 Td (   impossible, options satisfy different subsets, or a claimed limitation may actually be a) Tj ET
+BT /F1 9.5 Tf 54 116 Td (   preference or design choice.) Tj ET
+BT /F3 10.5 Tf 54 103 Td (- Reconcile Version Lineage  [fp-reconcile-version-lineage]) Tj ET
+BT /F1 9.5 Tf 54 91 Td (   Use this method to trace missing work across source, builds, releases, and installed artifacts.) Tj ET
+BT /F1 9.5 Tf 54 79 Td (   Compare labels, ancestry, content, and runtime identity separately; each supports a different) Tj ET
+BT /F1 9.5 Tf 54 67 Td (   claim about which behavior is present.) Tj ET
+endstream
+endobj
+22 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 23 0 R >>
+endobj
+23 0 obj
+<< /Length 5311 >>
+stream
+BT /F3 10.5 Tf 54 727 Td (- Recover Idempotent Effects  [fp-recover-idempotent-effects]) Tj ET
+BT /F1 9.5 Tf 54 715 Td (   Recover an API request after a timeout or interrupted response. Separate an uncertain committed) Tj ET
+BT /F1 9.5 Tf 54 703 Td (   effect from transport failure, reconcile the original intent, and prevent duplicate effects) Tj ET
+BT /F1 9.5 Tf 54 691 Td (   when deciding whether to retry.) Tj ET
+BT /F3 10.5 Tf 54 678 Td (- Identify Rules in Use  [fp-rules-in-use]) Tj ET
+BT /F1 9.5 Tf 54 666 Td (   Use this method when written policy does not explain what people actually do. Reconstruct the) Tj ET
+BT /F1 9.5 Tf 54 654 Td (   operative rules from decisions, incentives and enforcement. Preserve the distinction between) Tj ET
+BT /F1 9.5 Tf 54 642 Td (   what a rule authorizes, what participants believe and what routinely happens.) Tj ET
+BT /F3 10.5 Tf 54 629 Td (- Select Physical Regimes  [fp-select-physical-regimes]) Tj ET
+BT /F1 9.5 Tf 54 617 Td (   Use this method before transferring a result between scales or simplifying governing equations.) Tj ET
+BT /F1 9.5 Tf 54 605 Td (   Determine which effects dominate in the actual operating range. A familiar formula remains) Tj ET
+BT /F1 9.5 Tf 54 593 Td (   useful only while its assumptions match the physical regime.) Tj ET
+BT /F3 10.5 Tf 54 580 Td (- Sequence Decisions to Learn and Preserve Options  [fp-sequence-decisions]) Tj ET
+BT /F1 9.5 Tf 54 568 Td (   Choose an action order that produces the requested outcome while learning before consequential) Tj ET
+BT /F1 9.5 Tf 54 556 Td (   commitments. Use this when some work is reusable, some decisions close alternatives, and) Tj ET
+BT /F1 9.5 Tf 54 544 Td (   information arrives through doing.) Tj ET
+BT /F3 10.5 Tf 54 531 Td (- State Machine Invariants  [fp-state-machine-invariants]) Tj ET
+BT /F1 9.5 Tf 54 519 Td (   Use this method to derive legal states, transitions, and invariants for tasks that can run,) Tj ET
+BT /F1 9.5 Tf 54 507 Td (   pause, fail, cancel, or resume. Convert verbal expectations into predicates over explicit) Tj ET
+BT /F1 9.5 Tf 54 495 Td (   state, using the smallest model that exposes the defect.) Tj ET
+BT /F3 10.5 Tf 54 482 Td (- Test Distribution Transfer  [fp-test-distribution-transfer]) Tj ET
+BT /F1 9.5 Tf 54 470 Td (   Use this method when a model or decision rule moves to a new population, location, device, time) Tj ET
+BT /F1 9.5 Tf 54 458 Td (   period, or task. Identify what changed and test the mechanism by which that change could affect) Tj ET
+BT /F1 9.5 Tf 54 446 Td (   the result.) Tj ET
+BT /F3 10.5 Tf 54 433 Td (- Test Whether Evidence Supports the Claim  [fp-test-entailment]) Tj ET
+BT /F1 9.5 Tf 54 421 Td (   Compare a claim with what its evidence actually establishes. Use this when a citation sounds) Tj ET
+BT /F1 9.5 Tf 54 409 Td (   relevant, a test passed, or a local result is being generalized into a broader conclusion.) Tj ET
+BT /F3 10.5 Tf 54 396 Td (- Test Limits and Boundary Cases  [fp-test-limits]) Tj ET
+BT /F1 9.5 Tf 54 384 Td (   Derive what a claim must do in easy or extreme situations, then compare that requirement with) Tj ET
+BT /F1 9.5 Tf 54 372 Td (   its actual behavior. Use this to catch structural errors before relying on realistic-looking) Tj ET
+BT /F1 9.5 Tf 54 360 Td (   outputs.) Tj ET
+BT /F3 10.5 Tf 54 347 Td (- Test Semantic Properties  [fp-test-semantic-properties]) Tj ET
+BT /F1 9.5 Tf 54 335 Td (   Use this method to derive behavioral laws for software with varied inputs, then construct) Tj ET
+BT /F1 9.5 Tf 54 323 Td (   counterexamples. Apply it when the behavior warrants testing and keep the test effort) Tj ET
+BT /F1 9.5 Tf 54 311 Td (   proportional to the defect or requirement.) Tj ET
+BT /F3 10.5 Tf 54 298 Td (- Test Sensitivity and Decision Thresholds  [fp-test-sensitivity]) Tj ET
+BT /F1 9.5 Tf 54 286 Td (   Find which changes would alter a result or decision. Use this when a recommendation depends on) Tj ET
+BT /F1 9.5 Tf 54 274 Td (   uncertain inputs, a model has many parameters, or apparently precise rankings are fragile.) Tj ET
+BT /F3 10.5 Tf 54 261 Td (- Trace Evidence and Provenance  [fp-trace-evidence]) Tj ET
+BT /F1 9.5 Tf 54 249 Td (   Connect a consequential claim to the observations and transformations that support it. Use this) Tj ET
+BT /F1 9.5 Tf 54 237 Td (   when multiple reports seem to agree, evidence changes over time, or a result depends on an) Tj ET
+BT /F1 9.5 Tf 54 225 Td (   opaque summary.) Tj ET
+BT /F3 10.5 Tf 54 212 Td (- Trace Interface Contracts  [fp-trace-interface-contracts]) Tj ET
+BT /F1 9.5 Tf 54 200 Td (   Use this method when composed software fails despite individually plausible components. Follow) Tj ET
+BT /F1 9.5 Tf 54 188 Td (   a concrete value through interfaces and locate the first boundary where the producer's meaning) Tj ET
+BT /F1 9.5 Tf 54 176 Td (   differs from the consumer's interpretation.) Tj ET
+BT /F3 10.5 Tf 54 163 Td (- Track Consequential Assumptions  [fp-track-assumptions]) Tj ET
+BT /F1 9.5 Tf 54 151 Td (   Expose the premises that could change the result without turning every missing detail into a) Tj ET
+BT /F1 9.5 Tf 54 139 Td (   blocker. Use this for plans, estimates, diagnoses, and comparisons that depend on facts not yet) Tj ET
+BT /F1 9.5 Tf 54 127 Td (   established.) Tj ET
+endstream
+endobj
+24 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 25 0 R >>
+endobj
+25 0 obj
+<< /Length 3096 >>
+stream
+BT /F3 10.5 Tf 54 727 Td (- Derive Unit Economics  [fp-unit-economics]) Tj ET
+BT /F1 9.5 Tf 54 715 Td (   Use this method when a business, service or proposed feature looks attractive because its) Tj ET
+BT /F1 9.5 Tf 54 703 Td (   revenue is large, its users are growing, or its average cost appears low. Convert those) Tj ET
+BT /F1 9.5 Tf 54 691 Td (   impressions into a model of what one additional economically meaningful unit earns and) Tj ET
+BT /F1 9.5 Tf 54 679 Td (   consumes.) Tj ET
+BT /F3 10.5 Tf 54 666 Td (- Update Beliefs with Base Rates and Evidence  [fp-update-beliefs]) Tj ET
+BT /F1 9.5 Tf 54 654 Td (   Revise a belief according to how expected the evidence is under competing explanations. Use) Tj ET
+BT /F1 9.5 Tf 54 642 Td (   this when a positive test, surprising observation, or collection of reports appears stronger) Tj ET
+BT /F1 9.5 Tf 54 630 Td (   than its actual discriminatory value.) Tj ET
+BT /F3 10.5 Tf 54 617 Td (- Derive the User's Task Model  [fp-user-task-model]) Tj ET
+BT /F1 9.5 Tf 54 605 Td (   Use this method when a requested feature or proposed interface may be standing in for an) Tj ET
+BT /F1 9.5 Tf 54 593 Td (   unresolved user task. Identify the outcome the user is trying to produce and the information) Tj ET
+BT /F1 9.5 Tf 54 581 Td (   and actions required to reach it. Preserve explicit requirements while improving the) Tj ET
+BT /F1 9.5 Tf 54 569 Td (   implementation that fulfills them.) Tj ET
+BT /F3 10.5 Tf 54 556 Td (- Validate Models Against Their Intended Use  [fp-validate-model]) Tj ET
+BT /F1 9.5 Tf 54 544 Td (   Determine whether a mathematical, statistical, computational, or explanatory model is adequate) Tj ET
+BT /F1 9.5 Tf 54 532 Td (   for the decision it will support. Use this when good fit, passing examples, or successful) Tj ET
+BT /F1 9.5 Tf 54 520 Td (   execution is being treated as complete validation.) Tj ET
+BT /F3 10.5 Tf 54 507 Td (- Value Information Before Gathering It  [fp-value-information]) Tj ET
+BT /F1 9.5 Tf 54 495 Td (   Investigate uncertainty because resolving it can improve an action. Use this when research is) Tj ET
+BT /F1 9.5 Tf 54 483 Td (   expanding, several tests are possible, or waiting for more certainty competes with completing) Tj ET
+BT /F1 9.5 Tf 54 471 Td (   the task.) Tj ET
+BT /F3 10.5 Tf 54 458 Td (- Verify Simulation Convergence  [fp-verify-simulation-convergence]) Tj ET
+BT /F1 9.5 Tf 54 446 Td (   Use this method when a numerical simulation supports a scientific or engineering conclusion.) Tj ET
+BT /F1 9.5 Tf 54 434 Td (   Determine whether the implementation solves its stated equations accurately, then determine) Tj ET
+BT /F1 9.5 Tf 54 422 Td (   whether those equations represent the physical situation adequately.) Tj ET
+BT /F2 13 Tf 54 393 Td (Search & Application Workflows) Tj ET
+BT /F3 10.5 Tf 54 380 Td (- Job Search  [job-search]) Tj ET
+BT /F1 9.5 Tf 54 368 Td (   Use to find, shortlist, or apply to open roles. Deliver the requested outcome: findings for a) Tj ET
+BT /F1 9.5 Tf 54 356 Td (   search, completed applications when the user asked to apply.) Tj ET
+endstream
+endobj
+xref
+0 26
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000178 00000 n 
+0000000275 00000 n 
+0000000377 00000 n 
+0000000482 00000 n 
+0000000628 00000 n 
+0000005758 00000 n 
+0000005904 00000 n 
+0000010792 00000 n 
+0000010940 00000 n 
+0000015562 00000 n 
+0000015710 00000 n 
+0000021099 00000 n 
+0000021247 00000 n 
+0000027028 00000 n 
+0000027176 00000 n 
+0000032753 00000 n 
+0000032901 00000 n 
+0000038584 00000 n 
+0000038732 00000 n 
+0000044667 00000 n 
+0000044815 00000 n 
+0000050178 00000 n 
+0000050326 00000 n 
+trailer
+<< /Size 26 /Root 1 0 R >>
+startxref
+53474
+%%EOF
