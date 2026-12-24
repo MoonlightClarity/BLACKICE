@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.11",
+  "version": "3.0.12",
   "publish": true,
-  "appFingerprint": "8129aec091ab2eefc5e60e3fb7eb840feb3c7c3c9cfe9a179ddd9ba0b5cd9833",
-  "sourceTestReceipt": "verification/windows-3.0.11.json",
+  "appFingerprint": "29026e5ffd2a04a8f11574f1434673339d964f061de935948976ec9f14364223",
+  "sourceTestReceipt": "verification/windows-3.0.12.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.11",
-    "reviewedAppFingerprint": "8129aec091ab2eefc5e60e3fb7eb840feb3c7c3c9cfe9a179ddd9ba0b5cd9833",
+    "reviewedVersion": "3.0.12",
+    "reviewedAppFingerprint": "29026e5ffd2a04a8f11574f1434673339d964f061de935948976ec9f14364223",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a and PR #50 (merge 0989d03d). 3.0.11 ships the Analysis tab matrix view, undo, manual editing controls, stricter evidence-weighing checks, Analysis skill revision 7, and 5 new tests in tests/analysis.test.mjs, verified by windows-3.0.11.json (13205 passed, 0 failed)."
+    "note": "Includes accepted development tip 15d9927a. 3.0.12 replaces frontmatter delivery:archived with a dedicated skill archive state, automatic SQLite migration, active-by-default catalog/search filtering, and a lazy-loaded Skill archive toggle in the Runtime UI, verified by windows-3.0.12.json (13205 passed, 0 failed)."
   }
 }
