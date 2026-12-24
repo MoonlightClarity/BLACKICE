@@ -50,6 +50,16 @@ BLACKICE is Apache-2.0 licensed and runs on 64-bit Windows. Its guiding principl
 
 BLACKICE and the Windows PC must stay running and awake for Goals and incoming MCP connections to work.
 
+### Why try BLACKICE (built to be checked, not taken on faith)
+
+Small open-source repos don't have brand recognition to lean on, so everything here is set up so you can verify it yourself in a minute:
+
+- **Watch it actually work first:** No cherry-picked 10-second clips—the [57-minute uninterrupted session](https://www.youtube.com/watch?v=g6vcYIN7DMc) shows BLACKICE completing a real research, simulation, and graphics task from an empty folder.
+- **Actively maintained, not a weekend prototype:** Over 2,400 commits and 230+ tagged releases (`v3.0.14`), updated almost daily, with every release installer tested on a fresh Windows VM before publishing.
+- **No subscriptions, no lock-in, no tracking:** Free and Apache-2.0 licensed, zero telemetry or analytics SDKs, and it works with the models or assistants you already use (Gemini, ChatGPT, Claude, Codex, Claude Code, Ollama, bundled `llama.cpp`, or cloud APIs—including free tiers).
+- **Easy to inspect or run from source:** Plain JavaScript with only **2 runtime npm packages** (no massive dependency tree, no compiled black-box core). Every release is built in the open by GitHub Actions with SHA-256 checksums, or you can skip the installer completely and run `git clone`, `npm ci`, `npm run desktop`.
+- **Real person behind it:** Maintained under a real name with public contact details (email and LinkedIn at the bottom of the README).
+
 If BLACKICE is useful to you, a star helps other people find it. Bug reports and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Let Gemini control your Windows PC
