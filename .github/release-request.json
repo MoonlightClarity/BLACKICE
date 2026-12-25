@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.14",
+  "version": "3.0.15",
   "publish": true,
-  "appFingerprint": "d6e18c227823ae44f32154068fc016fd710ee8a9b22f631fef0467d8d491cc80",
-  "sourceTestReceipt": "verification/windows-3.0.14.json",
+  "appFingerprint": "772120f9c127009a97d71a7fabc25986537db6a6accd7d2d772bd920b13528b4",
+  "sourceTestReceipt": "verification/windows-3.0.15.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.14",
-    "reviewedAppFingerprint": "d6e18c227823ae44f32154068fc016fd710ee8a9b22f631fef0467d8d491cc80",
+    "reviewedVersion": "3.0.15",
+    "reviewedAppFingerprint": "772120f9c127009a97d71a7fabc25986537db6a6accd7d2d772bd920b13528b4",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.14 suppresses blocking Electron main-process error dialogs in relay_workspace run commands, documents Windows PowerShell 5.1 native-argument JSON quote stripping, and bundles library-funnel-bottleneck-diagnosis and library-tiered-delegation-and-factual-audit skills, verified by windows-3.0.14.json (13248 passed, 0 failed)."
+    "note": "Includes accepted development tip 15d9927a. 3.0.15 adds domain-neutral Strategic Intelligence Assessment (library-strategic-intelligence-assessment) and Investigative Research (library-investigative-research) to the bundled skill library, verified by windows-3.0.15.json (13234 passed, 0 failed)."
   }
 }
