@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.15 - Add Strategic Intelligence Assessment and Investigative Research Skills
+
+- **Bundled skills (`lib/skill-library/`)**: added `library-strategic-intelligence-assessment` (`lib/skill-library/strategic-intelligence-assessment.md`) for domain-neutral, evidence-backed strategic intelligence assessments (anomaly hunting, three-clock timelines, decision files, language/semantic-contamination analysis, compact generative models, adversarial challenge, and calibrated forecasts scaled to the request) and `library-investigative-research` (`lib/skill-library/investigative-research.md`) for flexible, stakes-scaled investigative research across primary and gray-literature sources.
+
 ## BLACKICE 3.0.14 - Suppress Electron Main-Process Error Dialogs in Workspace Commands
 
 - **Suppress blocking Electron error dialogs from `relay_workspace` `run` (`lib/electron-no-error-dialog-preload.cjs`, `lib/electron-error-dialog-guard.mjs`, `lib/workspace-tools.mjs`)**: injects a lightweight `--require` preload via `NODE_OPTIONS` (preserving existing options and avoiding duplicates) that is a no-op outside Electron's main process. When an Electron script spawned from a workspace command hits an uncaught exception without its own `uncaughtException` listener, the preload suppresses Electron's blocking `"A JavaScript error occurred in the main process"` MessageBox, writes the full stack trace to `stderr`, and exits cleanly with code `1` (while deferring to any script-registered `uncaughtException` listener).

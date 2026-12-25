@@ -3144,6 +3144,67 @@
         "revision": "blackice-improvements-20261224"
       },
       "bodyFile": "tiered-delegation-and-factual-audit.md"
+    },
+    {
+      "id": "library-strategic-intelligence-assessment",
+      "title": "Strategic Intelligence Assessment",
+      "description": "Produce a deep, domain-neutral strategic intelligence assessment of any organization, program, market, or system: uncover anomalies, build a compact generative model, test rival theses, and deliver calibrated forecasts.",
+      "activation": [
+        "substantive-analysis",
+        "competing-interpretations"
+      ],
+      "tags": [
+        "strategy",
+        "intelligence",
+        "assessment",
+        "analysis",
+        "research",
+        "forecasting",
+        "evidence"
+      ],
+      "aliases": [
+        "strategic intelligence assessment",
+        "strategic critique",
+        "deep strategic analysis",
+        "generative strategy model",
+        "intelligence assessment",
+        "organization strategy critique"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "strategic-research-20261224"
+      },
+      "bodyFile": "strategic-intelligence-assessment.md"
+    },
+    {
+      "id": "library-investigative-research",
+      "title": "Investigative Research",
+      "description": "Gather primary and gray-literature evidence across sources, trace origins, test competing explanations, and deliver a calibrated judgment scaled to the stakes.",
+      "activation": [
+        "substantive-analysis",
+        "competing-interpretations"
+      ],
+      "tags": [
+        "research",
+        "investigation",
+        "evidence",
+        "analysis",
+        "verification",
+        "sources"
+      ],
+      "aliases": [
+        "investigative research",
+        "deep web research",
+        "investigate why something happened",
+        "trace primary sources",
+        "compare competing claims",
+        "size something undisclosed"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "strategic-research-20261224"
+      },
+      "bodyFile": "investigative-research.md"
     }
   ]
 }
