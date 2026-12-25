@@ -199,7 +199,7 @@ test('Runtime skill create publishes the closed document contract and positive s
     skillsCatalog:{create:async request => {calls.push(request);return entry;}},
     onEvent:event=>events.push(event)});
   assert.deepEqual(decode(await invoke(handler,{action:'create',content})),{entry});
-  assert.deepEqual(calls,[{value:{content}}]);
+  assert.deepEqual(calls,[{value:{content},createdBy:'agent'}]);
   assert.ok(events.some(event=>event.action==='create'&&event.status==='completed'&&event.id===entry.id&&event.revision===2));
 });
 

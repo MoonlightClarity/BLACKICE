@@ -26,8 +26,8 @@ Match breadth, verification depth, and structure to what is at stake, how much t
 - Go **lighter** when the question is narrow, easily verified, or cheap to reverse (a few strong primary sources, a sanity check against the main alternative, and a crisp answer).
 - Go **deeper** when a wrong answer would be costly, evidence is sparse or contested, or multiple mechanisms compete (independent origin checks for major claims, explicit timelines or comparisons, an evidence log, and falsifiable signs to watch).
 
-## Output
-Shape the format to the question and the user's request rather than forcing fixed headings. A strong answer makes clear:
+## Output (advisory)
+Format is **explicitly advisory**—do not force a fixed template, section order, headings, or file output when the user did not ask for one. Choose whatever shape fits the question and audience (a short direct answer, prose memo, table, or structured breakdown), while making clear where relevant:
 - The judgment first, with calibrated confidence and the main reason for it
 - The decisive evidence, with links and dates
 - What is established versus inferred, where the difference matters

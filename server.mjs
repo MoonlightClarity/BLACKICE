@@ -41,6 +41,7 @@ import { RetiredDesktopController, DESKTOP_RETIRED_MESSAGE } from './lib/desktop
 import { NativeWindowManager } from './lib/native-window-tools.mjs';
 import {SkillFolderStore} from './lib/skill-folders.mjs';
 import { createSkillsCatalog, skillIdFromRequestPath } from './lib/skills-catalog.mjs';
+import { listStarterUserSkills, installStarterUserSkills } from './lib/starter-user-skills.mjs';
 import { PlanningBrowserStore } from './lib/planning-browser.mjs';
 import { PlanningBrowserRuntime } from './lib/planning-browser-runtime.mjs';
 import { PlanningDiagnostics } from './lib/planning-diagnostics.mjs';
@@ -1546,6 +1547,16 @@ export async function createHarnessServer(options = {}) {
           const saved=await skillFolders.mutate(await body(req));sendEvent({type:'skills.folders.updated'});return json(res,200,saved);
         }
       }
+      if(pathname==='/api/skills/starters'&&req.method==='GET'){
+        return json(res,200,{starters:listStarterUserSkills()});
+      }
+      if(pathname==='/api/skills/starters/install'&&req.method==='POST'){
+        if(req.headers['x-blackice-remote']==='1')return json(res,403,{error:'Install starter skills in BLACKICE on this computer.'});
+        const payload=await body(req);
+        const result=await installStarterUserSkills(skillsCatalog,{ids:Array.isArray(payload?.ids)?payload.ids:undefined});
+        if(result.installed.length)sendEvent({type:'skills.updated',count:result.installed.length});
+        return json(res,200,result);
+      }
       if(pathname==='/api/skills'&&req.method==='GET'){
         const query=new URL(req.url,`http://${host}`).searchParams;
         const offset=query.has('offset')?Number(query.get('offset')):0,limit=query.has('limit')?Number(query.get('limit')):200;
@@ -1556,7 +1567,7 @@ export async function createHarnessServer(options = {}) {
       }
       if(pathname==='/api/skills'&&req.method==='POST'){
         if(req.headers['x-blackice-remote']==='1')return json(res,403,{error:'Create skills in BLACKICE on this computer.'});
-        const created=await skillsCatalog.create({value:await body(req)});sendEvent({type:'skills.updated',id:created.id});return json(res,201,created);
+        const created=await skillsCatalog.create({value:await body(req),createdBy:'user'});sendEvent({type:'skills.updated',id:created.id});return json(res,201,created);
       }
       const restoreSkillId=pathname.endsWith('/restore')?skillIdFromRequestPath(pathname.slice(0,-8)):null;
       if(restoreSkillId&&req.method==='POST'){
@@ -1572,6 +1583,11 @@ export async function createHarnessServer(options = {}) {
       if(unarchiveSkillId&&req.method==='POST'){
         if(req.headers['x-blackice-remote']==='1')return json(res,403,{error:'Edit skills in BLACKICE on this computer.'});
         const saved=await skillsCatalog.unarchive({id:unarchiveSkillId,value:await body(req)});sendEvent({type:'skills.updated',id:unarchiveSkillId});return json(res,200,saved);
+      }
+      const promoteSkillId=pathname.endsWith('/promote')?skillIdFromRequestPath(pathname.slice(0,-8)):null;
+      if(promoteSkillId&&req.method==='POST'){
+        if(req.headers['x-blackice-remote']==='1')return json(res,403,{error:'Edit skills in BLACKICE on this computer.'});
+        const saved=await skillsCatalog.promote({id:promoteSkillId,value:await body(req)});sendEvent({type:'skills.updated',id:promoteSkillId});return json(res,200,saved);
       }
       const skillId=skillIdFromRequestPath(pathname);
       if(skillId&&req.method==='DELETE'){

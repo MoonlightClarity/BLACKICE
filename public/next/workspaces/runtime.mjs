@@ -7,7 +7,7 @@ const enc=value=>encodeURIComponent(value);
 
 const RUNTIME_SKILL_PAGE_SIZE=200;
 const RUNTIME_ROWS_PER_PAGE=50;
-const sourceLabel=item=>item.catalog==='installed'?(item.source==='user'?'Owner edit · Installed library':'Installed library'):(item.source||'');
+const sourceLabel=item=>item.createdBy==='agent'?'Agent-created (local)':(item.ownerCreated||item.createdBy==='user')?'User-created (local)':item.catalog==='installed'?(item.source==='user'?'Owner edit · Installed library':'Installed library'):(item.source==='user'?'Owner edit · Bundled':item.source||'');
 function coreDeliveryStatus(layer,source){
  const unknown={state:'unknown',text:'Unknown — current instruction delivery is unverified. Refresh to check the saved source and layer configuration.'};
  if(!layer||typeof source?.content!=='string'||!Number.isSafeInteger(source.revision)||
@@ -75,9 +75,9 @@ const SKILL_GROUPS=new Map([
  ['research','Research & web'],['web','Research & web'],['coding','Software & QA'],['accessibility','Software & QA'],
  ['diagram','Visual communication'],['charts','Visual communication'],['writing','Writing & handoffs']
 ]);
-const SKILL_CATEGORIES=[...new Set(SKILL_GROUPS.values()),'Other skills'];
+const SKILL_CATEGORIES=['User-created skills','Agent-created skills',...new Set(SKILL_GROUPS.values()),'Other skills'];
 const GENERAL_SKILLS=new Set(['builtin-decomposition','builtin-task-grounding','builtin-structured-analysis']);
-const skillCategory=item=>'category:'+(GENERAL_SKILLS.has(item.id)?'General methods':SKILL_GROUPS.get(item.tags?.[0])||'Other skills');
+const skillCategory=item=>item.createdBy==='agent'?'category:Agent-created skills':(item.ownerCreated||item.createdBy==='user')?'category:User-created skills':'category:'+(GENERAL_SKILLS.has(item.id)?'General methods':SKILL_GROUPS.get(item.tags?.[0])||'Other skills');
 // The Markdown document remains authoritative. Only an explicit name edit
 // changes its title; body-only edits must not rewrite front matter or headings.
 function skillWithTitle(body,title){
@@ -112,7 +112,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
  mount.innerHTML=`<div class="next-panel next-skills-root next-runtime-root"><div class="next-panel-inner">
   <header class="next-panel-head"><div><h1>Runtime</h1>
    <p class="next-help">Edit active system instructions, planning and routing, internal tools, and skills. No global Developer/System override.</p></div>
-   <div class="next-skills-actions"><button id="runtime-add" type="button">Add</button><button id="runtime-new-category" type="button">New category</button><button id="runtime-archive-toggle" type="button" aria-pressed="false">Skill archive (0)</button><button id="runtime-refresh" type="button">Refresh</button></div>
+   <div class="next-skills-actions"><button id="runtime-add" type="button">Add</button><button id="runtime-install-starters" type="button">Starter user skills</button><button id="runtime-new-category" type="button">New category</button><button id="runtime-archive-toggle" type="button" aria-pressed="false">Skill archive (0)</button><button id="runtime-refresh" type="button">Refresh</button></div>
   </header>
   <details id="runtime-categories" class="next-card"><summary>Manage categories</summary>
    <div class="next-stack">
@@ -155,6 +155,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
     <label class="next-label" id="runtime-schema-row" for="runtime-schema" hidden>Model-visible input schema (JSON)<span class="next-help">Edit descriptions, titles, examples and defaults. Executable actions, required fields and validation rules come from the tool handler and cannot be changed through text alone.</span><textarea id="runtime-schema" class="next-field" rows="9" spellcheck="false" maxlength="100000"></textarea></label>
     <details id="runtime-original"><summary>View shipped/observed original</summary><pre id="runtime-default"></pre></details>
     <div class="next-skills-actions"><button type="submit" id="runtime-save" class="next-primary">Save changes</button>
+     <button type="button" id="runtime-promote" hidden>Promote to user skill</button>
      <button type="button" id="runtime-archive" hidden>Archive</button>
      <button type="button" id="runtime-delete">Delete / disable</button>
      <button type="button" id="runtime-restore">Restore</button><button type="button" id="runtime-discard">Discard draft</button></div>
@@ -242,6 +243,9 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   $('role').disabled=saving||loading||current?.item?.kind!=='layer';
   $('text').disabled=saving||loading||Boolean(current?.item?.deleted);
   $('save').disabled=saving||loading||!current||current.item.deleted||!changed();
+  const promotable=Boolean(current?.item?.kind==='skill'&&!current.item.deleted&&current.item.createdBy==='agent');
+  $('promote').hidden=!promotable;
+  $('promote').disabled=saving||loading||!promotable;
   const archivable=Boolean(current?.item?.kind==='skill'&&!current.item.deleted);
   $('archive').hidden=!archivable;
   $('archive').textContent=current?.item?.archived?'Unarchive':'Archive';
@@ -268,6 +272,7 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
   $('move').disabled=locked||!current||current.item.deleted;
   $('refresh').disabled=saving||organizing;
   if($('archive-toggle'))$('archive-toggle').disabled=saving||loading||organizing;
+  if($('install-starters'))$('install-starters').disabled=saving||loading||organizing;
   $('add').disabled=saving||loading||organizing;
   const newBusy=saving||loading||organizing,newLocked=newBusy||Boolean(createdEntry||uncertainCreation);
   $('new-kind').disabled=newLocked;
@@ -694,6 +699,21 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
  $('editor').addEventListener('change',()=>{draft();controls();});
  $('editor').addEventListener('submit',event=>{event.preventDefault();void mutate('save');});
  $('discard').addEventListener('click',()=>{if(current){const target=current.item.key;editDrafts.delete(target);current=null;void select(target);}});
+ $('promote').addEventListener('click',async()=>{
+  if(!current||saving||loading)return;
+  const item=current.item;
+  if(item.kind!=='skill'||item.deleted||item.createdBy!=='agent')return;
+  const expectedRevision=current.skillRevision??item.detail?.revision??item.revision;
+  saving=true;controls();status('Promoting '+item.name+'…',true);
+  try{
+   await api('/api/skills/'+enc(item.id)+'/promote','POST',{expectedRevision});
+   editDrafts.delete(item.key);
+   pendingSelection=key('skill',item.id);
+   current=null;saving=false;
+   await load();
+   status('Skill promoted to User-created skills.',true);
+  }catch(error){saving=false;controls();status(err(error),true);}
+ });
  $('archive').addEventListener('click',async()=>{
   if(!current||saving||loading)return;
   const item=current.item;
@@ -818,6 +838,17 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
    }
   }finally{if(createdEntry===entry)saving=false;if(active&&!destroyed)controls();}
  }
+ if($('install-starters'))$('install-starters').addEventListener('click',async()=>{
+  if(saving||loading||organizing)return;
+  saving=true;controls();status('Installing starter user skills…');
+  try{
+   const result=await api('/api/skills/starters/install','POST',{});
+   saving=false;
+   const added=Array.isArray(result?.installed)?result.installed.length:0;
+   if(added){expanded.add(ROOT('skill'));expanded.add('category:User-created skills');pendingSelection=key('skill',result.installed[0].id);await load();status('Installed '+added+' starter user skill'+(added===1?'':'s')+' into User-created skills.');}
+   else{controls();status('All starter user skills are already in your catalog.');}
+  }catch(error){saving=false;controls();status(err(error));}
+ });
  $('add').addEventListener('click',()=>{
   if(saving||loading||organizing)return;
   draft();rememberNewDraft();

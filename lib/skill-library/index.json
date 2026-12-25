@@ -3172,7 +3172,7 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "strategic-research-20261224"
+        "revision": "strategic-research-20261225"
       },
       "bodyFile": "strategic-intelligence-assessment.md"
     },
@@ -3202,9 +3202,156 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "strategic-research-20261224"
+        "revision": "strategic-research-20261225"
       },
       "bodyFile": "investigative-research.md"
+    },
+    {
+      "id": "library-reducing-cognitive-distortions",
+      "title": "Reducing Cognitive Distortions",
+      "description": "Audit your own thinking mid-flight before producing output: catch unsupported claims, fluency bias, and premature certainty without overcorrecting sound conclusions.",
+      "activation": [
+        "competing-interpretations",
+        "judgment"
+      ],
+      "tags": [
+        "reasoning",
+        "epistemics",
+        "calibration",
+        "audit",
+        "verification",
+        "analysis"
+      ],
+      "aliases": [
+        "reducing cognitive distortions",
+        "audit own thinking",
+        "epistemic self audit",
+        "catch unsupported claims",
+        "fluency bias check"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "general-skills-20261225"
+      },
+      "bodyFile": "reducing-cognitive-distortions.md"
+    },
+    {
+      "id": "library-reverse-outline-and-adversarial-analysis",
+      "title": "Reverse Outline and Adversarial Analysis",
+      "description": "Reconstruct a document, codebase, report, or argument in a multi-level reverse outline and neutral summary before evaluating and adversarially challenging the assessment.",
+      "activation": [
+        "substantive-analysis"
+      ],
+      "tags": [
+        "analysis",
+        "critique",
+        "review",
+        "outline",
+        "adversarial",
+        "evidence"
+      ],
+      "aliases": [
+        "reverse outline analysis",
+        "adversarial document analysis",
+        "source reconstruction critique",
+        "reverse outline review",
+        "reconstruct before judging"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "general-skills-20261225"
+      },
+      "bodyFile": "reverse-outline-and-adversarial-analysis.md"
+    },
+    {
+      "id": "library-dont-treat-the-symptoms",
+      "title": "Don't Treat the Symptoms",
+      "description": "Trace recurring agent, tool, browser, and workflow failures to the first violated contract and repair the causal mechanism rather than masking errors with retries or cosmetic status changes.",
+      "activation": [
+        "substantive-analysis",
+        "competing-interpretations"
+      ],
+      "tags": [
+        "debugging",
+        "root-cause",
+        "reliability",
+        "diagnosis",
+        "contracts",
+        "workflows"
+      ],
+      "aliases": [
+        "dont treat the symptoms",
+        "first violated contract",
+        "root cause over retries",
+        "trace causal mechanism",
+        "stop masking symptoms"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "general-skills-20261225"
+      },
+      "bodyFile": "dont-treat-the-symptoms.md"
+    },
+    {
+      "id": "library-job-search-config",
+      "title": "Job Search Config",
+      "description": "Bundled default filter, role-scope, pay-floor, and designated-resume configuration paired with the Job Search skill.",
+      "tags": [
+        "config",
+        "filters",
+        "preferences"
+      ],
+      "aliases": [
+        "job search config",
+        "applicant filter config"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "modular-skills-20261225"
+      },
+      "bodyFile": "job-search-config.md"
+    },
+    {
+      "id": "library-linkedin-general-use",
+      "title": "LinkedIn: General Use",
+      "description": "General LinkedIn browsing, posting, commenting, outreach, quality standard, substitution test, and destination verification workflow; pairs with LinkedIn Config.",
+      "tags": [
+        "linkedin",
+        "social",
+        "outreach",
+        "writing",
+        "browser"
+      ],
+      "aliases": [
+        "linkedin general use",
+        "linkedin posting quality",
+        "linkedin comments outreach"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "modular-skills-20261225"
+      },
+      "bodyFile": "linkedin-general-use.md"
+    },
+    {
+      "id": "library-linkedin-config",
+      "title": "LinkedIn Config",
+      "description": "Bundled default configuration for LinkedIn: General Use covering agent identity, sign-off format (Lumen), and personal-profile commenting authorization.",
+      "tags": [
+        "linkedin",
+        "config",
+        "preferences",
+        "voice"
+      ],
+      "aliases": [
+        "linkedin config",
+        "linkedin sign off config"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "modular-skills-20261225"
+      },
+      "bodyFile": "linkedin-config.md"
     }
   ]
 }

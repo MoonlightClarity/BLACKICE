@@ -9,7 +9,7 @@ Take these from the user's request. Fill gaps with sensible defaults, state them
 - **Reader and decision:** who will use this assessment, and what decision it informs.
 - **Distribution and format:** audience sensitivity (internal, client, public) and any requested length or output format.
 
-Scale depth, length, and structure to the user's request, the decision at stake, and what the evidence actually supports. Never pad. The user's current instructions override defaults.
+Scale depth, length, and structure to the user's request, the decision at stake, and what the evidence actually supports. **All structure, headings, and output formats in this skill are advisory—never force a fixed template or file format when the user did not ask for one.** Never pad. The user's current instructions override defaults.
 
 ## The assignment
 Work out **what is generating the subject's strategic behavior and recurring failures**, then prove it as far as the record allows.
@@ -136,6 +136,8 @@ Keep a **change log** of judgments that were reversed, weakened, or strengthened
 ## V. Forecast
 Lay out the main plausible scenarios with likelihoods, plus any high-impact, low-probability tail cases that matter. Add concrete, **resolvable forecasts or indicators**—each with a probability or threshold, timeframe, resolution source, and the generator it tests. Include signs of recovery or course correction and at least one forecast on which the thesis and its strongest rival disagree.
 
+Where calibrated likelihood labels help the reader, a reference scale (advisory) is:
+
 | Likelihood | Probability |
 |---|---:|
 | Almost no chance | 1–5% |
@@ -150,8 +152,8 @@ State confidence (high, moderate, low) in a separate sentence. It describes the 
 
 ## VI. Write
 
-### Structure
-Shape the document to the subject, audience, and requested length rather than forcing a fixed page budget or rigid template. A complete assessment typically covers:
+### Structure (advisory)
+Every section, heading, and layout below is **advisory, not mandatory**. Do not force a fixed template, section order, or page budget when the user did not ask for one—choose whatever presentation best fits the subject, audience, and evidence (for example, a focused memo, narrative critique, structured table, or multi-part report), and include only the elements that earn their place:
 - **Lead judgment:** the thesis, ranked key findings, and what the reader should do differently (draft this last so it reflects the tested model)
 - **The strategy at its best:** the strongest fair case for the subject's reasoning and accomplishments
 - **How it got here:** timeline and pivotal decision files
@@ -189,5 +191,5 @@ For substantial or multi-session assessments, save intermediate working files (q
 - Read as the subject's strongest defender for unfairness, as a skeptical reviewer for inference stated as fact, and as the intended decision-maker for anything that does not matter.
 - Name the weakest load-bearing claim in the assessment, and tell the reader where it is.
 
-### Deliver
-Match the deliverable format to what the user requested (for example, a Markdown/DOCX/PDF report, an executive brief, a structured evidence workbook, or an indicator watchlist). Include only the artifacts that serve the user's decision.
+### Deliver (advisory)
+Do not force a specific file format or multi-artifact bundle unless the user asks for one. A direct in-chat assessment is appropriate when no file format was requested; if the user specifies a format or companion artifacts (such as Markdown/DOCX/PDF, an executive brief, a structured evidence ledger, or an indicator watchlist), match their request and include only what serves the decision.

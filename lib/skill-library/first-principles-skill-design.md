@@ -10,6 +10,7 @@ Use when turning a recurring pattern, failure analysis, or workflow into a reusa
 4. Teach decision boundaries, not rigid checklists. State the underlying trade-off and specify both when to act and when to hold back so the skill does not overcorrect into the opposite failure mode.
 5. Pair methods with live warning signs. Include the exact rationalization habits or shortcuts that signal the failure mode is happening in real time.
 6. Prune instead of piling up. When a general first-principles skill supersedes narrow drafts, disable or replace the narrow skills rather than accumulating overlapping ones.
+7. Separate local provenance from official releases. Skills created by an agent land in the local `Agent-created skills` bucket (`createdBy: 'agent'`) by default and are never official or shipped in a release unless the user explicitly reviews, generalizes, and promotes them. If a skill encodes one user's personal facts, machine details, or account preferences, label it clearly as user-specific and keep it strictly local.
 
 ## Method
 
@@ -42,6 +43,7 @@ Use when turning a recurring pattern, failure analysis, or workflow into a reusa
 Any of these means the draft needs another pass before saving:
 
 - The title or body names a specific project, person, filename, or narrow vertical from one chat.
+- A personal, machine-specific, or agent-drafted local skill is being bundled into a release without explicit user review and generalization.
 - The skill was written from a user's or model's memory of a failure without checking what actually happened.
 - Every rule pushes in one direction with no boundary against overcorrection.
 - The guidance only restates generic advice without telling the model what to do differently at a specific decision point.
