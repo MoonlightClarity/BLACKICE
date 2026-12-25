@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.18 - LOCA-Bench 256K Report and Programmatic Context Offloading Skill
+
+- **Bundled `Programmatic Context Offloading` skill (`lib/skill-library/programmatic-context-offloading.md`, `lib/skill-library/index.json`)**: added `library-programmatic-context-offloading` to the first-party bundled skill library, guiding agents to offload high-volume, multi-page, or repetitive tool operations into disposable local scripts on disk, inspect minimal samples in context, parallelize read-only sweeps while serializing fragile writes, verify bulk outcomes programmatically, and clean up scratch artifacts.
+- **LOCA-Bench 256K evaluation report (`README.md`, `site/index.html`, `site/sitemap.xml`, `site/loca-bench-256k/index.html`)**: published the single-machine LOCA-Bench 256K (`seed=42`) evaluation write-up, wire-trace telemetry, paired clean-vs.-peeking ablation, and audited upstream verifier findings to the repository README and GitHub Pages site.
+
 ## BLACKICE 3.0.17 - Advisory Application Ledger, Concurrent Write & Analysis Guards, Long Goal Support, and Skill Cleanup
 
 - **Advisory application ledger (`lib/browser.mjs`, `lib/goal-application-history.mjs`, `lib/jobsearch-batch-triage.mjs`, `lib/goal-work-items.mjs`, `lib/goal-recovery-policy.mjs`, `lib/goal-thread-continuation.mjs`, `lib/conversation-goals.mjs`)**: an application ledger may warn via advisory notices (`applicationLedgerNotices`) but never blocks, delays, or skips an application, even when missing, corrupt, or concurrently rewritten. Per-employer counts are treated as a preference rather than a hard filter, and ledger records no longer remove items from the dispatch set or drive continuation branches.
