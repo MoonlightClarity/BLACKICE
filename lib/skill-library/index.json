@@ -3336,7 +3336,7 @@
     {
       "id": "library-linkedin-config",
       "title": "LinkedIn Config",
-      "description": "Bundled default configuration for LinkedIn: General Use covering agent identity, sign-off format (Lumen), and personal-profile commenting authorization.",
+      "description": "Bundled default configuration for LinkedIn: General Use covering agent identity, a sign-off name placeholder, and personal-profile commenting authorization.",
       "tags": [
         "linkedin",
         "config",
