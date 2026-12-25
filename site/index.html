@@ -126,6 +126,7 @@
   <p>Small open-source projects don't have brand recognition to lean on, so everything here is set up so you can verify it yourself in a minute:</p>
   <ul>
     <li><strong>Watch it actually work first:</strong> No cherry-picked 10-second clips&#8212;the <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">57-minute uninterrupted session</a> shows BLACKICE completing a real research, simulation, and graphics task from an empty folder.</li>
+    <li><strong>Measured on LOCA-Bench 256K:</strong> Running MiniMax M3.1 Flash inside BLACKICE with native context compaction solved <strong>15/15 (100%) verified</strong> (<strong>13/15 unpatched Windows grader</strong>, +39.7 pp over MiniMax's 60.3% vendor baseline) across 3,611 tool calls and 25.3 MB of tool output. <a href="loca-bench-256k/">Read the full benchmark write-up</a>.</li>
     <li><strong>Actively maintained, not a weekend prototype:</strong> Over 2,400 commits and 230+ tagged releases (3.0.14), updated almost daily, with every release installer tested on a fresh Windows VM before publishing.</li>
     <li><strong>No subscriptions, no lock-in, no tracking:</strong> Free and Apache-2.0 licensed, zero telemetry or analytics SDKs, and it works with the models or assistants you already use (Gemini, ChatGPT, Claude, Codex, Claude Code, Ollama, bundled <code>llama.cpp</code>, or cloud APIs&#8212;including free tiers).</li>
     <li><strong>Easy to inspect or run from source:</strong> Plain JavaScript with only <strong>2 runtime npm packages</strong> (no massive dependency tree, no compiled black-box core). Every release is built in the open by GitHub Actions with SHA-256 checksums, or you can skip the installer completely and run <code>git clone</code>, <code>npm ci</code>, <code>npm run desktop</code>.</li>
@@ -148,6 +149,7 @@
       <li><a href="openai-skydive-alternative/">Use an open-source alternative to OpenAI Skydive on Windows</a></li>
       <li><a href="prompt-gateway/">Inspect AI wire payloads, reasoning traces, and Adversarial Audit</a></li>
       <li><a href="colab-remote-gpu/">Run open-weight LLMs on a Google Colab GPU</a></li>
+      <li><a href="loca-bench-256k/">Read the LOCA-Bench 256K benchmark write-up (MiniMax M3.1 Flash in BLACKICE)</a></li>
     </ol>
   </div>
 

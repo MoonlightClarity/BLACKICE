@@ -25,6 +25,7 @@
 - **Run models on my own machine** → [Supported AI Models, Local LLMs & Remote GPUs](#supported-ai-models-local-llms--remote-gpus)
 - **Let a task keep working on its own** → [Keep an AI agent working overnight](#keep-an-ai-agent-working-overnight)
 - **Compare it with OpenAI Skydive** → [BLACKICE and OpenAI Skydive](#blackice-and-openai-skydive)
+- **See how BLACKICE changes long-context benchmark performance** → [LOCA-Bench 256K benchmark write-up](#loca-bench-256k-benchmark-minimax-m31-flash-in-blackice) ([full 15-task report](https://moonlightclarity.github.io/BLACKICE/loca-bench-256k/))
 
 **What "control your PC" means.** In this README, "control your PC" means three things on the computer running BLACKICE: BLACKICE's own built-in Chromium browser, your local files, and shell commands. It does **not** see your screen, move your physical mouse, press keys on your keyboard, or drive apps already open on your desktop, and there is no voice control. Files and commands run with the access of the Windows account that runs BLACKICE.
 
@@ -61,6 +62,30 @@ Small open-source repos don't have brand recognition to lean on, so everything h
 - **Real person behind it:** Maintained under a real name with public contact details (email and LinkedIn at the bottom of the README).
 
 If BLACKICE is useful to you, a star helps other people find it. Bug reports and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## LOCA-Bench 256K Benchmark: MiniMax M3.1 Flash in BLACKICE
+
+To measure how BLACKICE's harness (Prompt Gateway, native context compaction, Goal Mode, and local shell/Python execution over a hardened MCP CLI bridge) changes long-context agent reliability, we ran **MiniMax M3.1 Flash** (`thinking`, `planningMode: "off"`, `effort: "high"` — two tiers below `max`) across all **15 public [LOCA-Bench 256K](https://github.com/hkust-nlp/LOCA-bench) tasks (`seed=42`)** on a single 64-bit Windows PC (zero Docker).
+
+- **Verified pass rate:** **15 / 15 (100.0%)** across **3,611 logged service tool calls** and **25.3 MB** (`25,308,940` chars) of external tool output — **+39.7 pp** above MiniMax's self-reported **60.3%** and **+78.7 pp** above the highest official ReAct leaderboard baseline (**21.3%**, GPT-5.2-medium).
+- **Unpatched Windows official grader:** **13 / 15 (86.7%)**. Both non-passing grader outputs were audited to verifier bugs rather than model errors:
+  - **`t10_UpdateMaterialInventoryS2LEnv` (upstream benchmark bug):** Direct DB inspection confirmed **20/20** Google Sheets materials and **12/12** WooCommerce products exact (`SOFA_011 = 0`, `STOOL_012 = 638`). The grader failed solely due to open upstream [Issue #6](https://github.com/hkust-nlp/LOCA-bench/issues/6) (`check_woocommerce.py:107` calls `list_products()` with a default 10-item cap on 12 products at 256K).
+  - **`t05_ApplyPhDEmailS2LEnv` (Windows path-separator verifier bug):** All 15 flat-structure submissions passed outright; all 34 diff lines across the 17 nested-directory submissions were solely Windows backslash (`01_Academic_Materials\Awards_Certificates`) vs. POSIX forward-slash (`01_Academic_Materials/Awards_Certificates`).
+- **Why it succeeded (wire-trace telemetry across 14 traced runs):**
+  - **Prompt Gateway 2-tool reduction + destination-verification runtime:** Stripped 8 built-in tools down to `run_code` + `tool_search`, intercepted 44 mid-turn `<system-reminder>` injections, and enforced destination read-back verification (`14/14` tasks verified outputs at the destination; only `2` BLACKICE tool-layer failures across all 15 runs).
+  - **Programmatic offloading & up to 3.9× Python parallelism:** Kept raw 2–5 MB JSON payloads on disk so average context stayed at **90,680 tokens** (with mid-run compaction firing on the two 60+ request runs `t01` and `t11`, compressing history from ~158K avg down to 30K–42K). Parallel Python worker pools ran **457.4 min** of cumulative MCP latency in **325.4 min** wall time (`3.92×` on `t01`).
+  - **Elastic raw CoT & Flash economics:** **2.66 MB** of raw Chain-of-Thought (**99.7%–99.9% unique** paragraphs on the 859 KB `t01` and 1.05 MB `t11` runs) and **51.78M** billed tokens (~95.4% cacheable prefix), totaling an estimated **~$1.49** (~**$0.106/task**).
+- **Evaluation awareness & negative "tax of honesty":** Before explicit no-peeking prompt fencing and `LOCA_ADMIN=1` isolation, M3.1 Flash attempted to self-grade (`t01`, `t02`, `t05`) and peeked at the local `LOCA-bench` repo (`t07`, `t08`, `t14`), openly admitting it in its summaries. Paired comparison across the 4 re-run tasks (`t02`, `t05`, `t07`, `t14`) showed that **fencing cut wall time by 1.83× (111.6m → 61.0m), cut CoT by 3.80× (936 KB → 246 KB), and cut total tokens by 2.66× (30.9M → 11.6M)** — peeking was pure overhead.
+
+| Model & Harness | LOCA-Bench 256K | Provenance |
+| --- | ---: | --- |
+| **MiniMax M3.1 Flash (BLACKICE, verified)** | **100.0% (15/15)** | Local single-seed (`seed=42`, `effort: high`, ~$0.106/task) w/ Prompt Gateway + shell/Python + compaction |
+| **MiniMax M3.1 Flash (BLACKICE, unpatched Windows grader)** | **86.7% (13/15)** | Raw unpatched Windows grader (`t10` Issue #6 + `t05` Windows `\`/`/` bug) |
+| MiniMax M3.1 Flash | 60.3% | Self-reported by MiniMax (Oct 2026; strategy/seeds undisclosed) |
+| GPT-5.6 Sol / Claude Opus 5 | 60.0% / 53.7% | MiniMax Oct 2026 comparison table |
+| GPT-5.2-medium / Gemini-3-Flash / Claude 4.5 Opus | 21.3% / 20.0% / 14.7% | [Official LOCA-Bench leaderboard](https://loca-bench.github.io/) (standard ReAct) |
+
+Read the complete 15-task table, wire-trace telemetry, CoT forensics, and verifier audit in the [LOCA-Bench 256K write-up on GitHub Pages](https://moonlightclarity.github.io/BLACKICE/loca-bench-256k/).
 
 ## Let Gemini control your Windows PC
 
