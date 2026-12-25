@@ -32,7 +32,6 @@ const historyContract=[
  "another requisition at the same employer is a separate candidate",
  "Preserve prior positive confirmation even when a later summary omits it",
  "Do not re-apply to a requisition that has a confirmation email; a ledger record on its own is one signal, not proof",
- "Preserve prior positive confirmation even when a later summary omits it",
  "Earlier confirmations do not count toward this request's new applications",
  "For an uncertain earlier attempt, check the destination and available receipt before replaying",
  "pursue another eligible role allowed by the request without asking about the blocked option",
