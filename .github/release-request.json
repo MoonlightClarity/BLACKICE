@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.16",
+  "version": "3.0.17",
   "publish": true,
-  "appFingerprint": "9e325d90f11c2c33726a447180542a3eb7a90abde4a5c0038dd00c574f021040",
-  "sourceTestReceipt": "verification/windows-3.0.16.json",
+  "appFingerprint": "93251e51b6a0390b9fff15d5c7068200d90232d2a15ecefc81aba63959d81c1a",
+  "sourceTestReceipt": "verification/windows-3.0.17.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.16",
-    "reviewedAppFingerprint": "9e325d90f11c2c33726a447180542a3eb7a90abde4a5c0038dd00c574f021040",
+    "reviewedVersion": "3.0.17",
+    "reviewedAppFingerprint": "93251e51b6a0390b9fff15d5c7068200d90232d2a15ecefc81aba63959d81c1a",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.16 makes Strategic Intelligence Assessment and Investigative Research formats explicitly advisory, adds agent vs. user skill provenance tagging/buckets/owner-only promotion and packaged-library guards, promotes three general skills into lib/skill-library, and modularizes Job Search and LinkedIn into general bundled skills plus bundled default configs and starter user skills, verified by windows-3.0.16.json (13237 passed, 0 failed)."
+    "note": "Includes accepted development tip 15d9927a. 3.0.17 makes the application ledger advisory-only, adds stable analysis IDs/revision guards/undo attribution, refuses stale unguarded file writes and adds append_line, protects long Goal objectives and raises done-when limits, cleans up personal details from packaged skills with a build-time path guard, and adds the Find the Unchecked Assumption general skill, verified by windows-3.0.17.json (13269 passed, 0 failed)."
   }
 }
