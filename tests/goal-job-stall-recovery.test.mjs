@@ -23,18 +23,20 @@ test('unsupported ATS URL is reported as unrecognized without a misleading repea
   assert.match(applicationHistoryInstructions, /do not repeatedly inspect that same unchanged URL/);
 });
 
-test('cursor churn for an already-bound application-history file cannot masquerade as goal progress', () => {
+test('a filename search for an advisory application-history file is ordinary goal progress', () => {
   const priorSearch = {advanced:true,pending:{query:'application-history',nextCursor:'unused'},
     retained:[{sessionId:'stored'}],watermarks:[['scope',60000]]};
   const goal = {applicationHistoryFile:path.join(tmpdir(),'bound-applications.json')};
-  const stalled = assessGoalProgress(goal, {goalEvidence:[{tool:'relay_find_files',
+  // The designated history is advisory, so scanning for it is ordinary work
+  // like any other filename search and never required progress.
+  const searched = assessGoalProgress(goal, {goalEvidence:[{tool:'relay_find_files',
     searchCoverage:{query:'application-history'}}]}, priorSearch);
-  assert.equal(stalled.progress,false);
-  assert.equal(stalled.searchAdvanced,false);
-  assert.equal(stalled.searchPending,null);
-  assert.equal(stalled.progressKind,'unverified');
-  assert.deepEqual(stalled.searchProgress,priorSearch.retained);
-  assert.deepEqual(stalled.searchWatermarks,priorSearch.watermarks);
+  assert.equal(searched.progress,true);
+  assert.equal(searched.searchAdvanced,true);
+  assert.deepEqual(searched.searchPending,priorSearch.pending);
+  assert.equal(searched.progressKind,'host_observed_search_coverage');
+  assert.deepEqual(searched.searchProgress,priorSearch.retained);
+  assert.deepEqual(searched.searchWatermarks,priorSearch.watermarks);
 
   const useful = assessGoalProgress(goal,{goalEvidence:[{tool:'relay_find_files',
     searchCoverage:{query:'resume'}}]},priorSearch);
@@ -44,6 +46,21 @@ test('cursor churn for an already-bound application-history file cannot masquera
   const unbound = assessGoalProgress({}, {goalEvidence:[{tool:'relay_find_files',
     searchCoverage:{query:'application-history'}}]},priorSearch);
   assert.equal(unbound.searchAdvanced,true);
+});
+
+test('an unreadable or missing history file reports unavailable and refuses nothing', async t => {
+  const folder = await mkdtemp(path.join(tmpdir(), 'blackice-job-unavailable-'));
+  t.after(() => rm(folder, {recursive:true, force:true}));
+  const corrupt = path.join(folder, 'corrupt.json');
+  await writeFile(corrupt, '{');
+  const missing = path.join(folder, 'missing.json');
+  for (const file of [corrupt, missing]) {
+    const result = await checkGoalApplicationHistory(file, [ats]);
+    assert.equal(result.sourceBound, true);
+    assert.equal(result.results[0].disposition, 'unavailable');
+    assert.match(result.guidance, /never stops an application/i);
+    assert.match(result.guidance, /No disposition here blocks, delays or skips an application/);
+  }
 });
 
 test('checkGoalApplicationHistory surfaces per-employer cap and saturated employers', async t => {
