@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
-import { createSkillLibrary } from '../lib/skill-library.mjs';
+import { createSkillLibrary, findUserProfilePath, scanPackagedSkillBodies } from '../lib/skill-library.mjs';
 import { createSkillsCatalog } from '../lib/skills-catalog.mjs';
 import { createRetrievalToolHandler } from '../lib/retrieval-tools.mjs';
 
@@ -216,3 +216,48 @@ for (const query of ['browser tab cleanup', 'Close finished browser pages while 
   assert.doesNotMatch(body,/blackice_browser_action|blackice_get_job/);
  });
 }
+
+test('the unchecked-assumption method is packaged, discoverable and states its overlap',async()=>{
+ const root=new URL('../lib/skill-library/',import.meta.url);
+ const manifest=JSON.parse(await fs.readFile(new URL('index.json',root),'utf8'));
+ const entry=manifest.entries.find(row=>row.id==='library-find-the-unchecked-assumption');
+ assert.ok(entry,'the new general skill must be registered in the packaged manifest');
+ assert.equal(entry.title,'Find the Unchecked Assumption');
+ assert.equal(entry.source.kind,'first-party');
+ assert.equal(entry.bodyFile,'find-the-unchecked-assumption.md');
+ const library=createSkillLibrary();
+ const metadata=await library.metadata(entry.id);
+ assert.deepEqual([...metadata.tags],[...entry.tags]);
+ assert.deepEqual([...metadata.aliases],[...entry.aliases]);
+ const body=await library.read(entry.id);
+ assert.equal(body.content,await fs.readFile(new URL(entry.bodyFile,root),'utf8'));
+ assert.match(body.content,/\n# Find the Unchecked Assumption\n/);
+ // The overlap with Don't Treat the Symptoms is explicit, so the two do not fight.
+ assert.match(body.content,/Don't Treat the Symptoms/);
+ const symptoms=await fs.readFile(new URL('dont-treat-the-symptoms.md',root),'utf8');
+ assert.match(symptoms,/\n# Don't Treat the Symptoms\n/);
+ const invoke=createRetrievalToolHandler({cwd:process.cwd()});
+ const search=await decode(await invoke({name:'relay_skills',arguments:{action:'search',query:'silent failure'}}));
+ assert.equal(search.entries[0].id,entry.id);
+});
+
+test('packaged skill bodies carry no user-profile path and the guard rejects one',async t=>{
+ assert.deepEqual(await scanPackagedSkillBodies(),[],'packaged skill bodies must not contain a user-profile path');
+ assert.equal(findUserProfilePath('C:\\Users\\example\\Documents\\resume.pdf'),'C:\\Users\\example');
+ assert.equal(findUserProfilePath('c:/users/example/resume.pdf'),'c:/users/example');
+ assert.equal(findUserProfilePath('D:\\Applications\\BLACKICE'),null);
+ assert.equal(findUserProfilePath('Set designatedResume to <your resume path>'),null);
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'blackice-skill-library-path-'));
+ t.after(()=>fs.rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:50}));
+ await fs.writeFile(path.join(root,'leaky.md'),'# Leaky\n\nAlways submit C:\\Users\\person\\Documents\\resume.pdf.\n');
+ await fs.writeFile(path.join(root,'index.json'),JSON.stringify({version:1,entries:[{
+  id:'library-leaky',title:'Leaky',description:'A packaged body with a personal path.',tags:['leaky'],
+  source:{kind:'first-party',revision:'test-1'},bodyFile:'leaky.md'}]}));
+ const library=createSkillLibrary({root});
+ await assert.rejects(()=>library.read('library-leaky'),/user-profile path/);
+ // The build-time scan reports the same violation, so packaging fails before a public build ships it.
+ const violations=await scanPackagedSkillBodies(root);
+ assert.equal(violations.length,1);
+ assert.equal(violations[0].bodyFile,'leaky.md');
+ assert.ok(/Users.person/.test(violations[0].path),violations[0].path);
+});

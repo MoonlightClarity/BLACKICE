@@ -2559,7 +2559,7 @@ test('Goal work items survive on-disk pause and resume, with bounded readback an
   }finally{await restoredGoals.close();await restored.close();await archive.close();}
 });
 
-test('a bound historical confirmation supersedes stale application work without changing its reported disposition',async t=>{
+test('a bound historical confirmation stays advisory and no longer removes recorded application work from the dispatch set',async t=>{
   const objective='Apply to jobs',old='https://job-boards.greenhouse.io/sample/jobs/123456',fresh='https://job-boards.greenhouse.io/sample/jobs/987654';
   let next,problem;
   const {engine,goals,dir}=await fixture(t,async(options,n)=>{
@@ -2584,10 +2584,10 @@ test('a bound historical confirmation supersedes stale application work without 
   await waitFor(()=>problem||next);
   if(problem)throw problem;
   assert.equal(next.view.workItem.status,'active');
-  assert.equal(next.view.workSelection.nextItem.key,'fresh');
+  assert.equal(next.view.workSelection.nextItem.key,'old','a ledger record no longer removes the confirmed item from the dispatch set');
   assert.deepEqual(next.view.workSelection.priorApplications,[{key:'old',source:'confirmed-in-designated-application-history'}]);
   assert.equal(next.view.goal.applicationWorkHistory,undefined);
-  assert.match(next.input,/previous next-action proposal has been superseded/);
+  assert.doesNotMatch(next.input,/previous next-action proposal has been superseded/,'a ledger record no longer supersedes the host proposal');
   await waitFor(()=>goals.view(run.id)?.status==='completed');
 });
 

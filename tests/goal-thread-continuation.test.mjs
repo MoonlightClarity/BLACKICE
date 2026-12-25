@@ -328,7 +328,7 @@ test('an automatic ongoing Goal executes queued work on its native thread after 
   assert.equal(decision.isStillAdmitted(),false,'a held or finished target is never reassigned by a stale review');
 });
 
-test('an automatic collection Goal continues after a bound duplicate check with no current queue entry', async t => {
+test('a bound application-history check stays advisory and never drives the continuation by itself', async t => {
   const f=fixture('objective');
   const dir=await mkdtemp(path.join(tmpdir(),'goal-review-history-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
@@ -343,17 +343,16 @@ test('an automatic collection Goal continues after a bound duplicate check with 
   const check=urls=>f.goals.handle(f.run,'agent',{arguments:{action:'application_history',urls}});
   const controller=f.bind(), final=turnId=>({turnId,output:'No new application was submitted this turn.'});
   assert.equal(controller.beforeFinal(final('before')),null);
-  assert.equal((await check([prior])).success,true);
-  const review=controller.beforeFinal(final('duplicate'));
-  assert.equal(review?.isStillAdmitted(),true);
-  assert.match(review.prompt,/Skip prior confirmed/i);
-  assert.match(review.prompt,/advance its application now/i);
+  // The advisory inspection still reports dispositions to the agent.
+  const reported=JSON.parse((await check([prior])).contentItems[0].text);
+  assert.equal(reported.results[0].disposition,'confirmed');
   assert.equal(f.run.goalEvidence.length,0,'ordinary Goal file lookups are not browser actions');
+  // A ledger lookup alone never keeps the session alive or orders the next work.
+  assert.equal(controller.beforeFinal(final('duplicate')),null);
   assert.equal((await check([prior])).success,true);
   assert.equal(controller.beforeFinal(final('same')),null,'repeating a lookup does not renew it');
   assert.equal((await check([other])).success,true);
-  assert.ok(controller.beforeFinal(final('distinct'))?.isStillAdmitted());
-  assert.equal(review.isStillAdmitted(),false,'the checked batch changed before this old decision could be dispatched');
+  assert.equal(controller.beforeFinal(final('distinct')),null,'a different lookup is not new work either');
   f.goal.lastSettlementAssessment={generation:2,workReviewKeys:f.run.goalWorkReviewKeys};
   assert.equal(f.bind().beforeFinal(final('next-run-same-batch')),null);
   for (const objective of ['Apply only to this specific job','Monitor this job']) {
@@ -371,7 +370,9 @@ test('method and tab setup give an unqueued job search one concrete discovery op
   f.run.goalEvidence=[observed('method',{tool:'relay_skills',action:'read'}),observed('inventory',{tool:'relay_browser',action:'tabs'})];
   const final=turnId=>({turnId,output:'The saved leads still require eligibility and submission checks. No new employer receipt.'});
   const controller=f.bind();
-  assert.ok(controller.beforeFinal(final('setup'))?.isStillAdmitted());
+  const setup=controller.beforeFinal(final('setup'));
+  assert.ok(setup?.isStillAdmitted());
+  assert.doesNotMatch(setup.prompt,/Skip prior confirmed/i,'the continuation never orders a ledger-driven skip');
   assert.equal(controller.beforeFinal(final('same-setup')),null);
   const executed=[];
   const native=f.goals.wrapTools(f.run,'agent',async call=>{
@@ -398,7 +399,10 @@ test('method and tab setup give an unqueued job search one concrete discovery op
   for (const output of ['I need your approval before continuing.', 'I will wait until the scheduled window.'])
     assert.equal(f.bind().beforeFinal({turnId:'owner',output}),null);
   f.run.goal.objective=f.goal.objective='Complete all forms';
-  assert.equal(f.bind().beforeFinal(final('unrelated')),null,'a saved job ledger cannot redirect a different objective');
+  // The ledger no longer suppresses or redirects the generic continuation.
+  const unrelated=f.bind().beforeFinal(final('unrelated'));
+  assert.doesNotMatch(unrelated?.prompt||'',/application history|Skip prior confirmed/i,
+    'a saved job ledger cannot redirect a different objective');
   f.run.goal.objective=f.goal.objective='Apply to jobs';
   f.run.goalEvidence.push(observed('failed',{tool:'relay_browser',action:'click',success:false,kind:'uncertain_external_effect'}));
   assert.equal(f.bind().beforeFinal(final('failed')),null);

@@ -6,7 +6,8 @@ import { promises as fs } from 'node:fs';
 import { createSkillsCatalog } from '../lib/skills-catalog.mjs';
 import { createSkillLibrary } from '../lib/skill-library.mjs';
 import { createRetrievalToolHandler } from '../lib/retrieval-tools.mjs';
-import { listStarterUserSkills, installStarterUserSkills } from '../lib/starter-user-skills.mjs';
+import { listStarterUserSkills, installStarterUserSkills, starterUserSkillBodies } from '../lib/starter-user-skills.mjs';
+import { findUserProfilePath } from '../lib/skill-library.mjs';
 
 test('agent-created skills are tagged createdBy:agent, separated from user-created skills, and require explicit promotion', async t => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'blackice-skill-provenance-'));
@@ -94,4 +95,29 @@ test('starter user-skill templates install idempotently into User-created skills
   const second = await installStarterUserSkills(catalog);
   assert.equal(second.installed.length, 0);
   assert.equal(second.skipped.length, starters.length);
+});
+
+test('starter user configs carry no personal path or identity and derive the job filters from the bundled config',async()=>{
+ const bodies=await starterUserSkillBodies();
+ assert.ok(bodies.length>=2);
+ for(const body of bodies){
+  assert.equal(findUserProfilePath(body.content),null,body.id+' must not carry a user-profile path');
+  assert.doesNotMatch(body.content,/Lumen|OBerry_Dylan/i,body.id+' must not carry the owner identity');
+ }
+ const job=bodies.find(body=>body.id==='starter-remote-job-search-config');
+ assert.ok(job,'the remote job search starter must exist');
+ assert.match(job.content,/Designated resume \(user setting\)/);
+ assert.match(job.content,/<your resume path>/);
+ const linkedin=bodies.find(body=>body.id==='starter-linkedin-config');
+ assert.match(linkedin.content,/<your agent name>/);
+ // The filters have one source: the bundled config file, not the starter source.
+ const source=await fs.readFile(new URL('../lib/starter-user-skills.mjs',import.meta.url),'utf8');
+ assert.doesNotMatch(source,/\$80,000/);
+ assert.doesNotMatch(source,/Zero behavioral interview questions/);
+ assert.doesNotMatch(source,/Ongoing W-2 employment only/);
+ const bundled=await fs.readFile(new URL('../lib/skill-library/job-search-config.md',import.meta.url),'utf8');
+ for(const line of bundled.split('\n').filter(line=>/^\d\. /.test(line)))
+  assert.ok(job.content.includes(line),'the starter must carry the bundled filter: '+line.slice(0,48));
+ assert.doesNotMatch(bundled,/OBerry_Dylan/);
+ assert.equal(findUserProfilePath(bundled),null,'the bundled config must not carry a user-profile path');
 });

@@ -30,8 +30,8 @@ const historyContract=[
  "Reconcile each candidate by employer and exact requisition/posting ID",
  "using the authoritative URL and receipt evidence to resolve aliases",
  "another requisition at the same employer is a separate candidate",
- "Preserve positive earlier confirmation even when a newer summary omits it or labels it unchecked",
- "Do not submit again to a confirmed requisition unless the user specifically requested reapplication",
+ "Preserve prior positive confirmation even when a later summary omits it",
+ "Do not re-apply to a requisition that has a confirmation email; a ledger record on its own is one signal, not proof",
  "Earlier confirmations do not count toward this request's new applications",
  "For an uncertain earlier attempt, check the destination and available receipt before replaying",
  "pursue another eligible role allowed by the request without asking about the blocked option",
@@ -176,7 +176,7 @@ test('routine fields use known answers without added friction and behavioral ess
   /Complete contact and experience fields and attach the designated resume/,
   /same requisition/,
   /continue independent authorized work/,
-  /preserve the application as pending/,
+  /infer the most supportable answer, submit the application, and report the assumption you made/,
   /reasonable inferences/,
   /lengthy essays and take-homes/,
   /skip behavioral interviews in the application/,
@@ -360,4 +360,24 @@ test('job-search discovery guidance avoids unverified pagination and supports mu
  ]){
   assert.ok(content.toLowerCase().includes(phrase.toLowerCase()),`Missing discovery phrase: ${phrase}`);
  }
+});
+
+test('an unresolved field is inferred and submitted, and the bundled skill keeps no cache of searched boards',async()=>{
+ const {content}=await createSkillsCatalog().detail({id});
+ for(const expected of [
+  'infer the most supportable answer, submit the application, and report the assumption you made',
+  'do not leave the application pending over a field you can reasonably answer',
+  'Do not keep a cache of already-swept boards',
+  'Judge an unresolved field by what happens if it is wrong, not by its label',
+  'sponsorship, time zone, related experience, an NDA or arbitration agreement, and willingness to clear a clearance',
+  'Never claim a government security clearance without direct evidence',
+  'Treat per-company counts from the bound history file as a preference',
+  'it is advisory, and a missing or unreadable ledger never blocks an application',
+  'A posting whose only evidence is a history record is not excluded',
+  'prefer companies with fewer than 3 prior applications in `applicationHistoryFile` (a preference, not a filter)',
+ ]) assert.ok(content.includes(expected),expected);
+ assert.doesNotMatch(content,/preserve the application as pending/);
+ assert.doesNotMatch(content,/discovery cache/);
+ assert.doesNotMatch(content,/mark it saturated and skip all further roles/);
+ assert.doesNotMatch(content,/exclude every company with/);
 });

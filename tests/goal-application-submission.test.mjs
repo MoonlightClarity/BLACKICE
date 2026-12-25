@@ -1,20 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, rm, writeFile, mkdir} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {BrowserWorkspace, createBrowserToolHandler} from '../lib/browser.mjs';
+import {applicationLedgerUnavailableNotice} from '../lib/goal-application-history.mjs';
 
 const prior = '11111111-1111-4111-8111-111111111111';
 const fresh = '22222222-2222-4222-8222-222222222222';
 const ats = id => 'https://jobs.ashbyhq.com/example/' + id;
 const owner = {taskId:'applications',runId:'run',nodeId:'worker'};
 
-async function attempt(t, {id=prior, state='confirmed', bound=true, label='Submit Application', corrupt=false}={}) {
+async function ledgerFile(t, {state='confirmed', corrupt=false, missing=false, directory=false}={}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'goal-submission-'));
   t.after(() => rm(dir, {recursive:true,force:true}));
   const file = path.join(dir, 'selected.json');
+  if (missing) return file;
+  if (directory) { await mkdir(file); return file; }
   await writeFile(file, corrupt ? '{' : JSON.stringify({entries:[{url:ats(prior),state}]}));
+  return file;
+}
+
+async function attempt(t, {id=prior, state='confirmed', bound=true, label='Submit Application', corrupt=false,
+  missing=false, directory=false, ledger=null}={}) {
+  const file = ledger || await ledgerFile(t, {state, corrupt, missing, directory});
   const url = 'https://careers.example.test/openings/' + id;
   const tab = {tabId:'one',documentId:'one:1',url,contained:true,owner};
   let dispatched = 0;
@@ -30,25 +39,66 @@ async function attempt(t, {id=prior, state='confirmed', bound=true, label='Submi
   t.after(() => browser.close());
   const handler = createBrowserToolHandler({browser,owner,getApplicationHistoryFile:() => bound ? file : null});
   const result = await handler({name:'relay_browser',callId:'attempt',arguments:{action:'click',browser:'relay',tabId:'one',ref:'button'}});
-  return {result,dispatched};
+  return {result,dispatched,file};
 }
 
-test('the Goal refuses a confirmed embedded requisition in the native queue before driver dispatch', async t => {
+const notices = result => JSON.parse(result.contentItems[0].text).applicationLedgerNotices;
+
+test('a confirmed embedded requisition submits with an advisory ledger notice instead of a host refusal', async t => {
   const {result,dispatched} = await attempt(t);
-  assert.equal(result.code, 'GOAL_APPLICATION_ALREADY_CONFIRMED');
-  assert.equal(result.actionDispatched, false);
-  assert.equal(result.inputDispatched, false);
-  assert.match(result.contentItems[0].text, /take the next eligible opening/i);
-  assert.equal(dispatched, 0);
+  assert.equal(result.success,true,JSON.stringify(result.contentItems));
+  assert.equal(result.code,undefined);
+  assert.equal(dispatched,1,'the submission is dispatched');
+  const reported = notices(result);
+  assert.equal(reported.length,1);
+  assert.equal(reported[0].code,'GOAL_APPLICATION_LEDGER_PRIOR_CONFIRMATION');
+  assert.equal(reported[0].blocking,false);
+  assert.equal(reported[0].severity,'warning');
+  assert.match(reported[0].message,/confirmation email/i);
 });
 
-test('uncertain prior attempts and unreadable explicitly selected history explain what to recover', async t => {
-  for (const [options,code] of [[{state:'attempted'},'GOAL_APPLICATION_PRIOR_ATTEMPT'],[{corrupt:true},'GOAL_APPLICATION_HISTORY_UNAVAILABLE']]) {
+test('an uncertain prior attempt still submits and only warns the agent', async t => {
+  const {result,dispatched} = await attempt(t,{state:'attempted'});
+  assert.equal(result.success,true,JSON.stringify(result.contentItems));
+  assert.equal(dispatched,1);
+  const reported = notices(result);
+  assert.equal(reported[0].code,'GOAL_APPLICATION_LEDGER_PRIOR_ATTEMPT');
+  assert.equal(reported[0].blocking,false);
+});
+
+test('a missing, corrupt or unreadable history file warns without stopping the submission', async t => {
+  for (const options of [{missing:true},{corrupt:true},{directory:true}]) {
     const {result,dispatched} = await attempt(t,options);
-    assert.equal(result.code,code);
-    assert.equal(result.inputDispatched,false);
-    assert.equal(dispatched,0);
+    assert.equal(result.success,true,JSON.stringify(result.contentItems));
+    assert.equal(dispatched,1);
+    const reported = notices(result);
+    assert.equal(reported.length,1);
+    assert.equal(reported[0].code,'GOAL_APPLICATION_LEDGER_UNAVAILABLE');
+    assert.equal(reported[0].blocking,false);
+    assert.match(reported[0].message,/advisory only/i);
   }
+});
+
+test('a history file rewritten by another task is re-read and never blocks the submission', async t => {
+  const file = await ledgerFile(t,{state:'confirmed'});
+  const first = await attempt(t,{ledger:file});
+  assert.equal(first.result.success,true);
+  assert.equal(first.dispatched,1);
+  assert.equal(notices(first.result)[0].code,'GOAL_APPLICATION_LEDGER_PRIOR_CONFIRMATION');
+  await writeFile(file, JSON.stringify({entries:[{url:ats(prior),state:'attempted'}]}));
+  const second = await attempt(t,{ledger:file});
+  assert.equal(second.result.success,true);
+  assert.equal(second.dispatched,1);
+  assert.equal(notices(second.result)[0].code,'GOAL_APPLICATION_LEDGER_PRIOR_ATTEMPT',
+    'the rewritten ledger is re-read instead of reusing the earlier record');
+});
+
+test('a source that changes while it is being read is reported as an advisory warning', () => {
+  const notice = applicationLedgerUnavailableNotice(new Error('Source changed while being read: selected.json'));
+  assert.equal(notice.code,'GOAL_APPLICATION_LEDGER_UNAVAILABLE');
+  assert.equal(notice.blocking,false);
+  assert.equal(notice.severity,'warning');
+  assert.match(notice.message,/Source changed while being read/);
 });
 
 test('another requisition, a draft, an intermediate step, or an unbound browser can proceed', async t => {
@@ -56,10 +106,11 @@ test('another requisition, a draft, an intermediate step, or an unbound browser 
     const {result,dispatched} = await attempt(t,options);
     assert.equal(result.success,true,JSON.stringify(result.contentItems));
     assert.equal(dispatched,1);
+    assert.equal(notices(result),undefined,'a prior record for another requisition raises no notice');
   }
 });
 
-test('per-employer application cap blocks 4th submission to the same company unless explicitly requested', async t => {
+test('the per-employer cap advises a fresh employer instead of refusing the submission', async t => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'goal-employer-cap-'));
   t.after(() => rm(dir, {recursive:true,force:true}));
   const file = path.join(dir, 'selected.json');
@@ -83,12 +134,17 @@ test('per-employer application cap blocks 4th submission to the same company unl
     const result = await handler({name:'relay_browser',callId:'cap-check',arguments:{action:'click',browser:'relay',tabId:'one',ref:'button'}});
     return {result,dispatched};
   }
-  const blocked = await runWithObjective('apply to jobs');
-  assert.equal(blocked.result.code, 'GOAL_EMPLOYER_APPLICATION_LIMIT');
-  assert.equal(blocked.result.actionDispatched, false);
-  assert.equal(blocked.dispatched, 0);
+  const advised = await runWithObjective('apply to jobs');
+  assert.equal(advised.result.success,true,JSON.stringify(advised.result.contentItems));
+  assert.equal(advised.dispatched,1,'the cap never refuses a submission');
+  const reported = notices(advised.result);
+  assert.equal(reported.length,1);
+  assert.equal(reported[0].code,'GOAL_APPLICATION_EMPLOYER_CAP_ADVISED');
+  assert.equal(reported[0].blocking,false);
+  assert.match(reported[0].message,/not refused/i);
 
-  const allowed = await runWithObjective('apply to the Example role');
-  assert.equal(allowed.result.success, true, JSON.stringify(allowed.result.contentItems));
-  assert.equal(allowed.dispatched, 1);
+  const named = await runWithObjective('apply to the Example role');
+  assert.equal(named.result.success,true,JSON.stringify(named.result.contentItems));
+  assert.equal(named.dispatched,1);
+  assert.equal(notices(named.result),undefined,'an explicitly requested employer raises no cap notice');
 });

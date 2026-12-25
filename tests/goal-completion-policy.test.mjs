@@ -52,10 +52,10 @@ test('criterion limits allow their boundaries and reject count, per-entry and co
   const maximumCount = Array.from({length: 32}, (_, index) => 'Requirement ' + index);
   assert.equal(normalizeGoalCompletionOptions({completionCriteria: maximumCount}).completionCriteria.length, 32);
   rejects(() => normalizeGoalCompletionOptions({completionCriteria: [...maximumCount, 'Another']}), 'GOAL_COMPLETION_INVALID');
-  assert.equal(normalizeGoalCompletionOptions({completionCriteria: ['a'.repeat(2000)]}).completionCriteria[0].length, 2000);
-  rejects(() => normalizeGoalCompletionOptions({completionCriteria: ['a'.repeat(2001)]}), 'GOAL_COMPLETION_INVALID');
-  const maximumTotal = Array.from({length: 10}, (_, index) => String(index).repeat(2000));
-  assert.equal(normalizeGoalCompletionOptions({completionCriteria: maximumTotal}).completionCriteria.join('').length, 20000);
+  assert.equal(normalizeGoalCompletionOptions({completionCriteria: ['a'.repeat(20000)]}).completionCriteria[0].length, 20000);
+  rejects(() => normalizeGoalCompletionOptions({completionCriteria: ['a'.repeat(20001)]}), 'GOAL_COMPLETION_INVALID');
+  const maximumTotal = ['a'.repeat(20000), 'b'.repeat(20000), 'c'.repeat(10000)];
+  assert.equal(normalizeGoalCompletionOptions({completionCriteria: maximumTotal}).completionCriteria.join('').length, 50000);
   rejects(() => normalizeGoalCompletionOptions({completionCriteria: [...maximumTotal, 'x']}), 'GOAL_COMPLETION_INVALID');
 });
 

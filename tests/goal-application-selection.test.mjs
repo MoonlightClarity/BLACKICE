@@ -59,7 +59,7 @@ test('native posting proof binds only the exact branded detail to one observed e
   noteApplicationPosting(run,'agent',native(page));assert.equal(run.goalApplicationPostingBindings.length,1);
 });
 
-test('dispatch skips every active duplicate while preserving same-target status checks, directories, uncertainty, and independent openings',async t=>{
+test('a ledger-recorded confirmation stays advisory and never removes work from the dispatch set',async t=>{
   const {file,d,archived}=await fixture(t),runs=[await archived(observed())];
   const work=rows(active('vanity',address,'Complete employer application'),active('direct',ats+'/application'),
     active('greenhouse-1',board,'Complete form and submit'),active('greenhouse-2',board),
@@ -68,17 +68,22 @@ test('dispatch skips every active duplicate while preserving same-target status 
   const g={id:binding.goalId,generation:2,workItems:work,applicationHistoryFile:file};
   const history=await applicationQueueHistory({goal:g,binding,runs,taskId,dataDir:d});
   const held=confirmedApplicationItems(work,binding,history);
-  assert.deepEqual([...held],['vanity','direct','greenhouse-1','greenhouse-2']);
+  assert.deepEqual([...held],['vanity','direct','greenhouse-1','greenhouse-2'],'the ledger still reports its confirmations');
   const current={...binding,confirmedApplicationItems:held},selection=goalWorkSelection(work,current);
-  assert.equal(selection.availableCount,3);assert.equal(selection.nextItem.key,'status');
+  assert.equal(selection.availableCount,7,'a ledger record removes no item from the dispatch set');
+  assert.equal(selection.nextItem.key,'vanity','a confirmed requisition stays dispatchable; the agent decides the duplicate');
+  assert.deepEqual(selection.priorApplications.map(item=>item.key),['vanity','direct','greenhouse-1','greenhouse-2'],
+    'the confirmations stay reportable as advisory prior applications');
   assert.equal(work.find(r=>r.key==='vanity').status,'active');
   const duplicateOnly=goalWorkSelection(work.slice(0,4),current);
-  assert.equal(duplicateOnly.decision,'discover-independent-work');assert.equal(duplicateOnly.nextItem,undefined);
+  assert.equal(duplicateOnly.decision,'continue-recorded-item');
+  assert.equal(duplicateOnly.nextItem.key,'vanity');
   const obstacle={target:work[6].target,lastRunId:'before',lastAt:binding.at,methods:['click'],obstacle:{},stateDigest:'digest'};
   const stale={id:'stale',goalId:binding.goalId,nodeId:binding.nodeId,scope:binding.scope,state:'pending',decision:'continue-recorded-item',
     itemKey:'direct',branch:obstacle,originalTarget:obstacle.target,target:work[1].target,deviations:0};
   const assignment=nextWorkAssignment(work,current,obstacle,stale,{id:'after',goalDispatch:{workAssignmentId:stale.id}},null);
-  assert.notEqual(assignment.itemKey,'direct');assert.notEqual(assignment.id,'stale');
+  assert.equal(assignment.id,'stale','the ledger no longer diverts the host away from the confirmed item');
+  assert.equal(assignment.itemKey,'direct');
   await writeFile(file,JSON.stringify([{url:ats,state:'uncertain'},{url:board,state:'draft'}]));
   const changed=await applicationQueueHistory({goal:{...g,applicationWorkHistory:history},binding,runs,taskId,dataDir:d});
   assert.equal(confirmedApplicationItems(work,binding,changed).size,0);

@@ -3,7 +3,7 @@ delivery: on_demand
 ---
 # Remote Job Search Config
 
-> **Bundled Default Config — Pairs with the bundled `Remote Job Search` skill. Edit to customize role scope, hard filters, compensation floor, and resume path for your own job search.**
+> **Bundled Default Config — Pairs with the bundled `Job Search` skill. Edit to customize role scope, hard filters, compensation floor, and the designated resume setting for your own job search.**
 
 ## Role Scope & Exclusions (Check Before Opening Tabs)
 
@@ -25,5 +25,5 @@ delivery: on_demand
 3. **Compensation**: At least $80,000 annual base pay. Bonuses, equity, and OTE do not substitute for base pay. Undisclosed pay is eligible when base pay is at least 70% likely to meet $80,000.
 4. **Schedule & function**: Exclude sales roles, explicit >40 hours/week requirements, required PST hours, and night shifts.
 5. **Zero behavioral interview questions**: Skip the entire application if the form contains even one behavioral interview question—required or optional, written or recorded—asking what the applicant has already done in a particular occupation. This includes requests for past examples, yes/no/numeric/dropdown counts of personally performing a specific job duty (e.g., *"Describe the most complex implementation you led"*, *"How many implementations did you manage at the same time?"*), calling an account of past occupational work a "sample," or requiring a recorded one-way/AI behavioral interview. Ordinary contact, work authorization, start date, accommodation, prior-employment logistics, desired JD experience, and descriptions of future live interviews remain eligible.
-6. **Designated resume**: Always submit `C:\Users\user\Documents\Job Search\OBerry_Dylan_Resume_Thin.pdf` (or `OBerry_Dylan_Resume_Thin.docx` when required). Never submit `OBerry_Dylan_Resume_Master.pdf` or an autofilled older file.
-7. **History & employer cap**: Never resubmit to an already-applied requisition, and enforce the 3-application per-company cap (`employerAtCap` is false).
+6. **Designated resume (user setting)**: Replace `<your resume path>` with the resume you want to submit before applying. If it is still the placeholder, choose one: search the user's documents folder, compare plausible candidates, and use the version the user last designated. Never submit a master or an autofilled older file.
+7. **History & employer cap**: Never resubmit to a requisition already confirmed by an email. Prefer companies with fewer than 3 prior applications in history (a preference, not a filter); never skip an eligible role because of the count.

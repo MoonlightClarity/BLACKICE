@@ -1181,7 +1181,7 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   newButton.onclick = () => create();
   const closeMenu = () => { exportMenu.open = false; };
   saveCheckpoint.onclick = async () => { closeMenu(); try { const saved = await api('/api/analysis/' + view.id + '/checkpoints', 'POST', {}); notify('Saved checkpoint ' + saved.checkpoint + '.'); await load(view.id, true); } catch (error) { fail(error); } };
-  undoButton.onclick = async () => { closeMenu(); try { await api('/api/analysis/' + view.id + '/undo', 'POST', {}); await load(view.id, true); notify('Undone.'); } catch (error) { fail(error); } };
+  undoButton.onclick = async () => { closeMenu(); try { const undone = await api('/api/analysis/' + view.id + '/undo', 'POST', {}); await load(view.id, true); notify(undone?.owner ? 'Undone the change by ' + undone.owner + '.' : 'Undone.'); } catch (error) { fail(error); } };
   copyMarkdown.onclick = async () => { closeMenu(); try { const file = await fetch('/api/analysis/' + view.id + '/export?format=markdown'); if (!file.ok) throw Error('The analysis could not be read.'); await writeClipboard(await file.text()); notify('Copied.'); } catch (error) { fail(error); } };
   duplicate.onclick = async () => { closeMenu(); try { const made = await api('/api/analysis/' + view.id + '/copy', 'POST', {}); await load(made.id, true); } catch (error) { fail(error); } };
   importButton.onclick = () => importFile.click();

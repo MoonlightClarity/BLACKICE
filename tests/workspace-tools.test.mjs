@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { createWorkspaceToolHandler, WORKSPACE_INSTRUCTIONS, WORKSPACE_TOOL } from '../lib/workspace-tools.mjs';
 import { capabilityGuidance } from '../lib/tool-routing.mjs';
 
 const call = args => ({ name: 'relay_workspace', arguments: args });
+const hash = text => createHash('sha256').update(text).digest('hex');
 const parsed = response => JSON.parse(response.contentItems[0].text);
 const quote = text => process.platform === 'win32' ? `'${text.replaceAll("'", "''")}'` : `'${text.replaceAll("'", "'\\''")}'`;
 const nodeCommand = (script, args = []) => `${process.platform === 'win32' ? '& ' : ''}${quote(process.execPath)} ${quote(script)} ${args.map(quote).join(' ')}`;
@@ -419,6 +421,96 @@ test('append validates preconditions, respects protected paths, and does not cre
   assert.equal(denied.success,false);assert.equal(parsed(denied).code,'WORKSPACE_PROTECTED_PATH');
   assert.equal(await readFile(path.join(cwd,'protected.txt'),'utf8'),'original');
   assert.deepEqual(await readdir(cwd),['protected.txt']);
+});
+
+test('append_line adds one guarded line to a shared list', async t => {
+  const { handler, cwd } = await harness(t, { runId: 'run-3b-line' });
+  const target = path.join(cwd, 'shared.txt');
+  await writeFile(target, 'first\n');
+  const added = await handler(call({ action: 'append_line', path: 'shared.txt', text: 'second' }));
+  assert.equal(added.success, true, JSON.stringify(added));
+  const receipt = parsed(added);
+  assert.equal(receipt.status, 'applied'); assert.equal(receipt.atomic, true);
+  assert.equal(receipt.beforeHash, hash('first\n'));
+  assert.equal(receipt.sha256, hash('first\nsecond\n'));
+  assert.equal(await readFile(target, 'utf8'), 'first\nsecond\n');
+  const again = await handler(call({ action: 'append_line', path: 'shared.txt', text: 'third', expectedHash: receipt.sha256 }));
+  assert.equal(again.success, true, JSON.stringify(again));
+  assert.equal(await readFile(target, 'utf8'), 'first\nsecond\nthird\n');
+  assert.deepEqual(await readdir(cwd), ['shared.txt']);
+});
+
+test('append_line refuses a missing target, a multi-line text and a protected path', async t => {
+  const { handler, cwd } = await harness(t);
+  const missing = await handler(call({ action: 'append_line', path: 'absent.txt', text: 'line' }));
+  assert.equal(missing.success, false);
+  assert.equal(parsed(missing).code, 'WORKSPACE_APPEND_CONFLICT');
+  assert.equal(parsed(missing).actionDispatched, false);
+  await assert.rejects(stat(path.join(cwd, 'absent.txt')), { code: 'ENOENT' });
+  await writeFile(path.join(cwd, 'shared.txt'), 'first\n');
+  const multiline = await handler(call({ action: 'append_line', path: 'shared.txt', text: 'a\nb' }));
+  assert.equal(multiline.success, false);
+  assert.equal(parsed(multiline).code, 'WORKSPACE_APPEND_ARGUMENTS');
+  assert.equal(await readFile(path.join(cwd, 'shared.txt'), 'utf8'), 'first\n');
+  const denied = createWorkspaceToolHandler({ cwd, protectedPaths: [path.join(cwd, 'shared.txt')] });
+  const protectedResult = await denied(call({ action: 'append_line', path: 'shared.txt', text: 'line' }));
+  assert.equal(protectedResult.success, false);
+  assert.equal(parsed(protectedResult).code, 'WORKSPACE_PROTECTED_PATH');
+  assert.equal(await readFile(path.join(cwd, 'shared.txt'), 'utf8'), 'first\n');
+});
+
+test('append_line refuses a file that changed since this run saw it and returns the current hash', async t => {
+  const { handler, cwd } = await harness(t, { runId: 'run-3b-stale-line' });
+  const target = path.join(cwd, 'shared.txt');
+  await writeFile(target, 'first\n');
+  const seen = parsed(await handler(call({ action: 'stat', path: 'shared.txt' })));
+  await writeFile(target, 'first\noutside\n');
+  const stale = await handler(call({ action: 'append_line', path: 'shared.txt', text: 'mine', expectedHash: seen.sha256 }));
+  assert.equal(stale.success, false);
+  assert.equal(parsed(stale).code, 'WORKSPACE_APPEND_CONFLICT');
+  assert.equal(parsed(stale).currentHash, hash('first\noutside\n'));
+  assert.equal(parsed(stale).actionDispatched, false);
+  assert.equal(await readFile(target, 'utf8'), 'first\noutside\n');
+  const unguarded = await handler(call({ action: 'append_line', path: 'shared.txt', text: 'mine' }));
+  assert.equal(unguarded.success, false);
+  assert.equal(parsed(unguarded).currentHash, hash('first\noutside\n'));
+  const retried = await handler(call({ action: 'append_line', path: 'shared.txt', text: 'mine', expectedHash: parsed(unguarded).currentHash }));
+  assert.equal(retried.success, true, JSON.stringify(retried));
+  assert.equal(await readFile(target, 'utf8'), 'first\noutside\nmine\n');
+});
+
+test('a guarded write and an append_line on one file cannot both apply', async t => {
+  const { handler, cwd } = await harness(t, { runId: 'run-3b-lock' });
+  const target = path.join(cwd, 'shared.txt');
+  await writeFile(target, 'first\n');
+  const preimage = hash('first\n');
+  const [written, appended] = await Promise.all([
+    handler(call({ action: 'write', path: 'shared.txt', text: 'written\n', expectedHash: preimage })),
+    handler(call({ action: 'append_line', path: 'shared.txt', text: 'appended', expectedHash: preimage })),
+  ]);
+  assert.equal([written, appended].filter(response => response.success).length, 1);
+  const failed = written.success ? parsed(appended) : parsed(written);
+  assert.ok(['WORKSPACE_WRITE_CONFLICT', 'WORKSPACE_APPEND_CONFLICT'].includes(failed.code), failed.code);
+  assert.equal(failed.actionDispatched, false);
+  const saved = await readFile(target, 'utf8');
+  assert.ok(saved === 'written\n' || saved === 'first\nappended\n', saved);
+  assert.deepEqual(await readdir(cwd), ['shared.txt']);
+});
+
+test("a run's own saved change advances the hash it has seen", async t => {
+  const { handler, cwd } = await harness(t, { runId: 'run-3b-own' });
+  await writeFile(path.join(cwd, 'shared.txt'), 'first\n');
+  await handler(call({ action: 'stat', path: 'shared.txt' }));
+  const added = await handler(call({ action: 'append_line', path: 'shared.txt', text: 'second' }));
+  assert.equal(added.success, true, JSON.stringify(added));
+  const written = await handler(call({ action: 'write', path: 'shared.txt', text: 'complete\n' }));
+  assert.equal(written.success, true, JSON.stringify(written));
+  assert.equal(await readFile(path.join(cwd, 'shared.txt'), 'utf8'), 'complete\n');
+});
+
+test('the append_line action is declared for the model', async t => {
+  assert.ok(WORKSPACE_TOOL.inputSchema.properties.action.enum.includes('append_line'));
+  assert.equal(WORKSPACE_TOOL.inputSchema.additionalProperties, false);
 });
 
 test('an ENOENT text-search target suggests bounded rediscovery without claiming a search ran',async t=>{
