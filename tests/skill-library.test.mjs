@@ -217,6 +217,30 @@ for (const query of ['browser tab cleanup', 'Close finished browser pages while 
  });
 }
 
+test('the unchecked-assumption method is packaged, discoverable and states its overlap',async()=>{
+ const root=new URL('../lib/skill-library/',import.meta.url);
+ const manifest=JSON.parse(await fs.readFile(new URL('index.json',root),'utf8'));
+ const entry=manifest.entries.find(row=>row.id==='library-find-the-unchecked-assumption');
+ assert.ok(entry,'the new general skill must be registered in the packaged manifest');
+ assert.equal(entry.title,'Find the Unchecked Assumption');
+ assert.equal(entry.source.kind,'first-party');
+ assert.equal(entry.bodyFile,'find-the-unchecked-assumption.md');
+ const library=createSkillLibrary();
+ const metadata=await library.metadata(entry.id);
+ assert.deepEqual([...metadata.tags],[...entry.tags]);
+ assert.deepEqual([...metadata.aliases],[...entry.aliases]);
+ const body=await library.read(entry.id);
+ assert.equal(body.content,await fs.readFile(new URL(entry.bodyFile,root),'utf8'));
+ assert.match(body.content,/\n# Find the Unchecked Assumption\n/);
+ // The overlap with Don't Treat the Symptoms is explicit, so the two do not fight.
+ assert.match(body.content,/Don't Treat the Symptoms/);
+ const symptoms=await fs.readFile(new URL('dont-treat-the-symptoms.md',root),'utf8');
+ assert.match(symptoms,/\n# Don't Treat the Symptoms\n/);
+ const invoke=createRetrievalToolHandler({cwd:process.cwd()});
+ const search=await decode(await invoke({name:'relay_skills',arguments:{action:'search',query:'silent failure'}}));
+ assert.equal(search.entries[0].id,entry.id);
+});
+
 test('packaged skill bodies carry no user-profile path and the guard rejects one',async t=>{
  assert.deepEqual(await scanPackagedSkillBodies(),[],'packaged skill bodies must not contain a user-profile path');
  assert.equal(findUserProfilePath('C:\\Users\\example\\Documents\\resume.pdf'),'C:\\Users\\example');

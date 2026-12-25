@@ -3293,6 +3293,34 @@
       "bodyFile": "dont-treat-the-symptoms.md"
     },
     {
+      "id": "library-find-the-unchecked-assumption",
+      "title": "Find the Unchecked Assumption",
+      "description": "Find the assumption behind a silent failure and repair the place where the truth could be known, instead of adding another rule, list, reminder, record, or approval.",
+      "activation": [
+        "substantive-analysis",
+        "judgment"
+      ],
+      "tags": [
+        "assumptions",
+        "root-cause",
+        "failure",
+        "judgment",
+        "design"
+      ],
+      "aliases": [
+        "unchecked assumption",
+        "silent failure",
+        "wrong result after success",
+        "restore the ability to find the answer",
+        "stop adding rules"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "general-skills-20261225"
+      },
+      "bodyFile": "find-the-unchecked-assumption.md"
+    },
+    {
       "id": "library-job-search-config",
       "title": "Job Search Config",
       "description": "Bundled default filter, role-scope, pay-floor, and designated-resume configuration paired with the Job Search skill.",
