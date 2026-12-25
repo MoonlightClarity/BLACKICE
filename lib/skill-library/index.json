@@ -3380,6 +3380,33 @@
         "revision": "modular-skills-20261225"
       },
       "bodyFile": "linkedin-config.md"
+    },
+    {
+      "id": "library-programmatic-context-offloading",
+      "title": "Programmatic Context Offloading",
+      "description": "Offload high-volume, multi-page, or repetitive tool operations into disposable local scripts to keep raw payloads out of the context window, preserve reasoning quality, and verify bulk outputs programmatically.",
+      "tags": [
+        "context",
+        "offloading",
+        "pagination",
+        "batch",
+        "scripting",
+        "verification",
+        "long-context"
+      ],
+      "aliases": [
+        "programmatic context offloading",
+        "offload bulk tool output",
+        "script pagination and filtering",
+        "keep raw payloads out of context",
+        "batch reads and serialized writes",
+        "programmatic read-back verification"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "programmatic-context-offloading-20261225"
+      },
+      "bodyFile": "programmatic-context-offloading.md"
     }
   ]
 }
