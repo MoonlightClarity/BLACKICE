@@ -154,6 +154,13 @@ test('the tool exists only where the user turned the Analysis tool on, and the c
   const json = await (await fetch(base + '/api/analysis/' + made.id + '/export?format=json', { headers: { cookie } })).text();
   assert.equal((await request('/api/analysis/import', 'POST', { json })).outline.length, 1);
   assert.match((await request('/api/analysis/import', 'POST', { json: '{"nope":1}' })).error, /not an analysis export/);
+  // The undo the tab uses still works, and says whose change it removed.
+  const undoMade = await request('/api/analysis', 'POST', { title: 'Undo' });
+  await request('/api/analysis/' + undoMade.id + '/ops', 'POST', { op: 'add', title: 'From the tab' });
+  const undone = await request('/api/analysis/' + undoMade.id + '/undo', 'POST', {});
+  assert.equal(undone.undone, true);
+  assert.equal(undone.revision > 0, true);
+  assert.equal((await request('/api/analysis/' + undoMade.id)).outline.length, 0, 'the change is gone');
   assert.equal((await fetch(base + '/next/workspaces/analysis.mjs')).status, 200);
 
   let lastRun;
@@ -182,8 +189,9 @@ test('finishing a method sends the model back to the outline, and untested branc
   const handle = createAnalysisToolHandler({ store, guide: async () => 'OWNER EDITED' });
   const call = args => handle({ arguments: args });
   assert.equal(body(await call({ action: 'create', title: 'Loop' })).routine, 'OWNER EDITED');
-  await call({ action: 'add', items: [{ title: 'A' }, { title: 'B' }] });
-  await call({ action: 'method_add', title: 'Check', steps: ['one', 'two'], under: 'O 1' });
+  // A position must name the revision it was read at: the reply carries it.
+  const added = body(await call({ action: 'add', items: [{ title: 'A' }, { title: 'B' }] }));
+  await call({ action: 'method_add', title: 'Check', steps: ['one', 'two'], under: 'O 1', expectedRevision: added.revision });
   assert.equal(body(await call({ action: 'method_respond', method: 'M 1', step: 1, note: 'x' })).next, undefined);
   assert.match(body(await call({ action: 'method_respond', method: 'M 1', step: 2, note: 'y' })).next, /back|outline/);
   assert.deepEqual(body(await call({ action: 'open' })).untested, ['O 2']);
@@ -208,7 +216,8 @@ test('an analysis belongs to the chat that made it: nothing is picked up by defa
   assert.equal((await one({ action: 'open' })).outline.length, 1);
   assert.notEqual(copy.workspace, made.workspace);
   // Editing another chat's analysis on purpose saves its earlier state first, and it can be restored.
-  await two({ action: 'edit', workspace: made.workspace, address: 'O 1', title: 'Changed' });
+  const seen = (await two({ action: 'open', workspace: made.workspace })).revision;
+  await two({ action: 'edit', workspace: made.workspace, address: 'O 1', title: 'Changed', expectedRevision: seen });
   const saved = (await two({ action: 'checkpoints', workspace: made.workspace })).checkpoints;
   assert.equal(saved.length, 1);
   await two({ action: 'restore', workspace: made.workspace, checkpoint: saved[0].checkpoint });
@@ -222,7 +231,10 @@ test('an item can be named by its exact title, and a missing method number is re
   const call = async args => { const result = await handle({ arguments: args }); return result.success === false ? result : body(result); };
   await call({ action: 'create', title: 'Names' });
   await call({ action: 'add', items: [{ title: 'Evidence base' }, { title: 'Twin' }, { title: 'Twin' }] });
-  assert.deepEqual((await call({ action: 'add', under: 'evidence base', items: [{ title: 'Child' }] })).added, ['O 1.1']);
+  // A position must name the revision it was read at.
+  const at = async () => (await call({ action: 'open' })).revision;
+  assert.deepEqual((await call({ action: 'add', under: 'evidence base', items: [{ title: 'Child' }], expectedRevision: await at() })).added, ['O 1.1']);
+  // A name that fits more than one item is still a wrong name, not a stale read.
   const ambiguous = await call({ action: 'add', under: 'Twin', items: [{ title: 'x' }] });
   assert.equal(ambiguous.code, 'ANALYSIS_ADDRESS');
   assert.match(ambiguous.contentItems[0].text, /exact title if no other item has it/);
@@ -239,32 +251,34 @@ test('points can be given a role, linked and anchored to a source quote, and the
   await call({ action: 'create', title: 'Links' });
   await call({ action: 'add_source', title: 'Memo', text: 'The board approved the budget in March.\fNo one objected to the plan.' });
   await call({ action: 'add', items: [{ title: 'H1 the plan was agreed' }, { title: 'Board approved' }, { title: 'Nobody objected' }, { title: 'Why?' }] });
-  await call({ action: 'facet', address: 'O 1', role: 'hypothesis', confidence: 'medium', tags: ['Plan', 'plan', 'board'] });
-  await call({ action: 'facet', address: 'O 2', role: 'evidence' });
-  await call({ action: 'facet', address: 'O 4', role: 'question' });
-  assert.equal((await call({ action: 'facet', address: 'O 1', role: 'wizard' })).code, 'ANALYSIS_INVALID');
+  // A position must name the revision it was read at; the open reply carries it.
+  const at = async () => (await call({ action: 'open' })).revision;
+  await call({ action: 'facet', address: 'O 1', role: 'hypothesis', confidence: 'medium', tags: ['Plan', 'plan', 'board'], expectedRevision: await at() });
+  await call({ action: 'facet', address: 'O 2', role: 'evidence', expectedRevision: await at() });
+  await call({ action: 'facet', address: 'O 4', role: 'question', expectedRevision: await at() });
+  assert.equal((await call({ action: 'facet', address: 'O 1', role: 'wizard', expectedRevision: await at() })).code, 'ANALYSIS_INVALID');
   let view = await call({ action: 'open' });
   assert.deepEqual(view.outline[0].tags, ['plan', 'board']);
   assert.deepEqual(view.checks.map(check => check.message).sort(), [
     'Evidence with no source anchor (ground it via add_source + ground, or tag prompt-stated facts epistemicStatus="given").', 'Hypothesis with no evidence linked.', 'Nothing has been linked as contradicting or falsifying any hypothesis, so none has been tried against evidence that could refute it.', 'Question still open.',
   ].sort());
   // An anchor must be real text on that page.
-  assert.equal((await call({ action: 'ground', address: 'O 2', source: 'D 1', page: 1, quote: 'The board rejected the budget' })).code, 'ANALYSIS_GROUND');
-  assert.equal((await call({ action: 'ground', address: 'O 2', source: 'D 1', page: 1, quote: 'the board approved   the budget' })).grounded, 'D 1 p.1');
-  assert.equal((await call({ action: 'link', address: 'Board approved', to: 'O 1', relation: 'supports', diagnostic: true })).linked, 'O 2 supports O 1');
-  assert.equal((await call({ action: 'link', address: 'O 1', to: 'O 1', relation: 'supports' })).code, 'ANALYSIS_INVALID');
-  assert.equal((await call({ action: 'link', address: 'O 2', to: 'O 1', relation: 'proves' })).code, 'ANALYSIS_INVALID');
+  assert.equal((await call({ action: 'ground', address: 'O 2', source: 'D 1', page: 1, quote: 'The board rejected the budget', expectedRevision: await at() })).code, 'ANALYSIS_GROUND');
+  assert.equal((await call({ action: 'ground', address: 'O 2', source: 'D 1', page: 1, quote: 'the board approved   the budget', expectedRevision: await at() })).grounded, 'D 1 p.1');
+  assert.equal((await call({ action: 'link', address: 'Board approved', to: 'O 1', relation: 'supports', diagnostic: true, expectedRevision: await at() })).linked, 'O 2 supports O 1');
+  assert.equal((await call({ action: 'link', address: 'O 1', to: 'O 1', relation: 'supports', expectedRevision: await at() })).code, 'ANALYSIS_INVALID');
+  assert.equal((await call({ action: 'link', address: 'O 2', to: 'O 1', relation: 'proves', expectedRevision: await at() })).code, 'ANALYSIS_INVALID');
   view = await call({ action: 'open' });
   assert.deepEqual(view.links, [{ from: 'O 2', to: 'O 1', relation: 'supports', diagnostic: true }]);
   assert.deepEqual(view.outline[1].grounds, [{ source: 'D 1', page: 1, quote: 'the board approved   the budget' }]);
   assert.ok(view.checks.some(check => check.address === 'O 1' && /nothing contradicting/.test(check.message)));
   assert.ok(!view.checks.some(check => check.address === 'O 2'));
   // Moving an item keeps its links; removing it takes them away; removing the source takes its anchors.
-  await call({ action: 'move', address: 'O 2', under: 'O 3' });
+  await call({ action: 'move', address: 'O 2', under: 'O 3', expectedRevision: await at() });
   assert.deepEqual((await call({ action: 'open' })).links.map(link => link.from + '>' + link.to), ['O 2.1>O 1']);
-  await call({ action: 'remove', address: 'O 2' });
+  await call({ action: 'remove', address: 'O 2', expectedRevision: await at() });
   assert.equal((await call({ action: 'open' })).links.length, 0);
-  await call({ action: 'ground', address: 'O 1', source: 'D 1', page: 2, quote: 'No one objected to the plan' });
+  await call({ action: 'ground', address: 'O 1', source: 'D 1', page: 2, quote: 'No one objected to the plan', expectedRevision: await at() });
   await store.apply((await store.list())[0].id, { op: 'source_remove', source: 'D 1' });
   assert.equal((await call({ action: 'open' })).outline[0].grounds, undefined);
 });
@@ -471,6 +485,9 @@ test('a refused create leaves nothing behind, and one that works reads back its 
   const made = body(await call({ action: 'create', kiq: 'Which?', items: weighed }));
   assert.equal(made.title, 'Which?');
   assert.deepEqual(made.placed, ['O 1 Answer', 'O 1.1 H1', 'O 1.2 H2', 'O 2 E1']);
+  // The ids of what was made come with it, so the next call can name the item and not its position.
+  assert.deepEqual(made.placedItems.map(item => item.address), ['O 1', 'O 1.1', 'O 1.2', 'O 2']);
+  assert.ok(made.placedItems.every(item => item.id));
 });
 
 test('undo, saved checkpoints and fixed IDs keep the work and its owner', async t => {
@@ -485,10 +502,80 @@ test('undo, saved checkpoints and fixed IDs keep the work and its owner', async 
   await store.apply(id, { op: 'add', title: 'H0', under: 'O 1', position: 1 });
   await store.apply(id, { op: 'edit', address: h2.id, title: 'H2 edited' });
   assert.equal((await store.get(id)).outline.find(item => item.title === 'H2 edited').address, 'O 1.3');
-  assert.equal((await store.get(id)).outline.some(item => 'id' in item), false, 'the model is not shown them');
+  assert.equal((await store.get(id)).outline.some(item => 'id' in item), false, 'the plain view keeps them out');
+  assert.ok((await store.get(id, { ids: true })).outline.every(item => item.id), 'the ids are there to be shown');
   await store.undo(id);
   assert.equal((await store.get(id)).outline.some(item => item.title === 'H2 edited'), false);
   assert.equal((await store.list())[0].owner, 'chat-a');
   for (let i = 0; i < 14; i++) { await store.apply(id, { op: 'edit', address: 'O 2', title: 'E' + i }); await store.checkpoint(id, 'Automatic', { automatic: true }); }
   assert.ok((await store.checkpoints(id)).some(entry => entry.label === 'Mine'), 'automatic checkpoints never push out a saved one');
+});
+
+test('the agent is given the stable id of every item and can act on one', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) }), call = chatTool(store);
+  const made = body(await call({ action: 'create', title: 'Ids', items: [{ title: 'One' }, { title: 'Two' }] }));
+  assert.deepEqual(made.placedItems.map(item => item.address), ['O 1', 'O 2']);
+  assert.ok(made.placedItems.every(item => item.id), 'what was made comes back with its id');
+  const view = body(await call({ action: 'open' }));
+  assert.ok(view.outline.every(item => item.id), 'every item comes back with its id');
+  const brief = body(await call({ action: 'brief', bluf: 'Plain.' }));
+  assert.ok(brief.items.every(item => item.id), 'the brief names the items by id too');
+  // An item named by id is stable: it works without saying which revision was read.
+  const edited = body(await call({ action: 'edit', address: view.outline[0].id, title: 'One edited' }));
+  assert.equal(edited.revision > 0, true);
+  assert.equal(body(await call({ action: 'open' })).outline[0].title, 'One edited');
+});
+
+test('a positional edit is refused unless it says which revision it read', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) }), call = chatTool(store);
+  await call({ action: 'create', title: 'Positions', items: [{ title: 'One' }, { title: 'Two' }] });
+  const read = body(await call({ action: 'open' }));
+  const refused = await call({ action: 'edit', address: 'O 2', title: 'changed' });
+  assert.equal(refused.code, 'ANALYSIS_REVISION_REQUIRED');
+  assert.match(refused.contentItems[0].text, /expectedRevision/);
+  assert.match(refused.contentItems[0].text, /id/, 'it is told to name the item by its id');
+  assert.equal(body(await call({ action: 'open' })).outline[1].title, 'Two', 'nothing was changed');
+  // Another change makes the revision the agent read stale.
+  await call({ action: 'edit', address: read.outline[0].id, title: 'One edited' });
+  const stale = await call({ action: 'edit', address: 'O 2', title: 'changed', expectedRevision: read.revision });
+  assert.equal(stale.code, 'ANALYSIS_STALE_REVISION');
+  assert.equal(stale.revision, read.revision + 1, 'the current revision is returned');
+  assert.equal(body(await call({ action: 'open' })).outline[1].title, 'Two', 'still nothing was changed');
+  // The revision that is current is accepted.
+  const current = body(await call({ action: 'open' }));
+  const done = body(await call({ action: 'edit', address: 'O 2', title: 'changed', expectedRevision: current.revision }));
+  assert.equal(done.revision, current.revision + 1);
+  assert.equal(body(await call({ action: 'open' })).outline[1].title, 'changed');
+});
+
+test('undo says whose change it removed and refuses when a newer change arrived', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const one = chatTool(store, 'chat-1'), two = chatTool(store, 'chat-2');
+  const made = body(await one({ action: 'create', title: 'Shared', items: [{ title: 'One' }] }));
+  const item = body(await one({ action: 'open' })).outline[0].id;
+  const edited = body(await two({ action: 'edit', workspace: made.workspace, address: item, title: 'By two' }));
+  const undone = await store.undo(made.workspace);
+  assert.equal(undone.undone, true, 'the shape the tab expects still holds');
+  assert.equal(undone.owner, 'chat-2', 'the undo says whose change it removed');
+  assert.equal(undone.revision, edited.revision, 'and the revision that change produced');
+  assert.equal(body(await one({ action: 'open' })).outline[0].title, 'One', 'the change is gone');
+  // A return to a checkpoint is a newer change that the undo stack does not hold.
+  const saved = body(await one({ action: 'checkpoint', workspace: made.workspace, label: 'before' }));
+  const later = body(await two({ action: 'edit', workspace: made.workspace, address: item, title: 'Again' }));
+  await one({ action: 'restore', workspace: made.workspace, checkpoint: saved.checkpoint });
+  await assert.rejects(store.undo(made.workspace), error => error.code === 'ANALYSIS_UNDO_STALE' && error.revision > later.revision);
+});
+
+test('undo takes the changes back one at a time', async t => {
+  const store = new AnalysisStore({ dataDir: await temporary(t) });
+  const one = chatTool(store, 'chat-1'), two = chatTool(store, 'chat-2');
+  const made = body(await one({ action: 'create', title: 'Steps', items: [{ title: 'One' }] }));
+  const item = body(await one({ action: 'open' })).outline[0].id;
+  await two({ action: 'edit', workspace: made.workspace, address: item, title: 'Two' });
+  const first = await store.undo(made.workspace);
+  assert.equal(first.owner, 'chat-2', 'the newest change goes first');
+  const second = await store.undo(made.workspace);
+  assert.equal(second.undone, true, 'the change before it is undone too');
+  assert.equal(second.owner, 'chat-1');
+  assert.equal(body(await one({ action: 'open' })).outline.length, 0);
 });
