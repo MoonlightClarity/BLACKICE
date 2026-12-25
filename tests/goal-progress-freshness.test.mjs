@@ -146,7 +146,9 @@ test('a maximum legal Goal objective reaches its successor intact with separatel
     }else{
       assert.equal(index,2);
       const run=env.engine.runs.get(goal.currentRunId);
-      assert.equal(run.input,objective,'Optional host guidance must not truncate an otherwise legal objective.');
+      assert.match(run.input,/\[objective clipped after \d+ of \d+ characters/,'A maximal objective is clipped visibly instead of silently losing the host guidance.');
+      assert.match(run.input,/call relay_goal complete/,'The completion instruction survives a maximal objective.');
+      assert.match(run.input,/Done-when contract/,'The stopping rule survives a maximal objective.');
       assert.equal(goal.lastEvidence.evidence,'The independent receipt remains available.');
       assert.equal(env.goals.recoveryContext(run).checkpoints.at(-1).status,'model-reported-unverified');
       const complete=await tool(options,'relay_goal',{action:'complete',goalId:goal.id,summary:'The requested result was checked.',

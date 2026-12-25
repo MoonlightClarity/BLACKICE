@@ -1,9 +1,17 @@
 import {stableId} from '../core/dom.mjs';
 
+// These mirror the server contract in lib/goal-completion-policy.mjs and the
+// objective limit in lib/conversation-goals.mjs, so the editor never blocks a
+// valid Goal and never sends text the server will reject.
+export const GOAL_OBJECTIVE_LIMIT=50000;
+export const GOAL_CRITERION_LIMIT=20000;
+export const GOAL_CRITERIA_TOTAL_LIMIT=50000;
+export const GOAL_CRITERIA_COUNT_LIMIT=32;
+
 const ACTIONS=new Set(['set','update','pause','resume','clear']);
 const RESUMABLE=new Set(['paused','blocked','interrupted','budget_exhausted']);
 const ACTIVE_GOAL=new Set(['active','waiting']);
-const completionOptions=({completionMode,completionCriteria}={})=>{
+export const goalCompletionOptions=({completionMode,completionCriteria}={})=>{
   const options={};
   if(completionMode!==undefined){
     if(!['objective','manual'].includes(completionMode))throw Error('Choose when this goal may finish.');
@@ -12,7 +20,16 @@ const completionOptions=({completionMode,completionCriteria}={})=>{
   if(completionCriteria!==undefined){
     if(!Array.isArray(completionCriteria)||completionCriteria.some(value=>typeof value!=='string'||!value.trim()))
       throw Error('Enter each completion criterion as a nonempty line.');
-    options.completionCriteria=completionCriteria.map(value=>value.trim());
+    const criteria=completionCriteria.map(value=>value.trim());
+    criteria.forEach((value,index)=>{
+      if(value.length>GOAL_CRITERION_LIMIT)
+        throw Error('Completion criterion '+(index+1)+' is too long: keep it within '+GOAL_CRITERION_LIMIT.toLocaleString('en-US')+' characters.');
+    });
+    if(criteria.length>GOAL_CRITERIA_COUNT_LIMIT)
+      throw Error('Save at most '+GOAL_CRITERIA_COUNT_LIMIT+' completion criteria.');
+    if(criteria.reduce((total,value)=>total+value.length,0)>GOAL_CRITERIA_TOTAL_LIMIT)
+      throw Error('The done-when text is too long: keep it within '+GOAL_CRITERIA_TOTAL_LIMIT.toLocaleString('en-US')+' characters in total.');
+    options.completionCriteria=criteria;
   }
   return options;
 };
@@ -49,7 +66,7 @@ export function goalDraftObjective({draft='',firstTask='',turns=0}={}) {
   const initial=task || String(draft||'').trim();
   if(!initial)return '';
   const refinement=task&&Number(turns)>1?'\n\nHonor all corrections, constraints and decisions established later in this same conversation. Verify the agreed outcome before declaring completion.':'';
-  return initial.slice(0,12000-refinement.length)+refinement;
+  return initial.slice(0,GOAL_OBJECTIVE_LIMIT-refinement.length)+refinement;
 }
 export function parseGoalCommand(value) {
   const match=String(value??'').trim().match(/^\/goal(?:\s+([\s\S]*))?$/i);
@@ -92,7 +109,7 @@ export async function updateConversationGoal({api,conversationId,goal,action,obj
       expectedControl:{goalId:goal.id,generation:goal.generation,status:goal.status,runId:goal.currentRunId||null}
     }:{}),
     ...(objective!==undefined?{objective:String(objective).trim()}:{}),...(maxTurns!==undefined?{maxTurns}:{}),
-    ...completionOptions({completionMode,completionCriteria}),
+    ...goalCompletionOptions({completionMode,completionCriteria}),
     ...(deadlineAt!==undefined?{deadlineAt}:{}),...(deadlineTimeZone!==undefined?{deadlineTimeZone}:{})
   });
 }
@@ -266,12 +283,12 @@ export function createGoalControls({view,api,getContext,onStart,onResult=()=>{},
     }
     if(owner==='new'){
       if(command.action!=='set')throw Error('This conversation does not have a goal yet.');
-      const result=await onStart({objective:command.objective,maxTurns:command.maxTurns??null,...completionOptions(command),
+      const result=await onStart({objective:command.objective,maxTurns:command.maxTurns??null,...goalCompletionOptions(command),
         ...(command.deadlineAt!==undefined?{deadlineAt:command.deadlineAt}:{}),
         ...(command.deadlineTimeZone!==undefined?{deadlineTimeZone:command.deadlineTimeZone}:{})},{consumeDraft});
       return result||false;
     }
-    return act(command.action,{...(command.objective!==undefined?{objective:command.objective}:{}),...(command.maxTurns!==undefined?{maxTurns:command.maxTurns}:{}),...completionOptions(command),
+    return act(command.action,{...(command.objective!==undefined?{objective:command.objective}:{}),...(command.maxTurns!==undefined?{maxTurns:command.maxTurns}:{}),...goalCompletionOptions(command),
       ...(command.deadlineAt!==undefined?{deadlineAt:command.deadlineAt}:{}),
       ...(command.deadlineTimeZone!==undefined?{deadlineTimeZone:command.deadlineTimeZone}:{})});
   }
@@ -300,7 +317,7 @@ export function createGoalControls({view,api,getContext,onStart,onResult=()=>{},
       if(!objective)throw Error('Enter the outcome you want BLACKICE to achieve.');
       if(maxTurns!==null&&(!Number.isSafeInteger(maxTurns)||maxTurns<1))throw Error('Use a positive whole number for the turn limit, or leave it empty.');
       const deadlineOptions=deadlineValue===original?{}:deadlineValue?computerDeadlineInput(deadlineValue):{deadlineAt:null};
-      const completion=completionOptions({completionMode:view.goalCompletionMode.value,
+      const completion=goalCompletionOptions({completionMode:view.goalCompletionMode.value,
         completionCriteria:view.goalCriteriaInput.value.split(/\r?\n/).map(value=>value.trim()).filter(Boolean)});
       let result;
       if(owner==='new')result=await command({action:'set',objective,maxTurns,...deadlineOptions,...completion},{consumeDraft:false});
