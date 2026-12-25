@@ -44,6 +44,7 @@ test('stale hash fails without changing saved bytes or leaving a staging file', 
   assert.equal(result.success, false);
   assert.equal(body(result).code, 'WORKSPACE_WRITE_CONFLICT');
   assert.equal(body(result).actionDispatched, false);
+  assert.equal(body(result).currentHash, hash('current'));
   assert.equal(await readFile(path.join(cwd, 'code.cjs'), 'utf8'), 'current');
   assert.deepEqual(await readdir(cwd), ['code.cjs']);
 });
@@ -102,6 +103,68 @@ test('empty existing file is distinct from an absent expected target', async t =
   const result = await handler(call({ action: 'write', path: 'empty.cjs', text: 'saved', expectedHash: hash('') }));
   assert.equal(result.success, true);
   assert.equal(await readFile(path.join(cwd, 'empty.cjs'), 'utf8'), 'saved');
+});
+
+test('an unguarded write is refused when the file changed since this run last saw it', async t => {
+  const { cwd, handler } = await fixture(t, { runId: 'run-3b-stale' });
+  const target = path.join(cwd, 'code.cjs');
+  await writeFile(target, 'first\n');
+  await handler(call({ action: 'stat', path: 'code.cjs' }));
+  await writeFile(target, 'first\nsecond\n');
+  const refused = await handler(call({ action: 'write', path: 'code.cjs', text: 'overwritten\n' }));
+  assert.equal(refused.success, false);
+  assert.equal(body(refused).code, 'WORKSPACE_WRITE_CONFLICT');
+  assert.equal(body(refused).actionDispatched, false);
+  assert.equal(body(refused).currentHash, hash('first\nsecond\n'));
+  assert.equal(await readFile(target, 'utf8'), 'first\nsecond\n');
+  assert.deepEqual(await readdir(cwd), ['code.cjs']);
+  const retried = await handler(call({ action: 'write', path: 'code.cjs', text: 'third\n', expectedHash: body(refused).currentHash }));
+  assert.equal(retried.success, true);
+  assert.equal(body(retried).previousHash, hash('first\nsecond\n'));
+  assert.equal(await readFile(target, 'utf8'), 'third\n');
+});
+
+test('a file this run never saw is written without a hash as before', async t => {
+  const { cwd, handler } = await fixture(t, { runId: 'run-3b-unseen' });
+  await writeFile(path.join(cwd, 'code.cjs'), 'outside\n');
+  const written = await handler(call({ action: 'write', path: 'code.cjs', text: 'saved\n' }));
+  assert.equal(written.success, true);
+  assert.equal(await readFile(path.join(cwd, 'code.cjs'), 'utf8'), 'saved\n');
+});
+
+test('a file this run saw and did not change is written without a hash', async t => {
+  const { cwd, handler } = await fixture(t, { runId: 'run-3b-unchanged' });
+  await writeFile(path.join(cwd, 'code.cjs'), 'first\n');
+  await handler(call({ action: 'read', path: 'code.cjs' }));
+  const written = await handler(call({ action: 'write', path: 'code.cjs', text: 'second\n' }));
+  assert.equal(written.success, true);
+  assert.equal(await readFile(path.join(cwd, 'code.cjs'), 'utf8'), 'second\n');
+});
+
+test('the last seen hash belongs to the run that saw the file', async t => {
+  const { cwd, handler } = await fixture(t, { runId: 'run-3b-mine' });
+  const other = createWorkspaceToolHandler({ cwd, runId: 'run-3b-theirs' });
+  await writeFile(path.join(cwd, 'code.cjs'), 'first\n');
+  await handler(call({ action: 'stat', path: 'code.cjs' }));
+  await writeFile(path.join(cwd, 'code.cjs'), 'first\nsecond\n');
+  const foreign = await other(call({ action: 'write', path: 'code.cjs', text: 'foreign\n' }));
+  assert.equal(foreign.success, true);
+  const mine = await handler(call({ action: 'write', path: 'code.cjs', text: 'mine\n' }));
+  assert.equal(mine.success, false);
+  assert.equal(body(mine).code, 'WORKSPACE_WRITE_CONFLICT');
+  assert.equal(await readFile(path.join(cwd, 'code.cjs'), 'utf8'), 'foreign\n');
+});
+
+test('a file removed since this run saw it is refused and not recreated', async t => {
+  const { cwd, handler } = await fixture(t, { runId: 'run-3b-removed' });
+  await writeFile(path.join(cwd, 'code.cjs'), 'first\n');
+  await handler(call({ action: 'stat', path: 'code.cjs' }));
+  await rm(path.join(cwd, 'code.cjs'));
+  const refused = await handler(call({ action: 'write', path: 'code.cjs', text: 'recreated\n' }));
+  assert.equal(refused.success, false);
+  assert.equal(body(refused).code, 'WORKSPACE_WRITE_CONFLICT');
+  assert.equal(body(refused).currentHash, null);
+  await assert.rejects(stat(path.join(cwd, 'code.cjs')), { code: 'ENOENT' });
 });
 
 test('cancelled guarded write preserves the current file', async t => {
