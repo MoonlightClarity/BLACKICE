@@ -124,3 +124,9 @@ test('goal recovery keeps a branch-local missing input from monopolizing the ful
   assert.match(prompt,/uncertain-effect reconciliation/);
   assert.doesNotMatch(prompt,/before starting another general discovery pass/);
 });
+
+test('goal recovery clarifies that requiredRemaining: 0 does not prove an open-ended goal is complete',()=>{
+  const prompt=goalRecoveryPrompt({workLedger:{total:2,requiredRemaining:0,items:[]},checkpoints:[],priorRoutes:[]});
+  assert.match(prompt,/requiredRemaining: 0 only means no fixed required-work checklist items remain/);
+  assert.match(prompt,/does not prove an open-ended goal is complete/);
+});
