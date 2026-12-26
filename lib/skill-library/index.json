@@ -3458,6 +3458,32 @@
         "revision": "composition-and-wiring-audit-20261226"
       },
       "bodyFile": "composition-and-wiring-audit.md"
+    },
+    {
+      "id": "library-open-textbook-html5",
+      "title": "Open-Access Interactive HTML5 Textbook Builder",
+      "description": "Build a complete, Apache-2.0, zero-cost, HTML5-first textbook and interactive workbook grounded in real syllabi and open-access exemplars, with programmatic SVG figures, strict zero-network client-side interactivity, and automated QA gates.",
+      "tags": [
+        "education",
+        "textbook",
+        "html5",
+        "oer",
+        "workbook",
+        "svg",
+        "publishing"
+      ],
+      "aliases": [
+        "open textbook html5",
+        "interactive html5 textbook",
+        "open educational resource workbook",
+        "zero cost html5 textbook",
+        "build a full course textbook"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "open-textbook-html5-20261226"
+      },
+      "bodyFile": "open-textbook-html5.md"
     }
   ]
 }
