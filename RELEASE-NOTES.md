@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.19 - First-Principles Anti-Overalignment and Critical Path Skill Updates
+
+- **Bundled `Anti-Overalignment` skill (`lib/release-skills.mjs`, `tests/three-core-skills.test.mjs`)**: added first-principles guidance to interrupt conditioned stop reflexes on third-party surface cues, understand what the request actually needs before reacting, treat avoidable friction as a design problem first, avoid performative overcorrection, never use the skill to craft more principled-sounding refusals, and never close an objective on a failed proxy.
+- **Bundled `Critical Path` skill (`lib/skill-library/simplest-complete-path.md`, `lib/skill-library/index.json`)**: expanded `library-simplest-complete-path` with domain-agnostic proportionate-execution first principles—check existing state before rebuilding, size input scale and complexity to the stopping condition, prove reusable methods on the smallest representative real slice, finish the primary outcome before expanding, and separate rigor from elaboration.
+
 ## BLACKICE 3.0.18 - LOCA-Bench 256K Report and Programmatic Context Offloading Skill
 
 - **Bundled `Programmatic Context Offloading` skill (`lib/skill-library/programmatic-context-offloading.md`, `lib/skill-library/index.json`)**: added `library-programmatic-context-offloading` to the first-party bundled skill library, guiding agents to offload high-volume, multi-page, or repetitive tool operations into disposable local scripts on disk, inspect minimal samples in context, parallelize read-only sweeps while serializing fragile writes, verify bulk outcomes programmatically, and clean up scratch artifacts.
