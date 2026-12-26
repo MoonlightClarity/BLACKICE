@@ -7,7 +7,7 @@
 [![Platform: Windows x64](https://img.shields.io/badge/Platform-Windows%20x64-0078D6.svg)](https://github.com/MoonlightClarity/BLACKICE/releases/latest)
 [![Glama MCP Server](https://glama.ai/mcp/servers/MoonlightClarity/BLACKICE/badges/score.svg)](https://glama.ai/mcp/servers/MoonlightClarity/BLACKICE)
 
-[Download for Windows](https://github.com/MoonlightClarity/BLACKICE/releases/latest) · [Quick start](#quick-start-on-windows) · [LOCA-Bench 256K: 75/75](#loca-bench-256k-benchmark-7575-100) · [Watch a full session](https://www.youtube.com/watch?v=g6vcYIN7DMc) · [Report an issue](https://github.com/MoonlightClarity/BLACKICE/issues)
+[Download for Windows](https://github.com/MoonlightClarity/BLACKICE/releases/latest) · [Quick start](#quick-start-on-windows) · [LOCA-Bench 256K: 75/75](#loca-bench-256k-benchmark-7575-100) · [Free Open Textbook (240p)](https://github.com/MoonlightClarity/english-composition-1-open-textbook) · [Watch a full session](https://www.youtube.com/watch?v=g6vcYIN7DMc) · [Report an issue](https://github.com/MoonlightClarity/BLACKICE/issues)
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">
@@ -26,6 +26,7 @@
 - **Let a task keep working on its own** → [Keep an AI agent working overnight](#keep-an-ai-agent-working-overnight)
 - **Compare it with OpenAI Skydive** → [BLACKICE and OpenAI Skydive](#blackice-and-openai-skydive)
 - **See how BLACKICE changes long-context benchmark performance** → [LOCA-Bench 256K: 75/75 (100%) across 5 seeds](#loca-bench-256k-benchmark-7575-100) ([full report](https://moonlightclarity.github.io/BLACKICE/loca-bench-256k/))
+- **See a full 240-page open-access textbook built with BLACKICE** → [English Composition I: Argument & Evidence (Apache-2.0)](#free-open-access-textbook-built-with-blackice) ([read online](https://moonlightclarity.github.io/english-composition-1-open-textbook/) · [GitHub repo](https://github.com/MoonlightClarity/english-composition-1-open-textbook))
 
 **What "control your PC" means.** In this README, "control your PC" means three things on the computer running BLACKICE: BLACKICE's own built-in Chromium browser, your local files, and shell commands. It does **not** see your screen, move your physical mouse, press keys on your keyboard, or drive apps already open on your desktop, and there is no voice control. Files and commands run with the access of the Windows account that runs BLACKICE.
 
@@ -99,6 +100,14 @@ Before any run starts, `loca_harness.py init` physically moves `groundtruth_work
 - **Not reproducible on unpatched Windows LOCA-Bench without the two grader fixes:** Anyone running unpatched LOCA-Bench on Windows with 12-product `t10` configs will hit the same false failures on `t05` and `t10` unless the two one-line patches above are applied.
 - **Not proof of 100% reliability on messy live UI or ambiguous human tasks:** LOCA-Bench uses deterministic local mock MCP services and well-specified programmatic graders. It validates BLACKICE's data, code, and tool-orchestration core—not live browser anti-bot friction, flaky third-party auth, or underspecified human requests.
 - **Benchmark saturation:** At 75/75, LOCA-Bench 256K can no longer differentiate accuracy gains across future BLACKICE changes—only wall-clock speed, token efficiency, and tool-call overhead.
+
+## Free Open-Access Textbook Built with BLACKICE
+
+To test whether BLACKICE can produce institutional-grade educational materials at near-zero cost, an unoptimized pilot (no dedicated textbook skill) built a complete, **Apache-2.0 licensed, 240-page college textbook and workbook** using **MiniMax 3.1 Flash** (`effort: high`, `planningMode: off`):
+
+- **[English Composition I: Argument & Evidence — The Working Writer's Workbook (3rd ed.)](https://github.com/MoonlightClarity/english-composition-1-open-textbook)** ([Read live HTML5 edition](https://moonlightclarity.github.io/english-composition-1-open-textbook/))
+- **Scope:** **90,542 words** across 81 Markdown source files (7 units, 15 chapters, 30 workshops, 9 analytic rubrics, 26 appendices A–Z, 38 curated open-access web resources with zero paywalled dependencies), dual-rendered to a self-contained **899 KB HTML5** edition (live heading search + inline SVG) and a **240-page print-ready PDF** (630 bookmarks, 630 verified clickable TOC links, 19 font-metric-checked SVG figures).
+- **Telemetry & cost:** **165.6 min** active runtime across 7 runs (~2h 10m initial build + artwork + open-access pass, using **~33% of a 5-hour limit on a $22/month MiniMax subscription**; 35.4 min Pass-2 QA & revision), **88.08M billed tokens** (`totalTokens`), **592,478 output tokens**, **0/240** PDF bounds overflows, **84/84** index matches, and **9/9** automated QA scripts passing.
 
 ## Quick Start on Windows
 
