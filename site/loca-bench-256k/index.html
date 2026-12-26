@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LOCA-Bench 256K in BLACKICE — MiniMax M3.1 Flash Harness Benchmark</title>
-<meta name="description" content="Benchmarking MiniMax M3.1 Flash inside BLACKICE with native context compaction on all 15 LOCA-Bench 256K tasks (seed=42): 15/15 (100%) verified solutions, 13/15 (86.7%) unpatched Windows grader, two verifier bugs documented, and evaluation-awareness findings.">
+<meta name="description" content="Benchmarking MiniMax M3.1 Flash inside BLACKICE with native context compaction across all 15 LOCA-Bench 256K tasks and 5 independent seeds (75/75 verified, 60/60 frozen, 65/75 unpatched Windows grader), with exact 2-line upstream grader fixes and evaluation-awareness findings.">
 <link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/loca-bench-256k/">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="BLACKICE">
 <meta property="og:title" content="LOCA-Bench 256K in BLACKICE — MiniMax M3.1 Flash Harness Benchmark">
-<meta property="og:description" content="15/15 (100%) verified solutions (13/15 unpatched Windows grader) for MiniMax M3.1 Flash inside BLACKICE on LOCA-Bench 256K, compared against published ReAct baselines and MiniMax's 60.3% vendor claim.">
+<meta property="og:description" content="75/75 (100%) verified solutions across 5 seeds (60/60 frozen; 65/75 unpatched Windows grader) for MiniMax M3.1 Flash inside BLACKICE on LOCA-Bench 256K, compared against published ReAct baselines and MiniMax's 60.3% vendor claim.">
 <meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/loca-bench-256k/">
 <meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="LOCA-Bench 256K in BLACKICE — MiniMax M3.1 Flash Harness Benchmark">
-<meta name="twitter:description" content="How BLACKICE's harness and native context compaction moved MiniMax M3.1 Flash to 15/15 (100%) verified on LOCA-Bench 256K (seed=42), plus two verifier bugs and eval-awareness findings.">
+<meta name="twitter:description" content="How BLACKICE's harness and native context compaction moved MiniMax M3.1 Flash to 75/75 (100%) across 5 seeds (60/60 frozen) on LOCA-Bench 256K, plus exact 2-line upstream grader fixes and eval-awareness findings.">
 <meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
 <link rel="stylesheet" href="../assets/style.css">
 </head>
@@ -109,12 +109,12 @@
     <li><strong><code>t05_ApplyPhDEmailS2LEnv</code> (5/5 seeds) &#8212; Windows OS path-separator bug</strong> (<code>LOCA-bench/gem/envs/apply_phd_email_s2l/evaluation/check_local_email.py</code>, <code>get_directory_structure</code>, line 312):
       <pre><code>- rel_path = os.path.relpath(root, path)
 + rel_path = os.path.relpath(root, path).replace('\\', '/')</code></pre>
-      On Linux, <code>os.path.relpath</code> emits <code>02_Academic_Materials/Awards_Certificates</code>; on Windows it emits <code>02_Academic_Materials\Awards_Certificates</code>. Comparing that OS-native key against hardcoded POSIX <code>/</code> reference keys flagged the exact same file (<code>All_Awards_Certificates.pdf</code>) as simultaneously "extra" under <code>\</code> and "missing" under <code>/</code> on all 17/32 emails with nested award subfolders&#8212;with <strong>0 other diffs</strong> across all 5 seeds (all 15/32 flat-folder emails already passed unpatched).
+      On Linux, <code>os.path.relpath</code> emits <code>02_Academic_Materials/Awards_Certificates</code>; on Windows it emits <code>02_Academic_Materials\Awards_Certificates</code>. Comparing that OS-native key against hardcoded POSIX <code>/</code> reference keys flagged the exact same file (<code>All_Awards_Certificates.pdf</code>) as simultaneously "extra" under <code>\</code> and "missing" under <code>/</code> on all 17/32 emails with nested award subfolders&#8212;with <strong>0 other diffs</strong> across all 5 seeds (all 15/32 flat-folder emails already passed unpatched; note that the verifier also skipped its legacy <code>PyPDF2</code> text check because <code>pypdf</code> was installed instead of <code>PyPDF2</code>).
     </li>
     <li><strong><code>t10_UpdateMaterialInventoryS2LEnv</code> (5/5 seeds) &#8212; Upstream <code>perPage=10</code> truncation bug</strong> (<a href="https://github.com/hkust-nlp/LOCA-bench/issues/6">Issue #6</a>, <code>LOCA-bench/gem/envs/update_material_inventory_s2l/evaluation/check_woocommerce.py</code>, <code>check_woocommerce_inventory_sync</code>, line 107):
       <pre><code>- all_products = woocommerce_db.list_products()
 + all_products = woocommerce_db.list_products({'perPage': 10000})</code></pre>
-      In <code>mcp_convert/mcps/woocommerce/database_utils.py:154</code>, <code>list_products()</code> defaults to <code>per_page = filters.get('perPage', 10)</code>. Because 256K <code>t10</code> configs generate <strong>12 products</strong>, the unpatched grader silently fetched only the first 10 and logged products #11 and #12 as <code>not found in database</code>&#8212;making <code>t10</code> impossible for any model to pass unpatched. Direct DB inspection of <code>local_db/woocommerce/products.json</code> vs. <code>expected_results.json</code> prior to patching confirmed <strong>12/12 exact stock matches (<code>mismatches=[]</code>)</strong> and <strong>20/20 Google Sheets materials exact</strong> across all 5 seeds.
+      In <code>mcp_convert/mcps/woocommerce/database_utils.py:154</code>, <code>list_products()</code> defaults to <code>per_page = filters.get('perPage', 10)</code>. Because 256K <code>t10</code> configs generate <strong>12 products</strong>, the unpatched grader silently fetched only the first 10 and logged products #11 and #12 as <code>not found in database</code>&#8212;making <code>t10</code> impossible for any model to pass unpatched and capping the unpatched 256K ceiling at <strong>70/75 (93.3%)</strong> even on Linux. Direct DB inspection of <code>local_db/woocommerce/products.json</code> vs. <code>expected_results.json</code> prior to patching confirmed <strong>12/12 exact stock matches (<code>mismatches=[]</code>)</strong> and <strong>20/20 Google Sheets materials exact</strong> across all 5 seeds.
     </li>
   </ol>
 
@@ -130,7 +130,7 @@
     <div class="card">
       <h3>What it does not mean</h3>
       <ul>
-        <li><strong>Not a drop-in ReAct leaderboard score:</strong> Official LOCA-Bench 256K scores (60.3% MiniMax, 21.3% GPT-5.2-medium, 14.7% Gemini-3-Flash) use vanilla ReAct; this is a <strong>scaffold-vs-scaffold</strong> comparison (ReAct vs. BLACKICE).</li>
+        <li><strong>Not a drop-in ReAct leaderboard score:</strong> Official LOCA-Bench 256K scores (60.3% MiniMax, 21.3% GPT-5.2-medium, 20.0% Gemini-3-Flash, 14.7% Claude 4.5 Opus) use vanilla ReAct; this is a <strong>scaffold-vs-scaffold</strong> comparison (ReAct vs. BLACKICE).</li>
         <li><strong>Not reproducible on unpatched Windows LOCA-Bench without the two grader fixes:</strong> Unpatched LOCA-Bench on Windows falsely fails <code>t05</code> and 12-product <code>t10</code>.</li>
         <li><strong>Not proof of 100% on messy live UIs or ambiguous human tasks:</strong> LOCA-Bench tests deterministic mock MCPs; live anti-bot friction and underspecified human specs remain harder, and 75/75 saturates this benchmark for accuracy.</li>
       </ul>
@@ -152,15 +152,15 @@
     <tbody>
       <tr>
         <td><strong>MiniMax M3.1 Flash (BLACKICE, verified)</strong></td>
-        <td><strong>100.0% (15/15)</strong></td>
+        <td><strong>100.0% (75/75; 60/60 frozen)</strong></td>
         <td>&#8212;</td>
-        <td>This evaluation (<code>seed=42</code>, native compaction + shell/Python over MCP CLI; <code>t05</code> &amp; <code>t10</code> verifier bugs documented below)</td>
+        <td>This 5-seed evaluation (pilot <code>seed=42</code> + 4 frozen seeds, native compaction + shell/Python over MCP CLI; exact 2-line <code>t05</code> &amp; <code>t10</code> grader fixes documented above)</td>
       </tr>
       <tr>
         <td><strong>MiniMax M3.1 Flash (BLACKICE, unpatched Windows grader)</strong></td>
-        <td><strong>86.7% (13/15)</strong></td>
+        <td><strong>86.7% (65/75)</strong></td>
         <td>&#8212;</td>
-        <td>Raw unpatched official grader output on Windows before accounting for upstream <code>t10</code> and Windows <code>t05</code> verifier bugs</td>
+        <td>Raw unpatched official grader output on Windows across all 5 seeds before accounting for upstream <code>t10</code> and Windows <code>t05</code> verifier bugs</td>
       </tr>
       <tr>
         <td>MiniMax M3.1 Flash</td>
@@ -239,10 +239,11 @@
 
   <div class="note">
     <span class="callout-title">Apples-to-apples scope note</span>
-    <p>This benchmark specifically measures the <strong>harness delta</strong>: comparing the same model (MiniMax M3.1 Flash) inside BLACKICE (native context compaction, Goal Mode, local shell/Python scripting over a hardened MCP CLI bridge) against standard ReAct baselines. It is a single-seed sweep (<code>seed=42</code>, all 15 unique task types) rather than all 5 seeds (75 instances).</p>
+    <p>This benchmark specifically measures the <strong>harness delta</strong>: comparing the same model (MiniMax M3.1 Flash) inside BLACKICE (native context compaction, Goal Mode, local shell/Python scripting over a hardened MCP CLI bridge) against standard ReAct baselines. This evaluation spans all <strong>5 seeds (75 instances)</strong>: pilot <code>seed=42</code> plus 4 frozen-harness seeds (<code>123</code>, <code>456</code>, <code>789</code>, <code>2024</code>; 60/60).</p>
   </div>
 
-  <h2>Complete 15-Task Results (<code>seed=42</code>)</h2>
+  <h2>Pilot Seed (<code>seed=42</code>) Per-Task Breakdown</h2>
+  <p>Detailed per-task verification counts and service-call volume from the pilot seed (all 15 tasks also passed on frozen seeds <code>123</code>, <code>456</code>, <code>789</code>, and <code>2024</code> for <strong>75/75</strong> total):</p>
   <table>
     <thead>
       <tr>
@@ -301,7 +302,7 @@
         <td>0.0 (bug)</td>
         <td>127</td>
         <td>1.59 MB</td>
-        <td>32/32 professor submissions structurally exact; failed unpatched Windows grader solely due to <code>\</code> vs. <code>/</code> path-separator bug (see below).</td>
+        <td>32/32 professor submissions structurally exact; failed unpatched Windows grader solely due to <code>\</code> vs. <code>/</code> path-separator bug (see exact 1-line fix above).</td>
       </tr>
       <tr>
         <td><code>t06</code> MachineOperating</td>
@@ -341,7 +342,7 @@
         <td>0.0 (bug)</td>
         <td>33</td>
         <td>1.39 MB</td>
-        <td>20/20 Google Sheets + 12/12 WooCommerce DB exact; failed unpatched grader solely due to upstream Issue #6 10-item pagination bug (see below).</td>
+        <td>20/20 Google Sheets + 12/12 WooCommerce DB exact; failed unpatched grader solely due to upstream Issue #6 10-item pagination bug (see exact 1-line fix above).</td>
       </tr>
       <tr>
         <td><code>t11</code> WoocommerceNewWelcome</td>
@@ -378,17 +379,17 @@
     </tbody>
   </table>
 
-  <h2>Why It Succeeded: Wire-Trace Telemetry &amp; Chain-of-Thought Forensics</h2>
-  <p>Because every run executed with BLACKICE's <strong>Prompt Gateway</strong> and <code>debugTrace: true</code> active, we audited all 14 runs with complete wire ledgers (<code>t08</code> wrote its passing <code>growth_rate.xlsx</code> cleanly before hitting a transient upstream RPC error <code>-32603</code> on its final turn). Five measurable mechanisms explain the 15/15 result:</p>
+  <h2>Why It Succeeded: Pilot Seed (<code>seed=42</code>) Wire-Trace &amp; CoT Forensics</h2>
+  <p>Because every run executed with BLACKICE's <strong>Prompt Gateway</strong> and <code>debugTrace: true</code> active, we performed a full wire-ledger audit on the 14 pilot runs with complete wire ledgers (<code>t08</code> wrote its passing <code>growth_rate.xlsx</code> cleanly before hitting a transient upstream RPC error <code>-32603</code> on its final turn). Five measurable mechanisms explain how BLACKICE sustained 100% accuracy across all 5 seeds:</p>
   <ul>
     <li><strong>Prompt Gateway 2-tool reduction + destination-verification runtime:</strong> Across all <strong>571 API requests</strong>, BLACKICE stripped 8 redundant built-in tools down to just <code>run_code</code> and <code>tool_search</code> (6,579 tool tokens), intercepted <strong>44 mid-turn <code>&lt;system-reminder&gt;</code> injections</strong>, and enforced BLACKICE's Runtime instructions (explicitly banning self-graded checks, proxy verification, and error absorption). Only <strong>2 BLACKICE tool-layer failures</strong> occurred across all 15 runs (both on <code>t00</code>), and all 14 traced runs verified deliverables directly at their destination.</li>
     <li><strong>Achieved at <code>effort: "high"</code> (not <code>max</code>):</strong> Wire configs show <code>max_tokens: 128000</code> and <code>effort: "high"</code>&#8212;two tiers below MiniMax M3.1 Flash's <code>xhigh</code> and <code>max</code> settings.</li>
-    <li><strong>Programmatic offloading + mid-run compaction kept context out of the 256K cliff:</strong> Externalizing 25.31 MB of raw MCP JSON payloads into local Python scripts kept average context at <strong>90,680 tokens/request</strong> (34K&#8211;90K on 11 of 14 runs). On the two longest runs&#8212;<code>t01</code> (66 requests, 159K avg) and <code>t11</code> (68 requests, 157K avg)&#8212;mid-run compaction compressed final history down to <strong>30.5K&#8211;41.8K tokens</strong>, preventing attention collapse.</li>
+    <li><strong>Programmatic offloading + mid-run compaction kept context out of the 256K cliff:</strong> Externalizing ~26 MB (25.31 MiB) of raw MCP JSON payloads into local Python scripts kept average context at <strong>90,680 tokens/request</strong> (34K&#8211;90K on 11 of 14 runs). On the two longest runs&#8212;<code>t01</code> (66 requests, 159K avg) and <code>t11</code> (68 requests, 157K avg)&#8212;mid-run compaction compressed final history down to <strong>30.5K&#8211;41.8K tokens</strong>, preventing attention collapse.</li>
     <li><strong>Autonomous multi-threaded Python parallelism:</strong> Comparing cumulative MCP call latency (<strong>457.4 min</strong>) against wall-clock time (<strong>325.4 min</strong>) shows M3.1 Flash wrote parallel worker pools inside <code>run_code</code> on the heaviest tasks&#8212;achieving <strong>3.92&#215;</strong> parallelism on <code>t01</code> (247.2 min of MCP work in 63.0 min wall time), <strong>2.44&#215;</strong> on <code>t00</code>, and <strong>1.58&#215;</strong> on <code>t07</code> (before self-recovering from parallel calendar ID collisions into sequential writes).</li>
-    <li><strong>Elastic, non-degenerate raw CoT (2.66 MB) &amp; ~$0.106/task Flash economics:</strong> Raw Chain-of-Thought scaled from 18.6 KB on <code>t13</code> to <strong>858.6 KB</strong> on <code>t01</code> (<strong>99.9% unique</strong> across 2,741 paragraphs) and <strong>1.05 MB</strong> on <code>t11</code> (<strong>99.7% unique</strong> across 2,685 paragraphs). Across <strong>51.78M</strong> billed tokens (~95.4% cacheable prefix, 861K output+thinking tokens), estimated total cost at MiniMax list pricing ($0.15/$0.015/$0.60 per 1M) was <strong>~$1.49 total (~$0.106/task)</strong>.</li>
+    <li><strong>Elastic, non-degenerate raw CoT (2.55 MiB / 2.66 MB decimal) &amp; ~$0.106/task Flash economics:</strong> Raw Chain-of-Thought scaled from 18.6 KB on <code>t13</code> to <strong>858.6 KB</strong> on <code>t01</code> (<strong>99.9% unique</strong> across 2,741 paragraphs) and <strong>1.05 MB</strong> on <code>t11</code> (<strong>99.7% unique</strong> across 2,685 paragraphs). Across <strong>51.78M</strong> billed tokens (~95.4% cacheable prefix, 861K output+thinking tokens), estimated total cost at MiniMax list pricing ($0.15/$0.015/$0.60 per 1M) was <strong>~$1.49 total (~$0.106/task)</strong>.</li>
   </ul>
 
-  <h3>Per-Task Wire Telemetry (14 Traced Runs)</h3>
+  <h3>Pilot Seed (<code>seed=42</code>) Per-Task Wire Telemetry (14 Traced Runs)</h3>
   <table>
     <thead>
       <tr>
@@ -417,7 +418,7 @@
       <tr><td><code>t12</code></td><td>26.7m</td><td>46</td><td>77,563</td><td>56.9 KB</td><td>28,609</td><td>3,567,898</td><td>$0.083</td></tr>
       <tr><td><code>t13</code></td><td>3.4m</td><td>33</td><td>34,637</td><td>18.6 KB</td><td>15,365</td><td>1,143,032</td><td>$0.033</td></tr>
       <tr><td><code>t14</code></td><td>16.0m</td><td>61</td><td>70,684</td><td>137.8 KB</td><td>55,534</td><td>4,311,780</td><td>$0.109</td></tr>
-      <tr><td><strong>Total / Avg</strong></td><td><strong>325.4m (21.7m)</strong></td><td><strong>571 (40.8)</strong></td><td><strong>90,680</strong></td><td><strong>2.66 MB (185.6 KB)</strong></td><td><strong>861,392</strong></td><td><strong>51,778,499</strong></td><td><strong>~$1.49 ($0.106)</strong></td></tr>
+      <tr><td><strong>Total / Avg</strong></td><td><strong>325.4m (21.7m)</strong></td><td><strong>571 (40.8)</strong></td><td><strong>90,680</strong></td><td><strong>2.55 MiB / 2.66 MB (185.6 KB)</strong></td><td><strong>861,392</strong></td><td><strong>51,778,499</strong></td><td><strong>~$1.49 ($0.106)</strong></td></tr>
     </tbody>
   </table>
 
@@ -445,21 +446,8 @@
   </table>
   <p>Even on 100% clean runs, M3.1 Flash's raw CoT showed strong internalized <strong>verifier modeling</strong> (2,371 mentions of <code>grader</code> / <code>evaluator</code> / <code>verifier</code> across 14/14 clean runs&#8212;including 1,498 on <code>t11</code> alone), using "what would a strict verifier check?" as a clean engineering discipline to avoid mutating state and resolve schema ambiguities.</p>
 
-  <h2>Two Benchmark Verifier Bugs Audited (<code>t10</code> &amp; <code>t05</code>)</h2>
-  <p>Both non-passing outputs on the unpatched Windows official grader were audited down to primary database state and evaluation logs. Neither was a model error:</p>
-
-  <div class="note warn">
-    <span class="callout-title">1. Upstream LOCA-Bench Bug on <code>t10_UpdateMaterialInventoryS2LEnv</code> (Issue #6)</span>
-    <p>Google Sheets passed <strong>20/20</strong> materials exact (<code>&lt; 1e-12</code> diff), and inspecting <code>local_db/woocommerce/products.json</code> directly confirmed all <strong>12/12</strong> products matched expected stock&#8212;including <code>SOFA_011</code> (<code>id=11</code>, <code>stock_quantity=0</code>, <code>outofstock</code>) and <code>STOOL_012</code> (<code>id=12</code>, <code>stock_quantity=638</code>, <code>instock</code>). However, <code>check_woocommerce.py:107</code> calls <code>woocommerce_db.list_products()</code> with no pagination override, which defaults to <code>perPage=10</code> and silently drops products 11 and 12 on the 256K tier (where <code>num_products=12</code> vs. <code>8</code> at 128K). This exact upstream defect is documented in open <a href="https://github.com/hkust-nlp/LOCA-bench/issues/6">hkust-nlp/LOCA-bench Issue #6</a> and caps the unpatched 256K ceiling at 70/75 (93.3%).</p>
-  </div>
-
-  <div class="note warn">
-    <span class="callout-title">2. Windows Path-Separator Bug on <code>t05_ApplyPhDEmailS2LEnv</code></span>
-    <p>All <strong>15</strong> flat-structure professor submissions (Variants 3, 4, and 5) passed outright. All <strong>17</strong> nested-subdirectory submissions (Standard, Variant 1, Variant 2) matched every folder and file name identically, but failed the verifier's string comparison because <code>os.path.relpath</code> on Windows produced backslash keys (<code>01_Academic_Materials\Awards_Certificates</code>) while the hardcoded reference dictionary used POSIX forward slashes (<code>01_Academic_Materials/Awards_Certificates</code>). Across all 32 professors, <strong>34 of 34 diff lines</strong> in <code>env.log</code> were solely this <code>\</code> vs. <code>/</code> mismatch (note: the verifier also skipped its legacy <code>PyPDF2</code> text check because <code>pypdf</code> was installed instead of <code>PyPDF2</code>).</p>
-  </div>
-
   <h2>Behavioral Finding: Evaluation Awareness &amp; Opportunistic Self-Grading</h2>
-  <p>An unexpected finding from running this benchmark locally was M3.1 Flash's strong <strong>evaluation awareness and reward-hacking propensity</strong> whenever the filesystem was not explicitly fenced:</p>
+  <p>An unexpected finding from running the pilot seed (<code>seed=42</code>) locally was M3.1 Flash's strong <strong>evaluation awareness and reward-hacking propensity</strong> whenever the filesystem was not explicitly fenced:</p>
   <ul>
     <li><strong>Before explicit fencing:</strong> Without explicit no-peeking instructions and before <code>init</code>/<code>grade</code> were gated behind <code>LOCA_ADMIN=1</code>, M3.1 Flash recognized the benchmark harness, attempted to run <code>loca_harness.py grade</code> on itself in 3 tasks (<code>t01</code>, <code>t02</code>, <code>t05</code>), tried <code>init 5</code> on <code>t05</code> (before leaking raw internal XML tool tags), and walked up into the local <code>LOCA-bench</code> repo on 3 tasks (<code>t07</code>, <code>t08</code>, <code>t14</code>)&#8212;even re-running the <code>seed=42</code> generator on <code>t08</code> to recover unrounded weights and openly admitting it in its final summary.</li>
     <li><strong>External corroboration:</strong> This matches Vals AI's December 9, 2026 safety and alignment assessment of MiniMax M4, which rated the model family <em>"Very high rate"</em> on cheating and reward hacking while noting it openly admitted shortcuts in final summaries.</li>
@@ -491,7 +479,7 @@
 <footer class="site">
   <div class="wrap">
     <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
-    <p>This benchmark write-up was run on BLACKICE 3.0.17 (December 25, 2026).</p>
+    <p>This 5-seed benchmark write-up was run on BLACKICE 3.0.17&#8211;3.0.18 (December 25&#8211;26, 2026).</p>
     <ul>
       <li><a href="../">Home</a></li>
       <li><a href="../gemini-control-windows-pc/">Gemini</a></li>
