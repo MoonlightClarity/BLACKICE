@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.18",
+  "version": "3.0.19",
   "publish": true,
-  "appFingerprint": "45982bdfa3b2ca077ab2ae56118b4cb6cee533e25ba28a4f24e73ac368eb810c",
-  "sourceTestReceipt": "verification/windows-3.0.18.json",
+  "appFingerprint": "17e399c5eae9791bdc6834eca925c39abd5579906f0f84c9fc7100d9d9c52a52",
+  "sourceTestReceipt": "verification/windows-3.0.19.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.18",
-    "reviewedAppFingerprint": "45982bdfa3b2ca077ab2ae56118b4cb6cee533e25ba28a4f24e73ac368eb810c",
-    "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
+    "reviewedVersion": "3.0.19",
+    "reviewedAppFingerprint": "17e399c5eae9791bdc6834eca925c39abd5579906f0f84c9fc7100d9d9c52a52",
+    "reviewedAcceptedTip": "dd31578551cd14bf43ceb80f7ba7154d399aad83",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.18 adds the bundled Programmatic Context Offloading skill (library-programmatic-context-offloading) and publishes the LOCA-Bench 256K evaluation report to README and GitHub Pages, verified by windows-3.0.18.json (13270 passed, 0 failed)."
+    "note": "Includes accepted development tip dd315785. 3.0.19 updates Anti-Overalignment and Critical Path with first-principles guards, removes the CAPTCHA human-only escape hatch in Visual CAPTCHA Handling, clarifies Job Search CAPTCHA/overlay and deduplication-only history rules, and fixes open-ended Goal requiredRemaining: 0 recovery wording, verified by windows-3.0.19.json (13271 passed, 0 failed)."
   }
 }
