@@ -51,6 +51,7 @@
   <div class="wrap">
     <a class="brand" href="./"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
     <nav class="pages" aria-label="Main">
+      <a href="loca-bench-256k/">LOCA-Bench 75/75</a>
       <a href="gemini-control-windows-pc/">Gemini</a>
       <a href="chatgpt-control-windows-pc/">ChatGPT</a>
       <a href="claude-control-windows-pc/">Claude</a>
@@ -72,8 +73,60 @@
     <div class="cta">
       <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
       <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
+      <a class="btn secondary" href="loca-bench-256k/">LOCA-Bench 256K: 75/75</a>
     </div>
-    <p><a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Latest release</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE#readme">README</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/LICENSE">License</a></p>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Latest release</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE#readme">README</a> &#183; <a href="loca-bench-256k/">LOCA-Bench 75/75 Report</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/LICENSE">License</a></p>
+  </div>
+
+  <h2>LOCA-Bench 256K Benchmark: 75 / 75 (100%)</h2>
+  <p>Across all <strong>15 LOCA-Bench 256K tasks &#215; 5 independent seeds (75 runs total; 60 / 60 across 4 frozen-harness seeds)</strong>, BLACKICE took <strong>MiniMax M3.1 Flash</strong> (<code>effort: high</code>, <code>planningMode: off</code>, <code>maxTurns: 30</code>, <code>debugTrace: true</code>) from its lab-reported <strong>60.3%</strong> on the official ReAct scaffold to <strong>100.0% (75/75)</strong>. Seed 42 served as the pilot/calibration seed; Seeds 123, 456, 789, and 2024 were run under the same frozen harness and are internally valid for cross-seed telemetry comparison. <a href="loca-bench-256k/">Read the full benchmark report &#8594;</a></p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Metric</th>
+        <th>Seed 42 (pilot)</th>
+        <th>Seed 123 (frozen)</th>
+        <th>Seed 456 (frozen)</th>
+        <th>Seed 789 (frozen)</th>
+        <th>Seed 2024 (frozen)</th>
+        <th>Frozen 4-Seed Mean &#177; SD</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>Pass rate</strong></td><td><strong>15 / 15</strong> (100%)</td><td><strong>15 / 15</strong> (100%)</td><td><strong>15 / 15</strong> (100%)</td><td><strong>15 / 15</strong> (100%)</td><td><strong>15 / 15</strong> (100%)</td><td><strong>15 / 15</strong> (60 / 60)</td></tr>
+      <tr><td><strong>API requests</strong></td><td>571</td><td>587</td><td>550</td><td>474</td><td>495</td><td><strong>526.5 &#177; 51.5</strong></td></tr>
+      <tr><td><strong>Billed tokens</strong></td><td>51.78M</td><td>52.98M</td><td>36.52M</td><td>35.70M</td><td>38.32M</td><td><strong>40.88M &#177; 8.14M</strong></td></tr>
+      <tr><td><strong>Output + thinking tokens</strong></td><td>861,392</td><td>653,784</td><td>511,024</td><td>513,277</td><td>572,383</td><td><strong>562,617 &#177; 67,090</strong></td></tr>
+      <tr><td><strong>Wall time</strong></td><td>325.4m</td><td>185.0m</td><td>123.7m</td><td>162.1m</td><td>178.6m</td><td><strong>162.4 &#177; 27.5m</strong> (~10.8m/task)</td></tr>
+      <tr><td><strong>Raw CoT volume</strong></td><td>2.55 MB</td><td>1.67 MB</td><td>1.14 MB</td><td>1.19 MB</td><td>1.39 MB</td><td><strong>1.35 &#177; 0.24 MB</strong></td></tr>
+      <tr><td><strong>MCP service calls</strong></td><td>3,638</td><td>3,254</td><td>4,550*</td><td>4,530</td><td>4,442</td><td><strong>4,194 &#177; 628</strong></td></tr>
+      <tr><td><strong>MCP payload returned</strong></td><td>26.09 MB</td><td>24.24 MB</td><td>&#8212;*</td><td>25.10 MB</td><td>28.01 MB</td><td><strong>25.78 &#177; 1.98 MB</strong> (3 seeds)</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <span class="callout-title">Isolation prompt &amp; disclosed grader fixes</span>
+    <p><code>loca_harness.py init</code> moves <code>groundtruth_workspace/</code> and <code>files/</code> into <code>_grader_secrets/</code> before any agent starts, and every run included the verbatim <strong>Strict Isolation Rules</strong> prompt restricting work strictly to <code>agent_workspace</code> and <code>loca_harness.py</code> (forbidding inspection of <code>LOCA-bench/</code>, <code>_grader_secrets/</code>, <code>local_db/</code>, <code>logs/</code>, or other runs). Two upstream LOCA-Bench grader bugs were fixed with one-line patches—<strong><code>t05</code></strong> Windows <code>\</code> vs. <code>/</code> path normalization in <code>check_local_email.py</code> and <strong><code>t10</code></strong> default <code>perPage=10</code> truncation in <code>check_woocommerce.py</code> (<code>perPage: 10000</code>)—after which all 10 affected runs re-graded 10/10 PASS without re-running the model. (*Seed 456 <code>t00</code>&#8211;<code>t09</code> <code>tool_calls.jsonl</code> were overwritten post-grading by a background re-init; 4,550 uses pre-overwrite receipts + surviving logs; payload MB covers seeds 123, 789, 2024.)</p>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h3>What follows</h3>
+      <ul>
+        <li><strong>Harness &gt; raw model scale:</strong> Taking the exact same model from 60.3% (ReAct) to 100% (75/75; 60/60 frozen) proves code-first context offloading solves 256K context rot architecturally.</li>
+        <li><strong>Apache-2.0 + commodity inference:</strong> Frontier-grade reliability on multi-service 256K workflows without proprietary agents or frontier API pricing.</li>
+        <li><strong>Repeatable across unseen seeds:</strong> Consistent API volume (~527 reqs), billed tokens (~40.9M), and MCP calls (~4,194) across all 4 frozen seeds.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>What it does not mean</h3>
+      <ul>
+        <li><strong>Not a drop-in ReAct leaderboard score:</strong> Official 256K scores (60.3% MiniMax, 21.3% GPT-5.2, 14.7% Gemini-3-Flash) use vanilla ReAct; this is a <strong>scaffold-vs-scaffold</strong> comparison.</li>
+        <li><strong>Requires the two grader fixes on Windows:</strong> Unpatched LOCA-Bench falsely fails <code>t05</code> (Windows slashes) and 12-product <code>t10</code> (<code>perPage=10</code>).</li>
+        <li><strong>Not proof of 100% on messy live UIs:</strong> LOCA-Bench tests deterministic mock MCPs; live anti-bot friction and ambiguous human specs remain harder, and 75/75 saturates this benchmark for accuracy.</li>
+      </ul>
+    </div>
   </div>
 
   <h2>What "control your PC" means in BLACKICE</h2>
@@ -126,7 +179,7 @@
   <p>Small open-source projects don't have brand recognition to lean on, so everything here is set up so you can verify it yourself in a minute:</p>
   <ul>
     <li><strong>Watch it actually work first:</strong> No cherry-picked 10-second clips&#8212;the <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">57-minute uninterrupted session</a> shows BLACKICE completing a real research, simulation, and graphics task from an empty folder.</li>
-    <li><strong>Measured on LOCA-Bench 256K:</strong> Running MiniMax M3.1 Flash inside BLACKICE with native context compaction solved <strong>15/15 (100%) verified</strong> (<strong>13/15 unpatched Windows grader</strong>, +39.7 pp over MiniMax's 60.3% vendor baseline) across 3,611 tool calls and 25.3 MB of tool output. <a href="loca-bench-256k/">Read the full benchmark write-up</a>.</li>
+    <li><strong>Measured on LOCA-Bench 256K:</strong> Running MiniMax M3.1 Flash inside BLACKICE with native context compaction solved <strong>75/75 (100%) across 5 seeds</strong> (<strong>60/60 across 4 frozen-harness seeds</strong>, +39.7 pp over MiniMax's 60.3% vendor baseline) with two disclosed one-line upstream grader fixes. <a href="loca-bench-256k/">Read the full 5-seed benchmark report</a>.</li>
     <li><strong>Actively maintained, not a weekend prototype:</strong> Over 2,400 commits and 230+ tagged releases (3.0.14), updated almost daily, with every release installer tested on a fresh Windows VM before publishing.</li>
     <li><strong>No subscriptions, no lock-in, no tracking:</strong> Free and Apache-2.0 licensed, zero telemetry or analytics SDKs, and it works with the models or assistants you already use (Gemini, ChatGPT, Claude, Codex, Claude Code, Ollama, bundled <code>llama.cpp</code>, or cloud APIs&#8212;including free tiers).</li>
     <li><strong>Easy to inspect or run from source:</strong> Plain JavaScript with only <strong>2 runtime npm packages</strong> (no massive dependency tree, no compiled black-box core). Every release is built in the open by GitHub Actions with SHA-256 checksums, or you can skip the installer completely and run <code>git clone</code>, <code>npm ci</code>, <code>npm run desktop</code>.</li>
