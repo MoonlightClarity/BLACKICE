@@ -103,7 +103,7 @@ Before any run starts, `loca_harness.py init` physically moves `groundtruth_work
 
 ## Free Open-Access Textbook Built with BLACKICE
 
-To test whether BLACKICE can produce institutional-grade educational materials at near-zero cost, an unoptimized pilot (no dedicated textbook skill) built a complete, **Apache-2.0 licensed, 240-page college textbook and workbook** using **MiniMax 3.1 Flash** (`effort: high`, `planningMode: off`):
+To test whether BLACKICE can produce institutional-grade educational materials at near-zero cost, an **unoptimized pilot** built a complete, **Apache-2.0 licensed, 240-page college textbook and workbook** using **MiniMax 3.1 Flash** (`effort: high`, `planningMode: off`)—**without being calibrated on textbook writing** (no dedicated textbook skill), besides 2 brief SVG steering turns:
 
 - **[English Composition I: Argument & Evidence — The Working Writer's Workbook (3rd ed.)](https://github.com/MoonlightClarity/english-composition-1-open-textbook)** ([Read live HTML5 edition](https://moonlightclarity.github.io/english-composition-1-open-textbook/))
 - **Scope:** **90,542 words** across 81 Markdown source files (7 units, 15 chapters, 30 workshops, 9 analytic rubrics, 26 appendices A–Z, 38 curated open-access web resources with zero paywalled dependencies), dual-rendered to a self-contained **899 KB HTML5** edition (live heading search + inline SVG) and a **240-page print-ready PDF** (630 bookmarks, 630 verified clickable TOC links, 19 font-metric-checked SVG figures).
