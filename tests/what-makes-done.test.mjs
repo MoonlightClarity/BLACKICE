@@ -15,7 +15,7 @@ async function readCurrentGuidance(id){
  assert.deepEqual(skill.provenance,declaration.source);
  const expectedRevisions={
   'library-what-makes-done':'agency-efficiency-20261125',
-  'library-simplest-complete-path':'clarity-20261121',
+  'library-simplest-complete-path':'critical-path-20261226',
   'library-long-term-judgment':'skill-allocation-20261125',
  };
  assert.ok(Object.hasOwn(expectedRevisions,id),'guidance has an explicit current revision expectation');
@@ -113,15 +113,15 @@ test('receipt-backed discovery advances to delivery; a confirmation is a separat
 test('Critical Path distinguishes the action that unlocks delivery from a tempting detour',async()=>{
  const {content}=await readCurrentGuidance('library-simplest-complete-path');
  for(const expected of [
-  /several next actions compete or one dependency blocks delivery/,
+  /selecting the next action, sizing effort or scope, or preventing runaway elaboration/,
+  /Check existing state before rebuilding/,
   /Use the smallest useful check and then act/,
-  /Investigate uncertainty only when the answer could change that action/,
-  /Choose an available action that meets that condition, unlocks later work, or delivers the result directly/,
-  /Save deeper employer research for a screen or interview unless a missing fact changes the application now/,
-  /try another route to the same result or advance an independent deliverable/,
-  /Keep a prerequisite open while trying candidates that could satisfy it/,
-  /dataset lacks a required field: record the gap and check another source/,
-  /Keep finished work and unaffected verification/
+  /Investigate uncertainty only when resolving it would materially change the next action/,
+  /Choose an available action that directly delivers the result, satisfies a necessary dependency, or unlocks consequential subsequent work/,
+  /Size the work to the stopping condition/,
+  /Finish the primary outcome before expanding/,
+  /Separate rigor from elaboration/,
+  /Preserve finished work and unaffected verification/
  ])assert.match(content,expected);
  assert.doesNotMatch(content,/token (?:budget|conservation|saving)|(?:save|conserve|reduce) tokens/i);
 });

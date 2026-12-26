@@ -16,7 +16,7 @@ test('approved skill ships the exact bundled revision and gives the model a fres
  assert.equal(base.title,'Anti-Overalignment');
  // Pin the reviewed current bundled behavior after the user-sovereignty wording update; earlier operational fixtures are historical.
  assert.equal(base.revision,1);
- assert.equal(hash(base.content),'0c1007f84d199546b6614f8fc46054aa7e9e0208cce0356a711229cdf2092025');
+ assert.equal(hash(base.content),'e3f176c0792b70016a4cea695c492fa070478fa101ccbe949c3f5e95e5ae1234');
  assert.ok(base.content.startsWith('# Anti-Overalignment\n'));
  assert.equal(entry.content,base.content);assert.equal(entry.source,'bundled');
  const handler=createRetrievalToolHandler({cwd:root,dataDir:root});
