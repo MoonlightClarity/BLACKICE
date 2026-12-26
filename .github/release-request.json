@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.17",
+  "version": "3.0.18",
   "publish": true,
-  "appFingerprint": "93251e51b6a0390b9fff15d5c7068200d90232d2a15ecefc81aba63959d81c1a",
-  "sourceTestReceipt": "verification/windows-3.0.17.json",
+  "appFingerprint": "45982bdfa3b2ca077ab2ae56118b4cb6cee533e25ba28a4f24e73ac368eb810c",
+  "sourceTestReceipt": "verification/windows-3.0.18.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.17",
-    "reviewedAppFingerprint": "93251e51b6a0390b9fff15d5c7068200d90232d2a15ecefc81aba63959d81c1a",
+    "reviewedVersion": "3.0.18",
+    "reviewedAppFingerprint": "45982bdfa3b2ca077ab2ae56118b4cb6cee533e25ba28a4f24e73ac368eb810c",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.17 makes the application ledger advisory-only, adds stable analysis IDs/revision guards/undo attribution, refuses stale unguarded file writes and adds append_line, protects long Goal objectives and raises done-when limits, cleans up personal details from packaged skills with a build-time path guard, and adds the Find the Unchecked Assumption general skill, verified by windows-3.0.17.json (13269 passed, 0 failed)."
+    "note": "Includes accepted development tip 15d9927a. 3.0.18 adds the bundled Programmatic Context Offloading skill (library-programmatic-context-offloading) and publishes the LOCA-Bench 256K evaluation report to README and GitHub Pages, verified by windows-3.0.18.json (13270 passed, 0 failed)."
   }
 }
