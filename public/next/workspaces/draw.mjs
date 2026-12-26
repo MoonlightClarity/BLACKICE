@@ -19,7 +19,8 @@ const store = (key, value) => { try { localStorage.setItem(key, value); } catch 
 const settledRun = run => ['completed', 'failed', 'cancelled', 'interrupted'].includes(run?.status);
 
 export function createDrawWorkspace({ mount, api, events, notify = () => {}, onNavigate = () => {}, getStatus = () => null }) {
-  let drawings = [], current = null, record = null, zoom = 'fit', active = false, unsubscribe = null, timer = 0, loads = 0, status = null, model = stored('blackice.next.draw.model') || 'default';
+  let drawings = [], current = null, record = null, zoom = 'fit', active = false, unsubscribe = null, timer = 0, sourceTimer = 0, loads = 0, status = null, model = stored('blackice.next.draw.model') || 'default';
+  let sourceOpen = false, lastValidPreviewUrl = null;
   // A drawing is revised by the model its conversation already uses, so no other model
   // has to take in that context unless one is picked here.
   let own = null, pick = null;
@@ -45,15 +46,25 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
   const newer = button('›', { title: 'Next revision', onclick: () => open(current, record.revision + 1) });
   const revisionText = el('span', { className: 'next-draw-revision' });
   const zoomButton = button('Actual size', { onclick: () => { zoom = zoom === 'fit' ? 'actual' : 'fit'; render(); } });
-  const sourceButton = button('Source', { onclick: () => { source.hidden = !source.hidden; render(); } });
+  const sourceButton = button('Source', { onclick: () => { sourceOpen = !sourceOpen; render(); } });
   const save = el('a', { className: 'button next-draw-save', textContent: 'Save SVG' });
   const chatButton = button('Open chat', { onclick: () => onNavigate('chat', { conversationId: record.conversationId }) });
   const tools = el('div', { className: 'next-draw-tools' }, older, revisionText, newer, zoomButton, sourceButton, save, chatButton);
   const picture = el('img', { className: 'next-draw-picture', alt: '' });
   const empty = el('p', { className: 'next-draw-empty' });
-  const source = el('textarea', { className: 'next-draw-source', hidden: true, spellcheck: false, ariaLabel: 'SVG source' });
+  const source = el('textarea', { className: 'next-draw-source', spellcheck: false, ariaLabel: 'SVG source' });
+  const sourceStatus = el('span', { className: 'next-draw-source-status', role: 'status' });
+  const resetSource = button('Reset', { onclick: () => { if (!record) return; clearTimeout(sourceTimer); source.value = record.svg; updateLivePreview(); } });
   const saveSource = button('Save source as a new revision', { onclick: () => void commitSource() });
+  const sourcePane = el('div', { className: 'next-draw-source-pane', hidden: true },
+    source,
+    el('div', { className: 'next-draw-source-bar' }, sourceStatus, el('div', { className: 'next-draw-source-actions' }, resetSource, saveSource)));
   const canvas = el('div', { className: 'next-draw-canvas' }, picture, empty);
+  const stage = el('div', { className: 'next-draw-stage' }, canvas, sourcePane);
+  source.addEventListener('input', () => {
+    clearTimeout(sourceTimer);
+    sourceTimer = setTimeout(() => updateLivePreview(), 120);
+  });
   const input = el('textarea', { className: 'next-field next-draw-input', rows: 3, ariaLabel: 'What to draw or change' });
   const select = el('select', { id: 'next-draw-model' });
   const send = button('Draw', { className: 'button primary', onclick: () => void ask() });
@@ -73,7 +84,7 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
   input.addEventListener('keydown', event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void ask(); } });
   mount.replaceChildren(el('div', { className: 'next-draw' },
     el('aside', { className: 'next-draw-rail' }, newButton, list),
-    el('section', { className: 'next-draw-main' }, el('header', { className: 'next-draw-head' }, title, tools), canvas, source, saveSource, composer)));
+    el('section', { className: 'next-draw-main' }, el('header', { className: 'next-draw-head' }, title, tools), stage, composer)));
   attachmentsUI = initAttachmentsUI({
     mount: attachmentsMount, api, getDraftKey: draftKey,
     getIds: key => attachmentIds.get(key) || [],
@@ -163,6 +174,31 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
     return text;
   }
 
+  function updateLivePreview() {
+    if (!record) return;
+    const isEditable = record.document.kind === 'svg';
+    const text = sourceOpen && isEditable ? source.value : record.svg;
+    const dirty = isEditable && source.value !== record.svg;
+    const liveUrl = safeSvgPreview(text);
+    const displayUrl = liveUrl || (sourceOpen ? lastValidPreviewUrl : null);
+    if (liveUrl) lastValidPreviewUrl = liveUrl;
+    picture.hidden = !displayUrl;
+    if (displayUrl) {
+      if (picture.getAttribute('src') !== displayUrl) picture.src = displayUrl;
+      picture.alt = record.document.summary || record.document.title;
+    }
+    picture.classList.toggle('stale', Boolean(sourceOpen && !liveUrl && displayUrl));
+    empty.hidden = Boolean(displayUrl);
+    if (!displayUrl) empty.textContent = 'This drawing cannot be shown. Its source is still available.';
+    if (liveUrl) save.href = liveUrl;
+    sourceStatus.classList.toggle('invalid', Boolean(sourceOpen && isEditable && !liveUrl));
+    if (!isEditable) sourceStatus.textContent = 'Read-only source';
+    else if (!liveUrl) sourceStatus.textContent = displayUrl ? 'Invalid or incomplete SVG — showing last valid preview' : 'Invalid or incomplete SVG';
+    else sourceStatus.textContent = dirty ? 'Unsaved edits · Live preview' : 'Saved revision · Live preview';
+    saveSource.disabled = !isEditable || !liveUrl;
+    resetSource.disabled = !isEditable || !dirty;
+  }
+
   function render() {
     fillTemplates();
     list.replaceChildren(...drawings.map(item => {
@@ -170,25 +206,38 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
       row.append(el('strong', { textContent: item.title }), el('small', { textContent: `${item.revision} revision${item.revision === 1 ? '' : 's'} · ${new Date(item.updatedAt).toLocaleString()}` }));
       return row;
     }));
-    const url = record ? safeSvgPreview(record.svg) : null;
     title.textContent = record ? record.document.title : 'New drawing';
     tools.hidden = !record;
-    picture.hidden = !url;
-    if (url) { if (picture.getAttribute('src') !== url) picture.src = url; picture.alt = record.document.summary || record.document.title; }
     picture.classList.toggle('actual', zoom === 'actual');
-    empty.hidden = Boolean(url);
-    empty.textContent = record ? 'This drawing cannot be shown. Its source is still available.' : work ? 'The drawing appears here as soon as the model saves it.' : 'Describe a picture below. The model draws it as SVG, looks at it, and keeps revising.';
     if (record) {
       revisionText.textContent = `${record.revision} / ${record.currentRevision}`;
       older.disabled = record.revision <= 1; newer.disabled = record.revision >= record.currentRevision;
       zoomButton.textContent = zoom === 'fit' ? 'Actual size' : 'Fit';
-      save.href = url || ''; save.download = (record.document.title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'drawing') + '.svg';
-      if (source.dataset.of !== record.id + ':' + record.revision) { source.value = record.svg; source.dataset.of = record.id + ':' + record.revision; }
-    } else source.hidden = true;
-    sourceButton.textContent = source.hidden ? 'Source' : 'Hide source';
-    saveSource.hidden = source.hidden || record?.document.kind !== 'svg';
+      save.download = (record.document.title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'drawing') + '.svg';
+      if (source.dataset.of !== record.id + ':' + record.revision) {
+        clearTimeout(sourceTimer);
+        source.value = record.svg;
+        source.dataset.of = record.id + ':' + record.revision;
+        lastValidPreviewUrl = safeSvgPreview(record.svg);
+      }
+      updateLivePreview();
+    } else {
+      clearTimeout(sourceTimer);
+      sourceOpen = false;
+      lastValidPreviewUrl = null;
+      picture.hidden = true;
+      picture.classList.remove('stale');
+      empty.hidden = false;
+      empty.textContent = work ? 'The drawing appears here as soon as the model saves it.' : 'Describe a picture below. The model draws it as SVG, looks at it, and keeps revising.';
+    }
+    const showSource = Boolean(record && sourceOpen);
+    sourcePane.hidden = !showSource;
+    stage.classList.toggle('split', showSource);
+    sourceButton.textContent = showSource ? 'Hide source' : 'Source';
+    saveSource.hidden = !showSource || record?.document.kind !== 'svg';
+    resetSource.hidden = !showSource || record?.document.kind !== 'svg';
     source.readOnly = record?.document.kind !== 'svg';
-    canvas.hidden = !source.hidden;
+    canvas.hidden = false;
     input.placeholder = record ? 'What should change?' : 'What should it draw?';
     send.textContent = record ? 'Revise' : 'Draw';
     previewBox.hidden = guide.hidden = !template;
@@ -296,7 +345,7 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
       try { status = getStatus() || await api('/api/status'); models(); await loadTemplates(); await refresh(); void watch(); }
       catch (error) { notify(error.message, true); }
     },
-    leave() { active = false; unsubscribe?.(); unsubscribe = null; clearTimeout(timer); picker.close?.({ restoreFocus: false }); },
+    leave() { active = false; unsubscribe?.(); unsubscribe = null; clearTimeout(timer); clearTimeout(sourceTimer); picker.close?.({ restoreFocus: false }); },
     updateStatus(value) { if (value) { status = value; models(); } },
     destroy() { this.leave(); attachmentsUI?.destroy?.(); picker.destroy?.(); }
   };
