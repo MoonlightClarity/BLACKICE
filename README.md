@@ -70,12 +70,22 @@ Before any run starts, `loca_harness.py init` physically moves `groundtruth_work
 - Clean up any temporary helper scripts or scratch files you create before finishing so `agent_workspace` contains only the expected deliverable files.
 ```
 
-### Disclosed upstream LOCA-Bench grader fixes
+### Disclosed upstream LOCA-Bench grader fixes (exact 2-line scope)
 
-All 10 initial failures on `t05` (5/5 seeds) and `t10` (5/5 seeds) were false failures caused by two upstream bugs in LOCA-Bench's graders. Both were fixed with one-line patches and all 10 runs immediately re-graded **10/10 PASS (`reward=1.0`)** without re-running the model:
+**Unpatched Windows grader score:** **65 / 75 (86.7%)**. Every single one of the 10 non-passing runs (`5× t05`, `5× t10`) was a false failure caused by two defects in LOCA-Bench's own evaluation scripts—not model errors. **Scope of changes:** exactly **2 lines across 2 files**. Zero grading criteria, tolerances, or assertions were relaxed, and zero model outputs or databases were modified or re-run. Re-running `loca_harness.py grade` on the untouched outputs immediately yielded **75 / 75 (100.0%)**:
 
-1. **`t05_ApplyPhDEmailS2LEnv` — Windows path-separator mismatch** (`LOCA-bench/gem/envs/apply_phd_email_s2l/evaluation/check_local_email.py`, `get_directory_structure`): normalized `os.path.relpath(root, path)` with `.replace('\\', '/')`. On Windows, `os.path.relpath` emits backslashes (`02_Academic_Materials\Awards_Certificates`) while reference keys use POSIX slashes (`02_Academic_Materials/Awards_Certificates`), failing all 17/32 emails with nested award subfolders across all 5 seeds with **0 other diffs**.
-2. **`t10_UpdateMaterialInventoryS2LEnv` — default `perPage=10` truncation** (`LOCA-bench/gem/envs/update_material_inventory_s2l/evaluation/check_woocommerce.py`, `check_woocommerce_inventory_sync`): changed `woocommerce_db.list_products()` to `woocommerce_db.list_products({'perPage': 10000})`. `WooCommerceDatabase.list_products()` defaults to `perPage=10`, silently dropping products #11 and #12 on 12-product configs even though direct inspection of `local_db/woocommerce/products.json` confirmed **12/12 exact stock matches** in all 5/5 seeds.
+1. **`t05_ApplyPhDEmailS2LEnv` (5/5 seeds) — Windows OS path-separator bug** (`LOCA-bench/gem/envs/apply_phd_email_s2l/evaluation/check_local_email.py`, `get_directory_structure`, line 312):
+   ```diff
+   - rel_path = os.path.relpath(root, path)
+   + rel_path = os.path.relpath(root, path).replace('\\', '/')
+   ```
+   - *Why it falsely failed:* On Linux, `os.path.relpath` emits `02_Academic_Materials/Awards_Certificates`. On Windows, it emits `02_Academic_Materials\Awards_Certificates`. The grader compared that OS-native string against hardcoded POSIX `/` keys, flagging the exact same file (`All_Awards_Certificates.pdf`) as both "extra" under `\` and "missing" under `/` on all 17/32 emails with nested award subfolders—with **0 other diffs** across all 5 seeds (all 15/32 flat-folder emails already passed unpatched).
+2. **`t10_UpdateMaterialInventoryS2LEnv` (5/5 seeds) — Upstream `perPage=10` truncation bug** ([Issue #6](https://github.com/hkust-nlp/LOCA-bench/issues/6), `LOCA-bench/gem/envs/update_material_inventory_s2l/evaluation/check_woocommerce.py`, `check_woocommerce_inventory_sync`, line 107):
+   ```diff
+   - all_products = woocommerce_db.list_products()
+   + all_products = woocommerce_db.list_products({'perPage': 10000})
+   ```
+   - *Why it falsely failed:* `WooCommerceDatabase.list_products()` (`mcp_convert/mcps/woocommerce/database_utils.py:154`) defaults to `per_page = filters.get('perPage', 10)`. Because 256K `t10` configs have **12 products**, the unpatched grader silently fetched only the first 10 and flagged products #11 and #12 as `not found in database`—making `t10` impossible for any model to pass unpatched. Direct inspection of `local_db/woocommerce/products.json` vs. `expected_results.json` prior to patching confirmed **12/12 exact stock matches (`mismatches=[]`)** and **20/20 Google Sheets materials exact** across all 5 seeds.
 
 ### What follows
 
