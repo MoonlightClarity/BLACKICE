@@ -85,7 +85,7 @@ test('a history file rewritten by another task is re-read and never blocks the s
   assert.equal(first.result.success,true);
   assert.equal(first.dispatched,1);
   assert.equal(notices(first.result)[0].code,'GOAL_APPLICATION_LEDGER_PRIOR_CONFIRMATION');
-  await writeFile(file, JSON.stringify({entries:[{url:ats(prior),state:'attempted'}]}));
+  await writeFile(file, JSON.stringify({entries:[{url:ats(prior),state:'attempted',note:'rewritten'}]}));
   const second = await attempt(t,{ledger:file});
   assert.equal(second.result.success,true);
   assert.equal(second.dispatched,1);
