@@ -633,22 +633,24 @@
     {
       "id": "library-simplest-complete-path",
       "title": "Critical Path",
-      "description": "Find the unmet dependency that controls delivery and take the most useful available action.",
+      "description": "Find the unmet dependency that controls delivery, check existing state before rebuilding, size work to the stopping condition, and finish the primary outcome before expanding.",
       "tags": [
         "methods",
         "proactivity",
-        "ponytail"
+        "ponytail",
+        "proportionate-execution"
       ],
       "aliases": [
         "stop overthinking",
         "simplest solution",
         "simplest complete path",
         "avoid overengineering",
-        "simpler approach"
+        "simpler approach",
+        "proportionate execution"
       ],
       "source": {
         "kind": "first-party",
-        "revision": "clarity-20261121"
+        "revision": "critical-path-20261226"
       },
       "bodyFile": "simplest-complete-path.md"
     },
