@@ -135,3 +135,121 @@ test('tool-call cancellation records the child evidence while leaving queued chi
   assert.equal(terminal.threadId,child.threadId);assert.equal(terminal.turnId,child.turnId);assert.deepEqual(terminal.usage,child.usage);assert.deepEqual(terminal.toolSummary,child.toolSummary);assert.equal(terminal.durationMs,child.durationMs);assert.ok(!events.some(event=>event.status==='completed'));
   assert.deepEqual(result.results[2],{id:'queued',status:'not-started',error:'Delegation stopped before this task began.'});
 });
+
+test('MCP bounded wait and detached call cancellation keep host workers alive until collected', async () => {
+  const mcpCallAbort = new AbortController();
+  const waitAbort = new AbortController();
+  const handler = createSubagentToolHandler({
+    runtime: {
+      async runAgent(options) {
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(resolve, 90);
+          options.signal.addEventListener('abort', () => { clearTimeout(timer); reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); }, { once: true });
+        });
+        return { output: 'finished ' + options.prompt.match(/YOUR ASSIGNED TASK:\n(.*)/)?.[1], threadId: 'minimax_account_abc.session_123' };
+      },
+    },
+    cwd: 'C:\\work',
+    maxParallel: 2,
+  });
+
+  const firstRaw = await handler(delegate(['w1', 'w2']), {
+    signal: mcpCallAbort.signal,
+    maxBlockingWaitMs: 25,
+    detachOnCallCancel: true,
+  });
+  assert.equal(firstRaw.success, true);
+  const first = receipt(firstRaw);
+  assert.ok(first.batchId);
+  assert.equal(first.allSettled, false);
+  assert.equal(first.timedOut, true);
+  assert.equal(first.pending.length, 2);
+
+  mcpCallAbort.abort(new Error('MCP client timeout'));
+  setTimeout(() => waitAbort.abort(new Error('wait aborted')), 15);
+  const interruptedWait = receipt(await handler({
+    name: SUBAGENT_TOOL.name,
+    arguments: { action: 'wait', batchId: first.batchId, waitMs: 5000 },
+  }, { signal: waitAbort.signal, detachOnCallCancel: true }));
+  assert.equal(interruptedWait.timedOut, true);
+  assert.equal(interruptedWait.allSettled, false);
+
+  const doneRaw = await handler({
+    name: SUBAGENT_TOOL.name,
+    arguments: { action: 'wait', batchId: first.batchId, waitMs: 5000 },
+  }, { detachOnCallCancel: true });
+  assert.equal(doneRaw.success, true);
+  const done = receipt(doneRaw);
+  assert.equal(done.allSettled, true);
+  assert.equal(done.allCompleted, true);
+  assert.equal(done.completed, 2);
+  assert.equal(done.results[0].threadId, 'minimax_account_abc.session_123');
+});
+
+test('explicit start, status, selective cancel and dispose manage worker lifecycle cleanly', async () => {
+  let active = 0;
+  const handler = createSubagentToolHandler({
+    runtime: {
+      runAgent: options => new Promise((resolve, reject) => {
+        active++;
+        const timer = setTimeout(() => { active--; resolve({ output: 'ok' }); }, 200);
+        options.signal.addEventListener('abort', () => {
+          clearTimeout(timer);
+          active--;
+          reject(Object.assign(new Error('cancelled'), { name: 'AbortError' }));
+        }, { once: true });
+      }),
+    },
+    cwd: 'C:\\work',
+    maxParallel: 2,
+  });
+
+  const started = receipt(await handler({
+    name: SUBAGENT_TOOL.name,
+    arguments: { action: 'start', tasks: [{ id: 'a', prompt: 'part a' }, { id: 'b', prompt: 'part b' }] },
+  }));
+  assert.equal(started.allSettled, false);
+  assert.equal(started.pending.length, 2);
+
+  const status = receipt(await handler({
+    name: SUBAGENT_TOOL.name,
+    arguments: { action: 'status', batchId: started.batchId },
+  }));
+  assert.equal(status.pending.length, 2);
+  assert.equal(handler.pendingCount(), 2);
+
+  const cancelledA = receipt(await handler({
+    name: SUBAGENT_TOOL.name,
+    arguments: { action: 'cancel', taskIds: ['a'] },
+  }));
+  assert.equal(cancelledA.results[0].id, 'a');
+  assert.equal(cancelledA.results[0].status, 'cancelled');
+  assert.equal(handler.pendingCount(), 1);
+
+  await handler.dispose();
+  assert.equal(handler.pendingCount(), 0);
+  assert.equal(active, 0);
+});
+
+test('pre-start refusals and failed prepareTasks report actionDispatched:false and do not leak slots or IDs', async () => {
+  let failPrep = true;
+  const handler = createSubagentToolHandler({
+    runtime: { runAgent: async () => ({ output: 'ok' }) },
+    cwd: 'C:\\work',
+    prepareTasks: async () => { if (failPrep) throw new Error('plan conflict'); },
+  });
+
+  const singleRefused = receipt(await handler(delegate(['onlyone'])));
+  assert.equal(singleRefused.actionDispatched, false);
+  assert.equal(singleRefused.code, 'SUBAGENT_SINGLE_WORK_ITEM');
+
+  const prepFailed = receipt(await handler(delegate(['x', 'y'])));
+  assert.equal(prepFailed.actionDispatched, false);
+  assert.equal(prepFailed.remainingThisTurn, 12);
+
+  failPrep = false;
+  const retry = receipt(await handler(delegate(['x', 'y'])));
+  assert.equal(retry.allCompleted, true);
+  assert.equal(retry.completed, 2);
+  assert.equal(retry.remainingThisTurn, 10);
+});

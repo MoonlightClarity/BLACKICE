@@ -11,3 +11,6 @@ dialog.visual-editor{width:min(1460px,96vw);max-width:96vw;height:90vh;max-heigh
 /* In chat the drawing stands on its own: the boxed library styling would frame empty strips above and below it. */
 .next-visuals.next-visuals-inline{border:0;padding:0;margin-block:12px}
 .next-visuals.next-visuals-inline .visual-artifact-card{border-top:0;margin-top:0;padding-top:0}
+.visual-artifact-disclosure{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:6px 0;background:color-mix(in srgb,var(--panel) 80%,transparent)}
+.visual-artifact-summary{cursor:pointer;font-size:13px;font-weight:500;color:var(--text);list-style-position:inside}
+.visual-artifact-body{margin-top:10px}

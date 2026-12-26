@@ -30,13 +30,17 @@ for (const scenario of [
         return { output: 'Independent synthetic result.' };
       }
       catalog = options.dynamicTools.find(tool => tool.name === 'relay_delegate');
+      if (!scenario.allowed) {
+        assert.equal(catalog, undefined, 'relay_delegate must not be attached when fewer than two parallel worker slots are available');
+        return { output: 'Continue the work directly.' };
+      }
       assert.ok(catalog); assert.equal(catalog.inputSchema.properties.forecast, undefined);
       const value = await options.onToolCall({ name: 'relay_delegate', callId: 'parallel-batch',
         arguments: { tasks: [{ id: 'left', prompt: 'Inspect the synthetic left input.' },
           { id: 'right', prompt: 'Inspect the separate synthetic right input.' }] } });
       receipt = JSON.parse(value.contentItems[0].text);
       assert.equal(value.success, scenario.allowed, JSON.stringify(receipt));
-      return { output: scenario.allowed ? 'Reviewed both independent results.' : 'Continue the work directly.' };
+      return { output: 'Reviewed both independent results.' };
     }
   }
   const runtime = new Runtime();
@@ -55,9 +59,12 @@ for (const scenario of [
   assert.equal(settled.status, 'completed', settled.error || settled.nodes.agent.error);
   assert.equal(calls.length, scenario.allowed ? 3 : 1, 'No forecast or speculative provider turn is started.');
   const admission = settled.events.find(event => event.data?.type === 'subagent.admission')?.data;
-  assert.ok(admission); assert.equal(admission.allowed, scenario.allowed); assert.equal(admission.providerCalls, 0);
-  assert.equal(admission.mode, 'static_dag');
-  if (scenario.allowed) { assert.equal(receipt.completed, 2); assert.equal(receipt.maxParallel, 3); }
-  else { assert.equal(receipt.code, 'SUBAGENT_NO_PARALLEL_CAPACITY'); assert.equal(receipt.providerCalls, 0); }
+  if (scenario.allowed) {
+    assert.ok(admission); assert.equal(admission.allowed, true); assert.equal(admission.providerCalls, 0);
+    assert.equal(admission.mode, 'static_dag');
+    assert.equal(receipt.completed, 2); assert.equal(receipt.maxParallel, 3);
+  } else {
+    assert.equal(admission, undefined);
+  }
   if (scenario.endpoint) assert.ok(providerLookups.includes('fixture'), 'The selected provider endpoint is inspected.');
 });

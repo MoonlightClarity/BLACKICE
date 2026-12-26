@@ -71,7 +71,10 @@ export function createVisualWorkspace({mount,timeline=null,api,getConversationId
    const turn=findTurn(targetRunId(artifact)),host=turn?turnHost(turn):section;
    if(!turn)fallbackCount++;
    const card=el('article',undefined,host);card.className='visual-artifact-card';card.setAttribute('aria-label',artifact.title);
-   image(record,card);button('Inspect figure',card,()=>edit(artifact.id));const details=el('details',undefined,card);el('summary','Text alternative',details);el('pre',record.text,details).style.whiteSpace='pre-wrap';
+   const disclosure=el('details',undefined,card);disclosure.className='visual-artifact-disclosure';
+   const summary=el('summary',`${artifact.title||'Drawing'} · rev ${artifact.revision}`,disclosure);summary.className='visual-artifact-summary';
+   const body=el('div',undefined,disclosure);body.className='visual-artifact-body';
+   image(record,body);button('Inspect figure',body,()=>edit(artifact.id));const details=el('details',undefined,body);el('summary','Text alternative',details);el('pre',record.text,details).style.whiteSpace='pre-wrap';
   }
   section.hidden=fallbackCount===0;
  }

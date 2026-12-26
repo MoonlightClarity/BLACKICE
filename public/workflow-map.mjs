@@ -29,7 +29,7 @@ export function buildWorkflowMapModel({kind='run',project,run}={}){
     const children=new Map();
     for(const event of run?.events||[]){const value=event.data;if(event.type!=='agent.event'||value?.type!=='subagent'||!event.nodeId||!value.id)continue;const parent=text(event.nodeId),child=text(value.id),id=`delegate:${parent.length}:${parent}:${child}`,previous=children.get(id),status=value.status;
       if(status==='tool'){if(previous&&!terminal.has(previous.status))previous.detail='Tool: '+clip(value.tool||value.toolName||'working',100);continue;}
-      if(!['queued','running',...terminal].includes(status))continue;
+      if(!['queued','running','blocked','not-started',...terminal].includes(status))continue;
       const restarting=status==='running'&&previous&&terminal.has(previous.status),base=restarting?{}:previous||{};
       children.set(id,{...base,id,parentId:parent,childId:child,label:value.label||value.name||base.label||child,type:'subagent',status,statusLabel:runLabels[status]||status,detail:clip(errorMessage(value.error)||value.message||value.output||value.summary||(terminal.has(status)?'Delegated result recorded.':'Delegated work within the parent agent.')),blockedBy:[],...(value.threadId?{threadId:value.threadId}:{})});
     }

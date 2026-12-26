@@ -3409,6 +3409,55 @@
         "revision": "programmatic-context-offloading-20261225"
       },
       "bodyFile": "programmatic-context-offloading.md"
+    },
+    {
+      "id": "library-verify-state-not-signals",
+      "title": "Verify State, Not Signals",
+      "description": "Distinguish channel, probe, or tool signals from actual target state before trusting, discarding, or retrying work after timeouts, clean bulk exits, or blocked automated checks.",
+      "tags": [
+        "verification",
+        "debugging",
+        "reliability",
+        "execution",
+        "diagnosis"
+      ],
+      "aliases": [
+        "verify state not signals",
+        "distinguish probe failure from target failure",
+        "check actual target state after timeout",
+        "verify conservation invariants after bulk script",
+        "separate channel state from target state"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "verify-state-not-signals-20261226"
+      },
+      "bodyFile": "verify-state-not-signals.md"
+    },
+    {
+      "id": "library-composition-and-wiring-audit",
+      "title": "Composition and Wiring Audit",
+      "description": "Audit assembled multi-part deliverables for defects that only appear when components are combined: unwired source files, global namespace collisions, silent layer occlusion, and drift across parallel outputs or cross-references.",
+      "tags": [
+        "verification",
+        "quality",
+        "build",
+        "architecture",
+        "audit"
+      ],
+      "aliases": [
+        "composition and wiring audit",
+        "orphaned source files",
+        "global namespace collision",
+        "silent layer occlusion",
+        "cross-artifact drift",
+        "multi-format parity audit"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "composition-and-wiring-audit-20261226"
+      },
+      "bodyFile": "composition-and-wiring-audit.md"
     }
   ]
 }

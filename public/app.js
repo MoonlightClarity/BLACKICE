@@ -425,8 +425,8 @@
     if(d.type==='thread'){row.title='Connected to Codex';row.text=plainText(d.model);return row;}
     if(d.type==='steer'){row.title=d.accepted===false?'Direction was not accepted':d.queued===true||d.delivery==='queued'?'Direction queued':d.delivery==='rejected'?'Direction delivery rejected':d.delivery==='uncertain'?'Direction delivery uncertain':'Direction delivered';row.text=plainText(d.text||d.message);row.kind=d.accepted===false?'error':'direction';return row;}
     if(d.type==='subagent'){
-      if(!['running','completed','failed','cancelled','not-started'].includes(d.status))return null;
-      row.title=({running:'Subagent started',completed:'Subagent completed',failed:'Subagent failed',cancelled:'Subagent stopped','not-started':'Subagent not started'})[d.status];
+      if(!['running','completed','failed','cancelled','blocked','not-started'].includes(d.status))return null;
+      row.title=({running:'Subagent started',completed:'Subagent completed',failed:'Subagent failed',cancelled:'Subagent stopped',blocked:'Subagent blocked','not-started':'Subagent not started'})[d.status];
       row.text=[plainText(d.id),plainText(d.status==='running'?d.label:d.message),d.durationMs!=null?duration(d.durationMs):''].filter(Boolean).join(' · ');
       row.kind=d.status==='failed'?'error':'activity';return row;
     }

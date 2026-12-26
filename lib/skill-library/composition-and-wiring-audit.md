@@ -1,0 +1,51 @@
+# Composition and Wiring Audit
+
+Catch defects that only emerge when individually valid components are assembled into a single system, build, or multi-format deliverable, where per-component checks stay green while the combined result silently drops, shadows, or drifts.
+
+## When to Use
+
+- Combining multiple files, modules, assets, or views into a unified build, package, or release.
+- Shipping parallel output formats or maintaining a working preview alongside a delivered artifact.
+- Running a final quality pass on a multi-part deliverable where per-file checks already pass.
+
+## Principles
+
+1. Unit validity does not imply composition validity. Components that pass every isolated check routinely break when merged into a shared namespace, build pipeline, or layout.
+2. Prove source-to-output completeness with a set difference. A finished file that exists on disk but is missing from a build manifest, router, or registry will never trigger a syntax or unit error; it will simply vanish from the shipped result.
+3. Namespace shared identifiers before merging. Identical internal IDs, symbols, keys, or style definitions that work fine in separate files silently shadow one another when inlined or bundled into one global scope.
+4. Check for destructive overlap at boundaries. Layered elements, ordered transforms, or sequential overrides can overwrite or obscure live content while each layer's individual bounds or schema checks still pass.
+5. Reconcile every parallel representation and internal pointer against the assembled output. Multi-format exports, previews versus shipped files, version labels, and internal indices or cross-references drift silently unless verified end-to-end against their actual targets.
+6. Respect the single-unit boundary. Skip composition audits on standalone single-file or single-output tasks that have no assembly manifest, shared scope, or parallel representations.
+
+## Method
+
+1. **Audit source-to-output wiring**:
+
+   - List all intended source inputs on disk and compute the set difference against the actual build manifest, registry, or shipped output.
+   - Confirm every finished input is wired in, and remove or explicitly account for any leftover drafts so nothing ships stale or silently omitted.
+2. **Scan the assembled scope for collisions**:
+
+   - Inspect the merged output for duplicate global identifiers, keys, anchors, or definitions that could shadow one another across components.
+   - Where components are combined into one scope, prefix or namespace internal identifiers per component.
+3. **Inspect composed boundaries for occlusion and drift**:
+
+   - Verify that boundaries between sections, layers, or phases do not overwrite, hide, or shift adjacent content.
+   - Verify internal pointers (indices, links, references, manifests) by resolving them against the actual assembled destination rather than trusting generated labels.
+4. **Reconcile parallel outputs**:
+
+   - When a work ships in multiple formats or maintains a separate preview or working copy alongside the delivered artifact, verify byte parity for shared assets and functional/visual parity across formats, labels, and metadata.
+
+## Warning Signs
+
+- Assuming every created file shipped because the build succeeded with zero warnings.
+- Verifying each component or asset only in isolation without inspecting the merged artifact.
+- Trusting generated indices, labels, or cross-references without checking that each target actually resolves to the expected destination.
+- Fixing a bug in one output format or working copy without reconciling its sibling format or preview copy.
+
+## Example
+
+A team assembles dozens of modular source files and shared assets into two output formats from a unified build script, and every per-file validator passes.
+
+- Wrong: ship immediately because every individual file check passed, missing an unwired source file, a shared internal ID where the first asset silently overwrites the styling of six others, and a stale version label in one format.
+- Right: diff source files against the build manifest, assert zero duplicate global IDs in the merged output, verify composed boundaries and internal pointer targets against the final build, and reconcile metadata and shared assets across all output formats.
+- Boundary: if the task is editing a single self-contained script with one output and no assembly step, verify it directly without a composition audit.

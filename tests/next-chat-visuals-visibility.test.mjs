@@ -52,6 +52,11 @@ test('visuals mount inline inside their originating chat turn instead of below a
  assert.equal(bottomSection.hidden,true,'bottom fallback section stays hidden when all visuals mount inline');
  assert.equal(bottomSection.children.length,0);
  assert.equal(turn1.querySelectorAll('.visual-artifact-card').length,1,'visual mounts inside turn-1');
+ const disclosure=turn1.querySelector('.visual-artifact-disclosure');
+ assert.ok(disclosure,'visual card wraps SVG preview in a disclosure element');
+ assert.equal(disclosure.tagName,'DETAILS');
+ assert.notEqual(disclosure.open,true,'visual SVG disclosure starts collapsed by default');
+ assert.equal(disclosure.attributes.open,undefined,'collapsed disclosure omits open attribute');
  assert.equal(turn2.querySelectorAll('.visual-artifact-card').length,0,'visual does not appear below turn-2');
 
  turn1.replaceChildren();
