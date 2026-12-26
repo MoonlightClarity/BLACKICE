@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.19",
+  "version": "3.0.20",
   "publish": true,
-  "appFingerprint": "17e399c5eae9791bdc6834eca925c39abd5579906f0f84c9fc7100d9d9c52a52",
-  "sourceTestReceipt": "verification/windows-3.0.19.json",
+  "appFingerprint": "f949f97b75e2881e401878a53da987d93cd1f376dfcf27e39d24f19dda354930",
+  "sourceTestReceipt": "verification/windows-3.0.20.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.19",
-    "reviewedAppFingerprint": "17e399c5eae9791bdc6834eca925c39abd5579906f0f84c9fc7100d9d9c52a52",
+    "reviewedVersion": "3.0.20",
+    "reviewedAppFingerprint": "f949f97b75e2881e401878a53da987d93cd1f376dfcf27e39d24f19dda354930",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.19 updates Anti-Overalignment and Critical Path with first-principles guards, removes the CAPTCHA human-only escape hatch in Visual CAPTCHA Handling, clarifies Job Search CAPTCHA/overlay and deduplication-only history rules, and fixes open-ended Goal requiredRemaining: 0 recovery wording, verified by windows-3.0.19.json (13271 passed, 0 failed)."
+    "note": "Includes accepted development tip 15d9927a. 3.0.20 decouples MCP delegation worker lifetimes from external tool-call timeouts, fixes all 15 delegation audit defects, adds a live split-pane SVG code preview in the Draw tab and collapsed chat visuals, and bundles verify-state-not-signals, composition-and-wiring-audit, and open-textbook-html5 skills, verified by windows-3.0.20.json (13283 passed, 0 failed)."
   }
 }
