@@ -1,0 +1,42 @@
+# BLACKICE
+
+> Open-source (Apache-2.0) Windows desktop AI agent and background browser-use harness with no focus steal. Exposes files, shell, and a built-in Chromium browser over MCP to Gemini, ChatGPT, Claude Desktop, and Codex CLI, and also runs autonomously with Goal Mode, local GGUF/llama.cpp, Ollama, LM Studio, or Google Colab remote GPUs.
+
+- Repository: https://github.com/MoonlightClarity/BLACKICE
+- Website: https://moonlightclarity.github.io/BLACKICE/
+- Latest Release: https://github.com/MoonlightClarity/BLACKICE/releases/latest
+- Discussions: https://github.com/MoonlightClarity/BLACKICE/discussions
+- MCP Registry: https://registry.modelcontextprotocol.io/v0/servers?search=blackice (`io.github.MoonlightClarity/blackice`)
+- Glama Listing (Rated A for tool definitions): https://glama.ai/mcp/servers/MoonlightClarity/BLACKICE
+- License: Apache-2.0
+- Platform: 64-bit Windows 10/11 (x64)
+
+## Core Guides
+
+- [Windows MCP server for files, shell, and browser](https://moonlightclarity.github.io/BLACKICE/windows-mcp-server/): Publish a Tailscale HTTPS MCP endpoint, approve each client, and connect external MCP assistants.
+- [Let Gemini control your Windows PC](https://moonlightclarity.github.io/BLACKICE/gemini-control-windows-pc/): Connect Google Gemini to BLACKICE over MCP.
+- [Let ChatGPT control your Windows PC](https://moonlightclarity.github.io/BLACKICE/chatgpt-control-windows-pc/): Connect ChatGPT to BLACKICE over MCP for direct tool execution.
+- [Let Claude control your Windows PC](https://moonlightclarity.github.io/BLACKICE/claude-control-windows-pc/): Connect Claude Desktop / Claude over remote or stdio MCP.
+- [Background browser agent (no focus steal)](https://moonlightclarity.github.io/BLACKICE/background-browser-agent/): Built-in Chromium workspace where the agent drives its own tabs while you keep using your PC.
+- [Overnight AI agent (Goal Mode)](https://moonlightclarity.github.io/BLACKICE/overnight-ai-agent/): Multi-turn autonomous Goals with completion criteria, turn limits, and stop times.
+- [Desktop app for Codex and Claude Code](https://moonlightclarity.github.io/BLACKICE/codex-claude-code-windows-app/): Run signed-in Codex and Claude Code CLIs inside a desktop workspace with Chat, Browser, and Draw.
+- [OpenAI Skydive alternative for Windows](https://moonlightclarity.github.io/BLACKICE/openai-skydive-alternative/): Open-source Windows alternative giving external AI assistants MCP access to browser, files, and shell.
+
+## Local Models, Remote GPUs & Developer Tools
+
+- [Ollama browser agent on Windows](https://moonlightclarity.github.io/BLACKICE/ollama-browser-agent-windows/): Run a local browser, file, and shell agent powered by Ollama.
+- [Local LLM agent with llama.cpp or LM Studio](https://moonlightclarity.github.io/BLACKICE/local-llm-agent-windows/): Load GGUF models with BLACKICE's bundled llama.cpp runtime or LM Studio.
+- [Google Colab remote GPU](https://moonlightclarity.github.io/BLACKICE/colab-remote-gpu/): Run open-weight GGUF models on a Colab T4, L4, or A100 GPU directly from BLACKICE.
+- [Prompt Gateway & Adversarial Audit](https://moonlightclarity.github.io/BLACKICE/prompt-gateway/): Inspect outbound AI API payloads, capture reasoning traces, and spot client-wire injections.
+
+## Benchmarks & Open Artifacts
+
+- [LOCA-Bench 256K benchmark (75/75 across 5 seeds)](https://moonlightclarity.github.io/BLACKICE/loca-bench-256k/): MiniMax M3.1 Flash harness evaluation with native context compaction across all 15 LOCA-Bench 256K tasks and 5 independent seeds, including exact isolation prompt and disclosed 2-line upstream grader fixes.
+- [Open-Access HTML5 Textbooks built with BLACKICE](https://moonlightclarity.github.io/BLACKICE/open-textbooks/): Apache-2.0, zero-network interactive college textbooks and workbooks built inside BLACKICE.
+
+## Install & Verify
+
+- Windows installer: Download `Blackice-*-Setup.exe` from https://github.com/MoonlightClarity/BLACKICE/releases/latest (verified SHA-256 checksums published with each release).
+- From source: `git clone https://github.com/MoonlightClarity/BLACKICE.git && cd BLACKICE && npm ci && npm run desktop` (Node >= 22.23.5).
+- Verify MCP connection: Call `blackice_direct_status` with a nonce and confirm matching `nonce`, `app: "BLACKICE"`, `mode: "direct-execution"`, and `available: true`.
+- Documentation index: https://github.com/MoonlightClarity/BLACKICE#documentation-index
