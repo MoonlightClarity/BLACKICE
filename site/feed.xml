@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>BLACKICE — Releases &amp; Guides</title>
+  <subtitle>Open-source Windows AI desktop agent, background browser harness, and MCP bridge.</subtitle>
+  <link href="https://moonlightclarity.github.io/BLACKICE/feed.xml" rel="self" type="application/atom+xml"/>
+  <link href="https://moonlightclarity.github.io/BLACKICE/" rel="alternate" type="text/html"/>
+  <id>https://moonlightclarity.github.io/BLACKICE/</id>
+  <updated>2026-12-27T14:30:00Z</updated>
+  <author>
+    <name>MoonlightClarity</name>
+    <uri>https://github.com/MoonlightClarity</uri>
+  </author>
+  <entry>
+    <title>BLACKICE v3.0.22 Released</title>
+    <link href="https://github.com/MoonlightClarity/BLACKICE/releases/tag/v3.0.22"/>
+    <id>https://github.com/MoonlightClarity/BLACKICE/releases/tag/v3.0.22</id>
+    <updated>2026-12-27T11:44:10Z</updated>
+    <summary>Windows installer published with verified SHA-256 checksums, premature Goal stopping fixes, proportionate execution scope guard, and manual-mode enforcement.</summary>
+  </entry>
+  <entry>
+    <title>Open-Access HTML5 Textbooks Built with BLACKICE</title>
+    <link href="https://moonlightclarity.github.io/BLACKICE/open-textbooks/"/>
+    <id>https://moonlightclarity.github.io/BLACKICE/open-textbooks/</id>
+    <updated>2026-12-27T01:51:55Z</updated>
+    <summary>Free, Apache-2.0 licensed, zero-network HTML5 college textbooks and interactive workbooks built inside BLACKICE.</summary>
+  </entry>
+  <entry>
+    <title>LOCA-Bench 256K: 75/75 Across 5 Seeds</title>
+    <link href="https://moonlightclarity.github.io/BLACKICE/loca-bench-256k/"/>
+    <id>https://moonlightclarity.github.io/BLACKICE/loca-bench-256k/</id>
+    <updated>2026-12-26T14:10:30Z</updated>
+    <summary>MiniMax M3.1 Flash evaluation inside BLACKICE with native context compaction across all 15 LOCA-Bench 256K tasks and 5 independent seeds, including exact isolation prompt and disclosed 2-line upstream grader fixes.</summary>
+  </entry>
+  <entry>
+    <title>Prompt Gateway &amp; Adversarial Audit</title>
+    <link href="https://moonlightclarity.github.io/BLACKICE/prompt-gateway/"/>
+    <id>https://moonlightclarity.github.io/BLACKICE/prompt-gateway/</id>
+    <updated>2026-12-24T00:00:00Z</updated>
+    <summary>Inspect outbound AI API payloads, capture reasoning traces with fidelity tags, spot client-wire system injections, and run Adversarial Audit.</summary>
+  </entry>
+  <entry>
+    <title>Google Colab Remote GPU for Open-Weight GGUF Models</title>
+    <link href="https://moonlightclarity.github.io/BLACKICE/colab-remote-gpu/"/>
+    <id>https://moonlightclarity.github.io/BLACKICE/colab-remote-gpu/</id>
+    <updated>2026-12-24T00:00:00Z</updated>
+    <summary>Run open-weight GGUF models on Google Colab T4, L4, or A100 GPUs directly from BLACKICE on Windows.</summary>
+  </entry>
+</feed>
