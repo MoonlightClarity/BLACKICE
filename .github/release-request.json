@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.20",
+  "version": "3.0.21",
   "publish": true,
-  "appFingerprint": "f949f97b75e2881e401878a53da987d93cd1f376dfcf27e39d24f19dda354930",
-  "sourceTestReceipt": "verification/windows-3.0.20.json",
+  "appFingerprint": "98a9e78e874034eede8fe49e3b0449f6f27f7ab122f99282deb9b3ad58984fde",
+  "sourceTestReceipt": "verification/windows-3.0.21.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.20",
-    "reviewedAppFingerprint": "f949f97b75e2881e401878a53da987d93cd1f376dfcf27e39d24f19dda354930",
+    "reviewedVersion": "3.0.21",
+    "reviewedAppFingerprint": "98a9e78e874034eede8fe49e3b0449f6f27f7ab122f99282deb9b3ad58984fde",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.20 decouples MCP delegation worker lifetimes from external tool-call timeouts, fixes all 15 delegation audit defects, adds a live split-pane SVG code preview in the Draw tab and collapsed chat visuals, and bundles verify-state-not-signals, composition-and-wiring-audit, and open-textbook-html5 skills, verified by windows-3.0.20.json (13283 passed, 0 failed)."
+    "note": "Includes accepted development tip 15d9927a. 3.0.21 strengthens always-on Anti-Completion Bias with substantive-completion guardrails against stale-credit counting, idle-state verification, and cosmetic wrappers, bundles library-substantive-completion-not-proxies, and includes the Open Textbooks GitHub Pages updates, verified by windows-3.0.21.json (13283 passed, 0 failed)."
   }
 }
