@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.21",
+  "version": "3.0.22",
   "publish": true,
-  "appFingerprint": "98a9e78e874034eede8fe49e3b0449f6f27f7ab122f99282deb9b3ad58984fde",
-  "sourceTestReceipt": "verification/windows-3.0.21.json",
+  "appFingerprint": "5e78ed364a181385b5ac890c57f5e90732e1c49ab0a541d5df99f919afde8ac0",
+  "sourceTestReceipt": "verification/windows-3.0.22.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.21",
-    "reviewedAppFingerprint": "98a9e78e874034eede8fe49e3b0449f6f27f7ab122f99282deb9b3ad58984fde",
+    "reviewedVersion": "3.0.22",
+    "reviewedAppFingerprint": "5e78ed364a181385b5ac890c57f5e90732e1c49ab0a541d5df99f919afde8ac0",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.21 strengthens always-on Anti-Completion Bias with substantive-completion guardrails against stale-credit counting, idle-state verification, and cosmetic wrappers, bundles library-substantive-completion-not-proxies, and includes the Open Textbooks GitHub Pages updates, verified by windows-3.0.21.json (13283 passed, 0 failed)."
+    "note": "Includes accepted development tip 15d9927a. 3.0.22 fixes premature Goal stopping from Critical Path proportionate-execution wording, removes contradictory relay_goal complete prompts in manual-stop Goals, adds manual-mode idle-turn pushback, and hardens context-compaction checkpoints against holding/parking directives, verified by windows-3.0.22.json (13297 passed, 0 failed)."
   }
 }
