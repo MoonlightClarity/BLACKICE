@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.24 - Problem Structure Before Execution Skill
+
+- **Bundled Problem Structure Before Execution skill (lib/skill-library/problem-structure-before-execution.md, lib/skill-library/index.json)**: added library-problem-structure-before-execution to the official bundled skill library to codify a pre-commitment metacognitive gate for diagnosing a problem center of gravity, load-bearing quality invariants, empirical baselines, and primary failure modes before committing to an architecture or production pass, while avoiding friction on low-leverage or cheaply reversible tasks.
+
 ## BLACKICE 3.0.23 - Agent-Authored Done-When Criteria, Strict Manual-Mode Survival, and CAPTCHA/EEO Anti-Panic Guards
 
 - **Agent-authored observable `doneWhen` (`relay_goal` `action: "set_done_when"`, `lib/conversation-goals.mjs`, `lib/goal-completion-policy.mjs`)**: when the owner leaves `completionCriteria` empty, the agent can now author and refine specific, observable, live-verifiable criteria via `relay_goal set_done_when` (owner-supplied criteria remain locked with `GOAL_CRITERIA_OWNER_LOCKED`); in `manual` mode these act strictly as rolling batch milestones that never grant completion authority and immediately roll into the next milestone once verified.

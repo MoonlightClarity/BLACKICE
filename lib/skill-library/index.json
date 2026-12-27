@@ -3535,6 +3535,34 @@
         "revision": "goal-done-when-20261227"
       },
       "bodyFile": "goal-done-when.md"
+    },
+    {
+      "id": "library-problem-structure-before-execution",
+      "title": "Problem Structure Before Execution",
+      "description": "Diagnose a problem load-bearing structure, center of gravity, quality invariants, and failure modes before committing to an architecture, plan, or production pass.",
+      "tags": [
+        "methods",
+        "decomposition",
+        "metacognition",
+        "reasoning",
+        "framing",
+        "grounding",
+        "architecture"
+      ],
+      "aliases": [
+        "problem structure before execution",
+        "decompose before committing",
+        "catalog as understanding",
+        "surface change bias",
+        "inverted build order",
+        "plausibility tuning",
+        "proxy complacency"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "problem-structure-before-execution-20261227"
+      },
+      "bodyFile": "problem-structure-before-execution.md"
     }
   ]
 }
