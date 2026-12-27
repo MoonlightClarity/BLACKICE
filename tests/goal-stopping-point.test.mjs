@@ -387,3 +387,25 @@ test('relay_goal set_done_when authors and edits criteria when empty, locks owne
   assert.equal(compRes.code, 'GOAL_COMPLETION_MANUAL');
   await goals.close();
 });
+
+test('structural root-cause invariants: manual workLedger omits requiredRemaining and Critical Path declares manual-goal exclusion', async () => {
+  const { goalWorkLedger } = await import('../lib/goal-work-items.mjs');
+  const { goalRecoveryPrompt } = await import('../lib/goal-work-context.mjs');
+  const { skillApplicability } = await import('../lib/skill-document-metadata.mjs');
+  const fs = await import('node:fs/promises');
+  const binding = { goalId: 'g1', nodeId: 'agent', scope: 's1' };
+  const rows = [{ key: 'k1', goalId: 'g1', nodeId: 'agent', scope: 's1', status: 'completed', required: true }];
+  const manualLedger = goalWorkLedger(rows, binding, { openEnded: true });
+  assert.equal(manualLedger.mode, 'open-ended');
+  assert.equal(Object.hasOwn(manualLedger, 'requiredRemaining'), false);
+  const prompt = goalRecoveryPrompt({ workLedger: manualLedger, checkpoints: [], priorRoutes: [] });
+  assert.doesNotMatch(prompt, /requiredRemaining/);
+  assert.match(prompt, /manual Goal stays open-ended/);
+
+  const objLedger = goalWorkLedger(rows, binding, { openEnded: false });
+  assert.equal(objLedger.requiredRemaining, 0);
+
+  const scp = await fs.readFile(new URL('../lib/skill-library/simplest-complete-path.md', import.meta.url), 'utf8');
+  const meta = skillApplicability(scp);
+  assert.deepEqual(meta.excludeModes, ['manual-goal']);
+});

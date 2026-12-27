@@ -861,7 +861,7 @@ test('one contradicted deadline final stays on the same automatic provider sessi
 });
 test('deadline correction honors owner handoff, explicit negation, stale binding, and real cancellation',()=>{
  for(const kind of ['handoff','negated','steered','cancelled','uncertain']){
-  const f=fixture('manual');f.run.goal.automatic=true;
+  const f=fixture('objective');f.run.goal.automatic=true;
   f.run.goalDispatch={conversationId:'t',goalId:'g',generation:2,epoch:0};
   f.goal.deadlineAt=f.run.goal.deadlineAt=new Date(f.now+120000).toISOString();
   const controller=f.bind();
@@ -871,6 +871,19 @@ test('deadline correction honors owner handoff, explicit negation, stale binding
   const text=kind==='handoff'?'The deadline has passed. I need you to provide the missing document.':
    kind==='negated'?'The deadline has not passed.':'The deadline has passed.';
   assert.equal(controller.beforeFinal({turnId:'candidate',output:text}),null,kind);
+ }
+});
+
+test('automatic manual-mode Goals structurally reject toolless opening finals regardless of phrasing',()=>{
+ for(const output of ['All current channels have been reviewed.', "I'll pause here until you return.", 'Standing by for further direction.']){
+  const f=fixture('manual');f.run.goal.automatic=true;
+  f.run.goalDispatch={conversationId:'t',goalId:'g',generation:2,epoch:0};
+  const controller=f.bind();
+  const first=controller.beforeFinal({turnId:'toolless-1',output});
+  assert.equal(first?.continue,true,output);
+  assert.match(first.prompt,/zero working tool calls/i);
+  // Bounded to one structural pushback if the model still emits zero tool calls.
+  assert.equal(controller.beforeFinal({turnId:'toolless-2',output}),null,output);
  }
 });
 

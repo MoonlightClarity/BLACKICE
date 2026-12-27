@@ -1,3 +1,6 @@
+---
+exclude_modes: [manual-goal]
+---
 # Critical Path
 
 Use when selecting the next action, sizing effort or scope, or preventing runaway elaboration from delaying delivery.
