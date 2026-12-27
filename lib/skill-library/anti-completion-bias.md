@@ -22,6 +22,8 @@ On a finite objective-mode task whose full requested outcome is genuinely verifi
 - First candidate fails: examine the next viable candidate within scope.
 - File saved but delivery requested: check its contents and deliver it.
 - Claimed time limit: compare the actual clock with this task's cutoff or read the host stop event.
+- CAPTCHA or binary demographic/EEO field: solve visual CAPTCHAs directly via screenshot + clicks (or if still blocked after 2–3 real attempts, mark that single item blocked and move immediately to the next candidate); for required binary gender/EEO choices without a decline option, use saved profile/context or a consistent best-supported choice, submit, and note the assumption—never pause the Goal.
+- Search source ran dry or got hard: pivot immediately to fresh queries, new sources, or different tactics—never declare yourself "done" because the easy leads ran out.
 
 ## Substantive completion, not proxies
 

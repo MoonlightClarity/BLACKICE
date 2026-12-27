@@ -2,6 +2,14 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.23 - Agent-Authored Done-When Criteria, Strict Manual-Mode Survival, and CAPTCHA/EEO Anti-Panic Guards
+
+- **Agent-authored observable `doneWhen` (`relay_goal` `action: "set_done_when"`, `lib/conversation-goals.mjs`, `lib/goal-completion-policy.mjs`)**: when the owner leaves `completionCriteria` empty, the agent can now author and refine specific, observable, live-verifiable criteria via `relay_goal set_done_when` (owner-supplied criteria remain locked with `GOAL_CRITERIA_OWNER_LOCKED`); in `manual` mode these act strictly as rolling batch milestones that never grant completion authority and immediately roll into the next milestone once verified.
+- **Bundled `Goal Done-When & Manual Persistence` skill (`lib/skill-library/goal-done-when.md`, `lib/skill-library/index.json`)**: added `library-goal-done-when` codifying self-authored observable `doneWhen`, strict non-terminating `manual`-mode survival, pivoting when searching gets hard, and direct handling of CAPTCHAs and binary demographic/EEO fields.
+- **Strict `manual`-mode survival against weaker-model pausing (`lib/goal-thread-continuation.mjs`, `lib/conversation-goals.mjs`)**: added on-thread `manual`-mode anti-pause/anti-abandonment pushback when a model tries to ask the user, "hold cleanly", or emit a toolless status/parroting summary, and disabled the 30× `awaitingOwner` sleep penalty in `manual` mode so panicked turns recover immediately.
+- **CAPTCHA & binary gender/EEO anti-panic rules (`lib/skill-library/browser-captcha.md`, `lib/skill-library/job-search.md`, `lib/skill-library/anti-completion-bias.md`)**: explicitly required models never to pause a Goal over a CAPTCHA (solve via vision/clicks, or mark that one posting `blocked` after 2–3 attempts and move on), never to pause or abandon an application over demographic/EEO or required binary gender choices, and never to stop searching because the easy leads ran out.
+
+
 ## BLACKICE 3.0.22 - Fix Premature Goal Stopping, Proportionate Execution Scope Guard, and Manual-Mode Enforcement
 
 - **Fixed `Critical Path` (`library-simplest-complete-path`, `delivery: always`), `Anti-Completion Bias` (`library-anti-completion-bias`), and `Substantive Completion, Not Proxies` (`lib/skill-library/`)**: removed early-stopping phrases (*"already have enough to finish"*, *"smallest sufficient real case, then finish"*) that caused models to treat proportionate execution as permission to stop after one slice, downgrade ambitious/limit-test tasks to minimal scaffolds, or idle on active Goals; explicitly required that on manual-stop Goals (*"Keeps working until you stop it or a limit is reached"*), the user—not the model—decides when to stop and the agent must keep executing new, substantive in-scope work every turn.

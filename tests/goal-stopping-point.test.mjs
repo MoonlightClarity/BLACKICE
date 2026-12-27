@@ -30,6 +30,7 @@ function makeHarness() {
   const states = {};
   const conversations = {
     states,
+    entries: new Map(),
     async resolveRootId(id) { return id; },
     async changeState(id, patch) {
       states[id] = { ...(states[id] || {}), ...patch };
@@ -324,5 +325,65 @@ test('manual-mode instructions and continuation prompts never instruct relay_goa
   assert.match(dispatchedMessage, /consecutive idle turns: 1/i);
   assert.match(dispatchedMessage, /you do NOT decide when enough work is done/i);
   assert.doesNotMatch(dispatchedMessage, /call relay_goal complete once the whole objective is verified/i);
+  await goals.close();
+});
+
+test('relay_goal set_done_when authors and edits criteria when empty, locks owner criteria, and keeps manual mode non-terminating', async () => {
+  const { goals } = makeHarness();
+  await goals.init();
+
+  // 1. Objective mode with empty owner criteria -> agent can author and edit
+  await goals.control('run_root', { action: 'set', objective: 'Upgrade the game', completionMode: 'objective' });
+  const goal1 = goals.raw('run_root');
+  const run1 = { id: 'run_root', goal: { id: goal1.id, generation: goal1.generation } };
+  const res1 = await goals.handle(run1, 'agent', {
+    arguments: { action: 'set_done_when', criteria: ['Render new sprite sheet in live canvas', 'Verify audio triggers on fire'] },
+  });
+  assert.equal(res1.success, true);
+  const parsed1 = JSON.parse(res1.contentItems[0].text);
+  assert.equal(parsed1.saved, true);
+  assert.equal(parsed1.completionCriteriaSource, 'agent');
+  assert.equal(parsed1.completionChecklist.length, 2);
+
+  // Agent can refine its own criteria
+  const res1b = await goals.handle(run1, 'agent', {
+    arguments: { action: 'set_done_when', criteria: ['Render new sprite sheet in live canvas', 'Verify audio triggers on fire', 'Playtest level 1 boss fight end-to-end'] },
+  });
+  assert.equal(res1b.success, true);
+  assert.equal(JSON.parse(res1b.contentItems[0].text).completionChecklist.length, 3);
+
+  // 2. Owner-supplied criteria are locked against agent overwrite
+  await goals.control('run_root', { action: 'update', completionCriteria: ['Owner fixed criterion'] });
+  const goal2 = goals.raw('run_root');
+  const run2 = { id: 'run_root', goal: { id: goal2.id, generation: goal2.generation } };
+  const res2 = await goals.handle(run2, 'agent', {
+    arguments: { action: 'set_done_when', criteria: ['Try to overwrite'] },
+  });
+  assert.equal(res2.success, false);
+  assert.equal(res2.code, 'GOAL_CRITERIA_OWNER_LOCKED');
+
+  // 3. Manual mode with empty criteria -> rolling milestones saved, complete still forbidden
+  await goals.control('run_root', { action: 'update', completionMode: 'manual', completionCriteria: [] });
+  const goal3 = goals.raw('run_root');
+  const run3 = { id: 'run_root', goal: { id: goal3.id, generation: goal3.generation } };
+  const res3 = await goals.handle(run3, 'agent', {
+    arguments: { action: 'set_done_when', criteria: ['Submit 3 new remote W-2 applications from fresh boards'] },
+  });
+  assert.equal(res3.success, true);
+  const parsed3 = JSON.parse(res3.contentItems[0].text);
+  assert.equal(parsed3.completionMode, 'manual');
+  assert.match(parsed3.guidance, /NEVER ends the Goal/i);
+
+  const compRes = await goals.handle(run3, 'agent', {
+    arguments: {
+      action: 'complete',
+      goalId: goal3.id,
+      summary: 'Tried to finish manual mode',
+      evidence: 'Submitted 3 applications and verified receipts.',
+      criteriaEvidence: [{ criterionId: parsed3.completionChecklist[0].id, evidence: 'Done' }],
+    },
+  });
+  assert.equal(compRes.success, false);
+  assert.equal(compRes.code, 'GOAL_COMPLETION_MANUAL');
   await goals.close();
 });

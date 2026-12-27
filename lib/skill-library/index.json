@@ -3511,6 +3511,30 @@
         "revision": "substantive-completion-not-proxies-20261227"
       },
       "bodyFile": "substantive-completion-not-proxies.md"
+    },
+    {
+      "id": "library-goal-done-when",
+      "title": "Goal Done-When & Manual Persistence",
+      "description": "Author and refine specific, observable done-when criteria via relay_goal set_done_when when empty, enforce strict non-stopping manual-mode persistence, and prevent panicking on CAPTCHAs, binary gender/EEO fields, or hard searches.",
+      "tags": [
+        "methods",
+        "goals",
+        "completion",
+        "manual-mode",
+        "persistence"
+      ],
+      "aliases": [
+        "goal done when",
+        "set done when",
+        "manual mode persistence",
+        "empty completion criteria",
+        "rolling milestones"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "goal-done-when-20261227"
+      },
+      "bodyFile": "goal-done-when.md"
     }
   ]
 }
