@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.22",
+  "version": "3.0.23",
   "publish": true,
-  "appFingerprint": "5e78ed364a181385b5ac890c57f5e90732e1c49ab0a541d5df99f919afde8ac0",
-  "sourceTestReceipt": "verification/windows-3.0.22.json",
+  "appFingerprint": "cbacadef3f98af43282dedfe811156d00e05385e7616e2ceec0e89fa831b66f7",
+  "sourceTestReceipt": "verification/windows-3.0.23.json",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.22",
-    "reviewedAppFingerprint": "5e78ed364a181385b5ac890c57f5e90732e1c49ab0a541d5df99f919afde8ac0",
+    "reviewedVersion": "3.0.23",
+    "reviewedAppFingerprint": "cbacadef3f98af43282dedfe811156d00e05385e7616e2ceec0e89fa831b66f7",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.22 fixes premature Goal stopping from Critical Path proportionate-execution wording, removes contradictory relay_goal complete prompts in manual-stop Goals, adds manual-mode idle-turn pushback, and hardens context-compaction checkpoints against holding/parking directives, verified by windows-3.0.22.json (13297 passed, 0 failed)."
+    "note": "Includes accepted development tip 15d9927a. 3.0.23 adds agent-authored observable done-when criteria (relay_goal set_done_when), bundles library-goal-done-when, enforces strict manual-mode survival (anti-literalism stand-by/exhaustion-inversion pushback and no 30x awaitingOwner sleep), and adds CAPTCHA/binary gender/EEO anti-panic guards, verified by windows-3.0.23.json (13300 passed, 0 failed)."
   }
 }
