@@ -252,7 +252,7 @@ test('Compatible provider uses job skills only when explicitly requested and hon
  await runtime.store.init();
  await runtime.saveProvider({id:'fixture',type:'compatible',
   baseUrl:'http://127.0.0.1:'+server.address().port+'/v1',
-  models:[{id:'fixture',contextWindowTokens:65536,maxOutputTokens:4096}]},{preserveDefault:true});
+  models:[{id:'fixture',contextWindowTokens:131072,maxOutputTokens:4096}]},{preserveDefault:true});
  identity=await new IdentityStore({dataDir}).init();
  engine=await new HarnessEngine({runtime,dataDir,defaultCwd:dir,identity,
   browser:{status:()=>({available:true,contained:true,tabs:[]}),
