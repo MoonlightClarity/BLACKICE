@@ -20,6 +20,7 @@
 - [Background browser agent (no focus steal)](https://moonlightclarity.github.io/BLACKICE/background-browser-agent/): Built-in Chromium workspace where the agent drives its own tabs while you keep using your PC.
 - [Overnight AI agent (Goal Mode)](https://moonlightclarity.github.io/BLACKICE/overnight-ai-agent/): Multi-turn autonomous Goals with completion criteria, turn limits, and stop times.
 - [Desktop app for Codex and Claude Code](https://moonlightclarity.github.io/BLACKICE/codex-claude-code-windows-app/): Run signed-in Codex and Claude Code CLIs inside a desktop workspace with Chat, Browser, and Draw.
+- [Open-source computer use for Windows (no focus steal)](https://moonlightclarity.github.io/BLACKICE/open-source-computer-use-windows/): Background Chromium + DOM refs + file/shell/MCP harness vs. screenshot-and-click desktop takeover.
 - [OpenAI Skydive alternative for Windows](https://moonlightclarity.github.io/BLACKICE/openai-skydive-alternative/): Open-source Windows alternative giving external AI assistants MCP access to browser, files, and shell.
 
 ## Local Models, Remote GPUs & Developer Tools

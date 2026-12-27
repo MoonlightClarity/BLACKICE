@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open-source computer use for Windows (no focus steal) - BLACKICE</title>
+<meta name="description" content="An open-source computer use alternative for 64-bit Windows that does not hijack your mouse or keyboard: background Chromium browser, file tools, and shell over MCP or local LLMs.">
+<link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/open-source-computer-use-windows/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BLACKICE">
+<meta property="og:title" content="Open-source computer use for Windows (no focus steal) - BLACKICE">
+<meta property="og:description" content="An open-source computer use alternative for 64-bit Windows that does not hijack your mouse or keyboard: background Chromium browser, file tools, and shell over MCP or local LLMs.">
+<meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/open-source-computer-use-windows/">
+<meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Open-source computer use for Windows (no focus steal) - BLACKICE">
+<meta name="twitter:description" content="An open-source computer use alternative for 64-bit Windows that does not hijack your mouse or keyboard: background Chromium browser, file tools, and shell over MCP or local LLMs.">
+<meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="alternate" type="text/plain" title="LLMs.txt" href="../llms.txt">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "headline": "Open-source computer use for Windows (no focus steal) - BLACKICE",
+      "description": "An open-source computer use alternative for 64-bit Windows that does not hijack your mouse or keyboard: background Chromium browser, file tools, and shell over MCP or local LLMs.",
+      "url": "https://moonlightclarity.github.io/BLACKICE/open-source-computer-use-windows/",
+      "dateModified": "2026-12-27",
+      "inLanguage": "en",
+      "author": {
+        "@type": "Organization",
+        "name": "MoonlightClarity"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "BLACKICE",
+        "operatingSystem": "Windows 11, Windows 10 (64-bit x64)",
+        "applicationCategory": "UtilitiesApplication",
+        "softwareVersion": "3.0.22",
+        "url": "https://github.com/MoonlightClarity/BLACKICE"
+      },
+      "image": "https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "BLACKICE",
+          "item": "https://moonlightclarity.github.io/BLACKICE/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Open-source computer use for Windows",
+          "item": "https://moonlightclarity.github.io/BLACKICE/open-source-computer-use-windows/"
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
+    <nav class="pages" aria-label="Main">
+      <a href="../open-textbooks/">Open Textbooks</a>
+      <a href="../gemini-control-windows-pc/">Gemini</a>
+      <a href="../chatgpt-control-windows-pc/">ChatGPT</a>
+      <a href="../claude-control-windows-pc/">Claude</a>
+      <a href="../windows-mcp-server/">MCP server</a>
+      <a href="../local-llm-agent-windows/">Local models</a>
+      <a href="../overnight-ai-agent/">Overnight Goals</a>
+      <a href="../openai-skydive-alternative/">Skydive</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="wrap">
+  <div class="hero">
+    <p class="eyebrow">Guide &#183; Computer Use &#183; 64-bit Windows</p>
+    <h1>Open-source computer use for Windows without stealing your mouse</h1>
+    <p class="lead">Most computer-use agents take over your screen, click by screenshot coordinates, and freeze your PC while they work. BLACKICE runs its own background Chromium workspace, file tools, and shell — so you keep working on Windows while the agent works in parallel.</p>
+    <div class="cta-row">
+      <a class="btn primary" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download for Windows (v3.0.22)</a>
+      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE">View source on GitHub</a>
+    </div>
+  </div>
+  <h2>Background browser &amp; MCP harness vs. screenshot computer use</h2>
+  <p>Screenshot-driven computer use (moving the OS cursor across raw pixels) is useful for legacy desktop GUIs with no API or DOM. For web workflows, files, terminals, and multi-hour research, it adds focus stealing, brittle coordinates, and a vision call for every click.</p>
+  <ul>
+    <li><strong>No focus steal:</strong> BLACKICE drives its own built-in Chromium tabs in the background while your mouse, keyboard, and foreground windows stay yours.</li>
+    <li><strong>Structured DOM refs (plus vision when needed):</strong> Page controls expose stable refs so forms, tables, and multi-page flows do not break when a window moves. Screenshots and recording remain available when layout matters.</li>
+    <li><strong>Direct workspace &amp; shell tools:</strong> File reads, patches, searches, and PowerShell/Node commands run directly instead of typing blindly into a terminal window.</li>
+    <li><strong>Works with your AI or local weights:</strong> Connect <a href="../gemini-control-windows-pc/">Gemini</a>, <a href="../chatgpt-control-windows-pc/">ChatGPT</a>, or <a href="../claude-control-windows-pc/">Claude Desktop</a> over MCP, run signed-in <a href="../codex-claude-code-windows-app/">Codex or Claude Code</a> CLIs, or stay local with <a href="../ollama-browser-agent-windows/">Ollama</a>, <a href="../local-llm-agent-windows/">bundled llama.cpp / LM Studio</a>, or a <a href="../colab-remote-gpu/">Google Colab remote GPU</a>.</li>
+    <li><strong>Runs unattended:</strong> <a href="../overnight-ai-agent/">Goal Mode</a> keeps multi-turn work moving with completion criteria, turn limits, and stop times.</li>
+  </ul>
+  <h2>Where screenshot computer use is still better</h2>
+  <p>If your task requires clicking inside an arbitrary closed-source Windows desktop app that has no CLI, API, or web UI, a pixel-level OS GUI agent (such as a VM-isolated desktop sandbox) is a better fit than BLACKICE. BLACKICE is built for browser, file, command, and MCP workflows where reliability and working alongside your agent matter more than hijacking your desktop.</p>
+  <h2>Verify before you trust it</h2>
+  <ul>
+    <li><strong>Open source:</strong> Apache-2.0 licensed at <a href="https://github.com/MoonlightClarity/BLACKICE">github.com/MoonlightClarity/BLACKICE</a>.</li>
+    <li><strong>Reproducible releases:</strong> Every Windows installer is built by GitHub Actions with published SHA-256 checksums, or run from source with <code>npm ci &amp;&amp; npm run desktop</code>.</li>
+    <li><strong>MCP directories:</strong> Claimed on <a href="https://glama.ai/mcp/servers/MoonlightClarity/BLACKICE">Glama (tool definitions rated A)</a> and listed on the <a href="https://registry.modelcontextprotocol.io/v0/servers?search=blackice">Official MCP Registry</a> as <code>io.github.MoonlightClarity/blackice</code>.</li>
+    <li><strong>Long-horizon benchmark:</strong> <a href="../loca-bench-256k/">LOCA-Bench 256K: 75/75 across 5 seeds</a> with the exact isolation prompt and disclosed grader fixes.</li>
+  </ul>
+  <div class="related">
+    <p><strong>More guides</strong></p>
+    <ul>
+      <li><a href="../">Home</a></li>
+      <li><a href="../background-browser-agent/">Background browser agent</a></li>
+      <li><a href="../windows-mcp-server/">Windows MCP server</a></li>
+      <li><a href="../overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="../claude-control-windows-pc/">Claude on Windows</a></li>
+      <li><a href="../chatgpt-control-windows-pc/">ChatGPT on Windows</a></li>
+      <li><a href="../gemini-control-windows-pc/">Gemini on Windows</a></li>
+      <li><a href="../openai-skydive-alternative/">Skydive alternative</a></li>
+      <li><a href="../loca-bench-256k/">LOCA-Bench 256K</a></li>
+    </ul>
+  </div>
+</div>
+</main>
+<footer class="site">
+  <div class="wrap">
+    <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
+    <p>This site covers BLACKICE through v3.0.22.</p>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/discussions">Discussions</a> &#183; <a href="../llms.txt">llms.txt</a></p>
+  </div>
+</footer>
+</body>
+</html>

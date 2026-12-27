@@ -5,11 +5,18 @@
   <link href="https://moonlightclarity.github.io/BLACKICE/feed.xml" rel="self" type="application/atom+xml"/>
   <link href="https://moonlightclarity.github.io/BLACKICE/" rel="alternate" type="text/html"/>
   <id>https://moonlightclarity.github.io/BLACKICE/</id>
-  <updated>2026-12-27T14:30:00Z</updated>
+  <updated>2026-12-27T14:36:00Z</updated>
   <author>
     <name>MoonlightClarity</name>
     <uri>https://github.com/MoonlightClarity</uri>
   </author>
+  <entry>
+    <title>Guide: Open-Source Computer Use for Windows (No Focus Steal)</title>
+    <link href="https://moonlightclarity.github.io/BLACKICE/open-source-computer-use-windows/"/>
+    <id>https://moonlightclarity.github.io/BLACKICE/open-source-computer-use-windows/</id>
+    <updated>2026-12-27T14:36:00Z</updated>
+    <summary>How BLACKICE compares against screenshot-and-click computer use by running an isolated background Chromium workspace, file tools, and shell over MCP or local models.</summary>
+  </entry>
   <entry>
     <title>BLACKICE v3.0.22 Released</title>
     <link href="https://github.com/MoonlightClarity/BLACKICE/releases/tag/v3.0.22"/>
