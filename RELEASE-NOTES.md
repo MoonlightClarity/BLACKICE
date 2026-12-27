@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.22 - Fix Premature Goal Stopping, Proportionate Execution Scope Guard, and Manual-Mode Enforcement
+
+- **Fixed `Critical Path` (`library-simplest-complete-path`, `delivery: always`), `Anti-Completion Bias` (`library-anti-completion-bias`), and `Substantive Completion, Not Proxies` (`lib/skill-library/`)**: removed early-stopping phrases (*"already have enough to finish"*, *"smallest sufficient real case, then finish"*) that caused models to treat proportionate execution as permission to stop after one slice, downgrade ambitious/limit-test tasks to minimal scaffolds, or idle on active Goals; explicitly required that on manual-stop Goals (*"Keeps working until you stop it or a limit is reached"*), the user—not the model—decides when to stop and the agent must keep executing new, substantive in-scope work every turn.
+- **Removed contradictory `relay_goal complete` prompts in manual-mode Goals (`lib/conversation-goals.mjs`, `lib/goal-completion-policy.mjs`, `lib/goal-thread-continuation.mjs`)**: branched Goal instructions, `dispatch()` continuations, and thread-continuation prompts on `completionMode === 'manual'` so manual-stop Goals never instruct the model to call `relay_goal complete`, strengthened the manual-stop contract against "holding cleanly" for user return, and added an explicit corrective directive on consecutive idle toolless turns (`consecutiveIdleTurns >= 1`).
+- **Hardened context-compaction checkpoints (`lib/providers.mjs`)**: forbade context-summary checkpoints from declaring a Goal complete, recommending a "holding stance", or instructing the agent to stop working, and marked restored checkpoints explicitly as historical data subordinate to the live objective and active Goal contract.
+
+
 ## BLACKICE 3.0.21 - Substantive Completion Guardrails and Anti-Reward-Hacking Skill
 
 - **Strengthened `Anti-Completion Bias` always-on skill (`lib/skill-library/anti-completion-bias.md`, `lib/skill-library/index.json`)**: added explicit substantive-completion guardrails directly to `library-anti-completion-bias` (loaded on every turn alongside `Critical Path`) to prevent counting pre-existing history/ledger totals as new work, self-grading dynamic or qualitative features from idle states (syntax checks, source code, or static startup screens), substituting cosmetic wrappers or toy clones for real upgrades, or repeating idle "all work complete" summaries on active ongoing goals.

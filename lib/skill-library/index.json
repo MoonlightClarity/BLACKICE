@@ -650,7 +650,7 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "critical-path-20261226"
+        "revision": "critical-path-20261227"
       },
       "bodyFile": "simplest-complete-path.md"
     },
@@ -742,7 +742,7 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "anti-completion-bias-20261226"
+        "revision": "anti-completion-bias-20261227"
       },
       "bodyFile": "anti-completion-bias.md"
     },
@@ -3508,7 +3508,7 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "substantive-completion-not-proxies-20261226"
+        "revision": "substantive-completion-not-proxies-20261227"
       },
       "bodyFile": "substantive-completion-not-proxies.md"
     }

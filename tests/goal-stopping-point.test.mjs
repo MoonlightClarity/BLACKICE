@@ -292,3 +292,37 @@ test('idleTurnLimit pauses manual-mode idle turns without marking complete and r
   assert.equal(paused.lastReason, 'The agent reports no remaining work.');
   await goals.close();
 });
+
+test('manual-mode instructions and continuation prompts never instruct relay_goal complete and push back on idle turns', async () => {
+  const { goals, settleTurn, engine } = makeHarness();
+  await goals.init();
+  await goals.control('run_root', {
+    action: 'set',
+    objective: 'Keep upgrading the HTML5 game until stopped',
+    completionMode: 'manual',
+  });
+  const goal = goals.raw('run_root');
+  const inst = goals.instructions({ id: 'run_root', goal: { id: goal.id, generation: goal.generation } });
+  assert.match(inst, /Manual-stop Goal/i);
+  assert.match(inst, /owner—not the model—decides when to stop/i);
+  assert.doesNotMatch(inst, /Call relay_goal complete only when/i);
+
+  // Settle an idle toolless turn and inspect the dispatched continuation prompt
+  await settleTurn({
+    id: 'run_idle_manual_1',
+    status: 'completed',
+    settled: true,
+    goal: { id: goal.id, generation: goal.generation },
+    goalEvidence: [],
+  });
+  let dispatchedMessage = '';
+  engine.continueRun = (_id, opts) => {
+    dispatchedMessage = opts.message;
+    return { id: 'run_next', status: 'running' };
+  };
+  await goals.dispatch('run_root');
+  assert.match(dispatchedMessage, /consecutive idle turns: 1/i);
+  assert.match(dispatchedMessage, /you do NOT decide when enough work is done/i);
+  assert.doesNotMatch(dispatchedMessage, /call relay_goal complete once the whole objective is verified/i);
+  await goals.close();
+});

@@ -8,7 +8,7 @@ Judge completion by net new, real-world progress against the actual user objecti
 2. Verify in the live operating state, not the idle state. Static checks (syntax passing, files existing, initial load screens, or reading your own code) prove setup, not that dynamic behavior, controls, or quality actually work under use.
 3. Refuse cosmetic wrappers for substantive goals. When the request asks for genuine improvement, transformation, or a capability limit test, adding a thin shell, filter, or surface summary around an unchanged core fails the goal even if it produces zero regressions.
 4. Prove depth on one real slice before adding breadth. Spreading effort across extra menus, secondary pages, or auxiliary documentation hides weak core execution. Make the primary experience unambiguously better first, then expand only if needed.
-5. Keep the two-sided boundary against perfectionism. Refusing proxy completion is not a mandate for endless loops or invented requirements. Once the core requested change is genuinely built, exercised in its live state, and honestly checked against the user's bar, close cleanly and name any remaining limits.
+5. Keep the two-sided boundary against perfectionism—without violating manual-stop Goals. On finite objective-mode tasks, refusing proxy completion is not a mandate for invented requirements: once the core requested change is genuinely built, exercised in its live state, and honestly checked against the user's bar, close cleanly and name any remaining limits. On manual-stop Goals ("Keeps working until you stop it or a limit is reached"), never close, park, or idle after one slice—keep delivering new, substantive in-scope work every turn until the user stops it or a limit is reached.
 
 ## Method
 

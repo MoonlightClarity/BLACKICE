@@ -15,7 +15,7 @@ async function readCurrentGuidance(id){
  assert.deepEqual(skill.provenance,declaration.source);
  const expectedRevisions={
   'library-what-makes-done':'agency-efficiency-20261125',
-  'library-simplest-complete-path':'critical-path-20261226',
+  'library-simplest-complete-path':'critical-path-20261227',
   'library-long-term-judgment':'skill-allocation-20261125',
  };
  assert.ok(Object.hasOwn(expectedRevisions,id),'guidance has an explicit current revision expectation');
@@ -119,10 +119,13 @@ test('Critical Path distinguishes the action that unlocks delivery from a tempti
   /Investigate uncertainty only when resolving it would materially change the next action/,
   /Choose an available action that directly delivers the result, satisfies a necessary dependency, or unlocks consequential subsequent work/,
   /Size the work to the stopping condition/,
-  /Finish the primary outcome before expanding/,
-  /Separate rigor from elaboration/,
+  /Finish the primary outcome before adding peripheral polish/,
+  /Separate genuine rigor from empty elaboration/,
+  /never use proportionate execution as a reason to stop early/,
+  /manual-stop Goal.*the user—not the model—decides when to stop/i,
   /Preserve finished work and unaffected verification/
  ])assert.match(content,expected);
+ assert.doesNotMatch(content,/already have enough to finish|smallest sufficient real case, then finish/i);
  assert.doesNotMatch(content,/token (?:budget|conservation|saving)|(?:save|conserve|reduce) tokens/i);
 });
 
