@@ -17,6 +17,8 @@
   </a>
 </p>
 
+> I'm a solo maintainer, at least right now, and GitHub stars are one of the few ways I can get visibility. It doesn't matter how good this project is if no one sees it. If you like this project, please star it.
+
 **What do you want to do?**
 
 - **Let Gemini use my PC** → [Let Gemini control your Windows PC](#let-gemini-control-your-windows-pc)
