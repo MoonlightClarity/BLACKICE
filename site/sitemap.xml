@@ -13,6 +13,12 @@
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>https://moonlightclarity.github.io/BLACKICE/open-textbooks/</loc>
+    <lastmod>2026-12-26</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
     <loc>https://moonlightclarity.github.io/BLACKICE/gemini-control-windows-pc/</loc>
     <lastmod>2026-12-24</lastmod>
     <changefreq>weekly</changefreq>
