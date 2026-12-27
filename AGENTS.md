@@ -27,3 +27,5 @@ The fast behavior check is a functional regression check, **not** an additional 
 ## Documentation hygiene
 
 Keep tracked documentation small and current. Do not commit temporary investigations, model experiments, run logs, handoffs, per-version release-note files, or documentation-status inventories as permanent reference. Update existing guidance only when a user or maintainer actually needs it; otherwise let tests and Git history record development. No special documentation release or recurring review ritual is required.
+
+- **Keep `RELEASE-NOTES.md` compact (past 3–5 releases only):** GitHub Releases renders installer **Assets** below the release notes body, so long release notes bury download links. Keep `RELEASE-NOTES.md` capped at the **most recent 3–5 releases** with concise, high-signal bullets; whenever adding a new release, move older entries to `RELEASE-NOTES-ARCHIVE.md` and keep the archive link at the bottom. Never let `RELEASE-NOTES.md` grow unbounded, and keep `.github/workflows/publish-windows-release.yml` bounded to at most the latest 3 releases so download links stay immediately visible on every release page.

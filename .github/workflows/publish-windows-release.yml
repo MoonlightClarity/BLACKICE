@@ -171,10 +171,18 @@ jobs:
           $checksums=Join-Path $env:BLACKICE_DISTRIBUTION 'SHA256SUMS.txt'
           $notesFile='RELEASE-NOTES.md'
           $notesText=Get-Content -Raw -LiteralPath $notesFile
-          if ($notesText.Length -gt 120000) {
-            $cut=$notesText.LastIndexOf("`n## ", 118000)
-            if ($cut -lt 1000) { $cut=118000 }
-            $bounded=$notesText.Substring(0, $cut).TrimEnd() + "`n`nOlder release notes are archived in [RELEASE-NOTES.md](https://github.com/$env:GITHUB_REPOSITORY/blob/$env:RELEASE_TAG/RELEASE-NOTES.md).`n"
+          $matches=[regex]::Matches($notesText, '(?m)^## BLACKICE ')
+          $bounded=$notesText
+          if ($matches.Count -gt 3) {
+            $cut=$matches[3].Index
+            $bounded=$notesText.Substring(0, $cut).TrimEnd() + "`n`nOlder release notes are archived in [RELEASE-NOTES.md](https://github.com/$env:GITHUB_REPOSITORY/blob/$env:RELEASE_TAG/RELEASE-NOTES.md) and [RELEASE-NOTES-ARCHIVE.md](https://github.com/$env:GITHUB_REPOSITORY/blob/$env:RELEASE_TAG/RELEASE-NOTES-ARCHIVE.md).`n"
+          }
+          if ($bounded.Length -gt 12000) {
+            $cut=$bounded.LastIndexOf("`n## ", 11000)
+            if ($cut -lt 1000) { $cut=11000 }
+            $bounded=$bounded.Substring(0, $cut).TrimEnd() + "`n`nFull release notes are in [RELEASE-NOTES.md](https://github.com/$env:GITHUB_REPOSITORY/blob/$env:RELEASE_TAG/RELEASE-NOTES.md) and [RELEASE-NOTES-ARCHIVE.md](https://github.com/$env:GITHUB_REPOSITORY/blob/$env:RELEASE_TAG/RELEASE-NOTES-ARCHIVE.md).`n"
+          }
+          if ($bounded -ne $notesText) {
             $notesFile=Join-Path $env:RUNNER_TEMP 'blackice-release-notes.md'
             Set-Content -LiteralPath $notesFile -Value $bounded -Encoding utf8NoBOM
           }
