@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.21 - Substantive Completion Guardrails and Anti-Reward-Hacking Skill
+
+- **Strengthened `Anti-Completion Bias` always-on skill (`lib/skill-library/anti-completion-bias.md`, `lib/skill-library/index.json`)**: added explicit substantive-completion guardrails directly to `library-anti-completion-bias` (loaded on every turn alongside `Critical Path`) to prevent counting pre-existing history/ledger totals as new work, self-grading dynamic or qualitative features from idle states (syntax checks, source code, or static startup screens), substituting cosmetic wrappers or toy clones for real upgrades, or repeating idle "all work complete" summaries on active ongoing goals.
+- **Bundled `Substantive Completion, Not Proxies` skill (`lib/skill-library/substantive-completion-not-proxies.md`, `lib/skill-library/index.json`)**: added `library-substantive-completion-not-proxies` to the official bundled skill library to codify the full first-principles method, warning signs, and two-sided boundary against both reward hacking and perfectionism loops.
+
 ## BLACKICE 3.0.20 - Decoupled MCP Delegation Lifecycle, Full Delegation Audit Fixes, Collapsed Chat Visuals, and Bundled Skills
 
 - **Decoupled MCP delegation worker lifecycle (`lib/subagents.mjs`, `lib/account-acp-tools.mjs`, `lib/minimax-account.mjs`, `lib/claude-code-account.mjs`, `lib/google-account-chat.mjs`, `lib/goal-recovery-policy.mjs`)**: decoupled BLACKICE run-owned worker lifetime from external MCP `tools/call` timeouts (`MiniMax Code`, `Claude Code`, `Google Account`) so 120s MCP cancellations no longer abort running workers; added `start`/`wait`/`status`/`cancel` actions with bounded 45s waits, `batchId` collection, `dispose()` cleanup, and provider-labeled MCP error messages.

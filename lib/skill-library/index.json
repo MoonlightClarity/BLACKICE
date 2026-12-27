@@ -725,22 +725,24 @@
     {
       "id": "library-anti-completion-bias",
       "title": "Anti-Completion Bias",
-      "description": "Catch a premature final answer and take the next available step while requested work remains.",
+      "description": "Catch premature final answers, proxy checks, stale-credit counting, and cosmetic shortcuts, and take the next substantive step while requested work remains.",
       "tags": [
         "methods",
         "completion",
-        "continuation"
+        "continuation",
+        "anti-reward-hacking"
       ],
       "aliases": [
         "anti completion bias",
         "premature final answer",
         "premature stopping",
         "ended the turn early",
-        "overclosure after progress"
+        "overclosure after progress",
+        "substantive completion not proxies"
       ],
       "source": {
         "kind": "first-party",
-        "revision": "agency-judgment-20261124"
+        "revision": "anti-completion-bias-20261226"
       },
       "bodyFile": "anti-completion-bias.md"
     },
@@ -3484,6 +3486,31 @@
         "revision": "open-textbook-html5-20261226"
       },
       "bodyFile": "open-textbook-html5.md"
+    },
+    {
+      "id": "library-substantive-completion-not-proxies",
+      "title": "Substantive Completion, Not Proxies",
+      "description": "Prevent premature goal completion, reward hacking, cosmetic shortcuts, stale-credit counting, and idle-state self-grading on open-ended, quality-driven, or recurring tasks.",
+      "tags": [
+        "methods",
+        "completion",
+        "verification",
+        "anti-reward-hacking",
+        "quality"
+      ],
+      "aliases": [
+        "substantive completion not proxies",
+        "anti reward hacking",
+        "stale credit counting",
+        "cosmetic wrapper shortcut",
+        "idle state self grading",
+        "premature goal completion"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "substantive-completion-not-proxies-20261226"
+      },
+      "bodyFile": "substantive-completion-not-proxies.md"
     }
   ]
 }
