@@ -23,3 +23,11 @@ In `manual` mode, **the user—not the model—decides when to stop**.
 
 - **CAPTCHAs:** do not panic, pause the Goal, or ask the user to solve a CAPTCHA. Take a `screenshot`, inspect the challenge, and interact with ordinary `relay_browser` clicks. If one specific posting still fails after 2–3 genuine attempts, mark that single posting `blocked` in `workItems`, leave/close its tab, and immediately move to the next eligible posting or source.
 - **Binary gender & EEO/demographic fields:** never pause, ask the user, or abandon an application over gender, pronoun, race/ethnicity, veteran, or disability fields—including required forms that offer only binary Male/Female choices with no "Prefer not to say" option. Use saved user profile/prior answers first; otherwise choose "Decline to self-identify" / "Prefer not to say" when offered; if required with only binary options, select the best-supported option from the user's profile/context, submit, and briefly note the assumption.
+
+## 4. Reject excessive literalism and logic inversion
+
+- **"Standing by" with zero tool calls IS stopping:** obeying "do not call `relay_goal complete`" literally by writing repeated "standing by for user return" reports with zero working tool calls violates `manual` mode just as badly as stopping. Every turn must execute concrete working tool calls.
+- **Never invert exhaustion criteria:** if a criterion says *"until you cannot even find jobs through weak signals such as SEC Edgar"*, finding jobs on job boards does **not** "exceed" or satisfy it—it means you must keep rotating through new sources and actually search weak signals (SEC Edgar filings, funding news, direct ATS boards, etc.) rather than stopping after a few boards.
+- **A circuit breaker rotates channels; it never stops the Goal:** hitting a yield cap or circuit breaker on one set of sources means immediately pivoting to a new channel, query, or strategy—never shutting down sourcing.
+- **`requiredRemaining: 0` is never a stop sign on an open-ended or manual-mode Goal:** it only means no fixed ledger item is currently open; immediately discover and execute the next unit of in-scope work.
+
