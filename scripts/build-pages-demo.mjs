@@ -21,6 +21,12 @@ const OUT_DIR = path.join(ROOT, 'site', 'demo');
 
 const ROOT_CSS_FILES = ['attachments.css', 'browser-credentials.css', 'chatgpt-connector.css'];
 const EXCLUDED_ASSETS = new Set(['blackice-depth.png']);
+const TEXT_EXT_RE = /\.(?:html|css|js|mjs|json|svg|txt)$/i;
+
+function normalizeTextBuf(relPath, buf) {
+  if (!TEXT_EXT_RE.test(relPath)) return buf;
+  return Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
+}
 
 function git(args, fallback = '') {
   try {
@@ -176,9 +182,12 @@ async function assembleDemoFiles() {
     uiFiles.set(`assets/${rel}`, await fs.readFile(full));
   }
 
-  // 4. Demo runtime + fixtures
-  const bootstrapBuf = await fs.readFile(path.join(DEMO_SRC_DIR, 'demo-bootstrap.js'));
-  const swBuf = await fs.readFile(path.join(DEMO_SRC_DIR, 'demo-sw.js'));
+  // 4. Demo runtime + fixtures (normalize all text files to LF for cross-platform CI parity)
+  for (const [rel, buf] of uiFiles.entries()) {
+    uiFiles.set(rel, normalizeTextBuf(rel, buf));
+  }
+  const bootstrapBuf = normalizeTextBuf('demo-bootstrap.js', await fs.readFile(path.join(DEMO_SRC_DIR, 'demo-bootstrap.js')));
+  const swBuf = normalizeTextBuf('demo-sw.js', await fs.readFile(path.join(DEMO_SRC_DIR, 'demo-sw.js')));
   const seedRaw = await fs.readFile(path.join(DEMO_SRC_DIR, 'seed-fixtures.json'), 'utf8');
   const seedObj = JSON.parse(seedRaw);
   const fixtureCanonical = Buffer.from(JSON.stringify(seedObj, null, 2) + '\n', 'utf8');
@@ -241,7 +250,7 @@ async function checkDemo(allFiles, expectedProvenance) {
     if (rel === 'provenance.json') continue;
     const diskPath = path.join(OUT_DIR, rel);
     try {
-      const actual = await fs.readFile(diskPath);
+      const actual = normalizeTextBuf(rel, await fs.readFile(diskPath));
       if (!actual.equals(expectedBuf)) errors.push(`modified file: site/demo/${rel}`);
     } catch {
       errors.push(`missing file: site/demo/${rel}`);
