@@ -2,6 +2,11 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.26 - Seven Cross-Domain Method Skills and Verification/Wiring Upgrades
+
+- **Seven new bundled cross-domain skills (`lib/skill-library/index.json`, `lib/skill-library/*.md`)**: added `library-primary-authority-hierarchy` (separating descriptive/compatibility vs. normative/binding source ranking), `library-active-gap-closing` (converting documented unknowns and missing tools into bounded acquisition, direct interrogation, or atomic slicing gated on value of information), `library-probe-dont-mentally-simulate` (replacing prose simulation of deterministic mechanics with compact, batched read-only checks), `library-handoff-and-summary-hygiene` (treating recaps, digests, and compactions as lossy navigation pointers rather than live truth), `library-controlled-causal-attribution` (version freshness, reference alignment, noise-floor calibration, and minimal A/B isolation when confounded), `library-fail-visibly-no-silent-fallbacks` (surfacing missing lookups and contract violations while permitting explicitly labeled defaults and logged outer-boundary skips), and `library-resilient-batch-and-eval-execution` (frozen snapshots, disjoint outputs, version-keyed append-only checkpoints, and separate aggregation for long/concurrent jobs).
+- **Updated bundled verification and wiring skills (`lib/skill-library/independent-verification-and-closure.md`, `lib/skill-library/composition-and-wiring-audit.md`)**: added anti-circular external-first validation to `library-independent-verification-and-closure` and single-source computed facts (for metrics updated 2+ times across 2+ outputs) to `library-composition-and-wiring-audit`.
+
 ## BLACKICE 3.0.25 - Local Default Model Picker Fix, Modernized Fallback Browser Layout, and README Demo Clarity
 
 - **Local default model-picker visibility (public/next/core/model-picker.mjs, 	ests/local-model-default.test.mjs)**: a model pinned as the Local default now appears in both the top Local shortcut and its Local llama.cpp provider group, with exact focus restoration across both entries.

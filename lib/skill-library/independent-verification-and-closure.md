@@ -1,6 +1,6 @@
 # Independent Verification and Closure
 
-Validate finished work under independent, consumer-side conditions, verify the reference oracle itself before trusting comparisons, and close cleanly by separating verified results from untested boundaries.
+Validate finished work under independent, consumer-side conditions, verify the reference oracle and test inputs before trusting comparisons, and close cleanly by separating verified results from untested boundaries.
 
 ## When to Use
 
@@ -11,11 +11,12 @@ Validate finished work under independent, consumer-side conditions, verify the r
 
 ## Steps
 
-### 1. Audit the Reference Oracle Before Trusting a Comparison
+### 1. Audit the Reference Oracle and Avoid Circular Self-Tests
 
 When output disagrees with a reference, baseline, or test harness, verify that the reference itself is configured faithfully before blaming the work or documenting an exception.
 
 - Confirm that relevant features, modes, or constraints are actually active in the reference so comparisons are not blind to whole classes of defects.
+- Never let the same mental model author both the solution and its only test cases. Validate against real-world or externally produced inputs first to expose cross-part seams; use minimal synthetic cases only for isolated regression rules verified against an independent authority, and stop debugging a hand-rolled mock the moment you spend more time fixing the mock than the real work. (Sanitize confidential/PII real inputs first, or use independently authored adversarial cases for pre-release work with no historical inputs.)
 - Re-run parity checks whenever the reference configuration changes or a discrepancy is fixed.
 
 ### 2. Verify From the Consumer's Side, Not the Author's
@@ -44,6 +45,7 @@ Once all checks feasible in the current environment are complete:
 ## Gotchas
 
 - **Trusting a misconfigured oracle**: A stripped-down reference or test harness can mask real defects and create false confidence.
+- **Circular validation**: Toy, single-feature examples authored from the same assumptions as the solution pass 100% while real multi-part inputs fail immediately.
 - **Unverified documentation**: Setup or rebuild steps almost always omit a prerequisite until executed verbatim in a clean environment.
 - **Silent regressions from late fixes**: A last-minute correctness fix can degrade performance or break a neighboring path if not re-checked.
 - **Busywork loops**: Re-running identical passing checks adds no confidence; state the remaining real-world boundary and stop.

@@ -3016,7 +3016,7 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "blackice-improvements-20261224"
+        "revision": "independent-verification-and-closure-20261228"
       },
       "bodyFile": "independent-verification-and-closure.md"
     },
@@ -3457,7 +3457,7 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "composition-and-wiring-audit-20261226"
+        "revision": "composition-and-wiring-audit-20261228"
       },
       "bodyFile": "composition-and-wiring-audit.md"
     },
@@ -3563,6 +3563,178 @@
         "revision": "problem-structure-before-execution-20261227"
       },
       "bodyFile": "problem-structure-before-execution.md"
+    },
+    {
+      "id": "library-primary-authority-hierarchy",
+      "title": "Primary-Authority Hierarchy",
+      "description": "Rank competing sources of truth when reconstructing, auditing, integrating with, or verifying any existing system, rule set, or factual claim, separating descriptive compatibility truth from normative binding authority.",
+      "tags": [
+        "methods",
+        "authority",
+        "evidence",
+        "verification",
+        "grounding",
+        "sources",
+        "audit"
+      ],
+      "aliases": [
+        "primary authority hierarchy",
+        "source of truth ranking",
+        "descriptive vs normative authority",
+        "spec vs observed behavior",
+        "secondary source lock-in"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "primary-authority-hierarchy-20261228"
+      },
+      "bodyFile": "primary-authority-hierarchy.md"
+    },
+    {
+      "id": "library-active-gap-closing",
+      "title": "Active Gap Closing",
+      "description": "Convert documented unknowns, hard-to-find evidence, missing convenience tools, or intimidating blockers into bounded acquisition, direct-interrogation, or smallest-step plans gated on value of information.",
+      "tags": [
+        "methods",
+        "research",
+        "investigation",
+        "decomposition",
+        "unblocking",
+        "gaps"
+      ],
+      "aliases": [
+        "active gap closing",
+        "documented gap passivity",
+        "close information gaps",
+        "interrogate black box",
+        "unblock missing tools"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "active-gap-closing-20261228"
+      },
+      "bodyFile": "active-gap-closing.md"
+    },
+    {
+      "id": "library-probe-dont-mentally-simulate",
+      "title": "Probe, Don't Mentally Simulate",
+      "description": "Replace long prose mental simulation of deterministic mechanics or memory-based guessing with compact, batched read-only checks whenever a cheap verification tool or primary document is available.",
+      "tags": [
+        "methods",
+        "verification",
+        "debugging",
+        "efficiency",
+        "probing",
+        "reasoning"
+      ],
+      "aliases": [
+        "probe dont mentally simulate",
+        "stop mental simulation",
+        "batched read-only probe",
+        "check instead of guessing"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "probe-dont-mentally-simulate-20261228"
+      },
+      "bodyFile": "probe-dont-mentally-simulate.md"
+    },
+    {
+      "id": "library-handoff-and-summary-hygiene",
+      "title": "Handoff and Summary Hygiene",
+      "description": "Treat compressed recaps, executive digests, meeting summaries, handoff briefs, and mid-session context compactions as lossy navigation pointers rather than authoritative specifications or live state.",
+      "tags": [
+        "methods",
+        "handoff",
+        "compaction",
+        "summaries",
+        "verification",
+        "hygiene"
+      ],
+      "aliases": [
+        "handoff and summary hygiene",
+        "compaction summary hygiene",
+        "summaries as pointers not truth",
+        "verify live state after handoff"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "handoff-and-summary-hygiene-20261228"
+      },
+      "bodyFile": "handoff-and-summary-hygiene.md"
+    },
+    {
+      "id": "library-controlled-causal-attribution",
+      "title": "Controlled Causal Attribution",
+      "description": "Isolate the true causal effect of a change when evaluating progress against noisy metrics, multi-round baselines, or external reference benchmarks using fresh versions, aligned references, noise-floor checks, and minimal A/B toggles.",
+      "tags": [
+        "methods",
+        "evaluation",
+        "attribution",
+        "benchmarking",
+        "causality",
+        "ab-testing"
+      ],
+      "aliases": [
+        "controlled causal attribution",
+        "stale baseline trap",
+        "minimal ab isolation",
+        "noise floor calibration",
+        "reference alignment"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "controlled-causal-attribution-20261228"
+      },
+      "bodyFile": "controlled-causal-attribution.md"
+    },
+    {
+      "id": "library-fail-visibly-no-silent-fallbacks",
+      "title": "Fail Visibly (No Silent Fallbacks)",
+      "description": "Surface missing inputs, mismatches, and contract violations explicitly rather than masking them with silent fallbacks or inconsistent heuristic guessing, while allowing explicitly labeled defaults and logged outer-boundary skips.",
+      "tags": [
+        "methods",
+        "reliability",
+        "debugging",
+        "contracts",
+        "data-integrity",
+        "diagnostics"
+      ],
+      "aliases": [
+        "fail visibly",
+        "no silent fallbacks",
+        "heuristic guessing rot",
+        "labeled defaults vs silent substitution"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "fail-visibly-no-silent-fallbacks-20261228"
+      },
+      "bodyFile": "fail-visibly-no-silent-fallbacks.md"
+    },
+    {
+      "id": "library-resilient-batch-and-eval-execution",
+      "title": "Resilient Batch and Evaluation Execution",
+      "description": "Protect long-running, parallel, or external-facing multi-item workflows from mixed-version contamination, mid-run crashes, and stale resumes via frozen snapshots, disjoint outputs, version-keyed append-only checkpoints, and separate aggregation.",
+      "tags": [
+        "methods",
+        "batch",
+        "concurrency",
+        "checkpointing",
+        "reliability",
+        "evaluation"
+      ],
+      "aliases": [
+        "resilient batch execution",
+        "snapshot isolate active evaluation",
+        "incremental batch checkpointing",
+        "version-keyed checkpoints"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "resilient-batch-and-eval-execution-20261228"
+      },
+      "bodyFile": "resilient-batch-and-eval-execution.md"
     }
   ]
 }
