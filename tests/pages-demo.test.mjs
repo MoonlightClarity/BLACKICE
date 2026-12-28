@@ -53,7 +53,8 @@ test('site/demo/index.html, CSS url(), and ES module imports resolve to existing
   assert.ok(eventsMjs.includes("new URL('../../api/events', import.meta.url).pathname"));
 
   const browserStub = await fs.readFile(path.join(DEMO_DIR, 'next', 'workspaces', 'browser.mjs'), 'utf8');
-  assert.ok(browserStub.includes('This is not available in the demo.'));
+  assert.ok(browserStub.includes('next-native-browser-sidebar'));
+  assert.ok(browserStub.includes('demo-tab-pjm'));
 
   const subsMjs = await fs.readFile(path.join(DEMO_DIR, 'next', 'workspaces', 'settings-subscriptions.mjs'), 'utf8');
   assert.ok(subsMjs.includes('header.hidden=true;'));
