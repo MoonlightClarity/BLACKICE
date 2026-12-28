@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "appVersion": "3.0.24",
+  "gitCommit": "70f032b9",
+  "gitRef": "v3.0.24",
+  "builtAt": "2026-12-28T10:10:13-05:00",
+  "releaseUrl": "https://github.com/MoonlightClarity/BLACKICE/releases/tag/v3.0.24",
+  "uiSource": "public/next",
+  "uiSha256": "07d8e40a3e504e227aea32a62047f5f8f4421db296b4e81c3239835406625fd1",
+  "fixtureId": "pjm-ercot-intelligence-demo",
+  "fixtureVersion": "3.0.24",
+  "fixtureSha256": "67e51ea8850117ecb0fe79d2a70a3d135d975df6c7008da821790973ef4166aa",
+  "mode": "static-sandbox"
+}

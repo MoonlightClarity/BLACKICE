@@ -2,6 +2,7 @@
 
 **BLACKICE is an open-source Windows AI agent. It lets Gemini, ChatGPT, or Claude use your PC's browser, files, and shell over MCP, and it also runs on its own with Codex, Claude Code, or local models.**
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Try%20in%20Browser-2ea44f?logo=googlechrome&logoColor=white)](https://moonlightclarity.github.io/BLACKICE/demo/)
 [![Latest Release](https://img.shields.io/github/v/release/MoonlightClarity/BLACKICE?label=Release)](https://github.com/MoonlightClarity/BLACKICE/releases/latest)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform: Windows x64](https://img.shields.io/badge/Platform-Windows%20x64-0078D6.svg)](https://github.com/MoonlightClarity/BLACKICE/releases/latest)
@@ -9,7 +10,9 @@
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-moonlightclarity-blackice-63aa3067/badge.svg)](https://www.tensorblock.co/mcp/servers/github-moonlightclarity-blackice-63aa3067)
 
 
-[Download for Windows](https://github.com/MoonlightClarity/BLACKICE/releases/latest) · [Quick start](#quick-start-on-windows) · [LOCA-Bench 256K: 75/75](#loca-bench-256k-benchmark-7575-100) · [Free Open Textbooks](https://moonlightclarity.github.io/BLACKICE/open-textbooks/) · [Watch a full session](https://www.youtube.com/watch?v=g6vcYIN7DMc) · [Report an issue](https://github.com/MoonlightClarity/BLACKICE/issues) · [Discussions](https://github.com/MoonlightClarity/BLACKICE/discussions) · [llms.txt](https://moonlightclarity.github.io/BLACKICE/llms.txt)
+**[▶ Try Live Demo in Browser](https://moonlightclarity.github.io/BLACKICE/demo/)** · [Download for Windows](https://github.com/MoonlightClarity/BLACKICE/releases/latest) · [Quick start](#quick-start-on-windows) · [LOCA-Bench 256K: 75/75](#loca-bench-256k-benchmark-7575-100) · [Free Open Textbooks](https://moonlightclarity.github.io/BLACKICE/open-textbooks/) · [Watch a full session](https://www.youtube.com/watch?v=g6vcYIN7DMc) · [Report an issue](https://github.com/MoonlightClarity/BLACKICE/issues) · [Discussions](https://github.com/MoonlightClarity/BLACKICE/discussions) · [llms.txt](https://moonlightclarity.github.io/BLACKICE/llms.txt)
+
+> **[▶ Launch the Interactive Browser Demo (v3.0.24)](https://moonlightclarity.github.io/BLACKICE/demo/)** — No install or API key required. Runs the real BLACKICE workspace UI locally in your browser with a preloaded PJM & ERCOT intelligence investigation: [Chat](https://moonlightclarity.github.io/BLACKICE/demo/#chat) · [Analysis (ICD-203)](https://moonlightclarity.github.io/BLACKICE/demo/#analysis) · [Draw Studio](https://moonlightclarity.github.io/BLACKICE/demo/#draw) · [Browser Snapshots](https://moonlightclarity.github.io/BLACKICE/demo/#browser) · [Runtime & Skills](https://moonlightclarity.github.io/BLACKICE/demo/#runtime).
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">

@@ -20,6 +20,8 @@
     "test:direct": "node scripts/run-tests.mjs --group direct",
     "test:shard": "node scripts/run-tests.mjs --shard",
     "docs:check": "node scripts/check-documentation.mjs",
+    "demo:build": "node scripts/build-pages-demo.mjs",
+    "demo:check": "node scripts/build-pages-demo.mjs --check",
     "desktop": "electron .",
     "scene:build": "node scripts/generate-noir-background.mjs",
     "scene:check": "node scripts/generate-noir-background.mjs --check",

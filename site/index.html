@@ -59,6 +59,7 @@
   <div class="wrap">
     <a class="brand" href="./"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
     <nav class="pages" aria-label="Main">
+      <a class="nav-demo" href="demo/">&#9654; Live Demo</a>
       <a href="loca-bench-256k/">LOCA-Bench 75/75</a>
       <a href="open-textbooks/">Open Textbooks</a>
       <a href="gemini-control-windows-pc/">Gemini</a>
@@ -80,13 +81,32 @@
     <h1>BLACKICE is an open-source Windows AI agent</h1>
     <p class="lead">BLACKICE is an open-source AI agent that runs on your 64-bit Windows PC and gives Gemini, ChatGPT, or Claude controlled access to your machine's browser, files, and shell over MCP. You can also let BLACKICE work on its own, using a Codex account, a Claude Code account, an API model, or a local model such as Ollama, llama.cpp, or LM Studio.</p>
     <div class="cta">
+      <a class="btn demo" href="demo/">&#9654; Try Live Demo in Browser</a>
       <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
       <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
       <a class="btn secondary" href="loca-bench-256k/">LOCA-Bench 256K: 75/75</a>
-      <a class="btn secondary" href="open-textbooks/">Open Textbooks</a>
     </div>
-    <p><a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Latest release</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE#readme">README</a> &#183; <a href="loca-bench-256k/">LOCA-Bench 75/75 Report</a> &#183; <a href="https://moonlightclarity.github.io/writing-the-situation-open-textbook/">Interactive Open Textbook</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/LICENSE">License</a></p>
+    <p><a href="demo/">Live Sandbox Demo</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Latest release</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE#readme">README</a> &#183; <a href="loca-bench-256k/">LOCA-Bench 75/75 Report</a> &#183; <a href="open-textbooks/">Open Textbooks</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/LICENSE">License</a></p>
   </div>
+
+  <section class="demo-banner" aria-label="Interactive Browser Demo">
+    <div class="demo-banner-copy">
+      <p class="demo-badge"><span class="demo-dot" aria-hidden="true"></span>Interactive Browser Sandbox &#183; v3.0.24 &#183; No Install or API Key</p>
+      <h2>Try the Real BLACKICE Workspace Right Now</h2>
+      <p>Launch the actual BLACKICE interface locally in your browser with a preloaded PJM &amp; ERCOT intelligence investigation. Edit ICD-203 hypotheses, step through Draw Studio SVG revisions, inspect captured browser snapshots, and explore Runtime skills&#8212;all client-side with version provenance.</p>
+      <div class="demo-jumps" aria-label="Jump directly to a demo workspace">
+        <a href="demo/#chat">Chat</a>
+        <a href="demo/#analysis">Analysis (ICD-203)</a>
+        <a href="demo/#draw">Draw Studio</a>
+        <a href="demo/#browser">Browser Snapshots</a>
+        <a href="demo/#runtime">Runtime &amp; Skills</a>
+      </div>
+    </div>
+    <div class="demo-banner-action">
+      <a class="btn demo" href="demo/">Launch Live Demo &#8594;</a>
+      <span class="demo-subnote">Runs offline in-browser &#183; Resettable anytime</span>
+    </div>
+  </section>
 
   <h2>LOCA-Bench 256K Benchmark: 75 / 75 (100%)</h2>
   <p>Across all <strong>15 LOCA-Bench 256K tasks &#215; 5 independent seeds (75 runs total; 60 / 60 across 4 frozen-harness seeds)</strong>, BLACKICE took <strong>MiniMax M3.1 Flash</strong> (<code>effort: high</code>, <code>planningMode: off</code>, <code>maxTurns: 30</code>, <code>debugTrace: true</code>) from its lab-reported <strong>60.3%</strong> on the official ReAct scaffold to <strong>100.0% (75/75)</strong>. Seed 42 served as the pilot/calibration seed; Seeds 123, 456, 789, and 2024 were run under the same frozen harness and are internally valid for cross-seed telemetry comparison. <a href="loca-bench-256k/">Read the full benchmark report &#8594;</a></p>

@@ -1,0 +1,59 @@
+/* The Draw tab: drawings on the left, the picture, and the request box under it. */
+.next-draw{display:grid;grid-template-columns:clamp(190px,16vw,270px) minmax(0,1fr);gap:12px;height:100%;min-height:0;padding:12px;box-sizing:border-box}
+.next-draw [hidden]{display:none!important}
+.next-draw-rail,.next-draw-main{min-height:0;border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;gap:10px;padding:12px}
+.next-draw-rail{background:var(--next-sidebar-background)}
+.next-draw-main{background:#0d0e0fb8;min-width:0}
+.next-draw-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:2px}
+.next-draw-entry{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;white-space:normal;background:transparent;border-color:transparent;padding:8px 10px;flex:none;height:auto}
+.next-draw-entry strong{overflow-wrap:anywhere}
+.next-draw-entry small{color:var(--muted)}
+.next-draw-entry[aria-current=true]{background:#ffffff14;border-color:var(--line)}
+.next-draw-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.next-draw-title{margin:0;font-size:17px;min-width:0;overflow-wrap:anywhere}
+.next-draw-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.next-draw-save{text-decoration:none;color:inherit}
+.next-draw-revision{color:var(--muted);min-width:4em;text-align:center}
+.next-draw-stage{flex:1;min-height:220px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.next-draw-stage.split{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.next-draw-canvas{flex:1;min-height:0;overflow:auto;display:flex;border:1px solid var(--line);border-radius:8px;background:repeating-conic-gradient(#1b1d1f 0 25%,#141517 0 50%) 0 0/20px 20px}
+.next-draw-picture{margin:auto;width:100%;height:100%;object-fit:contain;transition:opacity .12s ease}
+.next-draw-picture.actual{width:auto;height:auto;flex:none}
+.next-draw-picture.stale{opacity:.55}
+.next-draw-empty{margin:auto;max-width:420px;text-align:center;color:var(--muted);line-height:1.6;padding:20px}
+.next-draw-source-pane{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+.next-draw-source{flex:1;min-height:0;resize:none;background:var(--next-control-background);color:inherit;border:1px solid var(--line);border-radius:8px;padding:10px;font:12px/1.5 ui-monospace,Consolas,monospace}
+.next-draw-source-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.next-draw-source-status{font-size:12px;color:var(--muted);min-width:0;overflow-wrap:anywhere}
+.next-draw-source-status.invalid{color:#f0a8b4}
+.next-draw-source-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.next-draw-composer{display:flex;flex-direction:column;gap:8px}
+.next-draw-input{width:100%;box-sizing:border-box;resize:vertical}
+.next-draw-actions{display:flex;gap:8px;align-items:center}
+.next-draw-state{flex:1;color:var(--muted);min-width:0;overflow-wrap:anywhere}
+@media(max-width:960px){.next-draw-stage.split{grid-template-columns:1fr;grid-template-rows:minmax(180px,1fr) minmax(180px,1fr)}}
+@media(max-width:800px){.next-draw{grid-template-columns:1fr;grid-template-rows:140px minmax(0,1fr)}}
+.next-draw-templates{display:flex;flex-direction:column;gap:8px}
+.next-draw-templates>select{align-self:flex-start;min-width:240px}
+.next-draw-guide{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.next-draw-guide label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);min-width:0}
+.next-draw-guide select,.next-draw-guide input{width:100%;box-sizing:border-box}
+.next-draw-preview{font-size:12px;color:var(--muted)}
+.next-draw-preview pre{max-height:140px;overflow:auto;white-space:pre-wrap;margin:6px 0 0}
+
+/* With a template open the request area is tall, so the panel scrolls rather than spilling. */
+.next-draw-main{overflow-y:auto}
+.next-draw-canvas{min-height:220px}
+.next-draw-composer,.next-draw-head{flex:none}
+.next-draw-preview pre{overflow-wrap:anywhere}
+.next-draw-composer.dragging-attachments{outline:1px dashed #769db6;outline-offset:4px;border-radius:8px}
+.next-draw #next-draw-attachments.attachments-composer{padding:2px 4px 4px;background:transparent}
+.next-draw #next-draw-attachments .attachments-add{background:transparent;color:#a9c8dd;padding:4px 7px;border:1px solid transparent;font-size:11px}
+.next-draw #next-draw-attachments .attachments-add:hover,.next-draw #next-draw-attachments .attachments-add:focus-visible{color:#e4f4ff;border-color:#54718a}
+.next-draw #next-draw-attachments .attachments-format-note,.next-draw #next-draw-attachments .attachments-count{color:#8eacbf}
+.next-draw #next-draw-attachments .attachment-chip{background:#21354a;color:#e0edf7;border-color:#476781}
+.next-draw #next-draw-attachments .attachment-chip strong{color:#e1eef7}
+.next-draw #next-draw-attachments .attachment-chip small{color:#93b3c9}
+.next-draw #next-draw-attachments .attachment-chip>button{background:transparent;color:#b6cfe2;font-size:14px;line-height:1}
+.next-draw #next-draw-attachments .attachment-chip>button:hover,.next-draw #next-draw-attachments .attachment-chip>button:focus-visible{color:#f0c1cb;background:rgba(255,255,255,.08)}
+.next-draw #next-draw-attachments .attachments-drop-overlay{background:#213c51;border-color:#769db6;color:#e3f0f9}

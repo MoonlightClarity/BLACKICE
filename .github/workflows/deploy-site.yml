@@ -29,6 +29,9 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v4
 
+      - name: Verify static demo provenance
+        run: node scripts/build-pages-demo.mjs --check
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
