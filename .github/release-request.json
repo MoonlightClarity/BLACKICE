@@ -1,16 +1,16 @@
 {
-  "format": 1,
-  "version": "3.0.24",
-  "publish": true,
-  "appFingerprint": "331aa4c88a14c697a37ab01ff3535b7fe15dde8e4be785e9ea9b10e5694b997a",
-  "sourceTestReceipt": "verification/windows-3.0.24.json",
-  "lineageReview": {
-    "format": 1,
-    "acknowledged": true,
-    "reviewedVersion": "3.0.24",
-    "reviewedAppFingerprint": "331aa4c88a14c697a37ab01ff3535b7fe15dde8e4be785e9ea9b10e5694b997a",
-    "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
-    "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.24 bundles library-problem-structure-before-execution (pre-commitment metacognitive gate for diagnosing center of gravity, load-bearing invariants, empirical baselines, and primary failure modes before execution), verified by windows-3.0.24.json (13287 passed, 0 failed)."
-  }
+    "version":  "3.0.25",
+    "lineageReview":  {
+                          "acknowledged":  true,
+                          "reviewedOutcome":  "included",
+                          "note":  "Includes accepted development tip 228bed42. 3.0.25 fixes local default model-picker visibility, modernizes the web-browser fallback layout to match .next-native-browser, clarifies the README UI demo preview, and rebuilds site/demo, verified by windows-3.0.25.json (13292 passed, 0 failed).",
+                          "reviewedVersion":  "3.0.25",
+                          "reviewedAppFingerprint":  "ec78a5b3c9349cadcb4512012cbf552f273153b03fec5a2c9f837f41b9faa535",
+                          "reviewedAcceptedTip":  "228bed4226b672a999b0637066baa316edc4f7e9",
+                          "format":  1
+                      },
+    "publish":  true,
+    "sourceTestReceipt":  "verification/windows-3.0.25.json",
+    "appFingerprint":  "ec78a5b3c9349cadcb4512012cbf552f273153b03fec5a2c9f837f41b9faa535",
+    "format":  1
 }
