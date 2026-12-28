@@ -34,11 +34,9 @@ header.site{border-bottom:1px solid var(--line);background:var(--bg-soft)}
 header.site .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding-top:14px;padding-bottom:14px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.02em;color:var(--text);text-decoration:none}
 .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--accent)}
-nav.pages{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;align-items:center}
+nav.pages{display:flex;flex-wrap:wrap;gap:14px;font-size:14px}
 nav.pages a{color:var(--muted);text-decoration:none}
 nav.pages a:hover{color:var(--text);text-decoration:underline}
-nav.pages a.nav-demo{color:#bfe5ff;background:rgba(87,182,255,.14);border:1px solid rgba(87,182,255,.55);border-radius:999px;padding:3px 11px;font-weight:700}
-nav.pages a.nav-demo:hover{background:rgba(87,182,255,.24);color:#fff;text-decoration:none}
 main{padding:36px 0 8px}
 .hero{padding:26px 0 12px;border-bottom:1px solid var(--line)}
 .eyebrow{color:var(--accent);font-size:13px;letter-spacing:.09em;text-transform:uppercase;font-weight:600;margin:0 0 10px}
@@ -56,31 +54,6 @@ section{scroll-margin-top:16px}
 .btn:hover{text-decoration:none;filter:brightness(1.08)}
 .btn.secondary{background:transparent;color:var(--text);border-color:var(--line)}
 .btn.secondary:hover{border-color:var(--accent);color:var(--accent)}
-.btn.demo{background:linear-gradient(135deg,#7ee0a3,#4fd1c5);color:#042419;border-color:#7ee0a3;box-shadow:0 6px 24px rgba(126,224,163,.22)}
-.btn.demo:hover{filter:brightness(1.06);box-shadow:0 8px 28px rgba(126,224,163,.34)}
-.demo-banner{
-  display:flex;flex-wrap:wrap;gap:22px;align-items:center;justify-content:space-between;
-  margin:24px 0 12px;padding:22px 24px;border-radius:12px;
-  background:linear-gradient(135deg,rgba(20,38,48,.96),rgba(16,24,33,.98));
-  border:1px solid rgba(126,224,163,.45);
-  box-shadow:0 14px 40px rgba(0,0,0,.35)
-}
-.demo-banner-copy{flex:1 1 520px}
-.demo-banner-copy h2{margin:6px 0 8px;padding-top:0;font-size:1.38rem}
-.demo-banner-copy p{margin:0 0 14px;color:#cfe0ec;font-size:.97rem}
-.demo-badge{
-  display:inline-flex;align-items:center;gap:8px;margin:0 0 4px!important;
-  font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#9cf0be!important
-}
-.demo-dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok)}
-.demo-jumps{display:flex;flex-wrap:wrap;gap:8px}
-.demo-jumps a{
-  display:inline-block;padding:5px 12px;border-radius:999px;font-size:.86rem;font-weight:600;
-  color:#d7edf9;background:rgba(87,182,255,.1);border:1px solid rgba(87,182,255,.32);text-decoration:none
-}
-.demo-jumps a:hover{background:rgba(87,182,255,.22);border-color:var(--accent);color:#fff;text-decoration:none}
-.demo-banner-action{display:flex;flex-direction:column;align-items:center;gap:8px;flex:0 0 auto}
-.demo-subnote{font-size:.8rem;color:var(--muted)}
 .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin:18px 0}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
 .card h3{margin-top:0}
