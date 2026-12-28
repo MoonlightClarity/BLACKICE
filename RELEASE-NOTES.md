@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.25 - Local Default Model Picker Fix, Modernized Fallback Browser Layout, and README Demo Clarity
+
+- **Local default model-picker visibility (public/next/core/model-picker.mjs, 	ests/local-model-default.test.mjs)**: a model pinned as the Local default now appears in both the top Local shortcut and its Local llama.cpp provider group, with exact focus restoration across both entries.
+- **Modernized web-browser fallback layout (public/next/workspaces/browser.mjs, public/next/browser.css, 	ests/next-browser-fallback.test.mjs)**: replaced the legacy single-column .next-browser-workspace fallback DOM with the .next-native-browser shell, .next-native-browser-body, 248px .next-native-browser-sidebar folder/tab rail, and .next-native-browser-content / .next-native-browser-page layout matching BLACKICE Desktop.
+- **README UI demo callout (README.md, site/demo/)**: made the browser UI demo prominent at the top of the README while explicitly noting that it is a static UI preview (showing what BLACKICE does without running BLACKICE from the browser), and rebuilt site/demo/ for 3.0.25.
+
 ## BLACKICE 3.0.24 - Problem Structure Before Execution Skill
 
 - **Bundled Problem Structure Before Execution skill (lib/skill-library/problem-structure-before-execution.md, lib/skill-library/index.json)**: added library-problem-structure-before-execution to the official bundled skill library to codify a pre-commitment metacognitive gate for diagnosing a problem center of gravity, load-bearing quality invariants, empirical baselines, and primary failure modes before committing to an architecture or production pass, while avoiding friction on low-leverage or cheaply reversible tasks.

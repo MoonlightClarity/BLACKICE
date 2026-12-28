@@ -152,6 +152,25 @@ test('Local is one concrete choice and still uses activation and removal callbac
   await f.panel().querySelector('[data-model-remove="'+a+'"]').dispatch('click',{},true);assert.deepEqual(removed,[{providerId,model:'model-a'}]);
   assert.throws(()=>validateChatOptions(pickerStatus(),{model:a,serviceTier:'fast'}),/Fast|tier|available/);
 });
+test('Local default model remains listed and selectable inside its provider group even when it is the only model',async t=>{
+  const state=pickerStatus();
+  state.providers=[{...localConfig(),models:[{id:'model-a'}]}];
+  state.models=state.models.filter(model=>model.id!==b);
+  const activated=[];
+  const f=pickerFixture(t,{status:state,onBeforeSelect:async model=>{activated.push(model.id);}});await f.open();
+  const group=f.panel().querySelector('details[data-model-provider="'+providerId+'"]');
+  assert.ok(group,'Local llama.cpp group stays expandable');
+  assert.match(group.querySelector('.next-model-picker-count').textContent,/1 model/);
+  group.open=true;await group.dispatch('toggle',{},true);
+  const matches=Array.from(f.rows()).filter(row=>row.dataset.modelValue===a);
+  assert.equal(matches.length,2);
+  assert.match(matches[0].textContent,/Local · model-a/);
+  assert.equal(matches[1].textContent.trim().startsWith('Local · '),false);
+  assert.match(matches[1].textContent,/model-a/);
+  await matches[1].dispatch('click',{},true);
+  await until(()=>f.select.value===a);
+  assert.deepEqual(activated,[a]);
+});
 test('hidden or missing-file Local choices cannot bypass ordinary visibility and availability',async t=>{
   await t.test('hidden provider',async t=>{
     const state=pickerStatus();state.runtimeSettings.hiddenModelProviders=[providerId];const hidden=pickerFixture(t,{status:state,selected:a});await hidden.open();

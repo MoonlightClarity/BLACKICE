@@ -11,7 +11,8 @@ const accountModelRoutes=new Map([
   ['claude-code-account','/api/providers/claude-code-account/models'],
 ]);
 const idOf=model=>model?.value??model?.id??model?.model;
-const nameOf=model=>{const name=model?.displayName||model?.name||model?.label||model?.id;return model?.shortcut==='local'&&!String(name).startsWith('Local · ')?'Local · '+name:name;};
+const baseNameOf=model=>model?.displayName||model?.name||model?.label||model?.id;
+const nameOf=(model,{shortcut=true}={})=>{const name=baseNameOf(model);return shortcut&&model?.shortcut==='local'&&!String(name).startsWith('Local · ')?'Local · '+name:name;};
 const unavailableReason=model=>[model?.availabilityReason,model?.error].find(value=>typeof value==='string'&&value.trim())||'This model is unavailable.';
 const noop=()=>({update(){},close(){},destroy(){}});
 // Only fields used by rendering/search/availability belong in the repaint key.
@@ -157,9 +158,9 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     catch(error){if(!destroyed&&opened&&revision===openRevision)activationError=error?.message||'Could not remove this local model.';}
     finally{activating=null;if(!destroyed&&opened)render();}
   }
-  function modelRow(model){
-    const enable=!available(model)&&canEnable(model),entry=create('div','next-model-picker-entry'),row=button('next-model-picker-option');row.dataset.modelValue=model.id;row.setAttribute('aria-pressed',String(model.id===selected));row.disabled=Boolean(activating)||(!available(model)&&!enable);
-    const displayName=nameOf(model),body=create('span','next-model-picker-option-body');body.append(create('strong','',displayName));
+  function modelRow(model,{asShortcut=true}={}){
+    const enable=!available(model)&&canEnable(model),entry=create('div','next-model-picker-entry'),row=button('next-model-picker-option');row.dataset.modelValue=model.id;row.dataset.modelShortcut=asShortcut&&model.shortcut?model.shortcut:'';row.setAttribute('aria-pressed',String(model.id===selected));row.disabled=Boolean(activating)||(!available(model)&&!enable);
+    const displayName=nameOf(model,{shortcut:asShortcut}),body=create('span','next-model-picker-option-body');body.append(create('strong','',displayName));
     if(enable){body.append(create('small','',activating===model.id?'Enabling connection…':'Enable connection'));row.setAttribute('aria-description','Enable this saved API connection and select this model.');}
     else if(!available(model)){
       const reason=localReason(model);
@@ -180,19 +181,20 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
   }
   function render(){
     if(!opened)return;
-    const prior=doc.activeElement,focusValue=prior?.dataset?.modelValue,focusProvider=prior?.dataset?.modelProvider,focusSetup=prior?.dataset?.modelSetupProvider,focusRemove=prior?.dataset?.modelRemove,focusSection=prior?.dataset?.modelPickerSection,focusAction=prior?.dataset?.providerAction,focusActionProvider=prior?.dataset?.providerId,focusMore=prior?.dataset?.modelMore,restore=results.contains(prior);
+    const prior=doc.activeElement,focusValue=prior?.dataset?.modelValue,focusShortcut=prior?.dataset?.modelShortcut,focusProvider=prior?.dataset?.modelProvider,focusSetup=prior?.dataset?.modelSetupProvider,focusRemove=prior?.dataset?.modelRemove,focusSection=prior?.dataset?.modelPickerSection,focusAction=prior?.dataset?.providerAction,focusActionProvider=prior?.dataset?.providerId,focusMore=prior?.dataset?.modelMore,restore=results.contains(prior);
     const scrollTop=results.scrollTop,scrollLeft=results.scrollLeft;
     // Preserve the exact historical selection in the trigger, but never list
     // a retired native CLI as a new model choice, even with a stale catalog.
     const selectable=models.filter(model=>modelIsDefaultPickerVisible(model)&&!model.historical&&!retiredAccountModel(status,model.id));
     setChildren(results);const filter=options(),entries=browseModels(selectable.filter(model=>!model.alias),filter),allGroups=groupModels(entries,{...providerOptions(),mode:'connection'});
     // A Local shortcut keeps its concrete provider identity and all ordinary
-    // visibility, availability, activation and removal checks.
+    // visibility, availability, activation and removal checks, while remaining
+    // selectable inside its provider group as well.
     const cloud=entries.filter(isCloud);
-    const local=entries.filter(model=>model.shortcut==='local'),groups=allGroups.filter(group=>group.id!==CLOUD).map(group=>({...group,models:group.models.filter(model=>model.shortcut!=='local')})).filter(group=>group.models.length);
+    const local=entries.filter(model=>model.shortcut==='local'),groups=allGroups.filter(group=>group.id!==CLOUD&&group.models.length);
     const aliases=selectable.filter(model=>model.alias&&(model.id!=='codex'||!hiddenProviders().includes('codex'))&&(!search.value.trim()||`${model.label} ${model.id}`.toLowerCase().includes(search.value.trim().toLowerCase())));
     const shortcuts=[...aliases,...local];
-    if(shortcuts.length){const defaults=create('div','next-model-picker-aliases');defaults.setAttribute('aria-label','Default model choices');for(const model of shortcuts)defaults.append(modelRow(model));results.append(defaults);}
+    if(shortcuts.length){const defaults=create('div','next-model-picker-aliases');defaults.setAttribute('aria-label','Default model choices');for(const model of shortcuts)defaults.append(modelRow(model,{asShortcut:true}));results.append(defaults);}
     const query=search.value.trim().toLowerCase().split(/\s+/).filter(Boolean),connections=setupProviders().filter(provider=>query.every(word=>(provider.name+' '+provider.id+(provider.cloud?' remote cloud gpu google colab':'')).toLowerCase().includes(word)));
     const setupRow=provider=>{
       const row=button('next-model-picker-option'),body=create('span','next-model-picker-option-body');row.dataset.modelSetupProvider=provider.id;row.disabled=Boolean(activating);
@@ -212,7 +214,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
       const populate=()=>{
         setChildren(body);if(!details.open)return;const limit=limits.get(group.id)||PAGE;
         if(group.setup)body.append(setupRow(group.setup));
-        for(const model of group.models.slice(0,limit))body.append(modelRow(model));
+        for(const model of group.models.slice(0,limit))body.append(modelRow(model,{asShortcut:false}));
         if(group.models.length>limit){
           const more=button('next-model-picker-more',`Show more (${group.models.length-limit} remaining)`);
           more.dataset.modelMore=group.id;
@@ -251,7 +253,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     if(hiddenCount)countText+=' '+hiddenCount+' hidden connection'+(hiddenCount===1?'':'s')+(query.length?(hiddenCount===1?' matches.':' match.'):'.')+' Restore in Hidden providers.';
     summary.textContent=activationError||actionMessage||(activating?(activating.startsWith('remove:')?'Removing local model.':activating.startsWith('setup:')?'Opening model settings.':'Preparing the selected model.'):countText);
     if(restore){
-      const target=focusAction?Array.from(results.querySelectorAll('[data-provider-action]')).find(node=>node.dataset.providerAction===focusAction&&node.dataset.providerId===focusActionProvider):focusValue?Array.from(results.querySelectorAll('[data-model-value]')).find(node=>node.dataset.modelValue===focusValue):focusProvider?Array.from(results.querySelectorAll('summary')).find(node=>node.dataset.modelProvider===focusProvider):focusSetup?Array.from(results.querySelectorAll('[data-model-setup-provider]')).find(node=>node.dataset.modelSetupProvider===focusSetup):focusRemove?Array.from(results.querySelectorAll('[data-model-remove]')).find(node=>node.dataset.modelRemove===focusRemove):focusSection?Array.from(results.querySelectorAll('summary')).find(node=>node.dataset.modelPickerSection===focusSection):focusMore?Array.from(results.querySelectorAll('[data-model-more]')).find(node=>node.dataset.modelMore===focusMore):null;
+      const target=focusAction?Array.from(results.querySelectorAll('[data-provider-action]')).find(node=>node.dataset.providerAction===focusAction&&node.dataset.providerId===focusActionProvider):focusValue?(Array.from(results.querySelectorAll('[data-model-value]')).find(node=>node.dataset.modelValue===focusValue&&node.dataset.modelShortcut===focusShortcut)||Array.from(results.querySelectorAll('[data-model-value]')).find(node=>node.dataset.modelValue===focusValue)):focusProvider?Array.from(results.querySelectorAll('summary')).find(node=>node.dataset.modelProvider===focusProvider):focusSetup?Array.from(results.querySelectorAll('[data-model-setup-provider]')).find(node=>node.dataset.modelSetupProvider===focusSetup):focusRemove?Array.from(results.querySelectorAll('[data-model-remove]')).find(node=>node.dataset.modelRemove===focusRemove):focusSection?Array.from(results.querySelectorAll('summary')).find(node=>node.dataset.modelPickerSection===focusSection):focusMore?Array.from(results.querySelectorAll('[data-model-more]')).find(node=>node.dataset.modelMore===focusMore):null;
       (target&&!target.disabled?target:search).focus({preventScroll:true});
     }
     position();results.scrollTop=scrollTop;results.scrollLeft=scrollLeft;

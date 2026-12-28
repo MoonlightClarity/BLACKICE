@@ -223,6 +223,11 @@
 .next-browser-tools button{min-height:32px;font-size:12px}
 .next-native-browser-content .next-native-browser-status:empty{display:none}
 .next-native-browser-content .next-browser-cleanup-panel{margin:8px;border-radius:6px}
+.next-native-browser[data-browser-mode=fallback] .next-browser-actions{margin:7px 0 0;gap:7px}
+.next-native-browser[data-browser-mode=fallback] .next-native-browser-page{overflow:auto;display:flex;flex-direction:column;gap:8px;padding:10px 12px}
+.next-native-browser[data-browser-mode=fallback] .next-browser-visual{flex:none}
+.next-native-browser[data-browser-mode=fallback] .next-browser-dialog{margin:8px 12px 0}
+.next-native-browser[data-browser-mode=fallback] .next-browser-input{margin:4px 0}
 @media(max-width:900px){.next-native-browser-sidebar{flex-basis:218px}.next-native-browser .next-browser-address button{padding:6px 7px;font-size:11px}}
 @media(max-width:650px){.next-native-browser .next-browser-address{flex-wrap:wrap}.next-native-browser .next-browser-address #next-browser-url{order:-1;flex-basis:100%}.next-native-browser-body{flex-direction:column}.next-native-browser-sidebar{flex:0 0 auto;max-height:180px;border-right:0;border-bottom:1px solid var(--line)}.next-native-browser-sidebar .next-browser-folder-tree{max-height:none}.next-native-browser-content{min-height:120px}}
 

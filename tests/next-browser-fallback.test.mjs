@@ -272,3 +272,14 @@ test('late close-all status cannot overwrite newer workspace lifetime or its add
  gate.resolve({tabs:[],activeTab:null});await settle();await settle();
  assert.equal(f.selected(),'newest');assert.equal(f.$('#next-browser-url').value,'Keep newest address draft');assert.equal(closed,1);
 });
+
+test('fallback browser renders the modernized native-browser shell, sidebar rail, and content layout',async t=>{
+  const f=await tabFixture(t);
+  const root=f.$('.next-native-browser');
+  assert.ok(root,'Fallback browser uses .next-native-browser root.');
+  assert.equal(root.dataset.browserMode,'fallback');
+  assert.equal(f.$('.next-browser-workspace'),null,'Legacy single-column .next-browser-workspace wrapper is removed.');
+  assert.ok(f.$('.next-native-browser-body'),'Fallback browser renders .next-native-browser-body.');
+  assert.ok(f.$('.next-native-browser-sidebar #next-browser-tabs'),'Tabs live inside .next-native-browser-sidebar.');
+  assert.ok(f.$('.next-native-browser-content .next-native-browser-page #next-browser-preview'),'Preview lives inside .next-native-browser-content > .next-native-browser-page.');
+});
