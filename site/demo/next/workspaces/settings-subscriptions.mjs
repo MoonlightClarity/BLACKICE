@@ -15,6 +15,7 @@ export function createSubscriptionModelSettings(props, createProvider) {
     const node=element('button','',label);node.id=id;node.setAttribute('type','button');return node;
   };
   const header=element('section','next-card');
+  header.hidden=true;
   header.append(
     element('h2','','Codex models & account'),
     element('p','next-help','Use your Codex account for native Codex models. Existing conversations retain the model and provider that originally created them.')

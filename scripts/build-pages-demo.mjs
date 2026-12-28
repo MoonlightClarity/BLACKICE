@@ -136,6 +136,12 @@ function rewriteJsForSubpath(relPath, code) {
       "link.href=new URL('../../api/conversations/'+encodeURIComponent(lastRunId(item))+'/export?format='+format,import.meta.url).pathname"
     );
   }
+  if (relPath === 'next/workspaces/settings-subscriptions.mjs') {
+    return code.replace(
+      "  const header=element('section','next-card');",
+      "  const header=element('section','next-card');\n  header.hidden=true;"
+    );
+  }
   return code;
 }
 
@@ -149,8 +155,13 @@ async function assembleDemoFiles() {
   const uiFiles = new Map();
 
   // 1. Copy public/next/** (index.html goes to demo root as index.html)
+  const browserPlaceholder = await fs.readFile(path.join(DEMO_SRC_DIR, 'demo-browser-placeholder.mjs'));
   const nextEntries = await listFilesRecursive(path.join(PUBLIC_DIR, 'next'));
   for (const { full, rel } of nextEntries) {
+    if (rel === 'workspaces/browser.mjs') {
+      uiFiles.set('next/workspaces/browser.mjs', browserPlaceholder);
+      continue;
+    }
     const raw = await fs.readFile(full);
     if (rel === 'index.html') {
       uiFiles.set('index.html', Buffer.from(rewriteIndexHtml(raw.toString('utf8')), 'utf8'));

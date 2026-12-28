@@ -51,6 +51,12 @@ test('site/demo/index.html, CSS url(), and ES module imports resolve to existing
 
   const eventsMjs = await fs.readFile(path.join(DEMO_DIR, 'next', 'core', 'events.mjs'), 'utf8');
   assert.ok(eventsMjs.includes("new URL('../../api/events', import.meta.url).pathname"));
+
+  const browserStub = await fs.readFile(path.join(DEMO_DIR, 'next', 'workspaces', 'browser.mjs'), 'utf8');
+  assert.ok(browserStub.includes('This is not available in the demo.'));
+
+  const subsMjs = await fs.readFile(path.join(DEMO_DIR, 'next', 'workspaces', 'settings-subscriptions.mjs'), 'utf8');
+  assert.ok(subsMjs.includes('header.hidden=true;'));
 });
 
 test('demo-sw.js serves versioned status, Chat, Analysis CRUD, Draw, Browser snapshots, and Runtime under /BLACKICE/demo/ scope', async () => {
@@ -159,11 +165,14 @@ test('demo-sw.js serves versioned status, Chat, Analysis CRUD, Draw, Browser sna
   const brShot = await (await callSw('/api/browser/action', 'POST', { action: 'screenshot', tabId: brStatus.tabs[0].tabId })).json();
   assert.match(brShot.image, /^data:image\/svg\+xml/);
 
-  // 6. Runtime skills + core instructions
+  // 6. Runtime skills (entries page contract) + core instructions + hidden Codex
   const skills = await (await callSw('/api/skills')).json();
-  assert.ok(skills.skills.length >= 3);
+  assert.ok(Array.isArray(skills.entries) && skills.entries.length >= 3);
+  assert.equal(skills.totalMatches, skills.entries.length);
+  assert.equal(skills.truncated, false);
   const core = await (await callSw('/api/instructions/core')).json();
   assert.ok(core.content.length > 20);
+  assert.ok(status.runtimeSettings.hiddenModelProviders.includes('codex'));
 
   // 7. Reset clears edits
   const resetRes = await (await callSw('/api/demo/reset', 'POST')).json();

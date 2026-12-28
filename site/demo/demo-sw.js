@@ -120,6 +120,7 @@ async function getState() {
     ...seed,
     runtimeSettings: {
       defaultModel: 'demo::blackice-sandbox',
+      hiddenModelProviders: ['codex'],
       chatDefaults: { effort: 'medium', serviceTier: 'default', planningMode: 'off' },
       planningOntology: { version: 2, modules: {} },
     },
@@ -879,7 +880,15 @@ async function handleApi(request, apiPath, url) {
     if (method === 'GET') {
       const src = url.searchParams.get('source');
       const items = src === 'deleted' ? [] : (state.runtime.skills || []);
-      return jsonRes({ skills: items, total: items.length, nextOffset: null });
+      return jsonRes({
+        entries: items,
+        skills: items,
+        totalMatches: items.length,
+        total: items.length,
+        catalogVersion: 'demo-v1',
+        nextOffset: null,
+        truncated: false,
+      });
     }
     if (method === 'POST') {
       const id = 'skill-' + Math.random().toString(36).slice(2, 8);
