@@ -50,7 +50,7 @@ async function fixture(t) {
   await zipFiles(root,archives);
   const archiveBytes=Object.fromEntries(await Promise.all(['cpu','vulkan'].map(async backend=>[backend,await fs.readFile(path.join(cache,LLAMA_RUNTIME_PIN[backend].name))])));
   const manifest={
-    schema:'blackice.minicpm.qx4.bundle.v1',runtimeId:LLAMA_RUNTIME_ID,sourceCommit:LLAMA_RUNTIME_COMMIT,release:'b12359',
+    schema:'blackice.minicpm.qx4.bundle.v1',runtimeId:LLAMA_RUNTIME_ID,sourceCommit:LLAMA_RUNTIME_COMMIT,release:LLAMA_RUNTIME_PIN.release,
     archive:{bytes:sourceArchive.length,sha256:hash(sourceArchive)},
     files:repairEntries.map(([name,bytes])=>({name,relativePath:'bin/'+name,bytes:bytes.length,sha256:hash(bytes)})),
     patches:patches.map(patch=>({name:patch.name,bytes:patch.bytes.length,sha256:hash(patch.bytes)})),
@@ -59,7 +59,7 @@ async function fixture(t) {
   const files=[{path:'LICENSE',...identity(license)},...patches.map(patch=>({path:'patches/'+patch.name,...identity(patch.bytes)}))];
   for(const backend of ['cpu','vulkan'])for(const [name,bytes] of entries[backend])if(name.endsWith('.dll')||name==='llama-server.exe'||name.startsWith('LICENSE'))files.push({path:backend+'/'+name,...identity(name==='llama-server.exe'?executable:bytes)});
   const pin={
-    runtimeId:LLAMA_RUNTIME_ID,sourceCommit:LLAMA_RUNTIME_COMMIT,release:'b12359',sourceArchive:identity(sourceArchive),
+    runtimeId:LLAMA_RUNTIME_ID,sourceCommit:LLAMA_RUNTIME_COMMIT,release:LLAMA_RUNTIME_PIN.release,sourceArchive:identity(sourceArchive),
     buildManifest:{schema:manifest.schema,...identity(manifestBytes)},executable:identity(executable),
     repairArchive:{name:LLAMA_RUNTIME_ID+'.zip',url:'https://github.com/MoonlightClarity/BLACKICE/releases/download/'+LLAMA_RUNTIME_ID+'/'+LLAMA_RUNTIME_ID+'.zip',...identity(Buffer.from('synthetic portable repair archive'))},
     archives:Object.fromEntries(['cpu','vulkan'].map(backend=>[backend,{name:LLAMA_RUNTIME_PIN[backend].name,...identity(archiveBytes[backend])}])),
@@ -149,7 +149,7 @@ test('official archive download uses exact upstream URLs and refuses checksum or
   const f=await fixture(t),archive=path.join(f.cache,LLAMA_RUNTIME_PIN.cpu.name);await fs.writeFile(archive,'invalid cache');
   for(const response of [{ok:true,status:200,arrayBuffer:async()=>Buffer.from('wrong download')},{ok:false,status:503}]) {
     const urls=[];await assert.rejects(prepare(f)({...options(f),fetchImpl:async url=>{urls.push(url);return response;}}),/checksum mismatch|download failed/);
-    assert.deepEqual(urls,['https://github.com/ggml-org/llama.cpp/releases/download/b12359/'+LLAMA_RUNTIME_PIN.cpu.name]);
+    assert.deepEqual(urls,['https://github.com/ggml-org/llama.cpp/releases/download/'+LLAMA_RUNTIME_PIN.release+'/'+LLAMA_RUNTIME_PIN.cpu.name]);
     assert.equal(await marker(f),'prior accepted runtime');await noStage(f);
   }
   let calls=0;const result=await prepare(f)({...options(f),fetchImpl:async()=>{calls++;return {ok:true,arrayBuffer:async()=>f.archiveBytes.cpu};}});
