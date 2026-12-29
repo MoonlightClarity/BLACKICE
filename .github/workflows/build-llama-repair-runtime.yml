@@ -77,7 +77,7 @@ jobs:
             -DGGML_BACKEND_DL=ON `
             -DGGML_CPU=ON `
             -DGGML_NATIVE=OFF `
-            -DCMAKE_INSTALL_PREFIX=$ggmlInstall
+            "-DCMAKE_INSTALL_PREFIX=$ggmlInstall"
           if ($LASTEXITCODE -ne 0) { throw "ggml CMake configure failed" }
           cmake --build $ggmlBuild --config Release --parallel
           if ($LASTEXITCODE -ne 0) { throw "ggml CMake build failed" }
@@ -87,7 +87,7 @@ jobs:
           cmake -S $env:LLAMA_SRC -B $buildDir `
             -DBUILD_SHARED_LIBS=OFF `
             -DLLAMA_USE_SYSTEM_GGML=ON `
-            -DCMAKE_PREFIX_PATH=$ggmlInstall `
+            "-DCMAKE_PREFIX_PATH=$ggmlInstall" `
             -DLLAMA_BUILD_TESTS=ON `
             -DLLAMA_BUILD_SERVER=ON `
             -DLLAMA_BUILD_EXAMPLES=OFF `
