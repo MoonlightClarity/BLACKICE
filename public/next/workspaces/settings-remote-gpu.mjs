@@ -20,6 +20,7 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
 
   const card = node('section', '', 'next-card next-stack', 'next-remote-gpu');
   card.setAttribute('aria-label', 'Remote GPU');
+  card.hidden = true;
   card.append(node('h2', 'Remote GPU (Google Colab)'),
     node('p', 'Run a model on a Colab GPU and use it in Chat.', 'next-help'),
     node('p', INCLUDED_UNITS_NOTE, 'next-help', 'next-remote-gpu-included'));
@@ -204,6 +205,14 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
 
   function draw(value) {
     snapshot = value;
+    const deprecated = value.deprecated === true;
+    const hasActiveSession = value.session === true || value.state !== 'stopped';
+    if (deprecated && !hasActiveSession) {
+      card.hidden = true;
+      clearInterval(tickTimer); tickTimer = null;
+      return;
+    }
+    card.hidden = false;
     if (!gpu.children.length) for (const choice of value.gpus) {
       const option = node('option', `${choice.id} · ${choice.vramGB} GB`); option.setAttribute('value', choice.id); gpu.append(option);
     }
@@ -215,7 +224,9 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     const at = value.stopAt ? new Date(value.stopAt) : null;
     stopAt.value = at ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '';
     const working = ['installing', 'starting', 'stopping'].includes(value.state), live = value.state === 'running';
-    status.textContent = describe(value);
+    status.textContent = deprecated
+      ? `${value.deprecationNotice || 'Colab Remote GPU is deprecated.'} ${describe(value)}`
+      : describe(value);
     modelChoices(value); compatibility(value);
     // A finished attempt's reason stays visible until the next action.
     setFeedback(value.error || '');
@@ -223,19 +234,24 @@ export function createRemoteGpuSettings({ mount, api, onChanged = () => {}, poll
     if (active && !destroyed && value.state === 'starting' && value.request?.startedAt && value.request?.timeoutMs) {
       tickTimer = setInterval(() => { if (active && !destroyed && snapshot) status.textContent = describe(snapshot); }, 1000);
     }
-    install.hidden = value.installed; install.disabled = busy || working;
-    signIn.hidden = !value.installed; signIn.disabled = busy || working || live;
+    install.hidden = deprecated || value.installed; install.disabled = busy || working || deprecated;
+    signIn.hidden = deprecated || !value.installed; signIn.disabled = busy || working || live || deprecated;
     signIn.textContent = value.signedIn ? 'Sign in again' : 'Sign in';
-    run.hidden = !value.installed; patience.hidden = !value.installed || live; more.hidden = !value.installed; models.hidden = !value.installed;
+    guide.hidden = deprecated; table.hidden = deprecated;
+    run.hidden = !deprecated && !value.installed;
+    patience.hidden = deprecated || !value.installed || live;
+    more.hidden = deprecated || !value.installed;
+    models.hidden = deprecated || !value.installed;
     // The list of models can be edited at any time; only the running choice is held.
-    add.disabled = busy; remove.disabled = busy || !chosen(value)?.own; clearForm.disabled = busy; refreshNow.disabled = busy || working;
-    model.disabled = working || live;
-    start.disabled = busy || working || live || value.session === true || !value.signedIn;
+    add.disabled = busy || deprecated; remove.disabled = busy || deprecated || !chosen(value)?.own; clearForm.disabled = busy || deprecated; refreshNow.hidden = deprecated; refreshNow.disabled = busy || working || deprecated;
+    model.disabled = working || live || deprecated;
+    start.hidden = deprecated;
+    start.disabled = deprecated || busy || working || live || value.session === true || !value.signedIn;
     stop.disabled = busy || !(live || value.session === true || value.state === 'starting');
-    gpu.disabled = working || live;
-    for (const control of [repo, file, context]) control.disabled = false;
-    if (value.signedIn) signInBox.hidden = true;
-    if (!value.installed) guide.open = true;
+    gpu.disabled = working || live || deprecated;
+    for (const control of [repo, file, context]) control.disabled = deprecated;
+    if (value.signedIn || deprecated) signInBox.hidden = true;
+    if (!deprecated && !value.installed) guide.open = true;
     if (lastState && lastState !== value.state && (live || lastState === 'running')) onChanged();
     lastState = value.state;
   }

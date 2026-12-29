@@ -1,17 +1,18 @@
 diff --git a/common/parsers/qwen3-coder.cpp b/common/parsers/qwen3-coder.cpp
-index f3c0bbf..a2d2d0a 100644
+index bd6b769..bec1c16 100644
 --- a/common/parsers/qwen3-coder.cpp
 +++ b/common/parsers/qwen3-coder.cpp
-@@ -1,5 +1,237 @@
+@@ -1,6 +1,236 @@
  #include "parsers.h"
  
 +#include <algorithm>
 +#include <utility>
 +
++namespace {
 +// Qwen XML has no JSON object wrapper around tool arguments. Compile only a
 +// closed, pairwise-disjoint root oneOf into separate XML function alternatives.
 +// This is local to this parser: prompts and the supplied schemas remain intact.
-+namespace {
+ namespace {
 +bool qwen3_required(const json & object, const std::string & key) {
 +    if (!object.contains("required") || !object.at("required").is_array()) {
 +        return false;
@@ -235,12 +236,10 @@ index f3c0bbf..a2d2d0a 100644
 +    }
 +    return true;
 +}
-+} // namespace
-+
- common_chat_params common_chat_params_init_qwen3_coder(const common_chat_template &          tmpl,
-                                                               const autoparser::generation_params & inputs) {
-     common_chat_params data;
-@@ -106,75 +338,105 @@ common_chat_params common_chat_params_init_qwen3_coder(const common_chat_templat
+ 
+ struct qwen3_coder_dialect final : common_chat_dialect {
+     const char * name() const override { return "Qwen3-Coder"; }
+@@ -133,79 +363,111 @@ common_chat_params qwen3_coder_dialect::init(
                  auto        function = tool.at("function");
                  std::string name     = function.at("name");
  
@@ -277,7 +276,9 @@ index f3c0bbf..a2d2d0a 100644
 -
 -                foreach_parameter(function, [&](size_t param_index, const common_chat_schema_property & param, const common_chat_schema_document_ptr & doc) {
 -                    auto rule_name = "tool-" + std::to_string(tool_index) + "-arg-" + std::to_string(param_index);
++                auto opener = p.tool_open("<function=" + p.tool_name(p.literal(name)) + ">");
 +                auto variant_choice = p.choice();
++                auto variant_bodies = p.choice();
 +                for (size_t variant_index = 0; variant_index < variants.size(); ++variant_index) {
 +                    function["parameters"] = variants[variant_index];
 +                    const auto tool_name = "tool-" + std::to_string(tool_index);
@@ -288,13 +289,13 @@ index f3c0bbf..a2d2d0a 100644
 +                    foreach_parameter(function, [&](size_t param_index, const common_chat_schema_property & param, const common_chat_schema_document_ptr & doc) {
 +                        auto rule_name = variant_name + "-arg-" + std::to_string(param_index);
 +
-+                        auto arg_open = p.tool_arg_open("<parameter=" + p.tool_arg_name(p.literal(param.name)) + ">\n");
++                        auto arg_open = p.tool_arg_open("<parameter=" + p.tool_arg_name(p.literal(param.name)) + ">");
 +
 +                        auto types = param.schema->value_types();
 +
 +                        auto arg_value = p.eps();
 +                        if (!types.has(common_chat_schema::TYPE_STRING)) {
-+                            arg_value = p.tool_arg_json_value(p.schema(p.json(), rule_name + "-schema", doc, *param.schema)) + arg_close;
++                            arg_value = p.literal("\n") + p.tool_arg_json_value(p.schema(p.json(), rule_name + "-schema", doc, *param.schema)) + arg_close;
 +                        } else if (types.is_only(common_chat_schema::TYPE_STRING)) {
 +                            // XML string values are raw, not JSON quoted. Keep
 +                            // literal selectors; arbitrary patterns and lengths
@@ -305,7 +306,7 @@ index f3c0bbf..a2d2d0a 100644
 +                            if (param.schema->kind() == common_chat_schema::KIND_CONST) {
 +                                const auto & value = param.schema->as<common_chat_schema_const>().value;
 +                                if (value.is_string()) {
-+                                    literals.push_back(p.tool_arg_string_value(p.literal(value.get<std::string>())) + arg_close);
++                                    literals.push_back(p.literal("\n") + p.tool_arg_string_value(p.literal(value.get<std::string>())) + arg_close);
 +                                }
 +                            } else if (param.schema->kind() == common_chat_schema::KIND_ENUM) {
 +                                const auto & values = param.schema->as<common_chat_schema_enum>().values;
@@ -314,7 +315,7 @@ index f3c0bbf..a2d2d0a 100644
 +                                        literals.clear();
 +                                        break;
 +                                    }
-+                                    literals.push_back(p.tool_arg_string_value(p.literal(value.get<std::string>())) + arg_close);
++                                    literals.push_back(p.literal("\n") + p.tool_arg_string_value(p.literal(value.get<std::string>())) + arg_close);
 +                                }
 +                            }
 +                            arg_value = literals.empty() ? arg_string :
@@ -338,10 +339,10 @@ index f3c0bbf..a2d2d0a 100644
 +                            if (types.has(common_chat_schema::TYPE_NULL)) {
 +                                json_value |= p.json_null();
 +                            }
-+                            arg_value = p.gbnf(p.atomic(p.tool_arg_json_value(json_value) + arg_close) | arg_string, "xml-arg-string");
++                            arg_value = p.gbnf(p.atomic(p.literal("\n") + p.tool_arg_json_value(json_value) + arg_close) | arg_string, "xml-arg-string");
 +                        }
  
--                    auto arg_open = p.tool_arg_open("<parameter=" + p.tool_arg_name(p.literal(param.name)) + ">\n");
+-                    auto arg_open = p.tool_arg_open("<parameter=" + p.tool_arg_name(p.literal(param.name)) + ">");
 +                        auto arg_rule = p.rule(rule_name, p.tool_arg(arg_open + arg_value));
  
 -                    auto types = param.schema->value_types();
@@ -350,7 +351,7 @@ index f3c0bbf..a2d2d0a 100644
  
 -                    auto arg_value = p.eps();
 -                    if (!types.has(common_chat_schema::TYPE_STRING)) {
--                        arg_value = p.tool_arg_json_value(p.schema(p.json(), rule_name + "-schema", doc, *param.schema)) + arg_close;
+-                        arg_value = p.literal("\n") + p.tool_arg_json_value(p.schema(p.json(), rule_name + "-schema", doc, *param.schema)) + arg_close;
 -                    } else if (types.is_only(common_chat_schema::TYPE_STRING)) {
 -                        arg_value = arg_string;
 -                    } else {
@@ -372,7 +373,7 @@ index f3c0bbf..a2d2d0a 100644
 -                        if (types.has(common_chat_schema::TYPE_NULL)) {
 -                            json_value |= p.json_null();
 -                        }
--                        arg_value = p.gbnf(p.atomic(p.tool_arg_json_value(json_value) + arg_close) | arg_string, "xml-arg-string");
+-                        arg_value = p.gbnf(p.atomic(p.literal("\n") + p.tool_arg_json_value(json_value) + arg_close) | arg_string, "xml-arg-string");
 +                    // Required arguments retain Qwen's supported arbitrary order.
 +                    auto args = p.permute(variant_name + "-args", required_args);
 +                    if (!optional_args.empty()) {
@@ -383,37 +384,40 @@ index f3c0bbf..a2d2d0a 100644
 -
 -                    (param.required ? required_args : optional_args).push_back(arg_rule);
 -                });
-+                    auto func = p.tool(p.tool_open("<function=" + p.tool_name(p.literal(name)) + ">\n") +
-+                                       p.tool_args(args) +
-+                                       p.tool_close(p.literal("</function>\n")));
- 
+-
 -                // Accept required arguments in any order, as Qwen does not always adhere to the
 -                // order provided.
 -                auto args = p.permute("tool-" + std::to_string(tool_index) + "-args", required_args);
 -                if (!optional_args.empty()) {
 -                    args = args + p.zero_or_more(p.choice(optional_args));
-+                    variant_choice |= p.rule(variant_name, func);
++                    auto body = p.literal("\n") + p.tool_args(args) + p.tool_close(p.literal("</function>\n"));
++                    variant_choice |= p.rule(variant_name, p.tool(opener + body));
++                    variant_bodies |= body;
                  }
+ 
+-                auto opener = p.tool_open("<function=" + p.tool_name(p.literal(name)) + ">");
+-                auto body   = p.literal("\n") + p.tool_args(args) + p.tool_close(p.literal("</function>\n"));
 -
--                auto func = p.tool(p.tool_open("<function=" + p.tool_name(p.literal(name)) + ">\n") +
--                                   p.tool_args(args) +
--                                   p.tool_close(p.literal("</function>\n")));
--
--                tool_choice |= p.rule("tool-" + std::to_string(tool_index), func);
+-                tool_choice |= p.rule("tool-" + std::to_string(tool_index), p.tool(opener + body));
 +                tool_choice |= variants.size() == 1 ? variant_choice :
 +                    p.rule("tool-" + std::to_string(tool_index), variant_choice);
-             });
  
-             auto min_calls = inputs.tool_choice == COMMON_CHAT_TOOL_CHOICE_REQUIRED ? 1 : 0;
+                 if (is_qwen3_coder) {
+                     // Qwen3-Coder models sometimes omit <tool_call>, so the full <function=name> opener is also a trigger.
+                     // Do not trigger on <function alone, it occurs in normal content, e.g. #include <functional>.
+-                    tool_calls |= p.trigger_rule("tool-calls-" + std::to_string(tool_index), opener, body + p.token("</tool_call>") + p.space() + more);
++                    tool_calls |= p.trigger_rule("tool-calls-" + std::to_string(tool_index), opener, variant_bodies + p.token("</tool_call>") + p.space() + more);
+                     starts     |= opener;
+                 }
+             });
 diff --git a/tests/test-chat.cpp b/tests/test-chat.cpp
-index 265f3d4..86ddd03 100644
+index 7bf00b8..221e7dd 100644
 --- a/tests/test-chat.cpp
 +++ b/tests/test-chat.cpp
-@@ -8770,9 +8770,103 @@ static void test_msg_diffs_compute() {
+@@ -10558,9 +10558,102 @@ static void test_msg_diffs_compute() {
      }
  }
  
-+
 +// QX3: exercise the actual attached closed action schemas without a model.
 +// String patterns and lengths are still host checks; this gate covers closed
 +// variants, required fields, and raw XML string const/enum literals.
@@ -513,7 +517,7 @@ index 265f3d4..86ddd03 100644
  
      // Check for --template and --detailed flags
      for (int i = 1; i < argc; i++) {
-@@ -8782,6 +8876,10 @@ int main(int argc, char ** argv) {
+@@ -10570,6 +10663,10 @@ int main(int argc, char ** argv) {
              // Only run PEG parser tests with the filter
              only_run_filtered = true;
          }
@@ -524,7 +528,7 @@ index 265f3d4..86ddd03 100644
          if (arg == "--detailed") {
              detailed_debug = true;
              common_log_set_verbosity_thold(999);
-@@ -8794,6 +8892,13 @@ int main(int argc, char ** argv) {
+@@ -10582,6 +10679,13 @@ int main(int argc, char ** argv) {
  
      if (only_run_filtered) {
          test_template_output_peg_parsers(detailed_debug);
@@ -539,10 +543,10 @@ index 265f3d4..86ddd03 100644
          return 0;
      }
 diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
-index a6059ab..0f3c42d 100644
+index 23e79c0..ebb00e2 100644
 --- a/tools/server/server-context.cpp
 +++ b/tools/server/server-context.cpp
-@@ -5636,7 +5636,7 @@ server_routes::server_routes(const common_params & params, server_context & ctx_
+@@ -6094,7 +6094,7 @@ server_routes::server_routes(const common_params & params, server_context & ctx_
  static json get_res_model_info(const server_context_meta & meta) {
      // note: do NOT use ctx_server here, otherwise it's not possible to use this during sleep
  
@@ -551,7 +555,7 @@ index a6059ab..0f3c42d 100644
          {"id",       meta.model_name},
          {"aliases",  meta.model_aliases},
          {"tags",     meta.model_tags},
-@@ -5659,6 +5659,22 @@ static json get_res_model_info(const server_context_meta & meta) {
+@@ -6117,6 +6117,22 @@ static json get_res_model_info(const server_context_meta & meta) {
              {"ftype",       meta.model_ftype},
          }},
      };

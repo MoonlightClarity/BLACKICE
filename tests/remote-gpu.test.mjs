@@ -247,7 +247,7 @@ test('a person can add their own model, keep it, and remove it', async t => {
   const next = new f.manager.constructor({ dataDir: f.dataDir, platform: 'linux', runtime: f.manager.runtime, spawnImpl: f.manager.spawnImpl });
   await next.init();
   assert.equal(next.models().filter(item => item.own).length, 1, 'added once and remembered');
-  assert.equal(next.summary().model, 'model-q4_k_m');
+  assert.equal(next.summary(), null, 'deprecated stopped runtime is hidden from picker summary');
   const removed = await next.removeModel(mine);
   assert.ok(!removed.models.some(item => item.own));
   assert.notEqual(removed.settings.modelRepo, mine.modelRepo);
@@ -268,7 +268,7 @@ test('adding a built-in preset with a different context length creates a distinc
   assert.equal(own[0].contextLength, 128000);
   assert.match(own[0].name, /128k context/);
   await f.manager.configure(customCtx);
-  assert.equal(f.manager.summary().model, own[0].name);
+  assert.equal(f.manager.settings.contextLength, 128000);
   const removed = await f.manager.removeModel(customCtx);
   assert.equal(removed.models.filter(item => item.own).length, 0);
 });
@@ -451,3 +451,20 @@ test('a paid runtime is still stopped at the unit reserve when the usage check k
   assert.ok(f.calls.some(call => call[1] === 'stop'));
   assert.match(f.manager.detail || '', /compute units left/);
 });
+
+test('Colab Remote GPU is deprecated: hidden from picker summary when stopped, rejects new starts via HTTP 410, and still allows status/stop', async t => {
+  const f = await fixture(t);
+  assert.equal(f.manager.summary(), null, 'stopped deprecated Colab GPU is omitted from model picker summary');
+  const statusRes = await remoteGpuHTTP({ manager: f.manager, pathname: '/api/remote-gpu', method: 'GET' });
+  assert.equal(statusRes.status, 200);
+  assert.equal(statusRes.body.deprecated, true);
+  assert.match(statusRes.body.deprecationNotice, /deprecated/i);
+  for (const action of ['install', 'sign-in', 'start', 'add-model']) {
+    const blocked = await remoteGpuHTTP({ manager: f.manager, pathname: `/api/remote-gpu/${action}`, method: 'POST', value: {} });
+    assert.equal(blocked.status, 410);
+    assert.equal(blocked.body.code, 'REMOTE_GPU_DEPRECATED');
+  }
+  const stopRes = await remoteGpuHTTP({ manager: f.manager, pathname: '/api/remote-gpu/stop', method: 'POST', value: {} });
+  assert.equal(stopRes.status, 200);
+});
+

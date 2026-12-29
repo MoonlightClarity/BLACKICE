@@ -119,7 +119,7 @@ To test whether BLACKICE can produce institutional-grade educational materials a
 
 1. Download and run the latest **64-bit Windows (x64)** installer from [Releases](https://github.com/MoonlightClarity/BLACKICE/releases/latest).
    > **Windows / Edge download notice:** The published installer is unsigned and is a new open-source release with low initial download volume, so Edge or Windows SmartScreen may show a **"not commonly downloaded"** reputation warning (not a malware flag). Choose **Keep** / **More info → Run anyway**, or inspect the repository and build from source (`npm install && npm run desktop`).
-2. Open **Config → Models** and configure a model route (Codex account, Claude Code account, API connection, local LLM runtime, or Google Colab Remote GPU). Provider accounts and model weights are separate from the installer. *(If you want Gemini, ChatGPT, or Claude to control BLACKICE from outside, use **Config → App connections** instead—the two menus are separate.)*
+2. Open **Config → Models** and configure a model route (Codex account, Claude Code account, API connection, or local LLM runtime). Provider accounts and model weights are separate from the installer. *(If you want Gemini, ChatGPT, or Claude to control BLACKICE from outside, use **Config → App connections** instead—the two menus are separate.)*
 3. Choose a **Local working folder** in **Config → General** (the default starting folder for new chats, not a path sandbox).
 4. Open **Chat**, select a model, and run a task. Saved conversations keep their own model choice and history.
 5. For autonomous multi-turn work, click **Goal: Off** beside the composer, define the objective and completion criteria, and optionally set a turn limit or stop time.
@@ -348,7 +348,7 @@ More: [Remote access guide](REMOTE-ACCESS.md) · [Background browser agent](http
 | **Claude Code account** | **Config → Models → Accounts** | Separately installed Claude Code CLI signed in with `claude auth login`. BLACKICE disables Claude Code's built-in tools so actions run through BLACKICE's tools (text chats only). |
 | **Cloud API connection** | **Config → Models → Add API** | Supports **OpenAI Responses**, **Anthropic Messages**, and **OpenAI-compatible Chat Completions** formats, with presets for **OpenAI**, **Anthropic**, **OpenRouter**, **Kilo Gateway**, **Kilo free models**, **Pollinations**, **Google Gemini**, **Mistral**, **Groq**, **Cerebras**, **NVIDIA NIM**, **Hugging Face**, and **DeepInfra**. |
 | **Local LLM runtime** | **Config → Models → Local models** | Model weights and a local runtime. Windows x64 bundles a **llama.cpp** runtime; expand **More options** to use **llama.cpp**, **Ollama**, or **LM Studio**. |
-| **Google Colab Remote GPU** | **Config → Models → Local models → Remote GPU** | Run open-weight GGUF models on a Google Colab GPU (included with paid Google AI plans). See [Remote GPU](REMOTE-GPU.md) or the [Colab Remote GPU guide](https://moonlightclarity.github.io/BLACKICE/colab-remote-gpu/). |
+| **Google Colab Remote GPU *(deprecated)*** | Legacy only | Deprecated due to unreliable Colab GPU availability. See [Remote GPU (Deprecated)](REMOTE-GPU.md). |
 
 Reasoning options depend on the selected model. If a saved provider is hidden, expand **Hidden providers** in the picker. Changing the default model in **Config → General** applies to new chats only. Seeing a model in a catalog does not guarantee account access, vision support, tool calling, or advertised context length.
 

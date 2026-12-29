@@ -335,3 +335,55 @@ test('loading HTTP responses during confirmation only retry catalog reads',async
  assert.equal((await loadLlamaCpp(request,{model:'fixture'},{now:()=>clock,wait:async ms=>{clock+=ms},confirmationTimeoutMs:1000})).loaded,true);
  assert.equal(loads,1);assert.equal(reads,4);assert.equal(clock,500);
 });
+
+test('forced model-load failure surfaces llama-server stderr detail in HTTP error and diagnostics', async () => {
+  const {LlamaCppServerSupervisor} = await import('../lib/llama-cpp-supervisor.mjs');
+  const supervisor = new LlamaCppServerSupervisor({
+    request: async () => ({}),
+  });
+  let posts = 0;
+  supervisor.acquire = async () => ({owned: true, release() {}});
+  const fetchImpl = async (url) => {
+    const route = new URL(url).pathname;
+    if (route === '/props') return reply({role: 'router'});
+    if (route === '/models') {
+      return reply({
+        data: [{
+          id: 'MiniCPM5-15B-A2.5B',
+          status: posts ? {value: 'unloaded', failed: true, exit_code: 1} : {value: 'unloaded'},
+        }],
+      });
+    }
+    posts++;
+    // Simulate router worker stderr emitted during failed load.
+    const logChunk =
+      "[54321] srv  load_model: loading model 'MiniCPM5-15B-A2.5B.gguf'\n" +
+      "[54321] llama_model_load: error loading model: unknown model architecture: 'minicpm5_moe'\n";
+    supervisor.output += logChunk;
+    supervisor.outputTotal += logChunk.length;
+    return reply({success: true});
+  };
+  const recorded = [];
+  const diagnostics = {
+    recordError(component, event, err, details) {
+      recorded.push({component, event, message: err?.message, details});
+    },
+  };
+  const manager = new LocalModelManager({fetchImpl, llamaSupervisor: supervisor, diagnostics});
+  const response = await localModelHTTP({
+    manager,
+    runtime: {listProviders: () => [], saveProvider: async () => {}},
+    pathname: '/api/local-models/load',
+    method: 'POST',
+    value: {engine: 'llamacpp', model: 'MiniCPM5-15B-A2.5B'},
+  });
+  assert.equal(response.status, 502);
+  assert.equal(response.body.code, 'LOCAL_MODEL_LOAD_FAILED');
+  assert.match(response.body.error, /Child exit code: 1/);
+  assert.match(response.body.error, /unknown model architecture: 'minicpm5_moe'/);
+  assert.equal(recorded.length, 1);
+  assert.equal(recorded[0].component, 'local-models');
+  assert.equal(recorded[0].event, 'llama_model_load_failed');
+  assert.match(recorded[0].details.detail, /unknown model architecture: 'minicpm5_moe'/);
+});
+

@@ -150,7 +150,7 @@ export async function createHarnessServer(options = {}) {
     return Object.keys(def).length || Object.keys(routeCfg).length ? { ...def, ...routeCfg } : null;
   };
   await runtime.init?.();
-  const localModels = options.localModels || new LocalModelManager({dataDir});
+  const localModels = options.localModels || new LocalModelManager({dataDir, diagnostics});
   await localModels.init?.();
   runtime.localModels = localModels;
   const remoteGpu = options.remoteGpu || new RemoteGpuManager({dataDir:path.resolve(dataDir), runtime});

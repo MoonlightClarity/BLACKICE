@@ -1,11 +1,11 @@
 diff --git a/common/parsers/qwen3-coder.cpp b/common/parsers/qwen3-coder.cpp
-index b8dc022..f3c0bbf 100644
+index 7c19d21..bd6b769 100644
 --- a/common/parsers/qwen3-coder.cpp
 +++ b/common/parsers/qwen3-coder.cpp
-@@ -103,8 +103,23 @@ common_chat_params common_chat_params_init_qwen3_coder(const common_chat_templat
+@@ -130,8 +130,23 @@ common_chat_params qwen3_coder_dialect::init(
  
              auto tool_choice = p.choice();
-             foreach_function(inputs.tools, [&](size_t tool_index, const json & tool) {
+             common_chat_foreach_tool(inputs.tools, inputs.tool_choice, [&](size_t tool_index, const json & tool) {
 -                const auto & function = tool.at("function");
 -                std::string  name     = function.at("name");
 +                auto        function = tool.at("function");
@@ -29,12 +29,12 @@ index b8dc022..f3c0bbf 100644
                  std::vector<common_peg_parser> required_args;
                  std::vector<common_peg_parser> optional_args;
 diff --git a/tests/test-chat.cpp b/tests/test-chat.cpp
-index 7752015..265f3d4 100644
+index b91430a..7bf00b8 100644
 --- a/tests/test-chat.cpp
 +++ b/tests/test-chat.cpp
-@@ -3723,6 +3723,147 @@ static void test_template_output_peg_parsers(bool detailed_debug) {
-         // Qwen3-Coder (tool calling with XML-style format)
+@@ -4072,6 +4072,147 @@ static void test_template_output_peg_parsers(bool detailed_debug) {
          auto tst = peg_tester("models/templates/Qwen3-Coder.jinja", detailed_debug);
+         tst.specials(qwen3_coder_specials);
  
 +        // QX1: the XML parser must enumerate the root object even when the tool
 +        // contract also has conditional branches. The full contract stays in the prompt.

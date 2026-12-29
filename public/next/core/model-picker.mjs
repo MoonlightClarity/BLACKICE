@@ -82,7 +82,7 @@ export function createGroupedModelPicker({select,label='Model',onEnableProvider,
     return Boolean(preset.baseUrl)&&provider.type===preset.type&&String(provider.baseUrl||'').replace(/\/+$/,'')===preset.baseUrl.replace(/\/+$/,'');
   });
   const setupProviders=()=>typeof onSetupProvider==='function'?[
-    ...(status.remoteGpu&&!hiddenProviders().includes(CLOUD)?[{id:CLOUD_SETUP,name:status.remoteGpu.model,cloud:true,disconnected:status.remoteGpu.disconnected===true}]:[]),
+    ...(status.remoteGpu&&!status.remoteGpu.deprecated&&!hiddenProviders().includes(CLOUD)?[{id:CLOUD_SETUP,name:status.remoteGpu.model,cloud:true,disconnected:status.remoteGpu.disconnected===true}]:[]),
     ...(status.localModelProfile?.available&&status.localModelProfile.offerSetup&&!hiddenProviders().includes(status.localModelProfile.providerId||'local_llamacpp')?[{id:'local',name:'MiniCPM for Local',localSetup:true}]:[]),
     ...PROVIDER_PRESETS.filter(preset=>!preset.hidden&&!preset.deprecated&&(preset.id==='compatible'||!hasPreset(preset)))
       .map(preset=>({id:'preset:'+preset.id,name:preset.name,requiresApiKey:preset.requiresApiKey,localEndpoint:/^http:\/\/127\.0\.0\.1(?::|\/)/.test(preset.baseUrl)})),

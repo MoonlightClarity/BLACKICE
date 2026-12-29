@@ -1,4 +1,10 @@
-# Run a model on a Colab GPU
+# Run a model on a Colab GPU (Deprecated)
+
+> **Deprecated:** The Google Colab Remote GPU feature is deprecated and hidden from active setup because Colab GPU allocation is too unreliable in practice. Use **Local models** (`llama.cpp`, Ollama, LM Studio) or an **API connection** instead. If you still have an active Colab runtime from an earlier version, BLACKICE still lets you **Stop** it cleanly (or stop it directly in [Colab](https://colab.research.google.com) under **Runtime → Manage sessions**).
+
+---
+
+*Legacy reference below:*
 
 A paid Google AI plan (the one behind higher Antigravity limits) includes Colab compute units: 200 a month on AI Pro. Free trials and storage-only plans do not.
 

@@ -5,11 +5,12 @@ import { normalizeModelInput, validateSettings } from '../lib/remote-gpu.mjs';
 
 const source = await readFile(new URL('../public/next/workspaces/settings-remote-gpu.mjs', import.meta.url), 'utf8');
 
-test('the Add models form stays editable while a GPU is loading or running', () => {
-  assert.match(source, /add\.disabled = busy;/);
-  assert.match(source, /remove\.disabled = busy \|\| !chosen\(value\)\?\.own;/);
-  assert.match(source, /for \(const control of \[repo, file, context\]\) control\.disabled = false;/);
-  assert.match(source, /gpu\.disabled = working \|\| live;/);
+test('deprecated Colab GPU hides setup card when stopped and disables editing controls when deprecated', () => {
+  assert.match(source, /if \(deprecated && !hasActiveSession\) \{\s*card\.hidden = true;/);
+  assert.match(source, /add\.disabled = busy \|\| deprecated;/);
+  assert.match(source, /remove\.disabled = busy \|\| deprecated \|\| !chosen\(value\)\?\.own;/);
+  assert.match(source, /for \(const control of \[repo, file, context\]\) control\.disabled = deprecated;/);
+  assert.match(source, /gpu\.disabled = working \|\| live \|\| deprecated;/);
   assert.doesNotMatch(source, /for \(const control of Object\.values\(fields\)\) control\.disabled/);
 });
 
