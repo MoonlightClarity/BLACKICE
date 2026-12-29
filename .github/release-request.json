@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.26",
+  "version": "3.0.27",
   "publish": true,
-  "sourceTestReceipt": "verification/windows-3.0.26.json",
-  "appFingerprint": "49637d87ee39c90ab58e95129c3b40e31d7c620e40991d5cfbcb19eb0dbcce0e",
+  "sourceTestReceipt": "verification/windows-3.0.27.json",
+  "appFingerprint": "23691ed0feb81ddb37815ce063ddad60b5908a8d59480c5d368b456c0364ab63",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.26",
-    "reviewedAppFingerprint": "49637d87ee39c90ab58e95129c3b40e31d7c620e40991d5cfbcb19eb0dbcce0e",
+    "reviewedVersion": "3.0.27",
+    "reviewedAppFingerprint": "23691ed0feb81ddb37815ce063ddad60b5908a8d59480c5d368b456c0364ab63",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.26 adds seven cross-domain method skills to lib/skill-library and upgrades independent-verification-and-closure and composition-and-wiring-audit, verified by windows-3.0.26.json (13302 passed, 0 failed, 2 optional skipped)."
+    "note": "Includes accepted development tip 15d9927a. 3.0.27 upgrades the bundled llama.cpp runtime to b13802 (minicpm5_moe + qwen4), surfaces llama-server stderr on model load failures, deprecates Colab Remote GPU, and adds/upgrades cross-domain method skills in lib/skill-library, verified by windows-3.0.27.json (13291 passed, 0 failed, 15 optional skipped)."
   }
 }
