@@ -63,6 +63,9 @@ jobs:
 
           cmake -S (Join-Path $env:LLAMA_SRC 'ggml') -B $ggmlBuild `
             -DBUILD_SHARED_LIBS=ON `
+            -DGGML_STANDALONE=OFF `
+            -DGGML_BUILD_TESTS=OFF `
+            -DGGML_BUILD_EXAMPLES=OFF `
             -DGGML_BACKEND_DL=ON `
             -DGGML_CPU=ON `
             -DGGML_NATIVE=OFF `
