@@ -3415,7 +3415,7 @@
     {
       "id": "library-verify-state-not-signals",
       "title": "Verify State, Not Signals",
-      "description": "Distinguish channel, probe, or tool signals from actual target state before trusting, discarding, or retrying work after timeouts, clean bulk exits, or blocked automated checks.",
+      "description": "Distinguish channel, probe, timestamp, or tool signals from actual target state, including checking whether you are observing a stale copy or overlapping run before reworking logic.",
       "tags": [
         "verification",
         "debugging",
@@ -3432,14 +3432,14 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "verify-state-not-signals-20261226"
+        "revision": "verify-state-not-signals-20261229"
       },
       "bodyFile": "verify-state-not-signals.md"
     },
     {
       "id": "library-composition-and-wiring-audit",
       "title": "Composition and Wiring Audit",
-      "description": "Audit assembled multi-part deliverables for defects that only appear when components are combined: unwired source files, global namespace collisions, silent layer occlusion, and drift across parallel outputs or cross-references.",
+      "description": "Audit assembled multi-part deliverables for defects that only appear when components are combined: unwired source files, namespace collisions, two-way layer-merge defects, self-dependent build steps, and drift across parallel outputs.",
       "tags": [
         "verification",
         "quality",
@@ -3457,7 +3457,7 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "composition-and-wiring-audit-20261228"
+        "revision": "composition-and-wiring-audit-20261229"
       },
       "bodyFile": "composition-and-wiring-audit.md"
     },
@@ -3539,7 +3539,7 @@
     {
       "id": "library-problem-structure-before-execution",
       "title": "Problem Structure Before Execution",
-      "description": "Diagnose a problem load-bearing structure, center of gravity, quality invariants, and failure modes before committing to an architecture, plan, or production pass.",
+      "description": "Diagnose a problem load-bearing structure, center of gravity, quality invariants, actual-use demand, and failure modes before committing to an architecture, plan, or production pass.",
       "tags": [
         "methods",
         "decomposition",
@@ -3560,7 +3560,7 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "problem-structure-before-execution-20261227"
+        "revision": "problem-structure-before-execution-20261229"
       },
       "bodyFile": "problem-structure-before-execution.md"
     },
@@ -3666,7 +3666,7 @@
     {
       "id": "library-controlled-causal-attribution",
       "title": "Controlled Causal Attribution",
-      "description": "Isolate the true causal effect of a change when evaluating progress against noisy metrics, multi-round baselines, or external reference benchmarks using fresh versions, aligned references, noise-floor checks, and minimal A/B toggles.",
+      "description": "Isolate the true causal effect of a change when evaluating progress against noisy metrics, multi-round baselines, or external reference benchmarks, including checking comparison parity and alignment shifts.",
       "tags": [
         "methods",
         "evaluation",
@@ -3684,7 +3684,7 @@
       ],
       "source": {
         "kind": "first-party",
-        "revision": "controlled-causal-attribution-20261228"
+        "revision": "controlled-causal-attribution-20261229"
       },
       "bodyFile": "controlled-causal-attribution.md"
     },
@@ -3735,6 +3735,54 @@
         "revision": "resilient-batch-and-eval-execution-20261228"
       },
       "bodyFile": "resilient-batch-and-eval-execution.md"
+    },
+    {
+      "id": "library-independent-checks-and-falsification",
+      "title": "Independent Checks and Falsification",
+      "description": "Find independent ways to test or falsify a claim, model, or solution when no ready-made answer key exists, avoiding single-case coincidences and circular self-checking.",
+      "tags": [
+        "methods",
+        "verification",
+        "falsification",
+        "invariants",
+        "experiments",
+        "testing"
+      ],
+      "aliases": [
+        "independent checks and falsification",
+        "derived oracles",
+        "falsify critical checks",
+        "avoid single-case coincidence"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "independent-checks-and-falsification-20261229"
+      },
+      "bodyFile": "independent-checks-and-falsification.md"
+    },
+    {
+      "id": "library-isolate-intermediate-steps",
+      "title": "Isolate Intermediate Steps",
+      "description": "Narrow down discrepancies in multi-step work by checking intermediate handoffs from earliest to latest and temporarily setting aside known intentional differences.",
+      "tags": [
+        "methods",
+        "debugging",
+        "diagnostics",
+        "pipelines",
+        "workflows",
+        "isolation"
+      ],
+      "aliases": [
+        "isolate intermediate steps",
+        "check intermediate handoffs",
+        "stage isolated debugging",
+        "set aside intentional differences"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "isolate-intermediate-steps-20261229"
+      },
+      "bodyFile": "isolate-intermediate-steps.md"
     }
   ]
 }
