@@ -2,13 +2,12 @@ diff --git a/common/parsers/qwen3-coder.cpp b/common/parsers/qwen3-coder.cpp
 index bd6b769..bec1c16 100644
 --- a/common/parsers/qwen3-coder.cpp
 +++ b/common/parsers/qwen3-coder.cpp
-@@ -1,6 +1,236 @@
+@@ -1,6 +1,235 @@
  #include "parsers.h"
  
 +#include <algorithm>
 +#include <utility>
 +
-+namespace {
 +// Qwen XML has no JSON object wrapper around tool arguments. Compile only a
 +// closed, pairwise-disjoint root oneOf into separate XML function alternatives.
 +// This is local to this parser: prompts and the supplied schemas remain intact.
