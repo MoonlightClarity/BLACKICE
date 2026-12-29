@@ -61,9 +61,17 @@ jobs:
           $ggmlInstall = Join-Path $env:LLAMA_WORK 'install-ggml'
           $buildDir = Join-Path $env:LLAMA_WORK 'build'
 
-          cmake -S (Join-Path $env:LLAMA_SRC 'ggml') -B $ggmlBuild `
+          $ggmlWrap = Join-Path $env:LLAMA_WORK 'ggml-wrap'
+          New-Item -ItemType Directory -Force -Path $ggmlWrap | Out-Null
+          $ggmlSrcForward = (Join-Path $env:LLAMA_SRC 'ggml').Replace('\', '/')
+          @(
+            'cmake_minimum_required(VERSION 3.14)',
+            'project(ggml_wrap C CXX)',
+            "add_subdirectory(`"$ggmlSrcForward`" ggml)"
+          ) | Set-Content -Path (Join-Path $ggmlWrap 'CMakeLists.txt') -Encoding ascii
+
+          cmake -S $ggmlWrap -B $ggmlBuild `
             -DBUILD_SHARED_LIBS=ON `
-            -DGGML_STANDALONE=OFF `
             -DGGML_BUILD_TESTS=OFF `
             -DGGML_BUILD_EXAMPLES=OFF `
             -DGGML_BACKEND_DL=ON `
