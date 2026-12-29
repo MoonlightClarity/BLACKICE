@@ -55,27 +55,44 @@ jobs:
             Pop-Location
           }
 
-      - name: Configure and build llama-server + test-chat
+      - name: Configure and build shared ggml + static llama-server and test-chat
         run: |
+          $ggmlBuild = Join-Path $env:LLAMA_WORK 'build-ggml'
+          $ggmlInstall = Join-Path $env:LLAMA_WORK 'install-ggml'
           $buildDir = Join-Path $env:LLAMA_WORK 'build'
+
+          cmake -S (Join-Path $env:LLAMA_SRC 'ggml') -B $ggmlBuild `
+            -DBUILD_SHARED_LIBS=ON `
+            -DGGML_BACKEND_DL=ON `
+            -DGGML_CPU=ON `
+            -DGGML_NATIVE=OFF `
+            -DCMAKE_INSTALL_PREFIX=$ggmlInstall
+          if ($LASTEXITCODE -ne 0) { throw "ggml CMake configure failed" }
+          cmake --build $ggmlBuild --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { throw "ggml CMake build failed" }
+          cmake --install $ggmlBuild --config Release
+          if ($LASTEXITCODE -ne 0) { throw "ggml CMake install failed" }
+
           cmake -S $env:LLAMA_SRC -B $buildDir `
             -DBUILD_SHARED_LIBS=OFF `
-            -DGGML_BACKEND_DL=ON `
-            -DGGML_CPU_ALL_VARIANTS=ON `
+            -DLLAMA_USE_SYSTEM_GGML=ON `
+            -DCMAKE_PREFIX_PATH=$ggmlInstall `
             -DLLAMA_BUILD_TESTS=ON `
             -DLLAMA_BUILD_SERVER=ON `
             -DLLAMA_BUILD_EXAMPLES=OFF `
             -DLLAMA_BUILD_TOOLS=ON `
             -DLLAMA_OPENSSL=OFF
-          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
+          if ($LASTEXITCODE -ne 0) { throw "llama CMake configure failed" }
           cmake --build $buildDir --config Release --target llama-server test-chat --parallel
-          if ($LASTEXITCODE -ne 0) { throw "CMake build failed" }
+          if ($LASTEXITCODE -ne 0) { throw "llama CMake build failed" }
+          "GGML_INSTALL=$ggmlInstall" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Run Qwen3-Coder + QX1 regression tests via test-chat
         run: |
           $binDir = Join-Path $env:LLAMA_WORK 'build\bin\Release'
           $testChat = Join-Path $binDir 'test-chat.exe'
           if (-not (Test-Path $testChat)) { throw "test-chat.exe not found in $binDir" }
+          Copy-Item -Path (Join-Path $env:GGML_INSTALL 'bin\*.dll') -Destination $binDir -Force
           Push-Location $env:LLAMA_SRC
           try {
             & $testChat --template Qwen3-Coder
@@ -101,31 +118,16 @@ jobs:
             const sourceCommit = process.env.LLAMA_COMMIT;
             const srcZipBuf = fs.readFileSync(process.env.LLAMA_SRC_ZIP);
 
-            const bundleDir = path.join(work, 'repair-bundle');
-            const bundleBin = path.join(bundleDir, 'bin');
-            fs.mkdirSync(bundleBin, { recursive: true });
-
-            const binEntries = fs.readdirSync(binSrc)
-              .filter(name => name === 'llama-server.exe' || name.endsWith('.dll'))
-              .sort((a, b) => a.localeCompare(b));
-            if (!binEntries.includes('llama-server.exe')) throw new Error('llama-server.exe missing');
-
-            const manifestFiles = [];
-            const repairFiles = [];
-            let exeInfo = null;
-            for (const name of binEntries) {
-              const buf = fs.readFileSync(path.join(binSrc, name));
-              fs.writeFileSync(path.join(bundleBin, name), buf);
-              const digest = sha256(buf);
-              manifestFiles.push({ name, relativePath: 'bin/' + name, bytes: buf.length, sha256: digest });
-              repairFiles.push({ path: 'bin/' + name, size: buf.length, sha256: digest });
-              if (name === 'llama-server.exe') {
-                exeInfo = { size: buf.length, sha256: digest };
-                const hasMini = buf.includes(Buffer.from('minicpm5_moe'));
-                const hasQwen4 = buf.includes(Buffer.from('qwen4'));
-                console.log('llama-server.exe symbols:', { hasMini, hasQwen4 });
-                if (!hasMini || !hasQwen4) throw new Error('Missing minicpm5_moe or qwen4 in llama-server.exe');
-              }
+            const exeBuf = fs.readFileSync(path.join(binSrc, 'llama-server.exe'));
+            const exeInfo = { size: exeBuf.length, sha256: sha256(exeBuf) };
+            const hasMini = exeBuf.includes(Buffer.from('minicpm5_moe'));
+            const hasQwen4 = exeBuf.includes(Buffer.from('qwen4'));
+            const dllRefs = [...new Set((exeBuf.toString('latin1').match(/[A-Za-z0-9_-]+\.dll/gi) || []).map(s => s.toLowerCase()))]
+              .filter(d => d.includes('ggml') || d.includes('llama') || d.includes('mtmd')).sort();
+            console.log('llama-server.exe check:', { size: exeBuf.length, hasMini, hasQwen4, dllRefs });
+            if (!hasMini || !hasQwen4) throw new Error('Missing minicpm5_moe or qwen4 in llama-server.exe');
+            if (dllRefs.some(d => d.includes('llama') || d.includes('mtmd'))) {
+              throw new Error('Unexpected dynamic llama/mtmd DLL dependency: ' + dllRefs.join(', '));
             }
 
             const patchNames = [
@@ -141,6 +143,65 @@ jobs:
               const digest = sha256(buf);
               manifestPatches.push({ name, bytes: buf.length, sha256: digest });
               pinPatches.push({ name, size: buf.length, sha256: digest });
+            }
+
+            // Download & verify official CPU + Vulkan b13802 archives with our patched llama-server.exe
+            const archives = {};
+            const runtimeFiles = [];
+            const licenseBuf = fs.readFileSync(path.join(workspace, 'desktop', 'llama.cpp-LICENSE'));
+            runtimeFiles.push({ path: 'LICENSE', size: licenseBuf.length, sha256: sha256(licenseBuf) });
+            for (const p of pinPatches) runtimeFiles.push({ path: 'patches/' + p.name, size: p.size, sha256: p.sha256 });
+
+            const stageDirs = {};
+            for (const backend of ['cpu', 'vulkan']) {
+              const name = 'llama-' + release + '-bin-win-' + backend + '-x64.zip';
+              const zipPath = path.join(work, name);
+              execFileSync('pwsh', ['-NoProfile', '-Command',
+                'Invoke-WebRequest -Uri \"https://github.com/ggml-org/llama.cpp/releases/download/' + release + '/' + name + '\" -OutFile \"' + zipPath + '\"'
+              ], { stdio: 'inherit' });
+              const zipBuf = fs.readFileSync(zipPath);
+              archives[backend] = { name, size: zipBuf.length, sha256: sha256(zipBuf) };
+
+              const stageDir = path.join(work, 'verify-' + backend);
+              stageDirs[backend] = stageDir;
+              fs.mkdirSync(stageDir, { recursive: true });
+              execFileSync('pwsh', ['-NoProfile', '-Command',
+                'Expand-Archive -Path \"' + zipPath + '\" -DestinationPath \"' + stageDir + '\" -Force'
+              ], { stdio: 'inherit' });
+              for (const entry of fs.readdirSync(stageDir)) {
+                if (!entry.endsWith('.dll') && entry !== 'llama-server.exe' && !entry.startsWith('LICENSE')) {
+                  fs.unlinkSync(path.join(stageDir, entry));
+                }
+              }
+              fs.writeFileSync(path.join(stageDir, 'llama-server.exe'), exeBuf);
+              const ver = execFileSync(path.join(stageDir, 'llama-server.exe'), ['--version'], { cwd: stageDir, encoding: 'utf8' });
+              console.log('Verified ' + backend + ' llama-server --version:', ver.trim().split(/\r?\n/)[0]);
+              for (const entry of fs.readdirSync(stageDir).sort((a, b) => a.localeCompare(b))) {
+                const buf = fs.readFileSync(path.join(stageDir, entry));
+                runtimeFiles.push({ path: backend + '/' + entry, size: buf.length, sha256: sha256(buf) });
+              }
+            }
+            runtimeFiles.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+
+            // Assemble portable repair bundle: patched llama-server.exe + official ggml/libomp DLL closure from vulkan archive
+            const bundleDir = path.join(work, 'repair-bundle');
+            const bundleBin = path.join(bundleDir, 'bin');
+            fs.mkdirSync(bundleBin, { recursive: true });
+            fs.writeFileSync(path.join(bundleBin, 'llama-server.exe'), exeBuf);
+            const vulkanEntries = fs.readdirSync(stageDirs.vulkan)
+              .filter(name => name.endsWith('.dll') && (name.startsWith('ggml') || name === 'libomp.dll'));
+            for (const name of vulkanEntries) {
+              fs.copyFileSync(path.join(stageDirs.vulkan, name), path.join(bundleBin, name));
+            }
+
+            const binEntries = fs.readdirSync(bundleBin).sort((a, b) => a.localeCompare(b));
+            const manifestFiles = [];
+            const repairFiles = [];
+            for (const name of binEntries) {
+              const buf = fs.readFileSync(path.join(bundleBin, name));
+              const digest = sha256(buf);
+              manifestFiles.push({ name, relativePath: 'bin/' + name, bytes: buf.length, sha256: digest });
+              repairFiles.push({ path: 'bin/' + name, size: buf.length, sha256: digest });
             }
 
             const manifest = {
@@ -162,43 +223,6 @@ jobs:
               'Compress-Archive -Path \"' + path.join(bundleDir, '*') + '\" -DestinationPath \"' + repairZipPath + '\" -Force'
             ], { stdio: 'inherit' });
             const repairZipBuf = fs.readFileSync(repairZipPath);
-
-            // Verify compatibility with official CPU + Vulkan b13802 archives & compute full runtime file inventory
-            const archives = {};
-            const runtimeFiles = [];
-            const licenseBuf = fs.readFileSync(path.join(workspace, 'desktop', 'llama.cpp-LICENSE'));
-            runtimeFiles.push({ path: 'LICENSE', size: licenseBuf.length, sha256: sha256(licenseBuf) });
-            for (const p of pinPatches) runtimeFiles.push({ path: 'patches/' + p.name, size: p.size, sha256: p.sha256 });
-
-            const exeBuf = fs.readFileSync(path.join(bundleBin, 'llama-server.exe'));
-            for (const backend of ['cpu', 'vulkan']) {
-              const name = 'llama-' + release + '-bin-win-' + backend + '-x64.zip';
-              const zipPath = path.join(work, name);
-              execFileSync('pwsh', ['-NoProfile', '-Command',
-                'Invoke-WebRequest -Uri \"https://github.com/ggml-org/llama.cpp/releases/download/' + release + '/' + name + '\" -OutFile \"' + zipPath + '\"'
-              ], { stdio: 'inherit' });
-              const zipBuf = fs.readFileSync(zipPath);
-              archives[backend] = { name, size: zipBuf.length, sha256: sha256(zipBuf) };
-
-              const stageDir = path.join(work, 'verify-' + backend);
-              fs.mkdirSync(stageDir, { recursive: true });
-              execFileSync('pwsh', ['-NoProfile', '-Command',
-                'Expand-Archive -Path \"' + zipPath + '\" -DestinationPath \"' + stageDir + '\" -Force'
-              ], { stdio: 'inherit' });
-              for (const entry of fs.readdirSync(stageDir)) {
-                if (!entry.endsWith('.dll') && entry !== 'llama-server.exe' && !entry.startsWith('LICENSE')) {
-                  fs.unlinkSync(path.join(stageDir, entry));
-                }
-              }
-              fs.writeFileSync(path.join(stageDir, 'llama-server.exe'), exeBuf);
-              const ver = execFileSync(path.join(stageDir, 'llama-server.exe'), ['--version'], { cwd: stageDir, encoding: 'utf8' });
-              console.log('Verified ' + backend + ' llama-server --version:', ver.trim().split(/\r?\n/)[0]);
-              for (const entry of fs.readdirSync(stageDir).sort((a, b) => a.localeCompare(b))) {
-                const buf = fs.readFileSync(path.join(stageDir, entry));
-                runtimeFiles.push({ path: backend + '/' + entry, size: buf.length, sha256: sha256(buf) });
-              }
-            }
-            runtimeFiles.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 
             const pinSummary = {
               runtimeId,
