@@ -25,7 +25,7 @@ export async function createLlamaBundleFixture(t) {
   contents.set('vulkan/ggml-vulkan.dll',Buffer.from('official vulkan'));
   const repairFiles = [{path:'bin/llama-server.exe',...identity(executable)},...Array.from({length:19},(_,i)=>({path:'bin/runtime-'+i+'.dll',...identity(Buffer.from('dll '+i))}))];
   const pin = {
-    runtimeId:LLAMA_RUNTIME_ID,release:'b12359',sourceCommit:LLAMA_RUNTIME_COMMIT,
+    runtimeId:LLAMA_RUNTIME_ID,release:'b13802',sourceCommit:LLAMA_RUNTIME_COMMIT,
     sourceArchive:identity(Buffer.from('source archive')),
     repairArchive:{name:LLAMA_RUNTIME_ID+'.zip',url:'https://github.com/MoonlightClarity/BLACKICE/releases/download/'+LLAMA_RUNTIME_ID+'/'+LLAMA_RUNTIME_ID+'.zip',...identity(Buffer.from('synthetic portable repair archive'))},
     buildManifest:{schema:'blackice.minicpm.qx4.bundle.v1',...identity(Buffer.from('private build manifest'))},

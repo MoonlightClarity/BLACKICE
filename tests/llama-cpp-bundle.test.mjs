@@ -112,11 +112,11 @@ test('explicit custom runtime settings remain outside bundled-runtime probing',a
 
 test('RB4 source binding pins the exact QX4 native qualification',async()=>{
   const accepted=llamaBundleManifest(LLAMA_RUNTIME_REPAIR_PIN),pin=accepted.provenance;
-  assert.equal(accepted.runtimeId,'blackice-b12359-qwen3-unique-parameters-io-v3');
-  assert.deepEqual(pin.buildManifest,{schema:'blackice.minicpm.qx4.bundle.v1',size:5128,sha256:'d90814fb28438f0d77ef3ec55d5f51979799ce83dc92859e385f6c175f4b9d03'});
-  assert.deepEqual(pin.executable,{size:18919876,sha256:'4277c145aa9f8705a21b8970a3e19ae9b2563c2f83db79ed57c071f8a1c56b2e'});
-  assert.equal(pin.repairArchive.size,83795396);
-  assert.equal(pin.repairArchive.sha256,'257696fce676fa42946195ab01620c67eec3732899bec53adc7ae24402e77a07');
+  assert.equal(accepted.runtimeId,'blackice-b13802-qwen3-unique-parameters-io-v4');
+  assert.deepEqual(pin.buildManifest,{schema:'blackice.minicpm.qx4.bundle.v1',size:5129,sha256:'c59a708d6c27e4a66c786c8758c4b99a3c4dc48678983de403c0a938c5c0fdbf'});
+  assert.deepEqual(pin.executable,{size:14169088,sha256:'35c2f41ca550bd01d38a9ebb8072e19a44fec44cfb7ddc0def3bc8edfaa8e21f'});
+  assert.equal(pin.repairArchive.size,19817570);
+  assert.equal(pin.repairArchive.sha256,'4821197eac065a1b2bbaa015fa4f277c53bf2dcd8f0d00e3467b7a7336853d06');
   assert.equal(pin.repairArchive.url,'https://github.com/MoonlightClarity/BLACKICE/releases/download/runtime-'+accepted.runtimeId+'/'+accepted.runtimeId+'.zip');
   assert.deepEqual(LLAMA_PATCH_NAMES,['llama-qwen3-object-schema.patch','llama-qwen3-io-compat.patch','llama-qwen3-action-schema.patch','llama-qwen3-unique-parameters.patch']);
   assert.equal(accepted.files.length,68);
@@ -124,6 +124,6 @@ test('RB4 source binding pins the exact QX4 native qualification',async()=>{
     const bytes=await fs.readFile(new URL('../scripts/llama-cpp/patches/'+patch.name,import.meta.url));
     assert.deepEqual(identity(bytes),{size:patch.size,sha256:patch.sha256});
   }
-  assert.deepEqual(pin.patches.at(-1),{name:'llama-qwen3-unique-parameters.patch',size:19985,sha256:'3dd918002874b9993beceb28e20756424f64f36af2ea9a7e6768128da5981688'});
+  assert.deepEqual(pin.patches.at(-1),{name:'llama-qwen3-unique-parameters.patch',size:20160,sha256:'281be97bab40a7eb0f84eedd2431153d400230434dff13d761d54c8ab305779b'});
   for(const backend of ['cpu','vulkan'])assert.deepEqual(accepted.files.find(file=>file.path===backend+'/llama-server.exe'),{path:backend+'/llama-server.exe',...pin.executable});
 });

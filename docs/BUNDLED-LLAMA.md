@@ -22,9 +22,9 @@ The bundle combines pinned upstream CPU and Vulkan builds with BLACKICE's repair
 
 | Component | Pinned identity |
 | --- | --- |
-| Upstream release/build | llama.cpp `v1.0.0`, binary build `b12359` |
-| Upstream source | `b1b770d90d94cad9e9ea5b993bdbc383a522fb28` |
-| BLACKICE runtime | `blackice-b12359-qwen3-unique-parameters-io-v3` |
+| Upstream release/build | llama.cpp `v1.0.0`, binary build `b13802` |
+| Upstream source | `cf8334daa97a30a5ec5bae9c16469afbf5999e58` |
+| BLACKICE runtime | `blackice-b13802-qwen3-unique-parameters-io-v4` |
 
 [lib/llama-cpp-bundle.mjs](../lib/llama-cpp-bundle.mjs) records the archive sizes, SHA-256 checksums, patches, executable checksum and packaged files. Packaging verifies those inputs and writes a runtime manifest. The binaries include their licenses; downloaded ZIP archives and model weights are not installed as runtime files.
 

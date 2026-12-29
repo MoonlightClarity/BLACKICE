@@ -36,13 +36,13 @@ async function fixture(t,{cached=true}={}){
   const executable=Buffer.from('accepted synthetic QX4 executable'),sourceArchive=Buffer.from('upstream source archive');
   const files=[{name:'llama-server.exe',bytes:executable},...Array.from({length:19},(_,i)=>({name:'fixture-'+i+'.dll',bytes:Buffer.from('accepted DLL '+i)}))];
   const patches=LLAMA_PATCH_NAMES.map(name=>({name,...identity(Buffer.from('accepted patch '+name))}));
-  const manifest={schema:'blackice.minicpm.qx4.bundle.v1',runtimeId:LLAMA_RUNTIME_ID,sourceCommit:LLAMA_RUNTIME_COMMIT,release:'b12359',
+  const manifest={schema:'blackice.minicpm.qx4.bundle.v1',runtimeId:LLAMA_RUNTIME_ID,sourceCommit:LLAMA_RUNTIME_COMMIT,release:'b13802',
     archive:{bytes:sourceArchive.length,sha256:hash(sourceArchive)},
     patches:patches.map(({name,size,sha256})=>({name,bytes:size,sha256})).sort((a,b)=>ordinal(a.name,b.name)),
     files:files.map(({name,bytes})=>({name,relativePath:'bin/'+name,bytes:bytes.length,sha256:hash(bytes)})).sort((a,b)=>ordinal(a.relativePath,b.relativePath))};
   const manifestBytes=Buffer.from(JSON.stringify(manifest,null,2)+'\n');
   const entries=[{name:'manifest.json',bytes:manifestBytes},...files.map(({name,bytes})=>({name:'bin/'+name,bytes}))],archiveBytes=zip(entries);
-  const pin={runtimeId:LLAMA_RUNTIME_ID,sourceCommit:LLAMA_RUNTIME_COMMIT,release:'b12359',sourceArchive:identity(sourceArchive),
+  const pin={runtimeId:LLAMA_RUNTIME_ID,sourceCommit:LLAMA_RUNTIME_COMMIT,release:'b13802',sourceArchive:identity(sourceArchive),
     buildManifest:{schema:manifest.schema,...identity(manifestBytes)},executable:identity(executable),
     repairArchive:{name:LLAMA_RUNTIME_ID+'.zip',url:'https://github.com/MoonlightClarity/BLACKICE/releases/download/'+LLAMA_RUNTIME_ID+'/'+LLAMA_RUNTIME_ID+'.zip',...identity(archiveBytes)},
     archives:Object.fromEntries(['cpu','vulkan'].map(backend=>[backend,{name:LLAMA_RUNTIME_PIN[backend].name,...identity(Buffer.from(backend+' archive'))}])),

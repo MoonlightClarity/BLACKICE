@@ -73,7 +73,7 @@ function createPreparer(repairPin,{sourceRoot=source,platform=process.platform,a
       if (archiveInfo && (!archiveInfo.isFile() || archiveInfo.isSymbolicLink())) throw fail('The cached archive must be an ordinary file.');
       let bytes = archiveInfo ? await fs.readFile(archive) : null;
       if (!bytes || bytes.length !== asset.size || hash(bytes) !== asset.sha256) {
-        const response = await fetchImpl('https://github.com/ggml-org/llama.cpp/releases/download/b12359/'+asset.name,{signal:AbortSignal.timeout(180000)});
+        const response = await fetchImpl('https://github.com/ggml-org/llama.cpp/releases/download/'+encodeURIComponent(pin.release)+'/'+asset.name,{signal:AbortSignal.timeout(180000)});
         if (!response.ok) throw fail('Official llama.cpp runtime download failed: '+response.status);
         bytes = Buffer.from(await response.arrayBuffer());
         if (bytes.length !== asset.size || hash(bytes) !== asset.sha256) throw fail('Official llama.cpp runtime checksum mismatch.');
