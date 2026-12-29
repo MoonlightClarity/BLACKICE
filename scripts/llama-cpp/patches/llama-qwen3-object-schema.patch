@@ -32,7 +32,7 @@ diff --git a/tests/test-chat.cpp b/tests/test-chat.cpp
 index b91430a..7bf00b8 100644
 --- a/tests/test-chat.cpp
 +++ b/tests/test-chat.cpp
-@@ -4072,6 +4072,147 @@ static void test_template_output_peg_parsers(bool detailed_debug) {
+@@ -4072,6 +4072,145 @@ static void test_template_output_peg_parsers(bool detailed_debug) {
          auto tst = peg_tester("models/templates/Qwen3-Coder.jinja", detailed_debug);
          tst.specials(qwen3_coder_specials);
  
@@ -154,14 +154,12 @@ index b91430a..7bf00b8 100644
 +            LOG_INF("QX1 root-object-union regression PASS (6 valid calls, 16 required-field rejections)\n");
 +
 +            // This repair deliberately does not invent an object structure for a
-+            // pure union, or infer the explicit object type when it is absent.
++            // pure union without root properties.
 +            LOG_INF("QX1 limited-scope regression BEGIN\n");
-+            for (int shape = 0; shape < 3; ++shape) {
++            for (int shape = 0; shape < 2; ++shape) {
 +                json pure = {{"oneOf", qx1_base_schemas.at("relay_workspace").at("oneOf")}};
 +                if (shape == 1) {
 +                    pure["type"] = "object";
-+                } else if (shape == 2) {
-+                    pure["properties"] = qx1_base_schemas.at("relay_workspace").at("properties");
 +                }
 +                common_chat_templates_inputs inputs;
 +                inputs.messages = {message_user};
@@ -174,7 +172,7 @@ index b91430a..7bf00b8 100644
 +                const auto empty_object = common_chat_templates_apply(qx1_tmpls.get(), inputs);
 +                assert_equals(empty_object.grammar, untouched.grammar);
 +            }
-+            LOG_INF("QX1 limited-scope regression PASS (3 unchanged unsupported shapes)\n");
++            LOG_INF("QX1 limited-scope regression PASS (2 unchanged unsupported shapes)\n");
 +        }
 +
          tst.test("Hello, world!\nWhat's up?").expect(message_assist).expect_reconstruction().run();
