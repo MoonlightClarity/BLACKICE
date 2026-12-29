@@ -3783,6 +3783,54 @@
         "revision": "isolate-intermediate-steps-20261229"
       },
       "bodyFile": "isolate-intermediate-steps.md"
+    },
+    {
+      "id": "library-continuous-observation-and-alignment",
+      "title": "Continuous Observation and Alignment",
+      "description": "Capture continuous timestamped timelines and measure alignment, drift, and stalls instead of guessing point-in-time sample offsets when evaluating or debugging dynamic behavior.",
+      "tags": [
+        "methods",
+        "observation",
+        "alignment",
+        "timing",
+        "diagnostics",
+        "streams"
+      ],
+      "aliases": [
+        "continuous observation and alignment",
+        "continuous capture over snapshots",
+        "measure timing offset and drift",
+        "sampling rate artefacts vs stalls"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "continuous-observation-and-alignment-20261229"
+      },
+      "bodyFile": "continuous-observation-and-alignment.md"
+    },
+    {
+      "id": "library-calibrate-comparative-instruments",
+      "title": "Calibrate Comparative Instruments",
+      "description": "Verify and calibrate custom comparators, scorers, alignment routines, and automated oracles with self-identity, known-perturbation recovery, unit/framing parity, and bias checks before trusting their numbers.",
+      "tags": [
+        "methods",
+        "calibration",
+        "measurement",
+        "verification",
+        "oracles",
+        "metrics"
+      ],
+      "aliases": [
+        "calibrate comparative instruments",
+        "verify custom comparator",
+        "known perturbation recovery",
+        "shared defect false agreement"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "calibrate-comparative-instruments-20261229"
+      },
+      "bodyFile": "calibrate-comparative-instruments.md"
     }
   ]
 }
