@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.28 - Complete Runtime Skill Categorization and User/Agent Skill Routing
+
+- **Fixed Runtime user-created and agent-created skill routing (`public/next/workspaces/runtime.mjs`)**: forwarded `createdBy` and `ownerCreated` in `groupCatalog()` so local user-created and agent-created skills route into **User-created skills** and **Agent-created skills** (and display accurate source labels) instead of falling through to **Other skills**.
+- **Expanded shipped skill categories and tag matching (`public/next/workspaces/runtime.mjs`, `lib/skill-folders.mjs`)**: added the **Browser & automation** shipped category, added `User-created skills`, `Agent-created skills`, and `Browser & automation` to `SkillFolderStore`'s shipped category whitelist, mapped untagged builtins (`builtin-analysis-workspace` → **General methods**, `builtin-svg-assets` → **Visual communication**), and scanned all `item.tags` in order instead of only `tags[0]` so every bundled and installed skill categorizes cleanly without falling back to **Other skills**.
+- **Added regression coverage (`tests/runtime-workspace.test.mjs`)**: verified that all bundled library skills, untagged builtins, and user-created/agent-created skills resolve to named categories with `Other skills (0)`.
+
 ## BLACKICE 3.0.27 - Bundled llama.cpp b13802 Runtime Upgrade, Load-Error Surfacing, Colab GPU Deprecation, and Four New Cross-Domain Method Skills
 
 - **Bundled `llama.cpp` runtime upgraded to `b13802` (`lib/llama-cpp-bundle.mjs`, `scripts/prepare-llama-runtime.mjs`, `scripts/llama-cpp/patches/*.patch`, `docs/BUNDLED-LLAMA.md`)**: rebased all four BLACKICE Qwen3/Windows I/O patches onto upstream `ggml-org/llama.cpp` `b13802` (`cf8334da`), adding out-of-the-box support for `minicpm5_moe`, final `qwen4`, and newer mainline GGUF architectures across both `vulkan` and `cpu` Windows x64 targets with verified SHA-256 provenance pins.

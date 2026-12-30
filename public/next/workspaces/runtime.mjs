@@ -71,13 +71,35 @@ const GROUPS=[
 ];
 const ROOT=id=>'runtime:'+id;
 const SKILL_GROUPS=new Map([
- ['data','Data & spreadsheets'],['documents','Documents'],['methods','General methods'],
- ['research','Research & web'],['web','Research & web'],['coding','Software & QA'],['accessibility','Software & QA'],
- ['diagram','Visual communication'],['charts','Visual communication'],['writing','Writing & handoffs']
+ ['browser','Browser & automation'],
+ ['data','Data & spreadsheets'],
+ ['documents','Documents'],['textbook','Documents'],
+ ['methods','General methods'],['first-principles','General methods'],['reasoning','General methods'],
+ ['analysis','General methods'],['assumptions','General methods'],['debugging','General methods'],
+ ['verification','General methods'],['delegation','General methods'],['funnel','General methods'],
+ ['execution','General methods'],
+ ['research','Research & web'],['web','Research & web'],['strategy','Research & web'],
+ ['intelligence','Research & web'],['config','Research & web'],
+ ['coding','Software & QA'],['accessibility','Software & QA'],['github','Software & QA'],
+ ['git','Software & QA'],['nodejs','Software & QA'],['windows','Software & QA'],
+ ['scripting','Software & QA'],['html5','Software & QA'],
+ ['diagram','Visual communication'],['charts','Visual communication'],['svg','Visual communication'],
+ ['writing','Writing & handoffs'],['outreach','Writing & handoffs'],['linkedin','Writing & handoffs']
 ]);
 const SKILL_CATEGORIES=['User-created skills','Agent-created skills',...new Set(SKILL_GROUPS.values()),'Other skills'];
-const GENERAL_SKILLS=new Set(['builtin-decomposition','builtin-task-grounding','builtin-structured-analysis']);
-const skillCategory=item=>item.createdBy==='agent'?'category:Agent-created skills':(item.ownerCreated||item.createdBy==='user')?'category:User-created skills':'category:'+(GENERAL_SKILLS.has(item.id)?'General methods':SKILL_GROUPS.get(item.tags?.[0])||'Other skills');
+const BUILTIN_CATEGORIES=new Map([
+ ['builtin-decomposition','General methods'],
+ ['builtin-task-grounding','General methods'],
+ ['builtin-structured-analysis','General methods'],
+ ['builtin-analysis-workspace','General methods'],
+ ['builtin-svg-assets','Visual communication']
+]);
+const skillCategory=item=>{
+ if(item.createdBy==='agent')return'category:Agent-created skills';
+ if(item.ownerCreated||item.createdBy==='user')return'category:User-created skills';
+ const mapped=BUILTIN_CATEGORIES.get(item.id)||(item.tags||[]).map(tag=>SKILL_GROUPS.get(tag)).find(Boolean);
+ return'category:'+(mapped||'Other skills');
+};
 // The Markdown document remains authoritative. Only an explicit name edit
 // changes its title; body-only edits must not rewrite front matter or headings.
 function skillWithTitle(body,title){
@@ -534,7 +556,8 @@ export function createRuntimeWorkspace({mount,api,notify=()=>{}}){
     const isArchived=!isDeleted&&(skill.delivery==='archived'||skill.loaded==='archived');
     const rowGroup=isDeleted?'deleted':isArchived?'archived':'skill';
     rows.push({kind:'skill',key:key(rowGroup,skill.id),group:rowGroup,id:skill.id,name:skill.title,
-     description:skill.description||'',source:skill.source,catalog:skill.catalog,enabled:!isDeleted&&!isArchived,archived:isArchived,deleted:isDeleted,
+     description:skill.description||'',source:skill.source,catalog:skill.catalog,
+     createdBy:skill.createdBy,ownerCreated:skill.ownerCreated,enabled:!isDeleted&&!isArchived,archived:isArchived,deleted:isDeleted,
      revision:skill.revision,loaded:skill.loaded,tags:skill.tags||[]});
    }
   }

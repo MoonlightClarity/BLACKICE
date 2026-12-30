@@ -536,3 +536,49 @@ test('Runtime core delivery status hides during Add and returns with the core ed
  assert.equal(delivery().textContent,currentStatus,'explicit selection restores the same delivery state');
  assert.equal(calls.filter(call=>call.method!=='GET').length,0,'navigation does not alter instructions or layers');
 });
+
+test('Runtime categorizes user-created, agent-created, builtin, and bundled library skills without falling back to Other skills',async t=>{
+ const {defaultSkillLibrary}=await import('../lib/skill-library.mjs');
+ const bundled=await defaultSkillLibrary.list();
+ const core={content:'CORE_CAT_TEST',revision:0,hash:'core-cat-hash'};
+ const layers={version:1,revision:0,layers:[
+  {id:'core',title:'System instructions',role:'developer',source:'test',mode:'default',
+   enabled:true,defaultText:core.content,text:core.content,order:0}
+ ]};
+ const entries=[
+  {id:'builtin-decomposition',title:'Task Decomposition',createdBy:'bundled',source:'bundled',revision:1},
+  {id:'builtin-task-grounding',title:'Anti-Overalignment',createdBy:'bundled',source:'bundled',revision:1},
+  {id:'builtin-structured-analysis',title:'Structured analytic techniques',createdBy:'bundled',source:'bundled',revision:1},
+  {id:'builtin-analysis-workspace',title:'Intelligence Analysis Workbench',createdBy:'bundled',source:'bundled',revision:1},
+  {id:'builtin-svg-assets',title:'SVG assets',createdBy:'bundled',source:'bundled',revision:1},
+  ...bundled.map(s=>({id:s.id,title:s.title,description:s.description,tags:s.tags,createdBy:'bundled',source:'bundled',revision:1})),
+  {id:'user-local-1',title:'My User Skill',createdBy:'user',ownerCreated:true,source:'user',revision:1},
+  {id:'agent-local-1',title:'My Agent Skill',createdBy:'agent',ownerCreated:true,source:'user',revision:1}
+ ];
+ const api=async route=>{
+  if(route==='/api/execution-layers')return layers;
+  if(route==='/api/tool-descriptions')return{version:1,revision:0,tools:[]};
+  if(route==='/api/skills')return{entries,totalMatches:entries.length,nextOffset:null,truncated:false,catalogVersion:'cat-test:1'};
+  if(route==='/api/skills?source=deleted')return{entries:[],totalMatches:0,nextOffset:null,truncated:false,catalogVersion:'cat-test:1'};
+  if(route==='/api/instructions/core'||route==='/api/instructions/core/versions/0')return core;
+  if(route==='/api/runtime/organization')return{version:1,revision:0,folders:[],assignments:{},removedCategories:[],runtimeAssignments:{}};
+  throw Error('Unexpected route '+route);
+ };
+ const dom=planningDOM(t),ui=createRuntimeWorkspace({mount:dom.mount,api});
+ t.after(()=>ui.destroy());ui.enter();
+ await wait(()=>dom.$('[data-runtime-item="layer:core"]'),'Runtime loaded');
+ await expand(dom,'runtime:skill');
+ const otherBtn=dom.mount.querySelectorAll('[data-toggle-category]').find(node=>node.dataset.toggleCategory==='category:Other skills');
+ assert.equal(otherBtn?.textContent,'Other skills (0)','no bundled, user-created, or agent-created skill falls into Other skills');
+ await expand(dom,'category:User-created skills');
+ assert.ok(dom.$('[data-runtime-item="skill:user-local-1"]'),'user-created skill placed in User-created skills');
+ await expand(dom,'category:Agent-created skills');
+ assert.ok(dom.$('[data-runtime-item="skill:agent-local-1"]'),'agent-created skill placed in Agent-created skills');
+ await expand(dom,'category:Browser & automation');
+ assert.ok(dom.$('[data-runtime-item="skill:library-browser-navigation"]'),'browser skill placed in Browser & automation');
+ await expand(dom,'category:Visual communication');
+ assert.ok(dom.$('[data-runtime-item="skill:builtin-svg-assets"]'),'SVG assets builtin placed in Visual communication');
+ await expand(dom,'category:General methods');
+ assert.ok(dom.$('[data-runtime-item="skill:builtin-analysis-workspace"]'),'Analysis Workbench builtin placed in General methods');
+});
+
