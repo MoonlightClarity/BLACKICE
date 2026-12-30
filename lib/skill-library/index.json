@@ -3831,6 +3831,78 @@
         "revision": "calibrate-comparative-instruments-20261229"
       },
       "bodyFile": "calibrate-comparative-instruments.md"
+    },
+    {
+      "id": "library-breadth-vs-depth-evaluation",
+      "title": "Breadth vs. Depth Evaluation",
+      "description": "Choose deliberately between wide-shallow checks across many cases and narrow-deep end-to-end traversal of one case when testing, auditing, or diagnosing a multi-stage process or system.",
+      "tags": [
+        "methods",
+        "evaluation",
+        "verification",
+        "diagnosis",
+        "sampling",
+        "depth"
+      ],
+      "aliases": [
+        "breadth vs depth evaluation",
+        "wide shallow vs narrow deep",
+        "entry gate breadth vs system depth",
+        "large batch oracle vs deep traversal"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "breadth-vs-depth-evaluation-20261230"
+      },
+      "bodyFile": "breadth-vs-depth-evaluation.md"
+    },
+    {
+      "id": "library-break-diagnosis-read-loops",
+      "title": "Break Diagnosis Read Loops",
+      "description": "Transition cleanly from diagnosis to reversible action instead of looping on repeated upfront inspection after a root cause is localized.",
+      "tags": [
+        "methods",
+        "diagnosis",
+        "execution",
+        "reversibility",
+        "iteration",
+        "pacing"
+      ],
+      "aliases": [
+        "break diagnosis read loops",
+        "stop reading and test reversible change",
+        "diagnosis paralysis loop",
+        "localization to action gate"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "break-diagnosis-read-loops-20261230"
+      },
+      "bodyFile": "break-diagnosis-read-loops.md"
+    },
+    {
+      "id": "library-rich-data-before-diagnosis",
+      "title": "Rich Data Before Diagnosis",
+      "description": "Acquire and organize the highest-signal structured view of a complex subject before chasing individual symptoms with narrow one-off checks.",
+      "tags": [
+        "methods",
+        "diagnosis",
+        "research",
+        "data",
+        "structure",
+        "evidence"
+      ],
+      "aliases": [
+        "rich data before diagnosis",
+        "get the data first then diagnose",
+        "full structured view over keyhole checks",
+        "acquire structured export first"
+      ],
+      "source": {
+        "kind": "first-party",
+        "revision": "rich-data-before-diagnosis-20261230"
+      },
+      "bodyFile": "rich-data-before-diagnosis.md"
     }
   ]
 }
