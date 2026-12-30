@@ -2,6 +2,10 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.29 - Three New Domain-Agnostic Diagnostic and Evaluation Method Skills
+
+- **Three new bundled cross-domain skills (`lib/skill-library/index.json`, `lib/skill-library/*.md`)**: added `library-breadth-vs-depth-evaluation` (choosing deliberately between wide-shallow entry-gate sweeps and narrow-deep end-to-end traversal across coupled multi-stage processes), `library-break-diagnosis-read-loops` (transitioning from localized diagnosis to small reversible trials while reserving exhaustive upfront checks for high-stakes or irreversible actions), and `library-rich-data-before-diagnosis` (acquiring and compactly organizing a complete structured view of an opaque subject before chasing linked symptoms with narrow spot checks).
+
 ## BLACKICE 3.0.28 - Complete Runtime Skill Categorization and User/Agent Skill Routing
 
 - **Fixed Runtime user-created and agent-created skill routing (`public/next/workspaces/runtime.mjs`)**: forwarded `createdBy` and `ownerCreated` in `groupCatalog()` so local user-created and agent-created skills route into **User-created skills** and **Agent-created skills** (and display accurate source labels) instead of falling through to **Other skills**.
