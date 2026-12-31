@@ -40,7 +40,98 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
 
   const button = (text, props = {}) => el('button', { type: 'button', className: 'button', textContent: text, ...props });
   const list = el('div', { className: 'next-draw-list' });
+  let multiSelect = false, lastSelectedId = null, pendingConfirm = null, deleting = false;
+  let folderOrg = { revision: 0, folders: [] }, namingFolder = null;
+  const closedFolders = new Set();
+  const selectedIds = new Set();
   const newButton = button('New drawing', { onclick: () => { current = null; record = null; own = pick = null; state.textContent = ''; models(); attachmentsUI?.reset({ cancelPending: false }); render(); input.focus(); } });
+  const newFolderButton = button('+ Folder', { id: 'next-draw-new-folder', title: 'New folder', onclick: () => { namingFolder = { parent: null }; render(); } });
+  const selectToggle = button('Multi-select', { id: 'next-draw-select', ariaExpanded: 'false', onclick: () => { multiSelect = !multiSelect; if (!multiSelect) { selectedIds.clear(); lastSelectedId = null; } pendingConfirm = null; render(); } });
+  const deleteAllButton = button('Delete all', { id: 'next-draw-delete-all', className: 'button next-draw-danger', onclick: () => { if (!drawings.length || deleting) return; pendingConfirm = { all: true, message: `Permanently delete all ${drawings.length} ${drawings.length === 1 ? 'drawing' : 'drawings'}? This cannot be undone.` }; render(); } });
+  const bulkCount = el('span', { className: 'next-draw-bulk-count' });
+  const selectAllButton = button('Select all', { id: 'next-draw-select-all', onclick: () => { for (const item of drawings) selectedIds.add(item.id); render(); } });
+  const selectExceptButton = button('Select all except current', { id: 'next-draw-select-except-current', onclick: () => { selectedIds.clear(); for (const item of drawings) if (item.id !== current) selectedIds.add(item.id); render(); } });
+  const clearSelectButton = button('Clear', { id: 'next-draw-select-clear', onclick: () => { selectedIds.clear(); lastSelectedId = null; render(); } });
+  const bulkFolderSelect = el('select', { id: 'next-draw-bulk-folder', className: 'next-field', ariaLabel: 'Move selected drawings to folder' });
+  const bulkMoveButton = button('Move', { id: 'next-draw-bulk-move', onclick: () => void runBulkMove() });
+  const bulkMoveRow = el('div', { className: 'next-draw-bulk-row', hidden: true }, bulkFolderSelect, bulkMoveButton);
+  const bulkDeleteButton = button('Delete selected', { id: 'next-draw-bulk-delete', className: 'button next-draw-danger', onclick: () => {
+    const targets = drawings.filter(item => selectedIds.has(item.id));
+    if (!targets.length || deleting) return;
+    pendingConfirm = { items: targets.map(item => ({ conversationId: item.conversationId, artifactId: item.id })), message: `Permanently delete ${targets.length} selected ${targets.length === 1 ? 'drawing' : 'drawings'}? This cannot be undone.` };
+    render();
+  } });
+  const bulkBar = el('div', { id: 'next-draw-bulk', className: 'next-draw-bulk', hidden: true },
+    el('div', { className: 'next-draw-bulk-row' }, bulkCount, clearSelectButton),
+    el('div', { className: 'next-draw-bulk-row' }, selectAllButton, selectExceptButton),
+    bulkMoveRow,
+    el('div', { className: 'next-draw-bulk-row' }, bulkDeleteButton));
+  const folderPath = folder => {
+    const parent = folderOrg.folders.find(item => item.id === folder.parentId);
+    return parent ? folderPath(parent) + ' / ' + folder.name : folder.name;
+  };
+  async function organizeFolders(operations) {
+    namingFolder = null;
+    try {
+      const res = await api('/api/visuals/folders', 'POST', { expectedRevision: folderOrg.revision, operations });
+      if (res?.folderOrganization) folderOrg = res.folderOrganization;
+      await refresh();
+    } catch (error) {
+      notify(error.message || String(error), true);
+      await refresh();
+    }
+  }
+  async function runBulkMove() {
+    if (deleting) return;
+    const ids = drawings.filter(item => selectedIds.has(item.id)).map(item => item.id);
+    if (!ids.length) return;
+    const folderId = bulkFolderSelect.value || null;
+    await organizeFolders(ids.map(rootId => ({ type: 'assign', rootId, folderId })));
+    notify(`Moved ${ids.length} ${ids.length === 1 ? 'drawing' : 'drawings'}.`);
+  }
+  const confirmText = el('div', { className: 'next-draw-confirm-text' });
+  const confirmProceed = button('Delete', { id: 'next-draw-confirm-yes', className: 'button next-draw-danger', onclick: () => void runDelete() });
+  const confirmCancel = button('Cancel', { id: 'next-draw-confirm-no', onclick: () => { pendingConfirm = null; render(); } });
+  const confirmBar = el('div', { id: 'next-draw-confirm', className: 'next-draw-confirm', hidden: true },
+    confirmText,
+    el('div', { className: 'next-draw-confirm-actions' }, confirmCancel, confirmProceed));
+  async function runDelete() {
+    if (!pendingConfirm || deleting) return;
+    const job = pendingConfirm;
+    deleting = true; pendingConfirm = null; render();
+    try {
+      const payload = job.all ? { all: true } : { items: job.items };
+      const res = await api('/api/visuals/delete', 'POST', payload);
+      const removedSet = new Set((res?.deleted || []).map(entry => entry.artifactId));
+      for (const id of removedSet) selectedIds.delete(id);
+      if (job.all || (current && removedSet.has(current))) {
+        current = null; record = null; sourceOpen = false;
+      }
+      if (!selectedIds.size && job.all) multiSelect = false;
+      notify(`Deleted ${res?.deletedCount ?? 0} ${(res?.deletedCount ?? 0) === 1 ? 'drawing' : 'drawings'}.`);
+      await refresh();
+    } catch (error) {
+      notify(error.message || String(error), true);
+    } finally {
+      deleting = false; render();
+    }
+  }
+  function toggleSelection(id, shiftKey) {
+    if (shiftKey && lastSelectedId) {
+      const ids = drawings.map(item => item.id);
+      const a = ids.indexOf(lastSelectedId), b = ids.indexOf(id);
+      if (a !== -1 && b !== -1) {
+        const [start, end] = a < b ? [a, b] : [b, a];
+        for (let i = start; i <= end; i++) selectedIds.add(ids[i]);
+        lastSelectedId = id;
+        render();
+        return;
+      }
+    }
+    if (selectedIds.has(id)) selectedIds.delete(id); else selectedIds.add(id);
+    lastSelectedId = id;
+    render();
+  }
   const title = el('h2', { className: 'next-draw-title' });
   const older = button('‹', { title: 'Previous revision', onclick: () => open(current, record.revision - 1) });
   const newer = button('›', { title: 'Next revision', onclick: () => open(current, record.revision + 1) });
@@ -83,7 +174,13 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
   const composer = el('form', { className: 'next-draw-composer', onsubmit: event => { event.preventDefault(); void ask(); } }, input, attachmentsMount, templates, el('div', { className: 'next-draw-actions' }, el('div', {}, select), state, stop, send));
   input.addEventListener('keydown', event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void ask(); } });
   mount.replaceChildren(el('div', { className: 'next-draw' },
-    el('aside', { className: 'next-draw-rail' }, newButton, list),
+    el('aside', { className: 'next-draw-rail' },
+      el('div', { className: 'next-draw-rail-head' },
+        el('div', { className: 'next-draw-rail-top' }, newButton, newFolderButton),
+        el('div', { className: 'next-draw-rail-actions' }, selectToggle, deleteAllButton)),
+      bulkBar,
+      confirmBar,
+      list),
     el('section', { className: 'next-draw-main' }, el('header', { className: 'next-draw-head' }, title, tools), stage, composer)));
   attachmentsUI = initAttachmentsUI({
     mount: attachmentsMount, api, getDraftKey: draftKey,
@@ -201,11 +298,111 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
 
   function render() {
     fillTemplates();
-    list.replaceChildren(...drawings.map(item => {
-      const row = button('', { className: 'next-draw-entry', ariaCurrent: String(item.id === current), onclick: () => void open(item.id) });
-      row.append(el('strong', { textContent: item.title }), el('small', { textContent: `${item.revision} revision${item.revision === 1 ? '' : 's'} · ${new Date(item.updatedAt).toLocaleString()}` }));
+    const validIds = new Set(drawings.map(item => item.id));
+    for (const id of [...selectedIds]) if (!validIds.has(id)) selectedIds.delete(id);
+    if (!drawings.length && multiSelect) multiSelect = false;
+    selectToggle.setAttribute('aria-expanded', String(multiSelect));
+    selectToggle.textContent = multiSelect ? 'Done' : 'Multi-select';
+    selectToggle.disabled = deleting || !drawings.length;
+    deleteAllButton.disabled = deleting || !drawings.length;
+    bulkBar.hidden = !multiSelect;
+    bulkCount.textContent = `${selectedIds.size} selected`;
+    selectAllButton.disabled = deleting || !drawings.length;
+    selectExceptButton.disabled = deleting || !drawings.length || (drawings.length === 1 && drawings[0].id === current);
+    clearSelectButton.disabled = deleting || !selectedIds.size;
+    bulkDeleteButton.disabled = deleting || !selectedIds.size;
+    bulkDeleteButton.textContent = selectedIds.size ? `Delete selected (${selectedIds.size})` : 'Delete selected';
+    bulkMoveRow.hidden = !folderOrg.folders.length;
+    if (folderOrg.folders.length) {
+      const prev = bulkFolderSelect.value;
+      bulkFolderSelect.replaceChildren(
+        el('option', { value: '', textContent: 'No folder' }),
+        ...folderOrg.folders.map(folder => el('option', { value: folder.id, textContent: folderPath(folder) }))
+      );
+      if (prev && folderOrg.folders.some(folder => folder.id === prev)) bulkFolderSelect.value = prev;
+      bulkMoveButton.disabled = deleting || !selectedIds.size;
+    }
+    confirmBar.hidden = !pendingConfirm;
+    if (pendingConfirm) {
+      confirmText.textContent = pendingConfirm.message;
+      confirmProceed.disabled = deleting;
+      confirmCancel.disabled = deleting;
+    }
+    const renderDrawingRow = item => {
+      const isSelected = selectedIds.has(item.id);
+      const entryButton = button('', {
+        className: 'next-draw-entry',
+        ariaCurrent: String(item.id === current),
+        onclick: event => {
+          if (multiSelect) { toggleSelection(item.id, event.shiftKey); return; }
+          void open(item.id);
+        }
+      });
+      entryButton.append(el('strong', { textContent: item.title }), el('small', { textContent: `${item.revision} revision${item.revision === 1 ? '' : 's'} · ${new Date(item.updatedAt).toLocaleString()}` }));
+      const row = el('div', { className: 'next-draw-row' + (multiSelect && isSelected ? ' is-selected' : '') });
+      row.dataset.drawingId = item.id;
+      if (multiSelect) {
+        const check = el('input', {
+          type: 'checkbox',
+          className: 'next-draw-check',
+          checked: isSelected,
+          ariaLabel: 'Select ' + item.title,
+          onclick: event => { event.stopPropagation(); toggleSelection(item.id, event.shiftKey); }
+        });
+        row.append(check, entryButton);
+      } else {
+        const removeButton = button('×', {
+          className: 'button next-draw-row-delete next-draw-danger',
+          title: 'Delete ' + item.title,
+          ariaLabel: 'Delete ' + item.title,
+          disabled: deleting,
+          onclick: event => {
+            event.stopPropagation();
+            if (deleting) return;
+            pendingConfirm = {
+              items: [{ conversationId: item.conversationId, artifactId: item.id }],
+              message: `Permanently delete "${item.title}"? This cannot be undone.`
+            };
+            render();
+          }
+        });
+        row.append(entryButton, removeButton);
+      }
       return row;
-    }));
+    };
+    const folderInput = (initial, onSave) => {
+      const field = el('input', { className: 'next-field next-draw-folder-input', value: initial, maxLength: 80, placeholder: 'Folder name', ariaLabel: 'Folder name' });
+      const commit = () => { const v = field.value.trim(); if (v) void onSave(v); else { namingFolder = null; render(); } };
+      field.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); commit(); } if (event.key === 'Escape') { namingFolder = null; render(); } };
+      field.onblur = () => { if (namingFolder) commit(); };
+      queueMicrotask(() => { field.focus(); field.select(); });
+      return field;
+    };
+    const renderFolderTree = parentId => {
+      const nodes = folderOrg.folders
+        .filter(folder => (folder.parentId ?? null) === parentId)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(folder => {
+          const shut = closedFolders.has(folder.id);
+          const head = el('div', { className: 'next-draw-folder' },
+            namingFolder?.rename === folder.id
+              ? folderInput(folder.name, name => organizeFolders([{ type: 'rename_folder', folderId: folder.id, name }]))
+              : button((shut ? '▸ ' : '▾ ') + folder.name, {
+                  className: 'button next-draw-folder-toggle',
+                  title: folderPath(folder),
+                  onclick: () => { shut ? closedFolders.delete(folder.id) : closedFolders.add(folder.id); render(); }
+                }),
+            button('Rename', { className: 'button next-draw-folder-act', title: 'Rename ' + folder.name, onclick: () => { namingFolder = { rename: folder.id }; render(); } }),
+            button('×', { className: 'button next-draw-folder-act next-draw-danger', title: 'Delete folder ' + folder.name, onclick: () => void organizeFolders([{ type: 'delete_folder', folderId: folder.id }]) })
+          );
+          return el('div', {}, head, shut ? null : el('div', { className: 'next-draw-folder-body' }, ...renderFolderTree(folder.id)));
+        });
+      if (namingFolder && namingFolder.parent === parentId) {
+        nodes.push(el('div', { className: 'next-draw-folder' }, folderInput('', name => organizeFolders([{ type: 'create_folder', name, parentId }]))));
+      }
+      return [...nodes, ...drawings.filter(item => (item.folderId ?? null) === parentId).map(renderDrawingRow)];
+    };
+    list.replaceChildren(...renderFolderTree(null));
     title.textContent = record ? record.document.title : 'New drawing';
     tools.hidden = !record;
     picture.classList.toggle('actual', zoom === 'actual');
@@ -250,6 +447,7 @@ export function createDrawWorkspace({ mount, api, events, notify = () => {}, onN
   async function refresh() {
     const result = await api('/api/visuals');
     drawings = result.drawings || [];
+    if (result.folderOrganization) folderOrg = result.folderOrganization;
     // A new drawing is selected the moment its conversation saves it.
     const made = work?.conversationId && !work.artifactId && drawings.find(item => item.conversationId === work.conversationId);
     if (made) work.artifactId = made.id;

@@ -94,6 +94,71 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   const list_ = el('nav', { className: 'next-analysis-list', ariaLabel: 'Analyses' });
   const newButton = iconTextButton('plus', 'New', { title: 'New analysis', id: 'next-analysis-new', className: 'next-primary' });
   const folderButton = iconTextButton('folderPlus', 'Folder', { title: 'New folder', id: 'next-analysis-new-folder' });
+  let multiSelect = false, lastSelectedAnalysisId = null, bulkBusy = false;
+  const selectedAnalysisIds = new Set();
+  const selectToggle = button('Multi-select', { id: 'next-analysis-select', ariaExpanded: 'false', onclick: () => { multiSelect = !multiSelect; if (!multiSelect) { selectedAnalysisIds.clear(); lastSelectedAnalysisId = null; } drawList(); } });
+  const deleteAllButton = button('Delete all', { id: 'next-analysis-delete-all', className: 'next-analysis-danger', onclick: () => void runBulkDelete({ all: true }) });
+  const bulkCount = el('span', { className: 'next-analysis-bulk-count' });
+  const selectAllButton = button('Select all', { id: 'next-analysis-select-all', onclick: () => { for (const item of list) selectedAnalysisIds.add(item.id); drawList(); } });
+  const selectExceptButton = button('Select all except current', { id: 'next-analysis-select-except-current', onclick: () => { selectedAnalysisIds.clear(); for (const item of list) if (item.id !== view?.id) selectedAnalysisIds.add(item.id); drawList(); } });
+  const clearSelectButton = button('Clear', { id: 'next-analysis-select-clear', onclick: () => { selectedAnalysisIds.clear(); lastSelectedAnalysisId = null; drawList(); } });
+  const bulkFolderSelect = el('select', { id: 'next-analysis-bulk-folder', className: 'next-field', ariaLabel: 'Move selected analyses to folder' });
+  const bulkMoveButton = button('Move', { id: 'next-analysis-bulk-move', onclick: () => void runBulkMove() });
+  const bulkMoveRow = el('div', { className: 'next-analysis-bulk-row' }, bulkFolderSelect, bulkMoveButton);
+  const bulkDeleteButton = button('Delete selected', { id: 'next-analysis-bulk-delete', className: 'next-analysis-danger', onclick: () => void runBulkDelete({ all: false }) });
+  const bulkBar = el('div', { id: 'next-analysis-bulk', className: 'next-analysis-bulk', hidden: true },
+    el('div', { className: 'next-analysis-bulk-row' }, bulkCount, clearSelectButton),
+    el('div', { className: 'next-analysis-bulk-row' }, selectAllButton, selectExceptButton),
+    bulkMoveRow,
+    el('div', { className: 'next-analysis-bulk-row' }, bulkDeleteButton));
+  async function runBulkDelete({ all }) {
+    if (bulkBusy) return;
+    const ids = all ? list.map(item => item.id) : list.filter(item => selectedAnalysisIds.has(item.id)).map(item => item.id);
+    if (!ids.length) return;
+    const label = all
+      ? `Delete all ${ids.length} ${ids.length === 1 ? 'analysis' : 'analyses'}, including their methods, sources and checkpoints? This cannot be undone.`
+      : `Delete ${ids.length} selected ${ids.length === 1 ? 'analysis' : 'analyses'}, including their methods, sources and checkpoints? This cannot be undone.`;
+    if (!await ask(label, 'Delete')) return;
+    bulkBusy = true; drawList();
+    try {
+      const res = await api('/api/analysis/delete', 'POST', all ? { all: true } : { ids });
+      const deletedSet = new Set(res?.deletedIds || ids);
+      for (const id of deletedSet) selectedAnalysisIds.delete(id);
+      if (view && deletedSet.has(view.id)) view = null;
+      if (all) multiSelect = false;
+      notify(`Deleted ${res?.deletedCount ?? deletedSet.size} ${(res?.deletedCount ?? deletedSet.size) === 1 ? 'analysis' : 'analyses'}.`);
+      await load(view?.id, true);
+      if (!view) draw();
+    } catch (error) { fail(error); }
+    finally { bulkBusy = false; drawList(); }
+  }
+  async function runBulkMove() {
+    if (bulkBusy) return;
+    const ids = list.filter(item => selectedAnalysisIds.has(item.id)).map(item => item.id);
+    if (!ids.length) return;
+    const folderId = bulkFolderSelect.value || null;
+    bulkBusy = true; drawList();
+    try {
+      await organize(ids.map(rootId => ({ type: 'assign', rootId, folderId })));
+      notify(`Moved ${ids.length} ${ids.length === 1 ? 'analysis' : 'analyses'}.`);
+    } finally { bulkBusy = false; drawList(); }
+  }
+  function toggleAnalysisSelection(id, shiftKey) {
+    if (shiftKey && lastSelectedAnalysisId) {
+      const ordered = [...list_.querySelectorAll('.next-analysis-entry-row[data-analysis-id]')].map(node => node.dataset.analysisId);
+      const a = ordered.indexOf(lastSelectedAnalysisId), b = ordered.indexOf(id);
+      if (a !== -1 && b !== -1) {
+        const [start, end] = a < b ? [a, b] : [b, a];
+        for (let i = start; i <= end; i++) selectedAnalysisIds.add(ordered[i]);
+        lastSelectedAnalysisId = id;
+        drawList();
+        return;
+      }
+    }
+    if (selectedAnalysisIds.has(id)) selectedAnalysisIds.delete(id); else selectedAnalysisIds.add(id);
+    lastSelectedAnalysisId = id;
+    drawList();
+  }
   const exportMarkdown = el('a', { textContent: 'Save as Markdown', download: '' }), exportJson = el('a', { textContent: 'Save as JSON (with source text)', download: '' });
   const undoButton = button('Undo the last change', { id: 'next-analysis-undo' }), copyMarkdown = button('Copy as Markdown', { id: 'next-analysis-copy-markdown' });
   const saveCheckpoint = button('Save checkpoint', { id: 'next-analysis-checkpoint' }), duplicate = button('Duplicate', { id: 'next-analysis-duplicate' });
@@ -164,7 +229,11 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   const panel = el('aside', { className: 'next-analysis-side' },
     el('div', { className: 'next-analysis-tabs' }, tabs.item, tabs.methods, tabs.sources, tabs.gaps, iconButton('close', 'Close the details panel', { className: 'next-analysis-sideclose', onclick: () => root.classList.remove('show-side') })), sideHead, sideBody);
   const root = el('div', { className: 'next-analysis' },
-    el('div', { className: 'next-analysis-rail' }, el('div', { className: 'next-analysis-rail-head' }, newButton, folderButton), list_), el('div', { className: 'next-analysis-scrim', onclick: () => root.classList.remove('show-rail') }), main, panel, presetOverlay, empty);
+    el('div', { className: 'next-analysis-rail' },
+      el('div', { className: 'next-analysis-rail-head' }, newButton, folderButton),
+      el('div', { className: 'next-analysis-rail-actions' }, selectToggle, deleteAllButton),
+      bulkBar,
+      list_), el('div', { className: 'next-analysis-scrim', onclick: () => root.classList.remove('show-rail') }), main, panel, presetOverlay, empty);
   mount.replaceChildren(root);
   requestAnimationFrame(() => titleInput._fit?.());
   root.classList.toggle('condensed', density === 'condensed');
@@ -1095,11 +1164,32 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
   }
 
   function entry(item) {
-    const open = button(item.title, { className: 'next-analysis-entry', title: item.title, onclick: () => load(item.id) });
+    const isSelected = selectedAnalysisIds.has(item.id);
+    const open = button(item.title, {
+      className: 'next-analysis-entry',
+      title: item.title,
+      onclick: event => {
+        if (multiSelect) { toggleAnalysisSelection(item.id, event.shiftKey); return; }
+        load(item.id);
+      }
+    });
     open.setAttribute('aria-current', String(item.id === view?.id));
-    open.draggable = true;
+    open.draggable = !multiSelect;
     open.ondragstart = event => event.dataTransfer.setData('text/plain', item.id);
-    const row = el('div', { className: 'next-analysis-entry-row' }, open,
+    const row = el('div', { className: 'next-analysis-entry-row' + (multiSelect && isSelected ? ' is-selected' : '') });
+    row.dataset.analysisId = item.id;
+    if (multiSelect) {
+      const check = el('input', {
+        type: 'checkbox',
+        className: 'next-analysis-check',
+        checked: isSelected,
+        ariaLabel: 'Select ' + item.title,
+        onclick: event => { event.stopPropagation(); toggleAnalysisSelection(item.id, event.shiftKey); }
+      });
+      row.append(check, open);
+      return row;
+    }
+    row.append(open,
       small('move', 'Move ' + item.title, () => { moving = moving === item.id ? null : item.id; drawList(); }),
       small('close', 'Delete ' + item.title, async () => {
         if (!await ask(`Delete "${item.title}", including its methods, sources and checkpoints? This cannot be undone.`, 'Delete')) return;
@@ -1155,6 +1245,30 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
     }
   };
   function drawList() {
+    const validIds = new Set(list.map(item => item.id));
+    for (const id of [...selectedAnalysisIds]) if (!validIds.has(id)) selectedAnalysisIds.delete(id);
+    if (!list.length && multiSelect) multiSelect = false;
+    selectToggle.setAttribute('aria-expanded', String(multiSelect));
+    selectToggle.textContent = multiSelect ? 'Done' : 'Multi-select';
+    selectToggle.disabled = bulkBusy || !list.length;
+    deleteAllButton.disabled = bulkBusy || !list.length;
+    bulkBar.hidden = !multiSelect;
+    bulkCount.textContent = `${selectedAnalysisIds.size} selected`;
+    selectAllButton.disabled = bulkBusy || !list.length;
+    selectExceptButton.disabled = bulkBusy || !list.length || (list.length === 1 && list[0].id === view?.id);
+    clearSelectButton.disabled = bulkBusy || !selectedAnalysisIds.size;
+    bulkDeleteButton.disabled = bulkBusy || !selectedAnalysisIds.size;
+    bulkDeleteButton.textContent = selectedAnalysisIds.size ? `Delete selected (${selectedAnalysisIds.size})` : 'Delete selected';
+    bulkMoveRow.hidden = !organization.folders.length;
+    if (organization.folders.length) {
+      const prev = bulkFolderSelect.value;
+      bulkFolderSelect.replaceChildren(
+        el('option', { value: '', textContent: 'No folder' }),
+        ...organization.folders.map(folder => el('option', { value: folder.id, textContent: folderPath(folder) }))
+      );
+      if (prev && organization.folders.some(folder => folder.id === prev)) bulkFolderSelect.value = prev;
+      bulkMoveButton.disabled = bulkBusy || !selectedAnalysisIds.size;
+    }
     list_.replaceChildren(...tree(null));
     fitRailNames();
     dropTarget(list_, null);

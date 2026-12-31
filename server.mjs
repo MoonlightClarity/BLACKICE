@@ -504,7 +504,8 @@ export async function createHarnessServer(options = {}) {
   }).init();
   engine.credentials = browserCredentials;
   browser.setPasswordManager?.(browserCredentials);
-  const visuals = new VisualArtifacts({renderPreview:options.visualPreview,dataDir:path.resolve(dataDir),assertConversation:id=>conversations.get(id),onChange:sendEvent,isClosing:connectorClosing});
+  const drawFolders = await new ConversationFolders({ dataDir, file: 'draw-folders-v1.json' }).init();
+  const visuals = new VisualArtifacts({renderPreview:options.visualPreview,dataDir:path.resolve(dataDir),folders:drawFolders,assertConversation:id=>conversations.get(id),onChange:sendEvent,isClosing:connectorClosing});
   engine.nativeVisualTools=nativeVisualTools(visuals,{isClosing:connectorClosing});
   const analysis = new AnalysisStore({ dataDir: path.resolve(dataDir), onChange: sendEvent });
   engine.analysis = analysis;
@@ -512,6 +513,8 @@ export async function createHarnessServer(options = {}) {
   visuals.drawingGuide = async () => (await skillsCatalog.detail({ id: 'builtin-svg-assets' })).content;
   // Analyses are filed the same way chats are, in their own tree.
   const analysisFolders = await new ConversationFolders({ dataDir, file: 'analysis-folders-v1.json' }).init();
+  engine.analysisFolders = analysisFolders;
+  engine.onAnalysisFoldersChange = () => sendEvent({ type: 'analysis.updated', at: new Date().toISOString() });
   engine.renderPicture = options.visualPreview;
   const emailClient = options.emailClient || null;
   directExecution = options.directExecution || await startupPhase(diagnostics, 'direct-jobs', () => new DirectExecutionAPI({
@@ -530,7 +533,7 @@ export async function createHarnessServer(options = {}) {
     ...(options.desktopRestart ? { desktopRestart: options.desktopRestart, restartStatus: context => options.desktopRestart.status({ ownerId: context.canRestart ? context.ownerId : undefined }) } : {}),
     // Vault health can change between startups or recover during this process.
     // Keep its tool definitions stable; every credential action checks the store.
-    additionalTools: [executionContext, visualTool(visuals,{isClosing:connectorClosing,authorizeWrite:client=>directExecution.require(client,['files:write'])}), analysisDirectTool({store:analysis,renderPicture:engine.renderPicture,guide:engine.analysisGuide,isClosing:connectorClosing,authorizeWrite:client=>directExecution.require(client,['files:write'])}), conversationGoalsDirectTool({ goals, isClosing: connectorClosing }), createNativeTaskContextTool({getBridge:()=>engine.nativeTaskContextBridge}), ...createDirectPlanningBrowserTools({ store: planningBrowser, getExecutionSnapshot: () => planningBrowserRuntime.status(), getCatalog: () => planningBrowserCatalog({ store: planningBrowser, conversations, runtime, runtimeSettings, runner: planningBrowserRuntime }), onChange: sendEvent }), ...createDirectPlanningExecutionTools({store:planningBrowser,runner:planningBrowserRuntime,onChange:sendEvent}), ...createDirectProviderSetupTools({ runtime, browser, reauthorize: (client, { scopes }) => directExecution.require(client, scopes), isEncryptionAvailable: () => options.credentialStorage?.isEncryptionAvailable?.() === true, browserOwnerForClient: client => client.id === LOCAL_BROWSER_CLIENT.id && client.kind === LOCAL_BROWSER_CLIENT.kind ? null : connectorBrowserOwner(client.id) }), chatGPTFileImportTool({ directory: path.join(defaultCwd, 'blackice-imports') }), chatGPTStartChatTool({ engine, attachments, defaultCwd, isClosing: connectorClosing }), planningOntologyDirectTool({runtimeSettings}), ...createDirectConnectedBrowserTools({ manager: connections, connectChrome: options.connectChromeBrowser }), ...createDirectBrowserProfileTools({ profiles: browserProfiles, manager: connections, onChange: refreshBrowserProfiles }), ...(options.desktopRestart ? [desktopRestartTool({ restart: options.desktopRestart, getJob: id => directExecution.jobs.get(id) })] : []), ...(options.frontendDevtools ? [frontendDevtoolsTool({ frontend: options.frontendDevtools, artifactDirectory: path.join(dataDir, 'frontend-development') })] : []), ...createDirectBrowserCredentialTools({ vault: browserCredentials, browser, resolveBrowserConversationOwner: id => resolveBrowserConversationOwner(id, conversations), reauthorize: (client, { scopes }) => directExecution.require(client, scopes) })],
+    additionalTools: [executionContext, visualTool(visuals,{isClosing:connectorClosing,authorizeWrite:client=>directExecution.require(client,['files:write'])}), analysisDirectTool({store:analysis,folders:analysisFolders,onFoldersChange:engine.onAnalysisFoldersChange,renderPicture:engine.renderPicture,guide:engine.analysisGuide,isClosing:connectorClosing,authorizeWrite:client=>directExecution.require(client,['files:write'])}), conversationGoalsDirectTool({ goals, isClosing: connectorClosing }), createNativeTaskContextTool({getBridge:()=>engine.nativeTaskContextBridge}), ...createDirectPlanningBrowserTools({ store: planningBrowser, getExecutionSnapshot: () => planningBrowserRuntime.status(), getCatalog: () => planningBrowserCatalog({ store: planningBrowser, conversations, runtime, runtimeSettings, runner: planningBrowserRuntime }), onChange: sendEvent }), ...createDirectPlanningExecutionTools({store:planningBrowser,runner:planningBrowserRuntime,onChange:sendEvent}), ...createDirectProviderSetupTools({ runtime, browser, reauthorize: (client, { scopes }) => directExecution.require(client, scopes), isEncryptionAvailable: () => options.credentialStorage?.isEncryptionAvailable?.() === true, browserOwnerForClient: client => client.id === LOCAL_BROWSER_CLIENT.id && client.kind === LOCAL_BROWSER_CLIENT.kind ? null : connectorBrowserOwner(client.id) }), chatGPTFileImportTool({ directory: path.join(defaultCwd, 'blackice-imports') }), chatGPTStartChatTool({ engine, attachments, defaultCwd, isClosing: connectorClosing }), planningOntologyDirectTool({runtimeSettings}), ...createDirectConnectedBrowserTools({ manager: connections, connectChrome: options.connectChromeBrowser }), ...createDirectBrowserProfileTools({ profiles: browserProfiles, manager: connections, onChange: refreshBrowserProfiles }), ...(options.desktopRestart ? [desktopRestartTool({ restart: options.desktopRestart, getJob: id => directExecution.jobs.get(id) })] : []), ...(options.frontendDevtools ? [frontendDevtoolsTool({ frontend: options.frontendDevtools, artifactDirectory: path.join(dataDir, 'frontend-development') })] : []), ...createDirectBrowserCredentialTools({ vault: browserCredentials, browser, resolveBrowserConversationOwner: id => resolveBrowserConversationOwner(id, conversations), reauthorize: (client, { scopes }) => directExecution.require(client, scopes) })],
     authorizeClient: async (client, { requiredScopes }) => {
       if (client.id === 'local-browser-tools' && client.kind === 'local-browser') return !connectorClosing() && requiredScopes.every(scope => LOCAL_BROWSER_CLIENT.scopes.includes(scope));
       if (client.id === LOCAL_FRONTEND_CLIENT.id && client.kind === LOCAL_FRONTEND_CLIENT.kind) return Boolean(options.frontendDevtools) && !connectorClosing() && requiredScopes.every(scope => LOCAL_FRONTEND_CLIENT.scopes.includes(scope));
@@ -1261,6 +1264,21 @@ export async function createHarnessServer(options = {}) {
       if (pathname === '/api/analysis/folders' && req.method === 'POST') {
         const ids = new Set((await analysis.list()).map(item => item.id));
         return json(res, 200, { folderOrganization: await analysisFolders.edit(await body(req, 32768), { exists: id => ids.has(id) }) });
+      }
+      if (pathname === '/api/analysis/delete' && req.method === 'POST') {
+        const payload = await body(req, 256 * 1024);
+        const all = payload?.all === true;
+        const targetIds = all
+          ? (await analysis.list()).map(item => item.id)
+          : (Array.isArray(payload?.ids) ? [...new Set(payload.ids.filter(id => typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id)))] : []);
+        if (!all && !targetIds.length) return json(res, 400, { error: 'Select at least one analysis to delete.' });
+        const deletedIds = [];
+        for (const targetId of targetIds) {
+          try { await analysis.delete(targetId); deletedIds.push(targetId); }
+          catch (error) { if (error?.code !== 'ENOENT' && error?.status !== 404) throw error; }
+        }
+        if (deletedIds.length) await analysisFolders.removeAssignments(deletedIds).catch(() => {});
+        return json(res, 200, { deletedIds, deletedCount: deletedIds.length });
       }
       if (pathname === '/api/analysis/import' && req.method === 'POST') return json(res, 200, await analysis.import((await body(req, 40 * 1024 * 1024)).json));
       // Methods the user keeps for later, apart from any one workspace.

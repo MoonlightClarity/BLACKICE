@@ -2,6 +2,12 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.30 - Analysis, Draw, and Browser Bulk Controls & Agent Folder Organization
+
+- **Analysis and Draw UI bulk management (`public/next/workspaces/analysis.mjs`, `public/next/analysis.css`, `public/next/workspaces/draw.mjs`, `public/next/draw.css`, `server.mjs`, `lib/visual-artifacts.mjs`)**: added **Multi-select**, **Select all**, **Select all except current**, **Clear**, **Delete selected**, **Delete all**, and `Shift+Click` range selection to both tabs, plus per-drawing delete with inline confirmation in Draw, `POST /api/analysis/delete`, `POST /api/visuals/delete`, and `DELETE /api/conversations/:id/visuals/:artifactId`.
+- **Agent folder organization across Analysis, Draw, and Browser (`lib/analysis-tool.mjs`, `lib/engine.mjs`, `lib/visual-artifacts.mjs`, `lib/direct-execution-api.mjs`, `server.mjs`)**: wired `analysis-folders-v1.json` and a new `draw-folders-v1.json` store into both native and direct tools (`folders`, `folder_create`, `folder_rename`, `folder_delete`, `folder_assign`, plus optional `folderId` on `create`/`copy`), added a folder tree and bulk **Move to folder** to Draw, and exposed Browser sidebar collection actions (`collection_create`, `collection_rename`, `collection_move`, `collection_remove`, `tab_collect`) on the direct browser tool.
+- **Added regression coverage (`tests/analysis-draw-bulk-actions.test.mjs`)**: verified Drawing bulk/single deletion, folder cleanup, Analysis and Draw agent folder organization, HTTP routes, and Browser collection action parity.
+
 ## BLACKICE 3.0.29 - Three New Domain-Agnostic Diagnostic and Evaluation Method Skills
 
 - **Three new bundled cross-domain skills (`lib/skill-library/index.json`, `lib/skill-library/*.md`)**: added `library-breadth-vs-depth-evaluation` (choosing deliberately between wide-shallow entry-gate sweeps and narrow-deep end-to-end traversal across coupled multi-stage processes), `library-break-diagnosis-read-loops` (transitioning from localized diagnosis to small reversible trials while reserving exhaustive upfront checks for high-stakes or irreversible actions), and `library-rich-data-before-diagnosis` (acquiring and compactly organizing a complete structured view of an opaque subject before chasing linked symptoms with narrow spot checks).
