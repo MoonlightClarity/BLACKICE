@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.28",
+  "version": "3.0.29",
   "publish": true,
-  "sourceTestReceipt": "verification/windows-3.0.28.json",
-  "appFingerprint": "736cd79b0ffcb65807902dbb03185410d5afbad3771415dd2cb3f1f546fa5fc0",
+  "sourceTestReceipt": "verification/windows-3.0.29.json",
+  "appFingerprint": "70e5b1cad3f995d8ec630bdd6c6a1636051489ffaad049095f1f3b2a3ff4e99f",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.28",
-    "reviewedAppFingerprint": "736cd79b0ffcb65807902dbb03185410d5afbad3771415dd2cb3f1f546fa5fc0",
+    "reviewedVersion": "3.0.29",
+    "reviewedAppFingerprint": "70e5b1cad3f995d8ec630bdd6c6a1636051489ffaad049095f1f3b2a3ff4e99f",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.28 fixes Runtime user-created and agent-created skill routing in groupCatalog(), adds Browser & automation and complete tag/builtin categorization in runtime.mjs and lib/skill-folders.mjs so all bundled/local skills categorize cleanly (Other skills (0)), and adds regression test coverage, verified by windows-3.0.28.json (13305 passed, 0 failed, 2 optional skipped)."
+    "note": "Includes accepted development tip 15d9927a. 3.0.29 adds three domain-agnostic cross-domain method skills (library-breadth-vs-depth-evaluation, library-break-diagnosis-read-loops, library-rich-data-before-diagnosis) to lib/skill-library, verified by windows-3.0.29.json (13292 passed, 0 failed, 15 optional skipped)."
   }
 }
