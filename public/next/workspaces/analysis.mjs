@@ -1359,5 +1359,5 @@ export function createAnalysisWorkspace({ mount, api, events, notify = () => {},
 
   document.addEventListener('visibilitychange', () => { if (document.hidden && typing()) document.activeElement.dispatchEvent(new Event('change')); });
 
-  return { enter: () => load(view?.id || remembered('open')), leave: () => {} };
+  return { enter: () => load(view?.id || remembered('open')), openWorkspaceId: id => load(id, true), leave: () => {} };
 }

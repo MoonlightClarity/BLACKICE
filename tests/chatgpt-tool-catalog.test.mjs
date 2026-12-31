@@ -102,7 +102,7 @@ const projectHistoricalBrowserContracts = (tools, canonicalTools) => withoutDesc
     })).oneOf, 'Project only the reviewed historical upload alternatives');
     return { ...tool, inputSchema: { ...tool.inputSchema, properties, oneOf: previous.oneOf } };
   }
-  const { recordingId, durationMs, atMs, deltaX, deltaY, scope, marks, mark, locator, ...historicalProperties } = properties;
+  const { recordingId, durationMs, atMs, deltaX, deltaY, scope, marks, mark, locator, collectionId, parentCollectionId, expectedName, ...historicalProperties } = properties;
   assert.deepEqual({ recordingId, durationMs, atMs }, reviewedRecordingFields);
   assert.deepEqual({ deltaX, deltaY }, { deltaX: { type: 'number' }, deltaY: { type: 'number' } },
     'Both wheel axes retain signed numeric movement');
@@ -112,14 +112,21 @@ const projectHistoricalBrowserContracts = (tools, canonicalTools) => withoutDesc
     mark: { type: 'integer', minimum: 1, maximum: 500 },
     locator: withoutDescriptions(browserLocatorSchema),
   });
+  assert.deepEqual({ collectionId, parentCollectionId, expectedName }, {
+    collectionId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 200 }, { type: 'null' }] },
+    parentCollectionId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 200 }, { type: 'null' }] },
+    expectedName: { type: 'string', minLength: 1, maxLength: 200 },
+  });
+  const collectionActions = ['collection_create', 'collection_rename', 'collection_move', 'collection_remove', 'tab_collect'];
+  const folderCloseIndex = previous.properties.action.enum.indexOf('folder_close');
   assert.deepEqual(properties.action, { ...previous.properties.action,
-    enum: ['recording', ...previous.properties.action.enum] }, 'Only recording is added to write actions');
+    enum: ['recording', ...previous.properties.action.enum.slice(0, folderCloseIndex + 1), ...collectionActions, ...previous.properties.action.enum.slice(folderCloseIndex + 1)] }, 'Only recording and reviewed collection actions are added to write actions');
   assert.deepEqual(properties.operation, { ...previous.properties.operation,
     enum: [...previous.properties.operation.enum, 'start', 'stop', 'delete'] }, 'Recording mutation operations are explicit');
   const action = name => ({ type: 'string', const: name });
   // Review the pointer split and new shared fields before preserving the frozen catalog.
   const pointerProperties = excluded => Object.fromEntries(
-    [...Object.keys(previous.properties), 'observationReceipt', 'recordingId', 'durationMs', 'atMs', 'deltaX', 'deltaY', 'scope', 'marks', 'mark', 'locator']
+    [...Object.keys(previous.properties), 'observationReceipt', 'recordingId', 'durationMs', 'atMs', 'deltaX', 'deltaY', 'scope', 'marks', 'mark', 'locator', 'collectionId', 'parentCollectionId', 'expectedName']
       .filter(key => !excluded.includes(key)).map(key => [key, {}]));
   const expected = withoutDescriptions(withTaskContext({
     properties: {
@@ -165,7 +172,7 @@ const projectHistoricalBrowserContracts = (tools, canonicalTools) => withoutDesc
         { actions: ['take_ownership', 'transfer_ownership', 'debug_reset', 'stop',
           'navigate', 'select', 'scroll', 'wait', 'close', 'interaction'], excluded: [] },
         { actions: ['tab_mark', 'open', 'back', 'forward', 'reload',
-          'folder_create', 'folder_rename', 'folder_close', 'tab_move', 'tab_select',
+          'folder_create', 'folder_rename', 'folder_close', ...collectionActions, 'tab_move', 'tab_select',
           'suspend', 'protection'], excluded: ['expectedUrl', 'expectedDocumentId'] },
       ].map(({ actions, excluded }) => ({
         type: 'object', properties: {
@@ -180,7 +187,7 @@ const projectHistoricalBrowserContracts = (tools, canonicalTools) => withoutDesc
   const { oneOf, ...historicalSchema } = tool.inputSchema;
   return { ...tool, inputSchema: { ...historicalSchema, properties: {
     ...historicalProperties, key: previous.properties.key, modifiers: previous.properties.modifiers,
-    action: { ...properties.action, enum: properties.action.enum.filter(name => name !== 'recording') },
+    action: { ...properties.action, enum: properties.action.enum.filter(name => name !== 'recording' && !collectionActions.includes(name)) },
     operation: { ...properties.operation, enum: properties.operation.enum.filter(name => !['start', 'stop', 'delete'].includes(name)) },
   } } };
 });

@@ -2,6 +2,7 @@ import {createActionDirectory} from './action-directory.mjs';
 import {createTurnReceiptsInspector} from './turn-receipts-inspector.mjs';
 import {createActivityInspector} from './activity-inspector.mjs';
 import {createVisualWorkspace} from './visuals.mjs';
+import {createChatAnalysisWorkspace} from './chat-analysis.mjs';
 import { createChatFrame, paintIndex, paintIntroduction, paintHistory, paintModels, captureChatScroll, restoreChatScroll } from './render.mjs';
 import { createConversationFolderUI, placeNewConversation } from './folders.mjs';
 import { createGroupedModelPicker } from '../core/model-picker.mjs';
@@ -110,6 +111,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   const selectedPastChats=()=>selectedMode('pastChats',pastChatsDrafts);
   const visualMount=mount.ownerDocument.createElement('div');view.scroll.append(visualMount);
   const visuals=createVisualWorkspace({mount:visualMount,timeline:view.timeline,api,getConversationId:root,notify:message=>notify(message)});
+  const chatAnalysis=createChatAnalysisWorkspace({mount:visualMount,api,getConversationId:root,onOpenAnalysis:id=>onNavigate?.('analysis',{analysisWorkspaceId:id}),notify:message=>notify(message)});
   const selectedBucket=()=>state.selected?.state||state.bucket;
   const contextMount=mount.ownerDocument.createElement('section');
   view.form.parentElement.insertBefore(contextMount,view.form);
@@ -915,7 +917,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       onReusePrompt:promptText=>{view.input.value=promptText;state.inputRevision++;resize();saveDraft();updateHead();view.input.focus();},
       onStop:(kind,id)=>{void runAction(kind,id);},
       onArtifact:ref=>{void artifacts.open(ref).catch(showError);} });
-    void visuals.refresh();
+    void visuals.refresh();void chatAnalysis.refresh();
     restoreChatScroll(view,position,{follow:!preserve});
     updateHead();
   }
@@ -1099,7 +1101,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
   }
   let settleTimer=null;
   function onEvent(event) {
-    visuals.onEvent(event);
+    visuals.onEvent(event);chatAnalysis.onEvent(event);
     promptTemplates.handleEvent(event);
     if(!state.active)return;
     if(goalControls.handleEvent(event))return;
@@ -1404,7 +1406,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
       state.active=false;turnReceiptsInspector.refresh(null);actionOutline.refresh(null);folderUI.stop();state.generation++;state.listRead++;state.unsubscribe?.();state.unsubscribe=null;
       listRequested=false;listInitialize=null;listController?.abort();
       closeTrash();if(view.renameDialog.open){view.renameDialog.close();if(!state.managing)renameTarget=null;}
-      state.dataController?.abort();state.loading=false;artifacts.cancel();visuals.cancel();
+      state.dataController?.abort();state.loading=false;artifacts.cancel();visuals.cancel();chatAnalysis.cancel();
       clearTimeout(state.listTimer);clearTimeout(state.liveTimer);clearTimeout(settleTimer);
       clearTimeout(searchTimer);searchTimer=null;
       clearTimeout(draftTimer);saveDraft();
@@ -1418,6 +1420,6 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     },
     openConversationId(id){if(!id)return;const item=state.list.find(row=>rootId(row)===id||lastRunId(row)===id)||{id,runId:id,title:'Conversation'};void open(item);},
     getState() {return {active:state.active,selected:root(),runCount:state.runs.length,listing:state.list.length,selectionCount:state.selection.size,managing:state.managing};},
-    destroy(){this.leave();view.shell.ownerDocument.removeEventListener('keydown',onChatKeydown);state.destroyed=true;folderUI.destroy();goalControls.destroy();contextControls.destroy();activityInspector.destroy();turnReceiptsInspector.destroy();actionOutline.destroy();modelPicker.destroy();reader.close();artifacts.destroy();visuals.destroy();attachmentsUI.destroy();promptTemplates.destroy();mount.innerHTML='';}
+    destroy(){this.leave();view.shell.ownerDocument.removeEventListener('keydown',onChatKeydown);state.destroyed=true;folderUI.destroy();goalControls.destroy();contextControls.destroy();activityInspector.destroy();turnReceiptsInspector.destroy();actionOutline.destroy();modelPicker.destroy();reader.close();artifacts.destroy();visuals.destroy();chatAnalysis.destroy();attachmentsUI.destroy();promptTemplates.destroy();mount.innerHTML='';}
   };
 }
