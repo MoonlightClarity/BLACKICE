@@ -1921,7 +1921,15 @@ export async function createHarnessServer(options = {}) {
       else void remoteStartup.catch(() => {});
       await diagnostics.record({component:'server',event:'ready'});
       // Listening is independent of provider startup so connection errors are visible in the UI.
-      Promise.resolve().then(() => runtime.start()).then(() => inbox.kick()).finally(() => {
+      Promise.resolve().then(() => runtime.start()).then(() => {
+        if (!runtime.codex?.status?.().connected && runtime.cachedCodexCatalog?.models?.length > 0 && typeof runtime.codex?.start === 'function') {
+          void Promise.resolve().then(() => runtime.codex.start()).then(() => {
+            runtime.persistCodexCatalog?.();
+            runtimeUpdate();
+          }).catch(() => {});
+        }
+        return inbox.kick();
+      }).finally(() => {
         providerStartupPending=false;
         goals.start();
         operations.kick?.();

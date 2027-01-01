@@ -929,7 +929,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     const controller=new AbortController();state.dataController=controller;state.loading=true;state.loadError=false;
     state.selected=item;
     if(!refresh){clearTimeout(state.liveTimer);state.liveTimer=null;state.stream.length=0;
-      state.runs=[];state.count=12;state.messageLimits.clear();choose(id);restoreExecution(id);
+      state.runs=[];state.count=12;state.messageLimits.clear();visuals.cancel();chatAnalysis.cancel();choose(id);restoreExecution(id);
       contextControls.select(id,runtimeStatus.runtimeSettings?.defaultContext);
       attachmentsUI.refreshEditability();paintIntroduction(view,'Loading saved conversation…');}
     refreshChoices();updateHead();indexPaint();
@@ -985,7 +985,7 @@ export function createChatWorkspace({ mount, api, events, getStatus, notify = ()
     if(managementLocksReads())return;
     state.generation++;state.dataController?.abort();state.loading=false;state.loadError=false;
     clearTimeout(state.liveTimer);state.liveTimer=null;state.stream.length=0;
-    state.selected=null;state.runs=[];state.count=12;state.messageLimits.clear();
+    state.selected=null;state.runs=[];state.count=12;state.messageLimits.clear();visuals.cancel();chatAnalysis.cancel();
     contextControls.select('new',runtimeStatus.runtimeSettings?.defaultContext);
     choose('new');restoreExecution('new');refreshChoices();attachmentsUI.refreshEditability();
     paintIntroduction(view);indexPaint();updateHead();

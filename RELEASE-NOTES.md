@@ -2,6 +2,13 @@
 
 This file lists Windows releases. Published installers and release evidence are available in [GitHub releases](https://github.com/MoonlightClarity/BLACKICE/releases).
 
+## BLACKICE 3.0.31 - Codex Dynamic Tools, Prompt Gateway HTTPS & Code Mode Tooling, Cached Startup Catalog, and Chat Analysis Cleanup
+
+- **Fixed Codex `thread/start` rejection on mixed dynamic tool formats (`lib/tool-schema-lookup.mjs`, `tests/tool-schema-lookup.test.mjs`)**: added `type: 'function'` to `TOOL_SCHEMA_TOOL` (`relay_tool_schema`) so every native dynamic tool uses the canonical format consistently instead of mixing a legacy untyped entry with canonical function tools (`"Invalid request: dynamic tools must use either canonical or legacy format consistently"`).
+- **Fixed Codex Prompt Gateway HTTPS, `/backend-api` routing, and Code Mode tool access (`lib/prompt-gateway.mjs`, `lib/codex.mjs`, `tests/prompt-gateway-codex-tls.test.mjs`)**: added an ephemeral process-scoped ECDSA P-256 loopback CA + leaf cert wired into `CODEX_CA_CERTIFICATE` so Codex trusts the local HTTPS gateway while preserving `/backend-api` paths; preserved `type: "additional_tools"` items in `cleanCodexInput()` with namespace-aware filtering and automatic preservation of Codex Code Mode `exec`/`wait` when carrying BLACKICE/MCP tools, plus accurate wire token/tool breakdown.
+- **Fixed empty Codex model picker & "not connected" goal blocks after restart (`lib/providers.mjs`, `lib/codex.mjs`, `server.mjs`, `tests/codex-cached-catalog.test.mjs`)**: persisted the last-known Codex catalog to `codex-model-catalog.json` (with zero-subprocess `~/.codex/models_cache.json` fallback), added non-blocking background Codex warm-up after server startup, and enabled immediate goal/chat admission with lazy on-demand `codex.start()` when a non-Codex default is active.
+- **Fixed stale collapsed Analysis card on New Chat (`public/next/chat/chat.mjs`)**: cleared `chatAnalysis` and `visuals` in `showNew()` and non-refresh `open()` so the previous conversation's inline Analysis or Draw card never lingers on a newly started chat.
+
 ## BLACKICE 3.0.30 - Analysis, Draw, and Browser Bulk Controls & Agent Folder Organization
 
 - **Analysis and Draw UI bulk management (`public/next/workspaces/analysis.mjs`, `public/next/analysis.css`, `public/next/workspaces/draw.mjs`, `public/next/draw.css`, `server.mjs`, `lib/visual-artifacts.mjs`)**: added **Multi-select**, **Select all**, **Select all except current**, **Clear**, **Delete selected**, **Delete all**, and `Shift+Click` range selection to both tabs, plus per-drawing delete with inline confirmation in Draw, `POST /api/analysis/delete`, `POST /api/visuals/delete`, and `DELETE /api/conversations/:id/visuals/:artifactId`.

@@ -46,3 +46,8 @@ test('a direct browser rejection carries the corrected shape', async () => {
 test('every attached action of the browser tool can be looked up', () => {
   for (const action of BROWSER_TOOL.inputSchema.properties.action.enum) assert.ok(actionContract(BROWSER_TOOL, action).shapes.length, action);
 });
+
+test('relay_tool_schema uses canonical dynamic tool format', () => {
+  assert.equal(TOOL_SCHEMA_TOOL.type, 'function');
+  assert.equal(TOOL_SCHEMA_TOOL.name, 'relay_tool_schema');
+});
