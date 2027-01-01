@@ -1,16 +1,16 @@
 {
   "format": 1,
-  "version": "3.0.29",
+  "version": "3.0.30",
   "publish": true,
-  "sourceTestReceipt": "verification/windows-3.0.29.json",
-  "appFingerprint": "70e5b1cad3f995d8ec630bdd6c6a1636051489ffaad049095f1f3b2a3ff4e99f",
+  "sourceTestReceipt": "verification/windows-3.0.30.json",
+  "appFingerprint": "34973064bdaa5f9b78fd056260546ed85b55b0e3189baaa08bfdc97de52ffddf",
   "lineageReview": {
     "format": 1,
     "acknowledged": true,
-    "reviewedVersion": "3.0.29",
-    "reviewedAppFingerprint": "70e5b1cad3f995d8ec630bdd6c6a1636051489ffaad049095f1f3b2a3ff4e99f",
+    "reviewedVersion": "3.0.30",
+    "reviewedAppFingerprint": "34973064bdaa5f9b78fd056260546ed85b55b0e3189baaa08bfdc97de52ffddf",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.29 adds three domain-agnostic cross-domain method skills (library-breadth-vs-depth-evaluation, library-break-diagnosis-read-loops, library-rich-data-before-diagnosis) to lib/skill-library, verified by windows-3.0.29.json (13292 passed, 0 failed, 15 optional skipped)."
+    "note": "Includes accepted development tip 15d9927a. 3.0.30 adds Analysis/Draw/Browser bulk controls and agent folder organization, collapsed Analysis cards in Chat, and one-call MCP catalog refresh, verified by windows-3.0.30.json (13298 passed, 0 failed, 15 optional skipped)."
   }
 }
