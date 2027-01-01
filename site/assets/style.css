@@ -34,27 +34,39 @@ header.site{border-bottom:1px solid var(--line);background:var(--bg-soft)}
 header.site .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding-top:14px;padding-bottom:14px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.02em;color:var(--text);text-decoration:none}
 .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.brand-logo{height:24px;width:auto}
 nav.pages{display:flex;flex-wrap:wrap;gap:14px;font-size:14px}
 nav.pages a{color:var(--muted);text-decoration:none}
 nav.pages a:hover{color:var(--text);text-decoration:underline}
 main{padding:36px 0 8px}
-.hero{padding:26px 0 12px;border-bottom:1px solid var(--line)}
+.hero{padding:26px 0 18px;border-bottom:1px solid var(--line)}
+.hero-centered{text-align:center;display:flex;flex-direction:column;align-items:center;padding:34px 0 28px}
+.hero-logo{width:min(320px,82vw);height:auto;margin:0 auto 18px}
+.badges{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:0 0 18px}
+.badge{display:inline-flex;align-items:center;font-size:12.5px;font-weight:600;letter-spacing:.02em;
+  padding:4px 11px;border-radius:999px;background:var(--panel);border:1px solid var(--line);
+  color:#d5dee8;text-decoration:none}
+.badge:hover{border-color:var(--accent);color:var(--accent);text-decoration:none}
+.badge.accent{background:rgba(87,182,255,.12);border-color:rgba(87,182,255,.45);color:var(--accent)}
 .eyebrow{color:var(--accent);font-size:13px;letter-spacing:.09em;text-transform:uppercase;font-weight:600;margin:0 0 10px}
-h1{font-size:2.25rem;line-height:1.15;margin:0 0 14px;letter-spacing:-.01em}
+h1{font-size:2.25rem;line-height:1.15;margin:0 0 14px;letter-spacing:-.01em;max-width:26ch}
 h2{font-size:1.5rem;line-height:1.25;margin:38px 0 12px;padding-top:8px}
 h3{font-size:1.12rem;margin:26px 0 8px}
-.lead{font-size:1.12rem;color:#d5dee8;max-width:78ch}
+.lead{font-size:1.1rem;color:#d5dee8;max-width:72ch;margin:0 auto 8px}
 p,li{color:#dbe3ec}
+.muted-note{font-size:.88rem;color:var(--muted);margin-bottom:0}
 ul,ol{padding-left:22px}
 li{margin:.3em 0}
 section{scroll-margin-top:16px}
 .cta{display:flex;flex-wrap:wrap;gap:12px;margin:22px 0 10px}
+.cta-centered{justify-content:center}
 .btn{display:inline-block;background:var(--accent);color:var(--accent-ink);font-weight:700;
   padding:12px 20px;border-radius:8px;text-decoration:none;border:1px solid var(--accent)}
 .btn:hover{text-decoration:none;filter:brightness(1.08)}
 .btn.secondary{background:transparent;color:var(--text);border-color:var(--line)}
 .btn.secondary:hover{border-color:var(--accent);color:var(--accent)}
 .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin:18px 0}
+.grid-2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
 .card h3{margin-top:0}
 .card p{font-size:.95rem}
@@ -76,6 +88,7 @@ kbd{white-space:nowrap}
 .shot{margin:22px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg-soft)}
 .shot img{width:100%}
 .shot figcaption{font-size:.88rem;color:var(--muted);padding:10px 14px}
+.grid .shot{margin:0}
 figure{margin:0}
 .related{border-top:1px solid var(--line);margin-top:36px;padding-top:18px}
 .related ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:10px}

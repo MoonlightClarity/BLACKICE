@@ -1,11 +1,14 @@
 # BLACKICE
 
-> Open-source (Apache-2.0) Windows desktop AI agent and background browser-use harness with no focus steal. Exposes files, shell, and a built-in Chromium browser over MCP to Gemini, ChatGPT, Claude Desktop, and Codex CLI, and also runs autonomously with Goal Mode, local GGUF/llama.cpp, Ollama, LM Studio, or Google Colab remote GPUs.
+> Open-source (Apache-2.0) Windows AI agent and background browser-use harness (no focus steal). Connect Gemini, ChatGPT, and Claude to your Windows browser, files, and shell over MCP, or run autonomous multi-turn agents locally with Codex, Claude Code, bundled llama.cpp, Ollama, LM Studio, or any cloud API.
 
 - Repository: https://github.com/MoonlightClarity/BLACKICE
 - Website: https://moonlightclarity.github.io/BLACKICE/
-- Latest Release: https://github.com/MoonlightClarity/BLACKICE/releases/latest
+- Latest Release: https://github.com/MoonlightClarity/BLACKICE/releases/latest (v3.0.31)
 - Discussions: https://github.com/MoonlightClarity/BLACKICE/discussions
+- Contributing: https://github.com/MoonlightClarity/BLACKICE/blob/main/CONTRIBUTING.md
+- Security Policy: https://github.com/MoonlightClarity/BLACKICE/blob/main/SECURITY.md
+- Code of Conduct: https://github.com/MoonlightClarity/BLACKICE/blob/main/CODE_OF_CONDUCT.md
 - MCP Registry: https://registry.modelcontextprotocol.io/v0/servers?search=blackice (`io.github.MoonlightClarity/blackice`)
 - Glama Listing (Rated A for tool definitions): https://glama.ai/mcp/servers/MoonlightClarity/BLACKICE
 - License: Apache-2.0
@@ -16,19 +19,19 @@
 - [Windows MCP server for files, shell, and browser](https://moonlightclarity.github.io/BLACKICE/windows-mcp-server/): Publish a Tailscale HTTPS MCP endpoint, approve each client, and connect external MCP assistants.
 - [Let Gemini control your Windows PC](https://moonlightclarity.github.io/BLACKICE/gemini-control-windows-pc/): Connect Google Gemini to BLACKICE over MCP.
 - [Let ChatGPT control your Windows PC](https://moonlightclarity.github.io/BLACKICE/chatgpt-control-windows-pc/): Connect ChatGPT to BLACKICE over MCP for direct tool execution.
-- [Let Claude control your Windows PC](https://moonlightclarity.github.io/BLACKICE/claude-control-windows-pc/): Connect Claude Desktop / Claude over remote or stdio MCP.
+- [Let Claude control your Windows PC](https://moonlightclarity.github.io/BLACKICE/claude-control-windows-pc/): Connect Claude over remote MCP.
 - [Background browser agent (no focus steal)](https://moonlightclarity.github.io/BLACKICE/background-browser-agent/): Built-in Chromium workspace where the agent drives its own tabs while you keep using your PC.
 - [Overnight AI agent (Goal Mode)](https://moonlightclarity.github.io/BLACKICE/overnight-ai-agent/): Multi-turn autonomous Goals with completion criteria, turn limits, and stop times.
-- [Desktop app for Codex and Claude Code](https://moonlightclarity.github.io/BLACKICE/codex-claude-code-windows-app/): Run signed-in Codex and Claude Code CLIs inside a desktop workspace with Chat, Browser, and Draw.
+- [Desktop app for Codex and Claude Code](https://moonlightclarity.github.io/BLACKICE/codex-claude-code-windows-app/): Run signed-in Codex and Claude Code CLIs inside a desktop workspace with Chat, Browser, Analysis, and Draw.
 - [Open-source computer use for Windows (no focus steal)](https://moonlightclarity.github.io/BLACKICE/open-source-computer-use-windows/): Background Chromium + DOM refs + file/shell/MCP harness vs. screenshot-and-click desktop takeover.
 - [OpenAI Skydive alternative for Windows](https://moonlightclarity.github.io/BLACKICE/openai-skydive-alternative/): Open-source Windows alternative giving external AI assistants MCP access to browser, files, and shell.
 
-## Local Models, Remote GPUs & Developer Tools
+## Local Models & Developer Tools
 
 - [Ollama browser agent on Windows](https://moonlightclarity.github.io/BLACKICE/ollama-browser-agent-windows/): Run a local browser, file, and shell agent powered by Ollama.
 - [Local LLM agent with llama.cpp or LM Studio](https://moonlightclarity.github.io/BLACKICE/local-llm-agent-windows/): Load GGUF models with BLACKICE's bundled llama.cpp runtime or LM Studio.
-- [Google Colab remote GPU](https://moonlightclarity.github.io/BLACKICE/colab-remote-gpu/): Run open-weight GGUF models on a Colab T4, L4, or A100 GPU directly from BLACKICE.
-- [Prompt Gateway & Adversarial Audit](https://moonlightclarity.github.io/BLACKICE/prompt-gateway/): Inspect outbound AI API payloads, capture reasoning traces, and spot client-wire injections.
+- [Prompt Gateway & Adversarial Audit](https://moonlightclarity.github.io/BLACKICE/prompt-gateway/): Inspect outbound AI API payloads, capture uncapped reasoning traces, and spot client-wire injections.
+- [Google Colab remote GPU (deprecated)](https://moonlightclarity.github.io/BLACKICE/colab-remote-gpu/): Legacy guide for running open-weight GGUF models on Colab GPUs.
 
 ## Benchmarks & Open Artifacts
 

@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BLACKICE - Open-source Windows AI agent with a background browser and MCP tools</title>
-<meta name="description" content="BLACKICE is an open-source AI agent for 64-bit Windows. Let Gemini, ChatGPT, or Claude use your PC's browser, files, and shell over MCP, or run it yourself with Codex, Claude Code, or local models (Ollama, llama.cpp, LM Studio).">
+<title>BLACKICE — Open-source Windows AI agent &amp; background browser-use harness</title>
+<meta name="description" content="Open-source Windows AI agent and background browser harness (no focus steal). Connect Gemini, ChatGPT, and Claude over MCP, or run autonomous local and cloud models.">
 <link rel="canonical" href="https://moonlightclarity.github.io/BLACKICE/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="BLACKICE">
-<meta property="og:title" content="BLACKICE - Open-source Windows AI agent with a background browser and MCP tools">
-<meta property="og:description" content="BLACKICE is an open-source AI agent for 64-bit Windows. Let Gemini, ChatGPT, or Claude use your PC's browser, files, and shell over MCP, or run it yourself with Codex, Claude Code, or local models (Ollama, llama.cpp, LM Studio).">
+<meta property="og:title" content="BLACKICE — Open-source Windows AI agent &amp; background browser-use harness">
+<meta property="og:description" content="Open-source Windows AI agent and background browser harness (no focus steal). Connect Gemini, ChatGPT, and Claude over MCP, or run autonomous local and cloud models.">
 <meta property="og:url" content="https://moonlightclarity.github.io/BLACKICE/">
 <meta property="og:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="BLACKICE - Open-source Windows AI agent with a background browser and MCP tools">
-<meta name="twitter:description" content="Open-source AI agent for 64-bit Windows: a background browser, files, and shell, exposed over MCP to Gemini, ChatGPT, and Claude.">
+<meta name="twitter:title" content="BLACKICE — Open-source Windows AI agent &amp; background browser-use harness">
+<meta name="twitter:description" content="Open-source Windows AI agent and background browser harness (no focus steal). Connect Gemini, ChatGPT, and Claude over MCP, or run autonomous local and cloud models.">
 <meta name="twitter:image" content="https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png">
 <link rel="stylesheet" href="assets/style.css">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="llms.txt">
@@ -28,7 +28,7 @@
   "applicationCategory": "UtilitiesApplication",
   "applicationSubCategory": "AI agent",
   "operatingSystem": "Windows 11, Windows 10 (64-bit x64)",
-  "softwareVersion": "3.0.22",
+  "softwareVersion": "3.0.31",
   "url": "https://moonlightclarity.github.io/BLACKICE/",
   "codeRepository": "https://github.com/MoonlightClarity/BLACKICE",
   "downloadUrl": "https://github.com/MoonlightClarity/BLACKICE/releases/latest",
@@ -39,11 +39,11 @@
     "https://registry.modelcontextprotocol.io/v0/servers?search=blackice"
   ],
   "license": "https://github.com/MoonlightClarity/BLACKICE/blob/main/LICENSE",
-  "description": "Open-source AI agent for 64-bit Windows with a built-in background browser, local file and command tools, an MCP server for external assistants, Goals for autonomous multi-turn work, and support for Codex, Claude Code, API models, and local LLMs.",
+  "description": "Open-source Windows AI agent and background browser harness (no focus steal). Connect Gemini, ChatGPT, and Claude over MCP, or run autonomous local and cloud models.",
   "image": "https://moonlightclarity.github.io/BLACKICE/assets/blackice-social-preview.png",
   "author": {
-    "@type": "Organization",
-    "name": "MoonlightClarity"
+    "@type": "Person",
+    "name": "Dylan O'Berry"
   },
   "offers": {
     "@type": "Offer",
@@ -57,17 +57,18 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="site">
   <div class="wrap">
-    <a class="brand" href="./"><span class="dot" aria-hidden="true"></span>BLACKICE</a>
+    <a class="brand" href="./" aria-label="BLACKICE Home">
+      <img src="assets/blackice-logo-dark.svg" alt="BLACKICE" class="brand-logo" width="168" height="24">
+    </a>
     <nav class="pages" aria-label="Main">
+      <a href="#quickstart">Quickstart</a>
+      <a href="windows-mcp-server/">MCP Server</a>
+      <a href="background-browser-agent/">Browser</a>
+      <a href="local-llm-agent-windows/">Local LLMs</a>
+      <a href="overnight-ai-agent/">Goals</a>
       <a href="loca-bench-256k/">LOCA-Bench 75/75</a>
       <a href="open-textbooks/">Open Textbooks</a>
-      <a href="gemini-control-windows-pc/">Gemini</a>
-      <a href="chatgpt-control-windows-pc/">ChatGPT</a>
-      <a href="claude-control-windows-pc/">Claude</a>
-      <a href="windows-mcp-server/">MCP server</a>
-      <a href="local-llm-agent-windows/">Local models</a>
-      <a href="overnight-ai-agent/">Overnight Goals</a>
-      <a href="openai-skydive-alternative/">Skydive</a>
+      <a href="https://github.com/MoonlightClarity/BLACKICE">GitHub</a>
     </nav>
   </div>
 </header>
@@ -75,225 +76,202 @@
 <main id="main">
 <div class="wrap">
 
-  <div class="hero">
-    <p class="eyebrow">Open source &#183; Apache-2.0 &#183; 64-bit Windows</p>
-    <h1>BLACKICE is an open-source Windows AI agent</h1>
-    <p class="lead">BLACKICE is an open-source AI agent that runs on your 64-bit Windows PC and gives Gemini, ChatGPT, or Claude controlled access to your machine's browser, files, and shell over MCP. You can also let BLACKICE work on its own, using a Codex account, a Claude Code account, an API model, or a local model such as Ollama, llama.cpp, or LM Studio.</p>
-    <div class="cta">
-      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download BLACKICE for Windows</a>
-      <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
-      <a class="btn secondary" href="loca-bench-256k/">LOCA-Bench 256K: 75/75</a>
-      <a class="btn secondary" href="open-textbooks/">Open Textbooks</a>
+  <section class="hero hero-centered">
+    <img src="assets/blackice-logo-dark.svg" alt="BLACKICE" class="hero-logo" width="320" height="47">
+    <div class="badges" aria-label="Project status">
+      <a class="badge" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Release v3.0.31</a>
+      <a class="badge" href="https://github.com/MoonlightClarity/BLACKICE/blob/main/LICENSE">Apache-2.0</a>
+      <span class="badge">Windows x64</span>
+      <a class="badge accent" href="loca-bench-256k/">LOCA-Bench 256K: 75/75</a>
+      <a class="badge" href="https://glama.ai/mcp/servers/MoonlightClarity/BLACKICE">Glama Rated A</a>
+      <span class="badge">2 Runtime Deps</span>
     </div>
-    <p><a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Latest release</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE#readme">README</a> &#183; <a href="loca-bench-256k/">LOCA-Bench 75/75 Report</a> &#183; <a href="open-textbooks/">Open Textbooks</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/LICENSE">License</a></p>
+    <h1>The open-source Windows AI agent and background browser-use harness.</h1>
+    <p class="lead">Give <strong>Gemini</strong>, <strong>ChatGPT</strong>, or <strong>Claude</strong> controlled access to your Windows browser, files, and shell over MCP&#8212;or run autonomous multi-turn agents locally with <strong>Codex</strong>, <strong>Claude Code</strong>, <strong>llama.cpp</strong>, <strong>Ollama</strong>, or any cloud API, without stealing your mouse or keyboard.</p>
+    <div class="cta cta-centered">
+      <a class="btn" href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Download for Windows (x64)</a>
+      <a class="btn secondary" href="https://github.com/MoonlightClarity/BLACKICE">Star on GitHub</a>
+      <a class="btn secondary" href="#quickstart">Quickstart</a>
+      <a class="btn secondary" href="https://www.youtube.com/watch?v=g6vcYIN7DMc">Watch 57-Min Demo</a>
+    </div>
+  </section>
+
+  <figure class="shot">
+    <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">
+      <img src="assets/blackice-demo.gif" alt="BLACKICE running a live end-to-end research session: research collection, a simulation, a written brief, and a generated briefing graphic">
+    </a>
+    <figcaption>Live session: Gemini driving BLACKICE from an empty workspace through live research, a 10,000-run simulation, a written brief, and a finished graphic. <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">Watch the uninterrupted 57-minute video</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Chapters &amp; sources</a>.</figcaption>
+  </figure>
+
+  <h2>Highlights</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Background Browser (No Focus Steal)</h3>
+      <p>The agent drives its own Chromium tabs while you keep using Windows. Includes Accessibility Tree &amp; Set-of-Marks targeting, real-time Browser Vision, 5-minute WebM recording, human login handoff, and an encrypted password vault that never exposes passwords to models.</p>
+      <p><a href="background-browser-agent/">Background browser guide &#8594;</a></p>
+    </div>
+    <div class="card">
+      <h3>Shared MCP Hub for Assistants</h3>
+      <p>Publish one Tailscale HTTPS Streamable HTTP endpoint (OAuth + PKCE S256) with isolated per-client grants for Gemini, ChatGPT, Claude, Antigravity, MiniMax Code, and custom MCP clients&#8212;plus outgoing HTTP/stdio MCP support.</p>
+      <p><a href="gemini-control-windows-pc/">Gemini</a> &#183; <a href="chatgpt-control-windows-pc/">ChatGPT</a> &#183; <a href="claude-control-windows-pc/">Claude</a> &#183; <a href="windows-mcp-server/">MCP Server</a></p>
+    </div>
+    <div class="card">
+      <h3>Any Model: Local or Cloud</h3>
+      <p>Bring signed-in Codex or Claude Code accounts, 12+ cloud API presets, or run offline with bundled <code>llama.cpp</code> (Vulkan GPU/CPU), Ollama, or LM Studio.</p>
+      <p><a href="local-llm-agent-windows/">Local models</a> &#183; <a href="ollama-browser-agent-windows/">Ollama</a> &#183; <a href="codex-claude-code-windows-app/">Codex &amp; Claude Code</a></p>
+    </div>
+    <div class="card">
+      <h3>Autonomous Overnight Goals</h3>
+      <p>Turn any chat into a persistent multi-turn Goal with explicit completion criteria, turn limits, stop times, automatic fallback models, and 512K native context compaction.</p>
+      <p><a href="overnight-ai-agent/">Overnight Goals guide &#8594;</a></p>
+    </div>
+    <div class="card">
+      <h3>Proven 256K Context Harness</h3>
+      <p>Took MiniMax M3.1 Flash from <strong>60.3%</strong> (official ReAct) to <strong>100% (75/75 across 5 seeds; 60/60 frozen)</strong> on LOCA-Bench 256K via code-first context offloading, with strict isolation and 2 disclosed upstream grader fixes.</p>
+      <p><a href="loca-bench-256k/">Full 5-seed benchmark report &#8594;</a></p>
+    </div>
+    <div class="card">
+      <h3>Inspectable &amp; Editable Runtime</h3>
+      <p>Built-in ICD-203 Analysis workbench, 8 MB SVG Draw studio, Prompt Gateway wire-trace proxy, Adversarial Audit (Off / Crude / RAE), and editable skills&#8212;plain JS with only 2 runtime npm packages.</p>
+      <p><a href="prompt-gateway/">Prompt Gateway &amp; Audit &#8594;</a></p>
+    </div>
   </div>
 
-  <h2>LOCA-Bench 256K Benchmark: 75 / 75 (100%)</h2>
-  <p>Across all <strong>15 LOCA-Bench 256K tasks &#215; 5 independent seeds (75 runs total; 60 / 60 across 4 frozen-harness seeds)</strong>, BLACKICE took <strong>MiniMax M3.1 Flash</strong> (<code>effort: high</code>, <code>planningMode: off</code>, <code>maxTurns: 30</code>, <code>debugTrace: true</code>) from its lab-reported <strong>60.3%</strong> on the official ReAct scaffold to <strong>100.0% (75/75)</strong>. Seed 42 served as the pilot/calibration seed; Seeds 123, 456, 789, and 2024 were run under the same frozen harness and are internally valid for cross-seed telemetry comparison. <a href="loca-bench-256k/">Read the full benchmark report &#8594;</a></p>
+  <section id="quickstart">
+    <h2>Quickstart on Windows</h2>
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>Option 1: Windows x64 Installer</h3>
+        <ol class="steps">
+          <li>Download and run the latest installer from <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">GitHub Releases</a>.</li>
+          <li>Open <strong>Config &#8594; Models</strong> to add a model route&#8212;or <strong>Config &#8594; App connections</strong> to connect Gemini, ChatGPT, or Claude over MCP.</li>
+          <li>Pick a default folder in <strong>Config &#8594; General</strong>, open <strong>Chat</strong>, and run a task (or click <strong>Goal: Off</strong> for multi-turn autonomy).</li>
+        </ol>
+        <p class="muted-note">Unsigned open-source installer: if Edge or SmartScreen shows <em>&ldquo;not commonly downloaded&rdquo;</em>, choose <strong>Keep / More info &#8594; Run anyway</strong> or verify the release SHA-256 checksum.</p>
+      </div>
+      <div class="card">
+        <h3>Option 2: Run from Source</h3>
+        <p>Requires 64-bit Windows, Node.js 22.23.5+, and Git:</p>
+        <pre><code>git clone https://github.com/MoonlightClarity/BLACKICE.git
+cd BLACKICE
+npm ci
+npm run desktop</code></pre>
+        <p class="muted-note">Verify changes or docs locally with <code>npm test</code> and <code>npm run docs:check</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <h2>Why BLACKICE?</h2>
+  <p>Most desktop AI agents force a bad trade-off: they hijack your physical mouse and screen so you cannot use your computer, lock you into one cloud vendor, or hide their prompts and tool execution inside a closed binary. BLACKICE is built around <strong>user sovereignty</strong>&#8212;background execution without focus steal, full model freedom, shared MCP access for assistants you already use, and transparent logs and runtime behavior.</p>
+
+  <div class="note">
+    <span class="callout-title">Scope boundary: what &ldquo;control your PC&rdquo; means</span>
+    <p>BLACKICE gives models access to its own built-in Chromium browser, your local files (including native DOCX, XLSX, PPTX, and PDF reading), and shell commands under your Windows account. It does <strong>not</strong> see your screen, move your physical mouse, press keys on your keyboard, or drive other open desktop apps. For screen-level control of open desktop apps, see <a href="openai-skydive-alternative/">BLACKICE vs. OpenAI Skydive</a>.</p>
+  </div>
+
+  <h2>Backstory &amp; Verifiable Proof</h2>
+  <p>Small open-source repos don't have big-company brand recognition, so BLACKICE is built by a solo maintainer (<a href="https://www.linkedin.com/in/dylan-o-berry/">Dylan O'Berry</a>) around evidence you can verify yourself&#8212;now <strong>2,500+ commits</strong> and <strong>250+ releases</strong> deep, with every Windows installer tested on a fresh VM before publishing.</p>
 
   <table>
     <thead>
       <tr>
-        <th>Metric</th>
-        <th>Seed 42 (pilot)</th>
-        <th>Seed 123 (frozen)</th>
-        <th>Seed 456 (frozen)</th>
-        <th>Seed 789 (frozen)</th>
-        <th>Seed 2024 (frozen)</th>
-        <th>Frozen 4-Seed Mean &#177; SD</th>
+        <th>Proof Point</th>
+        <th>Measured Result</th>
+        <th>Inspect Directly</th>
       </tr>
     </thead>
     <tbody>
-      <tr><td><strong>Pass rate</strong></td><td><strong>15 / 15</strong> (100%)</td><td><strong>15 / 15</strong> (100%)</td><td><strong>15 / 15</strong> (100%)</td><td><strong>15 / 15</strong> (100%)</td><td><strong>15 / 15</strong> (100%)</td><td><strong>15 / 15</strong> (60 / 60)</td></tr>
-      <tr><td><strong>API requests</strong></td><td>571</td><td>587</td><td>550</td><td>474</td><td>495</td><td><strong>526.5 &#177; 51.5</strong></td></tr>
-      <tr><td><strong>Billed tokens</strong></td><td>51.78M</td><td>52.98M</td><td>36.52M</td><td>35.70M</td><td>38.32M</td><td><strong>40.88M &#177; 8.14M</strong></td></tr>
-      <tr><td><strong>Output + thinking tokens</strong></td><td>861,392</td><td>653,784</td><td>511,024</td><td>513,277</td><td>572,383</td><td><strong>562,617 &#177; 67,090</strong></td></tr>
-      <tr><td><strong>Wall time</strong></td><td>325.4m</td><td>185.0m</td><td>123.7m</td><td>162.1m</td><td>178.6m</td><td><strong>162.4 &#177; 27.5m</strong> (~10.8m/task)</td></tr>
-      <tr><td><strong>Raw CoT volume</strong></td><td>2.55 MB</td><td>1.67 MB</td><td>1.14 MB</td><td>1.19 MB</td><td>1.39 MB</td><td><strong>1.35 &#177; 0.24 MB</strong></td></tr>
-      <tr><td><strong>MCP service calls</strong></td><td>3,638</td><td>3,254</td><td>4,550*</td><td>4,530</td><td>4,442</td><td><strong>4,194 &#177; 628</strong></td></tr>
-      <tr><td><strong>MCP payload returned</strong></td><td>26.09 MB</td><td>24.24 MB</td><td>&#8212;*</td><td>25.10 MB</td><td>28.01 MB</td><td><strong>25.78 &#177; 1.98 MB</strong> (3 seeds)</td></tr>
+      <tr>
+        <td><strong>LOCA-Bench 256K</strong> (MiniMax M3.1 Flash)</td>
+        <td><strong>75 / 75 (100%)</strong> across 5 seeds (<strong>60 / 60</strong> frozen; +39.7 pp over 60.3% official ReAct)</td>
+        <td><a href="loca-bench-256k/">Full 5-seed report, isolation prompt &amp; 2-line grader diffs</a></td>
+      </tr>
+      <tr>
+        <td><strong>Open-Access HTML5 Textbooks</strong></td>
+        <td><strong>42 zero-network widgets</strong> &amp; 15 SVGs in 64.1m (calibrated) + 240p uncalibrated pilot ($0 extra API cost)</td>
+        <td><a href="open-textbooks/">Open Textbooks showcase</a> &#183; <a href="https://moonlightclarity.github.io/writing-the-situation-open-textbook/">Read live workbook</a></td>
+      </tr>
+      <tr>
+        <td><strong>End-to-End Live Session</strong></td>
+        <td>57-minute unedited run from an empty folder to research, 10,000-run sim, brief &amp; graphic</td>
+        <td><a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">YouTube video</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Chapters &amp; artifacts</a></td>
+      </tr>
     </tbody>
   </table>
 
-  <div class="note">
-    <span class="callout-title">Isolation prompt &amp; exact 2-line grader fixes (65/75 unpatched &#8594; 75/75 patched)</span>
-    <p><code>loca_harness.py init</code> moves <code>groundtruth_workspace/</code> and <code>files/</code> into <code>_grader_secrets/</code> before any agent starts, and every run included the verbatim <strong>Strict Isolation Rules</strong> prompt restricting work strictly to <code>agent_workspace</code> and <code>loca_harness.py</code> (forbidding inspection of <code>LOCA-bench/</code>, <code>_grader_secrets/</code>, <code>local_db/</code>, <code>logs/</code>, or other runs). Exactly <strong>2 lines across 2 upstream grader files</strong> were fixed&#8212;with <strong>zero</strong> grading criteria or tolerances relaxed and <strong>zero</strong> model outputs modified or re-run: (1) <strong><code>t05</code></strong> (<code>check_local_email.py:312</code>) normalized Windows <code>\</code> to POSIX <code>/</code> in <code>os.path.relpath(...)</code> (all 5 seeds had 0 other diffs); (2) <strong><code>t10</code></strong> (<code>check_woocommerce.py:107</code>, upstream Issue #6) passed <code>{'perPage': 10000}</code> to <code>list_products()</code> because the default <code>perPage=10</code> dropped products #11&#8211;#12 on 12-product configs (all 5 seeds already had 12/12 exact DB matches). <a href="loca-bench-256k/">See exact diffs &#8594;</a> (*Seed 456 <code>t00</code>&#8211;<code>t09</code> <code>tool_calls.jsonl</code> were overwritten post-grading by a background re-init; 4,550 uses pre-overwrite receipts + surviving logs; payload MB covers seeds 123, 789, 2024.)</p>
-  </div>
-
+  <h2>Inside the Workspace</h2>
   <div class="grid">
-    <div class="card">
-      <h3>What follows</h3>
-      <ul>
-        <li><strong>Harness &gt; raw model scale:</strong> Taking the exact same model from 60.3% (ReAct) to 100% (75/75; 60/60 frozen) proves code-first context offloading solves 256K context rot architecturally.</li>
-        <li><strong>Apache-2.0 + commodity inference:</strong> Frontier-grade reliability on multi-service 256K workflows without proprietary agents or frontier API pricing.</li>
-        <li><strong>Repeatable across unseen seeds:</strong> Consistent API volume (~527 reqs), billed tokens (~40.9M), and MCP calls (~4,194) across all 4 frozen seeds.</li>
-      </ul>
-    </div>
-    <div class="card">
-      <h3>What it does not mean</h3>
-      <ul>
-        <li><strong>Not a drop-in ReAct leaderboard score:</strong> Official 256K scores (60.3% MiniMax, 21.3% GPT-5.2, 20.0% Gemini-3-Flash, 14.7% Claude 4.5 Opus) use vanilla ReAct; this is a <strong>scaffold-vs-scaffold</strong> comparison.</li>
-        <li><strong>Requires the two grader fixes on Windows:</strong> Unpatched LOCA-Bench falsely fails <code>t05</code> (Windows slashes) and 12-product <code>t10</code> (<code>perPage=10</code>).</li>
-        <li><strong>Not proof of 100% on messy live UIs:</strong> LOCA-Bench tests deterministic mock MCPs; live anti-bot friction and ambiguous human specs remain harder, and 75/75 saturates this benchmark for accuracy.</li>
-      </ul>
-    </div>
+    <figure class="shot">
+      <img src="assets/blackice-analysis.png" alt="BLACKICE Analysis Workbench with structured ICD-203 evidence matrix">
+      <figcaption><strong>Analysis Workbench:</strong> ICD-203 structured intelligence assessments with Hypothesis-vs-Evidence Matrix, Admiralty ratings, and reversal triggers.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="assets/blackice-draw.png" alt="BLACKICE Draw Studio for iterative SVG diagrams and mockups">
+      <figcaption><strong>Draw Studio:</strong> Generate and edit SVG diagrams, charts, and mockups up to 8 MB with reference images and revision history.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="assets/blackice-runtime.png" alt="BLACKICE Editable Runtime showing system instructions, skills, and tool schemas">
+      <figcaption><strong>Editable Runtime:</strong> Inspect and customize system instructions, reusable skills, and internal tool descriptions with audit logs.</figcaption>
+    </figure>
   </div>
 
-  <h2>Free Open-Access Textbooks Built with BLACKICE</h2>
-  <p>Using <strong>MiniMax 3.1 Flash</strong> (<code>effort: high</code>, <code>planningMode: off</code>) on a $22/month subscription ($0 extra API cost), BLACKICE built two complete, <strong>Apache-2.0 licensed</strong> English Composition I textbooks:</p>
-  <ul>
-    <li><strong>Calibrated Interactive HTML5 Edition &#8212; <a href="https://github.com/MoonlightClarity/writing-the-situation-open-textbook">Writing the Situation</a> (<a href="https://moonlightclarity.github.io/writing-the-situation-open-textbook/">Read interactive workbook online</a>):</strong> Built in <strong>64.07 min</strong> (33.35m Pass 1 + 30.72m QA; 50.45M billed tokens, 376,752 output tokens&#8212;<strong>2.6&#215; faster</strong> and <strong>43% fewer tokens</strong> than the uncalibrated pilot). Grounded in 5 real college syllabi and 5 open-access exemplars (13 SLOs), with <strong>42 zero-network interactive widgets</strong> across 8 types (authored-feedback drills, passage annotator, validity drill, rubric self-scorer, autosaved fillable worksheets with Markdown export), 15 font-metric-checked SVGs, Canvas/Moodle rubric CSVs, 30/30 live-verified open-access links, and browser-verified QA.</li>
-    <li><strong>Uncalibrated Pilot (240p PDF + HTML5) &#8212; <a href="https://github.com/MoonlightClarity/english-composition-1-open-textbook">English Composition I: Argument &amp; Evidence</a> (<a href="https://moonlightclarity.github.io/english-composition-1-open-textbook/">Read online</a>):</strong> Built <strong>without being calibrated on textbook writing</strong> (no dedicated textbook skill), besides 2 brief SVG steering turns: 240 pages, 90,542 words, 19 SVGs, 630 verified clickable TOC links, and 9/9 passing QA scripts (165.6 min, 88.08M billed tokens; ~33% of a 5-hour limit for Pass 1).</li>
-  </ul>
-  <div class="cta">
-    <a class="btn" href="https://moonlightclarity.github.io/writing-the-situation-open-textbook/">Open Interactive Workbook (HTML5)</a>
-    <a class="btn secondary" href="https://github.com/MoonlightClarity/writing-the-situation-open-textbook">Calibrated Textbook Repo</a>
-    <a class="btn secondary" href="https://github.com/MoonlightClarity/english-composition-1-open-textbook">Uncalibrated 240p Pilot Repo</a>
-  </div>
-
-  <h2>What "control your PC" means in BLACKICE</h2>
-  <p>"Control your PC" here means access to BLACKICE's own browser, your files, and your commands - nothing more. A connected assistant can open pages in the built-in Chromium browser, read and write local files, and run shell commands with the access of your Windows account. It does not move your physical mouse, press keys on your keyboard, read your screen, or take over apps that are open on your desktop.</p>
-
-  <h2>Ways to use it</h2>
-  <div class="grid">
-    <div class="card">
-      <h3>Point an outside assistant at BLACKICE</h3>
-      <p>BLACKICE publishes an MCP endpoint over a Tailscale HTTPS address. Gemini, ChatGPT, Claude, Antigravity, MiniMax Code, or any other MCP client can call BLACKICE's browser, file, Office/PDF, shell, Analysis, and Draw tools. Each app keeps its own saved permission.</p>
-      <p><a href="gemini-control-windows-pc/">Connect Gemini</a> &#183; <a href="chatgpt-control-windows-pc/">Connect ChatGPT</a> &#183; <a href="claude-control-windows-pc/">Connect Claude</a> &#183; <a href="windows-mcp-server/">How the MCP server works</a></p>
-    </div>
-    <div class="card">
-      <h3>Let BLACKICE work on its own</h3>
-      <p>Run BLACKICE's own agent in Chat with a Codex or Claude Code account, cloud API presets (including free-tier routes), local models, or a Google Colab GPU. Give a chat a Goal with completion criteria, turn limits, stop times, automatic fallback models, and 512k context compaction.</p>
-      <p><a href="local-llm-agent-windows/">Local models</a> &#183; <a href="colab-remote-gpu/">Colab GPU</a> &#183; <a href="codex-claude-code-windows-app/">Codex &amp; Claude Code</a> &#183; <a href="overnight-ai-agent/">Overnight Goals</a></p>
-    </div>
-    <div class="card">
-      <h3>Keep working while you use the PC</h3>
-      <p>The agent drives its own Chromium tabs (or connects to your existing Chrome / imported Chromium profile) while you use your desktop. Hand off tabs for logins, or use the local encrypted password vault to autofill without exposing passwords to the model.</p>
-      <p><a href="background-browser-agent/">Background browser agent</a> &#183; <a href="ollama-browser-agent-windows/">Browser agent with Ollama</a></p>
-    </div>
-  </div>
-
-  <h2>Built-in tools and power features</h2>
-  <div class="grid">
-    <div class="card">
-      <h3>Prompt Gateway &amp; Adversarial Audit</h3>
-      <p>Local loopback proxy for per-route wire overrides, uncapped fidelity-tagged reasoning traces (Thinking Summary vs. Raw CoT), mid-turn client-wire injection banners, optional JSONL wire transcripts, and per-chat Adversarial Audit (Off / Crude / RAE).</p>
-      <p><a href="prompt-gateway/">Prompt Gateway &amp; Adversarial Audit guide</a></p>
-    </div>
-    <div class="card">
-      <h3>Browser Vision, Accessibility Tree &amp; Recording</h3>
-      <p>Reads Chromium's Accessibility Tree across Shadow DOM/React apps, overlays Set-of-Marks badges, records up to 5 minutes of WebM tab video for frame review, and runs a real-time Browser Vision frame-rate controller for canvas and interactive apps.</p>
-      <p><a href="background-browser-agent/">Background browser agent</a></p>
-    </div>
-    <div class="card">
-      <h3>Analysis Workbench, Draw Studio &amp; Native Docs</h3>
-      <p>Calibrated ICD-203 Analysis workspace with Hypothesis-vs-Evidence Matrix view and epistemic integrity checks, an 8 MB SVG Draw studio with reference images, and native DOCX, XLSX, PPTX, and PDF document reading—all callable over MCP.</p>
-      <p><a href="codex-claude-code-windows-app/">Workspace tabs overview</a> &#183; <a href="windows-mcp-server/">MCP server</a></p>
-    </div>
-  </div>
-
-  <figure class="shot">
-    <img src="assets/blackice-demo.gif" alt="BLACKICE running a live end-to-end research session: research collection, a simulation, a written brief, and a generated briefing graphic">
-    <figcaption>A live BLACKICE session. <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">Watch the full 57-minute session on YouTube</a>.</figcaption>
-  </figure>
-
-  <h2>Why try BLACKICE (built to be checked, not taken on faith)</h2>
-  <p>Small open-source projects don't have brand recognition to lean on, so everything here is set up so you can verify it yourself in a minute:</p>
-  <ul>
-    <li><strong>Watch it actually work first:</strong> No cherry-picked 10-second clips&#8212;the <a href="https://www.youtube.com/watch?v=g6vcYIN7DMc">57-minute uninterrupted session</a> shows BLACKICE completing a real research, simulation, and graphics task from an empty folder.</li>
-    <li><strong>Measured on LOCA-Bench 256K:</strong> Running MiniMax M3.1 Flash inside BLACKICE with native context compaction solved <strong>75/75 (100%) across 5 seeds</strong> (<strong>60/60 across 4 frozen-harness seeds</strong>, +39.7 pp over MiniMax's 60.3% vendor baseline) with two disclosed one-line upstream grader fixes. <a href="loca-bench-256k/">Read the full 5-seed benchmark report</a>.</li>
-    <li><strong>Actively maintained, not a weekend prototype:</strong> Over 2,400 commits and 230+ tagged releases (3.0.14), updated almost daily, with every release installer tested on a fresh Windows VM before publishing.</li>
-    <li><strong>No subscriptions, no lock-in, no tracking:</strong> Free and Apache-2.0 licensed, zero telemetry or analytics SDKs, and it works with the models or assistants you already use (Gemini, ChatGPT, Claude, Codex, Claude Code, Ollama, bundled <code>llama.cpp</code>, or cloud APIs&#8212;including free tiers).</li>
-    <li><strong>Easy to inspect or run from source:</strong> Plain JavaScript with only <strong>2 runtime npm packages</strong> (no massive dependency tree, no compiled black-box core). Every release is built in the open by GitHub Actions with SHA-256 checksums, or you can skip the installer completely and run <code>git clone</code>, <code>npm ci</code>, <code>npm run desktop</code>.</li>
-    <li><strong>Real person behind it:</strong> Maintained under a real name with public contact details on <a href="https://github.com/MoonlightClarity/BLACKICE#license--developer-contact">GitHub</a>.</li>
-  </ul>
-
-  <h2>Start here</h2>
+  <h2>Guides by Task</h2>
   <div class="toc">
-    <p>Pick the task that matches what you are trying to do.</p>
+    <p>Pick the guide that matches what you want to do.</p>
     <ol>
-      <li><a href="gemini-control-windows-pc/">Let Gemini control my PC</a></li>
-      <li><a href="chatgpt-control-windows-pc/">Let ChatGPT control my Windows PC</a></li>
-      <li><a href="claude-control-windows-pc/">Let Claude control my Windows PC</a></li>
-      <li><a href="windows-mcp-server/">Run an MCP server for Windows files, shell, and browser</a></li>
+      <li><a href="gemini-control-windows-pc/">Let Gemini control your Windows PC</a></li>
+      <li><a href="chatgpt-control-windows-pc/">Let ChatGPT control your Windows PC</a></li>
+      <li><a href="claude-control-windows-pc/">Let Claude control your Windows PC</a></li>
+      <li><a href="windows-mcp-server/">Run a Windows MCP server for files, shell, and browser</a></li>
+      <li><a href="background-browser-agent/">Use a background browser agent while you work</a></li>
+      <li><a href="open-source-computer-use-windows/">Open-source computer use on Windows (no focus steal)</a></li>
+      <li><a href="local-llm-agent-windows/">Run an AI agent with bundled llama.cpp or LM Studio</a></li>
       <li><a href="ollama-browser-agent-windows/">Run a browser agent with Ollama on Windows</a></li>
-      <li><a href="local-llm-agent-windows/">Run an AI agent with llama.cpp or LM Studio</a></li>
-      <li><a href="background-browser-agent/">Use a browser agent in the background while I work</a></li>
-      <li><a href="overnight-ai-agent/">Keep an AI agent working overnight</a></li>
-      <li><a href="codex-claude-code-windows-app/">Use a desktop app for Codex and Claude Code on Windows</a></li>
-      <li><a href="openai-skydive-alternative/">Use an open-source alternative to OpenAI Skydive on Windows</a></li>
+      <li><a href="codex-claude-code-windows-app/">Use a Windows desktop app for Codex and Claude Code</a></li>
+      <li><a href="overnight-ai-agent/">Keep an AI agent working overnight with Goal Mode</a></li>
       <li><a href="prompt-gateway/">Inspect AI wire payloads, reasoning traces, and Adversarial Audit</a></li>
-      <li><a href="colab-remote-gpu/">Run open-weight LLMs on a Google Colab GPU</a></li>
-      <li><a href="loca-bench-256k/">Read the LOCA-Bench 256K benchmark write-up (MiniMax M3.1 Flash in BLACKICE)</a></li>
-      <li><a href="open-textbooks/">Read about free Apache-2.0 open textbooks built with BLACKICE (MiniMax 3.1 Flash)</a></li>
+      <li><a href="openai-skydive-alternative/">Compare BLACKICE and OpenAI Skydive</a></li>
+      <li><a href="loca-bench-256k/">Read the LOCA-Bench 256K 5-seed benchmark report</a></li>
+      <li><a href="open-textbooks/">Explore free Apache-2.0 open textbooks built with BLACKICE</a></li>
+      <li><a href="colab-remote-gpu/">Google Colab Remote GPU (legacy / deprecated)</a></li>
     </ol>
   </div>
 
-  <h2>Requirements and limits</h2>
-  <table>
-    <thead><tr><th>Item</th><th>What it means</th></tr></thead>
-    <tbody>
-      <tr><td>Windows 64-bit</td><td>The installer is for 64-bit Windows (x64). Windows ARM64 needs a different build or a self-managed local runtime.</td></tr>
-      <tr><td>Unsigned installer</td><td>The published installer is unsigned, so Windows SmartScreen or Edge may show a "not commonly downloaded" warning. Choose <em>More info &#8594; Run anyway</em>, or build from source.</td></tr>
-      <tr><td>PC must stay on</td><td>The computer and BLACKICE must be running, awake, and reachable for remote connections and for overnight Goal work. BLACKICE asks Windows not to sleep while a task or Goal is pending, but a sleeping or powered-off computer stops the work.</td></tr>
-      <tr><td>Account access</td><td>Commands and file changes run with the access of the Windows account that runs BLACKICE. The default working folder is a starting point, not a restriction.</td></tr>
-      <tr><td>Approval scope</td><td>Approving an outside app gives it all available BLACKICE MCP tools, including files, browser control, and commands, with that account's access.</td></tr>
-    </tbody>
-  </table>
-
-  <h2>Models BLACKICE can drive</h2>
-  <p>Inside BLACKICE, models are added in <strong>Config &#8594; Models</strong>. Outside apps are connected in <strong>Config &#8594; App connections</strong>. These are different menus and are not interchangeable.</p>
-  <table>
-    <thead><tr><th>Route</th><th>Where you set it up</th><th>What you need</th></tr></thead>
-    <tbody>
-      <tr><td>Codex account</td><td>Config &#8594; Models &#8594; Accounts</td><td>A separately installed, signed-in OpenAI Codex CLI.</td></tr>
-      <tr><td>Claude Code account</td><td>Config &#8594; Models &#8594; Accounts</td><td>A separately installed Claude Code CLI signed in with <code>claude auth login</code>.</td></tr>
-      <tr><td>API connection</td><td>Config &#8594; Models &#8594; Add API</td><td>OpenAI Responses, Anthropic Messages, or OpenAI-compatible Chat Completions—with presets for OpenAI, Anthropic, OpenRouter, Kilo Gateway, Kilo free models, Pollinations, Google Gemini, Mistral, Groq, Cerebras, NVIDIA NIM, Hugging Face, and DeepInfra.</td></tr>
-      <tr><td>Local LLM runtime</td><td>Config &#8594; Models &#8594; Local models</td><td>Model weights plus llama.cpp (bundled), Ollama, or LM Studio.</td></tr>
-      <tr><td>Remote GPU</td><td>Config &#8594; Models &#8594; Local models &#8594; Remote GPU</td><td>A Google Colab GPU (T4, L4, or A100), included with paid Google AI plans. See <a href="colab-remote-gpu/">Colab Remote GPU</a>.</td></tr>
-    </tbody>
-  </table>
-
-  <h2>Questions people ask</h2>
+  <h2>FAQ</h2>
   <details>
     <summary>Is BLACKICE free?</summary>
-    <p>Yes. BLACKICE is Apache-2.0 licensed and open source on <a href="https://github.com/MoonlightClarity/BLACKICE">GitHub</a>. The application is free; model providers may charge for their own API or subscription use, and that cost is separate.</p>
+    <p>Yes. BLACKICE is free, open source, and Apache-2.0 licensed on <a href="https://github.com/MoonlightClarity/BLACKICE">GitHub</a>. Local models run with zero API fees; cloud APIs or CLI accounts use your own provider plan.</p>
   </details>
   <details>
-    <summary>Does an outside assistant really get my files and shell?</summary>
-    <p>Yes, and that is why the approval step matters. When you approve a pending request in <strong>Config &#8594; App connections</strong>, you grant that app all available BLACKICE MCP tools, including reading and writing local files, controlling the BLACKICE browser, and running commands, with the access of the Windows account running BLACKICE. Approve only the request whose code and callback you recognize.</p>
+    <summary>What access does an external assistant get after I approve it?</summary>
+    <p>Approving a pending OAuth request in <strong>Config &#8594; App connections</strong> grants that app all available BLACKICE MCP tools (files, built-in browser, shell) under your Windows account. Each assistant keeps its own isolated OAuth grant that can be revoked independently.</p>
   </details>
   <details>
-    <summary>Can Gemini, ChatGPT, or Claude control my screen and mouse?</summary>
-    <p>No. They reach BLACKICE's own browser, files, and commands through MCP. They do not see your screen, move your physical mouse, type on your keyboard, or drive applications that are already open on your desktop.</p>
+    <summary>Can I run BLACKICE offline?</summary>
+    <p>Yes for local models (bundled <code>llama.cpp</code>, Ollama, LM Studio) and local file/command work. Cloud APIs and external MCP assistants require network access.</p>
   </details>
   <details>
-    <summary>Can I use BLACKICE without an internet connection?</summary>
-    <p>The agent can run a local model on the machine with no account at all, through the bundled llama.cpp runtime, Ollama, or LM Studio. Remote connections and cloud models need network access.</p>
-  </details>
-  <details>
-    <summary>Does it work while I am using the computer?</summary>
-    <p>Yes. The agent works in its own tabs of the built-in Chromium browser, so you can keep using your PC in parallel. See <a href="background-browser-agent/">background browser agent</a> for the details, including tab hand-off for sites that need you to sign in.</p>
+    <summary>Does my PC need to stay awake?</summary>
+    <p>For normal local chats, no. For overnight Goals, remote browser pairing, and external MCP assistants, yes&#8212;BLACKICE and Windows must stay running and awake.</p>
   </details>
 
-  <div class="related">
-    <p><strong>More guides</strong></p>
-    <ul>
-      <li><a href="gemini-control-windows-pc/">Gemini</a></li>
-      <li><a href="chatgpt-control-windows-pc/">ChatGPT</a></li>
-      <li><a href="claude-control-windows-pc/">Claude</a></li>
-      <li><a href="windows-mcp-server/">Windows MCP server</a></li>
-      <li><a href="ollama-browser-agent-windows/">Ollama browser agent</a></li>
-      <li><a href="local-llm-agent-windows/">llama.cpp / LM Studio</a></li>
-      <li><a href="background-browser-agent/">Background browser</a></li>
-      <li><a href="open-source-computer-use-windows/">Computer use (no focus steal)</a></li>
-      <li><a href="overnight-ai-agent/">Overnight Goals</a></li>
-      <li><a href="codex-claude-code-windows-app/">Codex &amp; Claude Code app</a></li>
-      <li><a href="openai-skydive-alternative/">Skydive alternative</a></li>
-      <li><a href="prompt-gateway/">Prompt Gateway &amp; Adversarial Audit</a></li>
-      <li><a href="colab-remote-gpu/">Colab Remote GPU</a></li>
-      <li><a href="open-textbooks/">Open Textbooks</a></li>
-    </ul>
+  <h2>Community &amp; Project Hygiene</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Contribute</h3>
+      <p>Bug reports, local-model feedback, docs fixes, and PRs are welcome. Start with <a href="https://github.com/MoonlightClarity/BLACKICE/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">good first issues</a>.</p>
+      <p><a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/CONTRIBUTING.md">Contributing Guide &#8594;</a></p>
+    </div>
+    <div class="card">
+      <h3>Security &amp; Governance</h3>
+      <p>Report vulnerabilities privately via GitHub Security Advisories. Community participation follows the Contributor Covenant.</p>
+      <p><a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/SECURITY.md">Security Policy</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/CODE_OF_CONDUCT.md">Code of Conduct</a></p>
+    </div>
+    <div class="card">
+      <h3>Support</h3>
+      <p>Ask questions in Discussions, file issues with reproduction steps, or reach the maintainer directly.</p>
+      <p><a href="https://github.com/MoonlightClarity/BLACKICE/discussions">Discussions</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/issues">Issues</a> &#183; <a href="mailto:dylanaoberry@gmail.com">Email</a></p>
+    </div>
   </div>
 
 </div>
@@ -301,26 +279,24 @@
 
 <footer class="site">
   <div class="wrap">
-    <p>BLACKICE - open-source AI agent for 64-bit Windows. Apache-2.0 licensed.</p>
-    <p>This site covers BLACKICE through v3.0.22.</p>
+    <p>BLACKICE &#8212; open-source Windows AI agent &amp; background browser-use harness. Apache-2.0 licensed. Updated for v3.0.31.</p>
     <ul>
-      <li><a href="">Home</a></li>
-      <li><a href="open-textbooks/">Open Textbooks</a></li>
+      <li><a href="./">Home</a></li>
       <li><a href="loca-bench-256k/">LOCA-Bench 256K</a></li>
+      <li><a href="open-textbooks/">Open Textbooks</a></li>
       <li><a href="gemini-control-windows-pc/">Gemini</a></li>
       <li><a href="chatgpt-control-windows-pc/">ChatGPT</a></li>
       <li><a href="claude-control-windows-pc/">Claude</a></li>
       <li><a href="windows-mcp-server/">MCP server</a></li>
-      <li><a href="ollama-browser-agent-windows/">Ollama</a></li>
       <li><a href="local-llm-agent-windows/">Local models</a></li>
-      <li><a href="colab-remote-gpu/">Colab GPU</a></li>
-      <li><a href="prompt-gateway/">Prompt Gateway</a></li>
+      <li><a href="ollama-browser-agent-windows/">Ollama</a></li>
       <li><a href="background-browser-agent/">Background browser</a></li>
       <li><a href="overnight-ai-agent/">Overnight Goals</a></li>
+      <li><a href="prompt-gateway/">Prompt Gateway</a></li>
       <li><a href="codex-claude-code-windows-app/">Codex &amp; Claude Code</a></li>
       <li><a href="openai-skydive-alternative/">Skydive alternative</a></li>
     </ul>
-    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub repository</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/docs/DEMO.md">Demo notes</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/discussions">Discussions</a> &#183; <a href="https://glama.ai/mcp/servers/MoonlightClarity/BLACKICE">Glama (Rated A)</a> &#183; <a href="llms.txt">llms.txt</a> &#183; <a href="feed.xml">Atom feed</a></p>
+    <p><a href="https://github.com/MoonlightClarity/BLACKICE">GitHub</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/releases/latest">Releases</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/CONTRIBUTING.md">Contributing</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/SECURITY.md">Security</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/CODE_OF_CONDUCT.md">Code of Conduct</a> &#183; <a href="https://github.com/MoonlightClarity/BLACKICE/blob/main/LICENSE">License</a> &#183; <a href="llms.txt">llms.txt</a> &#183; <a href="feed.xml">Atom feed</a></p>
   </div>
 </footer>
 </body>
