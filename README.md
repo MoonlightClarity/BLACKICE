@@ -167,7 +167,6 @@ Contributions—bug reports, documentation fixes, local-model reports, and pull 
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, testing (`npm test`, `npm run docs:check`), and PR workflow.
 - Read [AGENTS.md](AGENTS.md) and [docs/frontend-development.md](docs/frontend-development.md) before modifying runtime or UI code.
-- Look for [`good first issue`](https://github.com/MoonlightClarity/BLACKICE/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) items to get started.
 
 ## Security & Code of Conduct
 
