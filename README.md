@@ -15,10 +15,10 @@
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-moonlightclarity-blackice-63aa3067/badge.svg)](https://www.tensorblock.co/mcp/servers/github-moonlightclarity-blackice-63aa3067)
 [![GitHub Stars](https://img.shields.io/github/stars/MoonlightClarity/BLACKICE?style=flat)](https://github.com/MoonlightClarity/BLACKICE/stargazers)
 
-<h3>The open-source Windows AI agent and background browser-use harness.</h3>
+<h3>The open-source Windows AI agent built for long-horizon tasks—without approval fatigue or browser focus steal.</h3>
 
 <p>
-  Give <strong>Gemini</strong>, <strong>ChatGPT</strong>, or <strong>Claude</strong> controlled access to your Windows browser, files, and shell over MCP—or run autonomous multi-turn agents locally with <strong>Codex</strong>, <strong>Claude Code</strong>, <strong>llama.cpp</strong>, <strong>Ollama</strong>, or any cloud API, without stealing your mouse or keyboard.
+  Run autonomous multi-turn agents with <strong>Codex</strong>, <strong>Claude Code</strong>, <strong>llama.cpp</strong>, <strong>Ollama</strong>, or any cloud API—or connect <strong>Gemini</strong>, <strong>ChatGPT</strong>, and <strong>Claude</strong> over MCP to a background Chromium browser, local files, and shell, with clear upfront boundaries instead of constant permission popups.
 </p>
 
 <p>
@@ -83,9 +83,9 @@ All of it stays Apache-2.0 licensed, free of telemetry, model-agnostic (local or
 
 ## Backstory
 
-BLACKICE started as a solo project by [Dylan O'Berry](https://www.linkedin.com/in/dylan-o-berry/) out of frustration with agent harnesses that either nagged for approval on every step, stole focus during browser automation, or fell apart on long-horizon work.
+BLACKICE started as a solo project by [Dylan O'Berry](https://www.linkedin.com/in/dylan-o-berry/) after trying to automate real-world job searching with existing AI agent harnesses—and watching them break down at every turn. They interrupted constantly for every tiny attestation, weird application form, sponsorship question, and CAPTCHA, hijacked the desktop while browsing, and couldn't sustain long-horizon runs without babysitting.
 
-Because small open-source projects don't have big-company brand recognition to lean on, BLACKICE has been built in the open around verifiable proof—now **2,500+ commits** and **250+ tagged releases** (`v3.0.31`), with every Windows release tested on a fresh VM before publishing, an unedited [57-minute session](https://www.youtube.com/watch?v=g6vcYIN7DMc), a 5-seed [LOCA-Bench 256K evaluation (75/75)](https://moonlightclarity.github.io/BLACKICE/loca-bench-256k/), and two complete [Apache-2.0 open textbooks](https://moonlightclarity.github.io/BLACKICE/open-textbooks/) produced end-to-end inside BLACKICE.
+BLACKICE was built to fix those exact failure modes: clear upfront boundaries instead of over-engineered approval loops, a background Chromium browser with clean human handoff only when a login or CAPTCHA genuinely needs you, and persistent Goal Mode for long-horizon work. Now **2,500+ commits** and **250+ tagged releases** (`v3.0.31`) deep, every Windows release is tested on a fresh VM before publishing and backed by verifiable proof—an unedited [57-minute session](https://www.youtube.com/watch?v=g6vcYIN7DMc), a 5-seed [LOCA-Bench 256K evaluation (75/75)](https://moonlightclarity.github.io/BLACKICE/loca-bench-256k/), and two complete [Apache-2.0 open textbooks](https://moonlightclarity.github.io/BLACKICE/open-textbooks/) produced end-to-end inside BLACKICE.
 
 ## Getting Started
 
