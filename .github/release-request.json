@@ -11,6 +11,6 @@
     "reviewedAppFingerprint": "4e6eac68443449b2a3965d654666f7ab133e0d89cf0a7473e72114263caa70d7",
     "reviewedAcceptedTip": "15d9927ae98d03f992bb0bf6dd68179a12c9629a",
     "reviewedOutcome": "included",
-    "note": "Includes accepted development tip 15d9927a. 3.0.31 fixes Codex canonical dynamic tool format for relay_tool_schema, Codex Prompt Gateway HTTPS loopback TLS and Code Mode additional_tools preservation, cached Codex model catalog and background startup warm-up, and stale inline Analysis cards on New Chat, verified by windows-3.0.31.json (13305 passed, 0 failed, 15 optional skipped)."
+    "note": "Includes accepted development tip 15d9927a. 3.0.31 fixes Codex canonical dynamic tool format for relay_tool_schema, Codex Prompt Gateway HTTPS loopback TLS and Code Mode additional_tools preservation, cached Codex model catalog and background startup warm-up, and stale inline Analysis cards on New Chat; verified by verification/windows-3.0.31.json (13305 passed, 0 failed, 15 optional skipped)."
   }
 }
