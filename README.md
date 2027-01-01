@@ -71,21 +71,21 @@ npm run desktop
 
 ## Why BLACKICE?
 
-Most desktop AI agents force an uncomfortable trade-off: they either hijack your physical mouse and screen so you cannot use your computer, lock you into a single cloud subscription, or hide their prompts and tool execution behind a closed binary.
+BLACKICE was built to solve three specific frustrations with existing AI agent harnesses:
 
-BLACKICE is built around **user sovereignty**:
+- **Escape over-engineered approvals:** Too many harnesses interrupt real work with constant per-command, per-click permission gates that turn autonomy into babysitting. BLACKICE replaces approval fatigue with clear upfront boundaries—authorize a client or launch a Goal with explicit criteria and limits, then let it actually finish the job.
+- **Stop browser focus steal:** Screen-driven desktop agents hijack your physical mouse, keyboard, and active window. BLACKICE runs its own built-in Chromium tabs in the background so your agent can browse, research, and work while you keep using your PC uninterrupted.
+- **Enable true long-horizon tasks:** Most chat agents stall after a handful of turns or drown in context rot. BLACKICE combines persistent multi-turn **Goals** (completion criteria, turn limits, stop times, automatic model failover) with 512K context compaction and code-first offloading so multi-hour and overnight runs actually complete.
 
-- **Your PC stays yours:** The agent works in its own Chromium tabs, local files, and shell commands while you keep working in other windows.
-- **No lock-in or telemetry:** Apache-2.0 licensed, zero analytics SDKs, and compatible with whichever cloud or local models you already use.
-- **Built to be verified, not taken on faith:** Every action is logged, instructions and tool schemas are editable in-app, and the core ships as plain JavaScript with 2 runtime dependencies.
+All of it stays Apache-2.0 licensed, free of telemetry, model-agnostic (local or cloud), and plain JavaScript with only **2 runtime npm packages** so every instruction, tool schema, and action log can be inspected directly.
 
 > **Scope boundary — what "control your PC" means:** BLACKICE gives models access to its own built-in Chromium browser, your local files (including native DOCX/XLSX/PPTX/PDF reading), and shell commands under your Windows user account. It does **not** capture your desktop screen, move your physical mouse, type into other open apps, or offer voice control. If you want screen-level control of open desktop apps, see the [BLACKICE vs. OpenAI Skydive comparison](https://moonlightclarity.github.io/BLACKICE/openai-skydive-alternative/).
 
 ## Backstory
 
-Small open-source projects don't have big-company brand recognition to lean on, so BLACKICE was built from day one by a solo maintainer ([Dylan O'Berry](https://www.linkedin.com/in/dylan-o-berry/)) around verifiable proof instead of marketing claims.
+BLACKICE started as a solo project by [Dylan O'Berry](https://www.linkedin.com/in/dylan-o-berry/) out of frustration with agent harnesses that either nagged for approval on every step, stole focus during browser automation, or fell apart on long-horizon work.
 
-Over **2,500+ commits** and **250+ tagged releases** (currently `v3.0.31`), every Windows release is tested on a fresh VM before publishing, backed by an unedited [57-minute session](https://www.youtube.com/watch?v=g6vcYIN7DMc), a 5-seed [LOCA-Bench 256K evaluation](https://moonlightclarity.github.io/BLACKICE/loca-bench-256k/), and two complete [Apache-2.0 open textbooks](https://moonlightclarity.github.io/BLACKICE/open-textbooks/) generated inside BLACKICE.
+Because small open-source projects don't have big-company brand recognition to lean on, BLACKICE has been built in the open around verifiable proof—now **2,500+ commits** and **250+ tagged releases** (`v3.0.31`), with every Windows release tested on a fresh VM before publishing, an unedited [57-minute session](https://www.youtube.com/watch?v=g6vcYIN7DMc), a 5-seed [LOCA-Bench 256K evaluation (75/75)](https://moonlightclarity.github.io/BLACKICE/loca-bench-256k/), and two complete [Apache-2.0 open textbooks](https://moonlightclarity.github.io/BLACKICE/open-textbooks/) produced end-to-end inside BLACKICE.
 
 ## Getting Started
 

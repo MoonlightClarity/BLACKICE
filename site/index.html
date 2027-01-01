@@ -162,7 +162,12 @@ npm run desktop</code></pre>
   </section>
 
   <h2>Why BLACKICE?</h2>
-  <p>Most desktop AI agents force a bad trade-off: they hijack your physical mouse and screen so you cannot use your computer, lock you into one cloud vendor, or hide their prompts and tool execution inside a closed binary. BLACKICE is built around <strong>user sovereignty</strong>&#8212;background execution without focus steal, full model freedom, shared MCP access for assistants you already use, and transparent logs and runtime behavior.</p>
+  <p>BLACKICE was built to solve three specific frustrations with existing AI agent harnesses:</p>
+  <ul>
+    <li><strong>Escape over-engineered approvals:</strong> Too many harnesses interrupt real work with constant per-command, per-click permission gates that turn autonomy into babysitting. BLACKICE replaces approval fatigue with clear upfront boundaries&#8212;authorize a client or start a Goal with explicit criteria and limits, then let it finish the job.</li>
+    <li><strong>Stop browser focus steal:</strong> Screen-driven agents hijack your physical mouse, keyboard, and active window. BLACKICE runs its own built-in Chromium tabs in the background so your agent can browse and research while you keep using Windows uninterrupted.</li>
+    <li><strong>Enable true long-horizon tasks:</strong> Persistent multi-turn <strong>Goals</strong> (completion criteria, turn limits, stop times, automatic failover), 512K context compaction, and code-first offloading keep multi-hour and overnight runs on track instead of stalling out.</li>
+  </ul>
 
   <div class="note">
     <span class="callout-title">Scope boundary: what &ldquo;control your PC&rdquo; means</span>
@@ -170,7 +175,7 @@ npm run desktop</code></pre>
   </div>
 
   <h2>Backstory &amp; Verifiable Proof</h2>
-  <p>Small open-source repos don't have big-company brand recognition, so BLACKICE is built by a solo maintainer (<a href="https://www.linkedin.com/in/dylan-o-berry/">Dylan O'Berry</a>) around evidence you can verify yourself&#8212;now <strong>2,500+ commits</strong> and <strong>250+ releases</strong> deep, with every Windows installer tested on a fresh VM before publishing.</p>
+  <p>BLACKICE started as a solo project by <a href="https://www.linkedin.com/in/dylan-o-berry/">Dylan O'Berry</a> out of frustration with agent harnesses that nagged for approval on every step, stole focus during browser automation, or fell apart on long-horizon work. Now <strong>2,500+ commits</strong> and <strong>250+ releases</strong> deep, every Windows installer is tested on a fresh VM before publishing and backed by verifiable results you can inspect directly.</p>
 
   <table>
     <thead>

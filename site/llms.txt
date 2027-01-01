@@ -1,6 +1,6 @@
 # BLACKICE
 
-> Open-source (Apache-2.0) Windows AI agent and background browser-use harness (no focus steal). Connect Gemini, ChatGPT, and Claude to your Windows browser, files, and shell over MCP, or run autonomous multi-turn agents locally with Codex, Claude Code, bundled llama.cpp, Ollama, LM Studio, or any cloud API.
+> Open-source (Apache-2.0) Windows AI agent and background browser-use harness built to eliminate over-engineered approval friction, avoid focus steal on browser tasks, and enable long-horizon multi-turn work. Connect Gemini, ChatGPT, and Claude to your Windows browser, files, and shell over MCP, or run autonomous agents locally with Codex, Claude Code, bundled llama.cpp, Ollama, LM Studio, or any cloud API.
 
 - Repository: https://github.com/MoonlightClarity/BLACKICE
 - Website: https://moonlightclarity.github.io/BLACKICE/
